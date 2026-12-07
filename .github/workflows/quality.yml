@@ -1,42 +1,78 @@
 # The checks of each pull request. The job "quality" is the one required job: it passes only when each other
 # job passed.
+#
+# To save the minutes of Actions:
+# - A pull request runs the tests on one system: Ubuntu with Python 3.9, the lowest version that Temper supports.
+#   When it changes only documents, it runs only the fast tests of the documents and the rules.
+# - The full matrix (Ubuntu with Python 3.9 and the newest Python, macOS with the newest Python) runs one time a
+#   week, and by hand (Actions > quality > Run workflow).
+# - A new push to a pull request cancels the run of the push before it.
+# Python 3.9 has builds for Ubuntu 24.04, not for 26.04 (ubuntu-latest).
 name: quality
 
 on:
   pull_request:
-  push:
-    branches: [main]
+  schedule:
+    - cron: "17 4 * * 1"
+  workflow_dispatch:
 
 permissions:
   contents: read
+
+concurrency:
+  group: quality-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 jobs:
   tests:
     strategy:
       fail-fast: false
-      # Python 3.9 has builds for Ubuntu 24.04 (not 26.04, which is ubuntu-latest). macOS runs the newest Python
-      # only: the lowest Python on Linux and the newest on each system cover the promise of the README.
       matrix:
-        include:
-          - { os: ubuntu-24.04, python: "3.9" }
-          - { os: ubuntu-24.04, python: "3.x" }
-          - { os: macos-latest, python: "3.x" }
+        include: ${{ fromJSON(github.event_name == 'pull_request' && '[{"os":"ubuntu-24.04","python":"3.9"}]' || '[{"os":"ubuntu-24.04","python":"3.9"},{"os":"ubuntu-24.04","python":"3.x"},{"os":"macos-latest","python":"3.x"}]') }}
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python }}
+      - name: Only documents?
+        id: scope
+        run: |
+          full=true
+          if [ "${{ github.event_name }}" = pull_request ]; then
+            changed=$(git diff --name-only "origin/${{ github.base_ref }}...HEAD")
+            echo "$changed"
+            if [ -n "$changed" ] && ! grep -qvE '^(docs/.*|[^/]+\.md|NOTICE)$' <<< "$changed"; then
+              full=false
+            fi
+          fi
+          echo "full=$full" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        if: steps.scope.outputs.full == 'true'
+        with:
+          path: |
+            ~/.m2/repository
+            ~/.gradle/caches
+          key: java-${{ runner.os }}-${{ hashFiles('tests/make_sample.py') }}
       - name: The tests of Temper
+        if: steps.scope.outputs.full == 'true'
         run: |
           git config --global user.name "Temper tests"
           git config --global user.email "tests@example.invalid"
           git config --global init.defaultBranch main
           python3 --version
           python3 tests/run.py
+      - name: The tests of the documents and the rules (only documents changed)
+        if: steps.scope.outputs.full != 'true'
+        run: |
+          for t in tests/plugin/test_*.py; do python3 "$t" || exit 1; done
 
   secrets:
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
         with:
@@ -46,6 +82,7 @@ jobs:
 
   words:
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
