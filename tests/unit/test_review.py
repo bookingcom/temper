@@ -1,0 +1,285 @@
+"""The Review stage: the form of review.json, its checks, and the findings in the state (SPEC 6.5)."""
+import os
+import sys
+import unittest
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
+                                "plugin", "scripts"))
+
+from temper_lib import review  # noqa: E402
+
+GOOD = {"files_read": ["src/a.py", "tests/test_a.py"],
+        "criteria": [{"id": "AC-01", "implemented": True, "test_proves_it": True, "reason": "the test checks 10"}],
+        "findings": [{"level": "low", "file": "src/a.py", "line": 3, "claim": "the name is not clear"}]}
+
+
+def finding(number, level="high", status="open", source="review"):
+    return {"number": number, "level": level, "file": "src/a.py", "line": number, "claim": "claim %d" % number,
+            "status": status, "reason": None, "source": source}
+
+
+class Form(unittest.TestCase):
+    def test_good(self):
+        self.assertEqual(review.form_problems(GOOD, False, []), [])
+
+    def test_three_lists(self):
+        self.assertEqual(review.form_problems({"files_read": []}, False, []),
+                         ["review.json has no list criteria", "review.json has no list findings"])
+        self.assertEqual(review.form_problems([], False, []), ["review.json is not a JSON object"])
+
+    def test_levels(self):
+        bad = dict(GOOD, findings=[{"level": "major", "file": "a", "line": 1, "claim": "x"}])
+        self.assertEqual(review.form_problems(bad, False, []),
+                         ["finding 1 of review.json has the level major; use critical, high, medium or low"])
+
+    def test_entry_of_a_criterion(self):
+        bad = dict(GOOD, criteria=[{"id": "AC-01", "implemented": "yes", "reason": "x"}])
+        self.assertEqual(review.form_problems(bad, False, []),
+                         ["entry 1 of criteria in review.json needs id, implemented (true or false), "
+                          "test_proves_it (true or false) and reason"])
+
+    def test_a_later_run_needs_answers_not_criteria(self):
+        later = {"files_read": ["src/a.py"], "findings": []}
+        self.assertEqual(review.form_problems(later, True, [2]),
+                         ["review.json has no list answers", "answers in review.json has no entry for #2"])
+        later["answers"] = [{"number": 2, "still_open": False}]
+        self.assertEqual(review.form_problems(later, True, [2]), [])
+
+
+class ReviewChecks(unittest.TestCase):
+    def test_each_row(self):
+        rows, reasons = review.form_rows(GOOD, ["src/a.py", "tests/test_a.py"], ["AC-01"], None)
+        self.assertEqual(rows, [("pass", review.ROW_READ), ("pass", review.ROW_CRITERIA)])
+        self.assertEqual(reasons, [])
+        rows, reasons = review.form_rows(GOOD, ["src/a.py", "src/b.py"], ["AC-01", "AC-02"], None)
+        self.assertEqual(rows, [("fail", review.ROW_READ), ("fail", review.ROW_CRITERIA)])
+        self.assertEqual(reasons, ["files_read does not name these changed files: src/b.py",
+                                   "criteria has no entry for AC-02"])
+
+    def test_a_later_run_keeps_the_row_of_criteria(self):
+        later = {"files_read": ["./src/a.py"], "findings": [], "answers": []}
+        rows, reasons = review.form_rows(later, ["src/a.py"], ["AC-01"], "pass")
+        self.assertEqual(rows, [("pass", review.ROW_READ), ("pass", review.ROW_CRITERIA)])
+        self.assertEqual(reasons, [])
+
+    def test_open_finding_row(self):
+        state = {"findings": [finding(1, "high"), finding(2, "low")]}
+        row = "no open finding that blocks (critical, high)"
+        self.assertEqual(review.block_row(state, ["critical", "high"]), ("fail", row))
+        state["findings"][0]["status"] = "accepted"
+        self.assertEqual(review.block_row(state, ["critical", "high"]), ("pass", row))
+        self.assertEqual(review.block_row(state, []), ("pass", "no open finding that blocks (no level blocks)"))
+
+    def test_ids_of_the_criteria(self):
+        self.assertEqual(review.id_list(["AC-%02d" % n for n in range(1, 10)]), "AC-01 to AC-09")
+        self.assertEqual(review.id_list(["AC-01", "AC-02", "AC-04", "AC-05", "AC-06"]), "AC-01, AC-02, AC-04 to AC-06")
+
+    def test_false_is_high(self):
+        state = {"findings": []}
+        data = dict(GOOD, criteria=[
+            {"id": "AC-01", "implemented": True, "test_proves_it": False, "reason": "the test mocks the rule"},
+            {"id": "AC-02", "implemented": False, "test_proves_it": False, "reason": "no code for admins"}])
+        review.merge(state, data, later=False)
+        got = [(f["number"], f["level"], f["claim"]) for f in state["findings"]]
+        self.assertEqual(got, [(1, "high", "the test mocks the rule (AC-01: the test proves it: no)"),
+                               (2, "high", "no code for admins (AC-02: implemented: no)"),
+                               (3, "low", "the name is not clear")])
+
+    def test_by_hand_is_not_a_finding(self):
+        """SPEC 6.5 (the owner, 2026-12-02): no test can prove a [by hand] criterion by design."""
+        state = {"findings": []}
+        data = dict(GOOD, findings=[], criteria=[
+            {"id": "AC-01", "implemented": True, "test_proves_it": False, "reason": "a person reads it"},
+            {"id": "AC-02", "implemented": False, "test_proves_it": False, "reason": "no code"}])
+        review.merge(state, data, later=False, by_hand={"AC-01"})
+        self.assertEqual([f["claim"] for f in state["findings"]], ["no code (AC-02: implemented: no)"])
+        self.assertEqual(review.by_hand_line({"AC-01": "the error text is easy to read"}),
+                         "Check by hand: AC-01 the error text is easy to read")
+        self.assertIsNone(review.by_hand_line({}))
+
+    def test_the_title_of_a_repair(self):
+        """SPEC 6.7 (the owner, 2026-12-02): the claim of the first finding with a file, at the highest level."""
+        no_file = dict(finding(1, "high"), file=None, claim="AC-02 is not met")
+        medium = dict(finding(2, "medium"), file="a.py", claim="a medium fault")
+        high = dict(finding(3, "high"), file="b.py", claim="a high fault")
+        title = review.repair_message("ABC-1", 4, [no_file, medium, high]).splitlines()[0]
+        self.assertEqual(title, "fix(ABC-1): repair 4: a high fault")
+        title = review.repair_message("ABC-1", 4, [no_file, dict(no_file, number=5)]).splitlines()[0]
+        self.assertEqual(title, "fix(ABC-1): repair 4: 2 findings")
+
+    def test_out_of_scope_stays_open_and_is_not_repaired(self):
+        """SPEC 6.7 (the owner, 2026-12-02): only the person can accept a part of the intent that is left out."""
+        state = {"findings": [finding(1), finding(2)]}
+        data = {"files_read": [], "findings": [], "answers": [
+            {"number": 1, "still_open": False, "out_of_scope": True}, {"number": 2, "still_open": False}]}
+        review.merge(state, data, later=True)
+        self.assertEqual([(f["number"], f["status"], f.get("out_of_scope")) for f in state["findings"]],
+                         [(1, "open", True), (2, "repaired", None)])
+        self.assertEqual(review.repairable(state, state["findings"][:1]), [])
+        self.assertEqual(review.scope_lines(state), ["#1: a part of the intent is out of scope, the agent says. Only "
+                                                     "you can accept it, with a reason: Repair is not offered for it."])
+
+    def test_numbers_stay(self):
+        state = {"findings": [finding(1), finding(2), finding(3, status="accepted")]}
+        data = {"files_read": [], "findings": [{"level": "medium", "file": "b", "line": None, "claim": "new"}],
+                "answers": [{"number": 1, "still_open": False}, {"number": 2, "still_open": True, "reason": "x"}]}
+        self.assertEqual(review.answers_needed(state), [1, 2])
+        review.merge(state, data, later=True)
+        got = [(f["number"], f["status"]) for f in state["findings"]]
+        self.assertEqual(got, [(1, "repaired"), (2, "open"), (3, "accepted"), (4, "open")])
+        self.assertEqual(state["findings"][1]["still"], "x")
+
+    def test_a_still_open_answer_needs_a_reason(self):
+        """SPEC 6.5 (the owner, 2026-12-07): the reviewer says what the repair did not do."""
+        data = {"files_read": [], "findings": [], "answers": [{"number": 2, "still_open": True}]}
+        self.assertEqual(review.form_problems(data, True, [2]), [
+            "entry 1 of answers in review.json is still open: give its reason (what the repair did not do)"])
+        data["answers"][0]["reason"] = "the test still cannot fail"
+        self.assertEqual(review.form_problems(data, True, [2]), [])
+
+    def test_two_repairs_that_left_it_open(self):
+        """SPEC 6.7 (the owner, 2026-12-07): after 2 repairs that left a finding open, Repair is not offered."""
+        state = {"findings": [finding(1), finding(2)], "acceptance": [],
+                 "review_repairs": [{"n": 1, "for": [1, 2]}, {"n": 2, "for": [1]}]}
+        self.assertEqual([f["number"] for f in review.repairable(state, state["findings"])], [2])
+        self.assertEqual(review.tried_lines(state), ["#1: 2 repairs left it open. Repair is not offered for it "
+                                                     "again."])
+
+    def test_blocking_and_build_findings(self):
+        state = {"findings": [finding(1, "high"), finding(2, "low"), finding(3, "low", source="build"),
+                              finding(4, "critical", status="repaired")]}
+        self.assertEqual([f["number"] for f in review.blocking(state, ["critical", "high"])], [1, 3])
+        self.assertEqual(review.answers_needed(state), [1, 2])
+
+    def test_line_of_a_finding(self):
+        self.assertEqual(review.finding_line(finding(2)), "#2 [high]  src/a.py:2   claim 2")
+        f = dict(finding(3, source="build"), line=None)
+        self.assertEqual(review.finding_line(f), "#3 [build check]  src/a.py   claim 3")
+
+
+class Effects(unittest.TestCase):
+    """A failed acceptance test or test command that comes from a finding on an acceptance test file (6.7)."""
+
+    def state(self, status="open"):
+        locked = dict(finding(1), file="tests/ac01.sh", status=status, reason="the test is wrong" if
+                      status == "accepted" else None)
+        return {"acceptance": [{"path": "tests/ac01.sh"}, {"path": "tests/ac02.sh"}], "findings": [
+            locked,
+            dict(finding(2, source="build"), file="tests/ac01.sh", claim="the acceptance test failed (sh x, exit 1)"),
+            dict(finding(3, source="build"), file="tests/ac02.sh", claim="the acceptance test failed (sh y, exit 1)"),
+            dict(finding(4, source="build"), file=None, claim="the test command of the run failed (make test)"),
+            dict(finding(5, source="check"), file=None, claim="exit 2", check="test", row="the tests pass"),
+            dict(finding(6, source="check"), file=None, claim="exit 1", check="lint", row="lint passes"),
+            finding(7)]}
+
+    def test_cause(self):
+        state = self.state()
+        causes = [review.cause(state, f) for f in state["findings"]]
+        self.assertEqual([c["number"] if c else None for c in causes], [None, 1, None, 1, 1, None, None])
+
+    def test_no_cause_when_the_finding_is_repaired(self):
+        state = self.state("repaired")
+        self.assertEqual([review.cause(state, f) for f in state["findings"]], [None] * 7)
+
+    def test_an_effect_is_not_repairable(self):
+        state = self.state()
+        self.assertEqual([f["number"] for f in review.repairable(state, state["findings"])], [3, 6, 7])
+
+    def test_an_accept_covers_each_effect(self):
+        state = self.state("accepted")
+        accepted = []
+        old, review.gates.accept = review.gates.accept, lambda root, stage, row: accepted.append((stage, row))
+        try:
+            review.link("/nowhere", state)
+        finally:
+            review.gates.accept = old
+        self.assertEqual([f["number"] for f in state["findings"] if f["status"] == "accepted"], [1, 2, 4, 5])
+        self.assertEqual(state["findings"][1]["reason"], "the effect of #1: the test is wrong")
+        self.assertEqual(accepted, [("check", "the tests pass")])
+
+    def test_an_open_cause_accepts_nothing(self):
+        state = self.state()
+        review.link("/nowhere", state)
+        self.assertEqual([f["status"] for f in state["findings"]], ["open"] * 7)
+
+
+class RepairMessage(unittest.TestCase):
+    def test_the_claim_of_the_owners_run(self):
+        f = dict(finding(1), file="cart/cart.py", line=45, claim='A live-looking payment key PAYMENT_API_KEY = '
+                 '"sk_live_sample_0000000000000000" is hard-coded in source.')
+        text = review.repair_message("limit-the-quantity-of-one", 1, [f, finding(4, "medium", source="build")])
+        title, body = text.split("\n\n")
+        self.assertEqual(title, "fix(limit-the-quantity-of-one): repair 1: A live-looking payment key\u2026")
+        self.assertLessEqual(len(title), 72)
+        self.assertEqual(body.splitlines(), [
+            "Repair 1 of the findings of Review:",
+            "- #1 [high] cart/cart.py:45 A live-looking payment key PAYMENT_API_KEY =",
+            '  "sk_live_sample_0000000000000000" is hard-coded in source.',
+            "- #4 [build check] src/a.py:4 claim 4"])
+
+    def test_a_short_claim_is_not_cut(self):
+        self.assertTrue(review.repair_message("s", 2, [finding(1)]).startswith("fix(s): repair 2: claim 1\n\n"))
+
+
+
+class ScopeAndTitle(unittest.TestCase):
+    """SPEC 6.5 and 6.7 (the owner, 2026-12-07)."""
+
+    def test_the_first_review_has_a_list_scope(self):
+        self.assertEqual(review.form_problems(GOOD, False, [], True), ["review.json has no list scope"])
+        good = dict(GOOD, scope=[{"item": "remove the old classes", "done": True, "reason": "deleted"}])
+        self.assertEqual(review.form_problems(good, False, [], True), [])
+        bad = dict(GOOD, scope=[{"item": "x", "done": "no"}])
+        self.assertEqual(review.form_problems(bad, False, [], True),
+                         ["entry 1 of scope in review.json needs item, done (true or false) and reason"])
+        self.assertEqual(review.form_problems(dict(GOOD, scope=[]), False, [], True),
+                         ["scope in review.json is empty: write one entry for each item of In scope"])
+
+    def test_an_item_that_is_not_done_is_a_high_finding(self):
+        state = {"findings": []}
+        review.merge(state, dict(GOOD, scope=[{"item": "remove the old classes", "done": False,
+                                               "reason": "FeeComponents is still there"}]), False)
+        self.assertEqual([(f["level"], f["claim"]) for f in state["findings"]][0],
+                         ("high", "In scope, not done: remove the old classes: FeeComponents is still there"))
+
+    def test_a_title_is_kept_and_cut(self):
+        state = {"findings": []}
+        long = "The demo page names a view that the reader does not ask for any more"
+        review.merge(state, dict(GOOD, findings=[{"level": "low", "file": "a", "line": 1, "title": long,
+                                                  "claim": "x"}]), False)
+        self.assertEqual(state["findings"][0]["title"], "The demo page names a view that the reader does")
+
+    def test_the_repair_title_uses_the_title(self):
+        one = dict(finding(2, level="low"), title="Demo names the views that are asked for")
+        message = review.repair_message("ABC-377", 1, [one, finding(3, level="low"), finding(4, level="low")])
+        self.assertEqual(message.splitlines()[0],
+                         "fix(ABC-377): repair 1: Demo names the views that are asked for")
+        long_scope = review.repair_message("make-the-cart-better-for", 1, [dict(one, title="Deeply nested file raises "
+                                                                                       "RecursionError")])
+        self.assertEqual(long_scope.splitlines()[0], "fix(make-the-cart-better-for): Deeply nested file raises RecursionError")
+        self.assertEqual(long_scope.splitlines()[2], "Repair 1 of the findings of Review:")
+        short = dict(one, title="Demo names the views")
+        self.assertEqual(review.repair_message("ABC-1", 2, [short, finding(3, level="low")]).splitlines()[0],
+                         "fix(ABC-1): repair 2: Demo names the views (+ 1 more)")
+        self.assertEqual(review.repair_message("S", 1, [finding(2)]).splitlines()[0], "fix(S): repair 1: claim 2")
+
+    def test_a_test_that_proves_nothing_is_on_its_acceptance_test(self):
+        """A real run (2026-12-07): so the question offers Write the test again, not Repair."""
+        state = {"findings": [], "acceptance": [{"path": "t/test_ac.py", "criteria": ["AC-01"]}]}
+        data = dict(GOOD, findings=[], criteria=[{"id": "AC-01", "implemented": True, "test_proves_it": False,
+                                                  "reason": "it never opens the file"}])
+        review.merge(state, data, False)
+        self.assertEqual(state["findings"][0]["file"], "t/test_ac.py")
+        self.assertTrue(review._locked(state, state["findings"][0]))
+
+    def test_a_finding_on_an_acceptance_test_is_not_out_of_scope(self):
+        f = dict(finding(1, level="medium"), file="t/AcceptanceTest.java")
+        state = {"findings": [f], "acceptance": [{"path": "t/AcceptanceTest.java"}], "review_repairs": []}
+        review.merge(state, {"answers": [{"number": 1, "still_open": True, "reason": "r", "out_of_scope": True}],
+                             "findings": []}, True)
+        self.assertNotIn("out_of_scope", f)
+        self.assertEqual(review.scope_lines(state), [])
+
+
+if __name__ == "__main__":
+    unittest.main()

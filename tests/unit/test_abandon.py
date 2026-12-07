@@ -1,0 +1,126 @@
+"""abandon and second-start (SPEC sections 6.9 and 8)."""
+import json
+import os
+import time
+import unittest
+
+from clihelp import Project
+from test_cli import INTENT
+
+ABANDON = ["Yes", "No"]
+SECOND = ["Continue the run hello", "Abandon it and start the new one", "Stop"]
+
+
+def out(result):
+    assert result.returncode == 0, result.stdout + result.stderr
+    return json.loads(result.stdout)
+
+
+class Base(unittest.TestCase):
+    def setUp(self):
+        self.p = Project()
+        self.p.write("Makefile", "test:\n\t@sleep 30\n")
+        out(self.p.run("start", "--stdin", stdin="hello"))
+        self.p.next()
+        self.p.write(".temper/specs/hello/intent.md", INTENT)
+        self.assertEqual(self.p.run("agent-done", "intent").returncode, 0)
+        self.approval = self.p.next()
+
+    def tearDown(self):
+        self.p.remove()
+
+    def start(self, text):
+        return out(self.p.run("start", "--stdin", stdin=text))
+
+    def answer(self, qid, n):
+        result = self.p.run("answer", qid, str(n))
+        self.assertEqual(result.returncode, 0, result.stdout)
+
+
+class Abandon(Base):
+    def test_abandon_asks(self):
+        got = self.start("abandon")
+        self.assertEqual(got["action"], "ask")
+        self.assertEqual(got["ask"]["id"], "abandon")
+        self.assertEqual(got["ask"]["question"], "Abandon the run hello? Its commits, its branch and its files stay.")
+        self.assertEqual([o["label"] for o in got["ask"]["options"]], ABANDON)
+
+    def test_abandon(self):
+        self.start("abandon")
+        self.answer("abandon", 1)
+        got = self.p.next()
+        self.assertEqual(got["action"], "done")
+        self.assertIn("abandoned", got["show"])
+        for rel in ("state.json", "lock", "gates.json", "ledger.jsonl", "baseline.json"):
+            self.assertFalse(os.path.exists(self.p.file(".temper/" + rel)), rel)
+        self.assertTrue(os.path.exists(self.p.file(".temper/specs/hello/intent.md")))
+        self.assertEqual(self.p.next()["action"], "done")
+        self.assertEqual(self.start("other")["action"], "agent")
+
+    def test_abandon_stops_a_baseline_that_runs(self):
+        with open(self.p.file(".temper/baseline.json")) as f:
+            pid = None
+            for _ in range(50):
+                f.seek(0)
+                pid = json.load(f).get("pid")
+                if pid:
+                    break
+                time.sleep(0.1)
+        self.assertTrue(pid)
+        self.start("abandon")
+        self.answer("abandon", 1)
+        self.p.next()
+        time.sleep(0.3)
+        self.assertRaises(ProcessLookupError, os.kill, pid, 0)
+
+    def test_no_continues_the_run_at_its_question(self):
+        self.start("abandon")
+        self.answer("abandon", 2)
+        self.assertEqual(self.p.next()["ask"], self.approval["ask"])
+        self.assertTrue(os.path.exists(self.p.file(".temper/state.json")))
+
+    def test_the_question_that_waits_is_abandon(self):
+        self.start("abandon")
+        self.assertNotEqual(self.p.run("answer", "approval-1", "1").returncode, 0)
+        self.assertEqual(self.p.next()["ask"]["id"], "abandon")
+        self.assertIn("the question abandon", self.start("status")["show"])
+
+
+class SecondStart(Base):
+    def test_second_start(self):
+        got = self.start("Add a goodbye")
+        self.assertEqual(got["ask"]["id"], "second-start")
+        self.assertEqual([o["label"] for o in got["ask"]["options"]], SECOND)
+        self.assertEqual(self.p.next(), got)
+
+    def test_continue(self):
+        self.start("Add a goodbye")
+        self.answer("second-start", 1)
+        self.assertEqual(self.p.next()["ask"], self.approval["ask"])
+
+    def test_abandon_it_and_start_the_new_one(self):
+        self.start("Add a goodbye")
+        self.answer("second-start", 2)
+        got = self.p.next()
+        self.assertEqual(got, {"show": "The run hello is abandoned. Its commits, its branch and its files stay.",
+                               "action": "show"})
+        got = self.p.next()
+        self.assertEqual(got["action"], "agent")
+        self.assertIn(".temper/specs/add-a-goodbye/intent.md", got["agent"]["prompt"])
+        with open(self.p.file(".temper/state.json")) as f:
+            self.assertEqual(json.load(f)["slug"], "add-a-goodbye")
+        self.assertTrue(os.path.exists(self.p.file(".temper/specs/hello/intent.md")))
+
+    def test_stop(self):
+        self.start("Add a goodbye")
+        self.answer("second-start", 3)
+        self.assertEqual(self.p.next()["action"], "done")
+        self.assertEqual(self.p.next()["ask"], self.approval["ask"])
+
+    def test_a_waiting_question_is_not_replaced(self):
+        self.start("Add a goodbye")
+        self.assertEqual(self.start("abandon")["ask"]["id"], "second-start")
+
+
+if __name__ == "__main__":
+    unittest.main()

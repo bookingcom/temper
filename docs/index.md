@@ -1,0 +1,34 @@
+# Temper
+
+**Temper makes AI-written code earn its merge: tests that fail first, an independent review, and checks that a
+script judges from recorded evidence, with your approval of the intent, the plan and the result.**
+
+Temper is a plugin for Claude Code. You type what you want. Agents write the intent, the plan, the tests and
+the code. A script runs each test and each check, and decides each next step. You decide three times: the
+intent, the plan and the result.
+
+## Install
+
+In Claude Code: `/plugin marketplace add bookingcom/temper`, then `/plugin install temper`.
+
+Then: `/temper:temper "<what you want>"`, `/temper:temper lite "<a small change>"` or `/temper:fix "<a bug>"`.
+
+## Why Temper
+
+- **The script decides.** A model never passes a check. Each test run that counts is run by the script, and
+  is in the ledger of the run.
+- **You see each step.** A summary with a fixed form after each stage. Each finding, each repair and each
+  decision of yours is shown, and is in the report.
+- **Tests first.** The acceptance tests come from the intent only, before the code. Each task has a test that
+  fails, then passes.
+- **Nothing changes before your approval.** A hook holds each write to a project file until you approve the
+  plan. A git hook refuses a commit while a check failed.
+- **Git only.** Local commits on a branch. Nothing is pushed without your click.
+
+## Read more
+
+- [Getting started](getting-started.md): install, the first run, the words, the config.
+- [The flow of a run](flow.md): the stages, the routes and each question.
+- `plugin/README.md` in the repository: what Temper runs and changes on your computer.
+
+License: Apache 2.0. Copyright Booking.com.

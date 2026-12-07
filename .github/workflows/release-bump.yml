@@ -1,0 +1,48 @@
+# A release with no pull request of a feature: started by hand with the new version. It sets the version in
+# plugin.json, makes the section of the version in CHANGELOG.md from the lines under "Unreleased", and pushes
+# the branch release/<version>. Open a pull request from that branch; after the merge, push the tag v<version>.
+name: release-bump
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "The new version, 0.y.z"
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  bump:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.9"
+      - name: The version and the changelog
+        run: |
+          python3 - "${{ inputs.version }}" <<'PY'
+          import datetime, json, re, sys
+          version = sys.argv[1]
+          if not re.match(r"^0\.\d+\.\d+$", version):
+              sys.exit("The version %s is not of the form 0.y.z." % version)
+          path = "plugin/.claude-plugin/plugin.json"
+          data = json.load(open(path))
+          data["version"] = version
+          open(path, "w").write(json.dumps(data, indent=2) + "\n")
+          text = open("CHANGELOG.md", encoding="utf-8").read()
+          if "## Unreleased\n" not in text:
+              sys.exit("CHANGELOG.md has no section ## Unreleased.")
+          today = datetime.date.today().isoformat()
+          text = text.replace("## Unreleased\n", "## Unreleased\n\n## %s (%s)\n" % (version, today), 1)
+          open("CHANGELOG.md", "w", encoding="utf-8").write(text)
+          PY
+      - name: The branch release/<version>
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -b "release/${{ inputs.version }}"
+          git commit -am "Release ${{ inputs.version }}"
+          git push origin "release/${{ inputs.version }}"

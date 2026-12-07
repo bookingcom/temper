@@ -1,0 +1,83 @@
+# Getting started with Temper
+
+## What you need
+
+- Claude Code.
+- `python3` 3.9 or later, and `git`.
+- macOS or Linux. Windows is not supported in 0.1.0.
+- A git repository with a test command (`npm test`, `mvn -q test`, `./gradlew test`, `python3 -m pytest -q`,
+  `make test`, or a command that you set).
+
+## Install
+
+In Claude Code, type `/plugin marketplace add bookingcom/temper`, then `/plugin install temper`. Then start
+Claude Code again, so that it loads the hooks of the plugin.
+
+## Your first run
+
+1. Open Claude Code in the root of your repository. Commit or stash your changes.
+2. Optional: type `/temper:temper init`. It installs the commit gate and writes the config template
+   `.claude/temper.config.yaml`. Temper also installs the gate at the approval that lifts the hold.
+3. Type `/temper:temper "<what you want>"`, for example `/temper:temper "lock an account after five failed
+   logins"`.
+4. Temper runs the tests of your project in the background, and the intent agent writes `intent.md`. Answer
+   its open questions, then read the summary and approve the intent.
+5. The plan agent writes `plan.md`. Read the flow in the summary. Approve it on a new branch or on the current
+   branch. From here, Temper writes project files and makes local commits. Nothing is pushed.
+6. Temper builds the change group after group, then reviews it and runs your checks. A finding that blocks
+   asks you first.
+7. At approval 3, read the summary and `report.md`. Choose "Finish" or "Finish and push".
+
+A small change: `/temper:temper lite "<what you want>"` (no plan). A bug: `/temper:fix "<the bug>"`.
+
+## The words
+
+A word counts when it is the first word and nothing follows it. Each other text is a request.
+
+| Type this | What it does |
+|---|---|
+| `/temper:temper` (no text) | Continues the saved run at its question |
+| `/temper:temper status` | The stage, the question that waits, the last summary |
+| `/temper:temper report` | `report.md` of the run, or what it holds so far |
+| `/temper:temper init` | Installs the commit gate and writes the config template |
+| `/temper:temper init --remove` | Removes the commit gate |
+| `/temper:temper abandon` | Ends the run. Its commits, its branch and its files stay |
+| `/temper:temper lite "<feature>"` | A run with no plan |
+| `/temper:fix "<bug>"` | A bug run. With no text, it continues the saved run |
+
+## The config
+
+The file `.claude/temper.config.yaml` has five keys. Each key that is not there has its default.
+
+```yaml
+packs: [tdd, security]
+review.block-on: [critical, high]
+autonomy.park-on-touch: ["**/auth/**", "**/payment/**"]
+check.commands:
+  test: mvn -q test
+  coverage: mvn -q verify
+  lint: <the lint command of the project>
+  security: <the security scan of the project>
+check.env:
+  JAVA_HOME: /opt/jdk-21
+  PATH: /opt/jdk-21/bin:$PATH
+```
+
+- `packs`: the rules that the agents read. The packs are `tdd`, `security`, `quality`, `git`, `api-design`,
+  `performance` and `architecture`. The default is `[tdd, security]`.
+- `review.block-on`: the levels of a finding of Review that stop the run until you repair or accept it. The
+  default is `[critical, high]`.
+- `autonomy.park-on-touch`: paths where Temper does no repair by rule and asks you first. The default is empty.
+- `check.commands`: the commands that Check runs. When `test` is not set, Temper finds it from the root of the
+  project. Set it when the build file is not in the root. The other three are not measured when they are not
+  set.
+- `check.env`: the variables that Temper sets for each command of your project that it runs. A `$NAME` in a
+  value is your own variable.
+
+An unknown key or a value of the wrong form stops Temper with one clear line.
+
+## What Temper does not do
+
+Temper is not a sandbox. A shell command can still write a file, and the main conversation is a model. The
+write hold and the commit gate stop the result of a wrong step. Read "What Temper runs and changes" in
+`plugin/README.md`.

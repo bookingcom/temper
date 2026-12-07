@@ -1,0 +1,75 @@
+"""finish.py: the flow of Finish gives each stage the same time as its summary (SPEC 6.8; the owner, 2026-12-04)."""
+import os
+import shutil
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
+                                "plugin", "scripts"))
+from temper_lib import finish, store, words  # noqa: E402
+
+
+def t(event, epoch):
+    return {"event": event, "epoch": epoch, "at": "2026-12-04T10:00:00+0100"}
+
+
+class Flow(unittest.TestCase):
+    def setUp(self):
+        self.root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.root)
+
+    def test_a_stage_has_the_time_of_its_summary_not_only_of_its_agents(self):
+        state = {"slug": "x", "route": "bug", "findings": [], "answers": [],
+                 "agents": [{"stage": "rca", "seconds": 25}, {"stage": "fix", "seconds": 16},
+                            {"stage": "review", "seconds": 8}],
+                 "times": [t("rca-start", 0), t("rca-done", 40), t("fix-start", 100), t("fix-done", 130),
+                           t("review-start", 200), t("review-done", 210), t("review-start", 300),
+                           t("review-done", 311), t("check-start", 400), t("check-done", 401)]}
+        times = {stage: seconds for stage, _, seconds in finish.flow(self.root, state)}
+        self.assertEqual(times["Root cause"], 40)
+        self.assertEqual(times["Fix"], 30)
+        self.assertEqual(times["Review"], 21)
+        self.assertEqual(times["Check"], 1)
+
+    def test_a_stage_leaves_out_the_waits_for_an_answer(self):
+        """SPEC 6.8 (the owner, 2026-12-07): a Stop does not end the wait; the run waits until the next answer."""
+        state = {"times": [t("start", 0), t("build-start", 0), t("asked build-failed", 100),
+                           t("answer build-failed", 160), t("asked build-failed", 200), t("stopped build-failed", 210),
+                           t("asked build-failed", 3800), t("answer build-failed", 3830), t("build-done", 3900)]}
+        self.assertEqual(store.waits(state, 4000), [(100, 160), (200, 3830)])
+        self.assertEqual(store.stage_seconds(state, "build"), 3900 - 60 - 3630)
+        self.assertEqual(words.seconds(state, 4000), (4000 - 3690, 3690))
+
+    def test_the_total_line(self):
+        """SPEC 6.8 (the owner, 2026-12-07): the last line of Flow is the total time of the run."""
+        state = {"slug": "x", "route": "bug", "findings": [], "answers": [], "agents": [],
+                 "times": [t("start", 0), t("rca-start", 0), t("rca-done", 60), t("asked approval-1", 60),
+                           t("answer approval-1", 300), t("check-start", 400), t("check-done", 540)]}
+        rows = finish.flow(self.root, state, end=540)
+        self.assertEqual(rows[-1], ("Total", "9 min: Temper worked 5 min, you answered in 4 min", None))
+
+
+
+class Push(unittest.TestCase):
+    """SPEC 6.8 (the owner, 2026-12-07): the row Push has where it went and the links; Next gives the merge link."""
+
+    def test_the_lines_of_a_push(self):
+        output = ("remote: \nremote: To create a merge request for b, visit:        \n"
+                  "remote:   https://host.example/g/p/-/merge_requests/new?merge_request%5Bsource_branch%5D=b   \n"
+                  "remote: \nTo https://host.example/g/p.git\n * [new branch]      b -> b\n"
+                  "branch 'b' set up to track 'origin/b'.")
+        lines = finish.pushed_lines("b", output)
+        self.assertEqual(lines.splitlines(), [
+            "pushed to origin/b", "https://host.example/g/p/-/merge_requests/new?merge_request%5Bsource_branch%5D=b"])
+        self.assertEqual(finish.merge_link({"push_result": lines}), lines.splitlines()[1])
+        self.assertEqual(finish.pushed_lines("b", "Everything up-to-date"), "pushed to origin/b")
+        self.assertIsNone(finish.merge_link({"push_result": "pushed to origin/b"}))
+
+    def test_the_questions_to_confirm(self):
+        state = {"confirm": [{"question": "Is it the same base?", "took": "Yes"}]}
+        self.assertEqual(finish.confirm_lines(state), ["Is it the same base? (the run took: Yes)"])
+
+
+if __name__ == "__main__":
+    unittest.main()

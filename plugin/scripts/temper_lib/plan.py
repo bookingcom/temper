@@ -1,0 +1,320 @@
+"""plan.md: its groups, tasks and scenarios, and the four checks of Plan (SPEC section 6.3)."""
+import re
+import textwrap
+
+from temper_lib.intent import section, without_section
+
+ROW_TASKS = "each task has files and a test command"
+ROW_CRITERIA = "each criterion has a scenario and a group"
+ROW_FILES = "each file is in one group"
+ROW_CHECK = "each group has a check command"
+ROWS = (ROW_TASKS, ROW_CRITERIA, ROW_FILES, ROW_CHECK)
+SECTIONS = ("Request", "Groups", "Scenarios")
+OPTIONAL = ("Design", "Other repositories", "Sources")
+BY_HAND = "by hand"
+
+GROUP = re.compile(r"^###\s+(G\d+)\s*[:.]?\s*(.*)$")
+TASK = re.compile(r"^####\s+(T\d+)\s*[:.]?\s*(.*)$")
+CRITERION = re.compile(r"^###\s+(AC-\d+)\b(.*)$")
+SCENARIO = re.compile(r"^-\s+(S\d+)\s*[:.]?\s*(.*)$")
+FIELD = re.compile(r"^\s*-\s+(Files|Check|Test|Then|Guard|Removes)\s*:\s*(.*)$", re.I)
+
+
+def _command(text):
+    text = text.strip()
+    if len(text) >= 2 and text[0] == text[-1] == "`":
+        text = text[1:-1].strip()
+    return text
+
+
+def _paths(text):
+    quoted = re.findall(r"`([^`]+)`", text)
+    found = quoted if quoted else [p.strip() for p in text.split(",")]
+    return [p.strip() for p in found if p.strip()]
+
+
+def parse(text):
+    """{"groups": [{id, title, files, check, tasks: [{id, title, files, test, guard, removes}]}],
+    "criteria": {AC id: {"group": G id or None, "scenarios": [{id, name, then, test}]}}}"""
+    groups, criteria = [], {}
+    group = task = None
+    for line in section(text or "", "Groups") or []:
+        match = GROUP.match(line)
+        if match:
+            group = {"id": match.group(1), "title": match.group(2).strip(), "files": [], "check": None,
+                     "tasks": []}
+            groups.append(group)
+            task = None
+            continue
+        match = TASK.match(line)
+        if match and group is not None:
+            task = {"id": match.group(1), "title": match.group(2).strip(), "files": [], "test": None,
+                    "guard": None, "removes": []}
+            group["tasks"].append(task)
+            continue
+        match = FIELD.match(line)
+        if not match or group is None:
+            continue
+        name, value = match.group(1).lower(), match.group(2)
+        owner = task if task is not None else group
+        if name == "files":
+            owner["files"] = _paths(value)
+        elif name == "test" and task is not None:
+            task["test"] = _command(value) or None
+        elif name == "check" and task is None:
+            group["check"] = _command(value) or None
+        elif name == "guard" and task is not None:
+            task["guard"] = value.strip() or None
+        elif name == "removes" and task is not None:
+            task["removes"] = _paths(value)
+    current = scenario = None
+    for line in section(text or "", "Scenarios") or []:
+        match = CRITERION.match(line)
+        if match:
+            named = re.search(r"\b(G\d+)\b", match.group(2))
+            current = criteria.setdefault(match.group(1), {"group": None, "scenarios": []})
+            current["group"] = named.group(1) if named else None
+            scenario = None
+            continue
+        match = SCENARIO.match(line)
+        if match and current is not None:
+            scenario = {"id": match.group(1), "name": match.group(2).strip(), "then": None, "test": None}
+            current["scenarios"].append(scenario)
+            continue
+        match = FIELD.match(line)
+        if match and scenario is not None and match.group(1).lower() in ("then", "test"):
+            scenario[match.group(1).lower()] = _command(match.group(2)) or None
+    return {"groups": groups, "criteria": criteria}
+
+
+def files(found):
+    """Each file of the groups, in the order of the plan, one time."""
+    out = []
+    for group in found["groups"]:
+        out += [f for f in group["files"] if f not in out]
+    return out
+
+
+def tasks(found):
+    return [t for g in found["groups"] for t in g["tasks"]]
+
+
+def removed(found):
+    """Each file that a task of the plan removes (its line `- Removes:`), in the order of the plan."""
+    out = []
+    for t in tasks(found):
+        out += [p for p in t.get("removes") or [] if p not in out]
+    return out
+
+
+def form_problems(text):
+    """What `agent-done plan` needs: the file, its sections, and groups, tasks and scenarios it can read."""
+    if text is None:
+        return ["plan.md does not exist"]
+    out = []
+    missing = [s for s in SECTIONS if section(text, s) is None]
+    if missing:
+        out.append("plan.md has no section: %s" % ", ".join(missing))
+    found = parse(text)
+    if not found["groups"]:
+        out.append("plan.md has no group (### G1: <title>)")
+    for group in found["groups"]:
+        if not group["tasks"]:
+            out.append("%s has no task (#### T1: <title>)" % group["id"])
+    if section(text, "Scenarios") is not None and not any(c["scenarios"] for c in found["criteria"].values()):
+        out.append("plan.md has no scenario (### AC-01: completed by G<n>, then - S1: <name>)")
+    return out
+
+
+def problems(found, criteria, entries=()):
+    """The failed rows: [(row, reason)]. criteria: [(id, validation)] of intent.md; entries: its entry points,
+    [(name, file, new)]: the file of each new one is in a group (6.3)."""
+    out = []
+    files = {path for g in found["groups"] for path in g["files"]}
+    for name, path, new in entries:
+        if new and path and path not in files:
+            out.append((ROW_FILES, "the new entry point %s of the intent is in %s, a file that is in no group"
+                        % (name, path)))
+    for group in found["groups"]:
+        for task in group["tasks"]:
+            if not task["files"]:
+                out.append((ROW_TASKS, "%s has no files (- Files: ...)" % task["id"]))
+            if not task["test"]:
+                out.append((ROW_TASKS, "%s has no test command (- Test: ...)" % task["id"]))
+            for path in task["files"]:
+                if path not in group["files"]:
+                    out.append((ROW_TASKS, "%s names %s, a file that is not a file of its group %s"
+                                % (task["id"], path, group["id"])))
+            for path in task.get("removes") or []:
+                if path not in task["files"]:
+                    out.append((ROW_TASKS, "%s removes %s, a file that is not a file of the task (- Files: ...)"
+                                % (task["id"], path)))
+            if task.get("removes") and task["guard"]:
+                out.append((ROW_TASKS, "%s is a guard task, so it writes no code and cannot remove %s: make it a "
+                            "task with a red run and a green run, with no line - Guard:"
+                            % (task["id"], ", ".join(task["removes"]))))
+        if not group["check"]:
+            out.append((ROW_CHECK, "%s has no check command (- Check: ...)" % group["id"]))
+    groups = [g["id"] for g in found["groups"]]
+    for ident, validation in criteria:
+        entry = found["criteria"].get(ident)
+        if entry is None or not entry["scenarios"]:
+            out.append((ROW_CRITERIA, "%s has no scenario (### %s: completed by G<n>)" % (ident, ident)))
+            continue
+        if entry["group"] not in groups:
+            out.append((ROW_CRITERIA, "%s names no group of the plan that completes it" % ident))
+        for s in entry["scenarios"]:
+            if not s["then"]:
+                out.append((ROW_CRITERIA, "%s %s has no then line (- Then: ...)" % (ident, s["id"])))
+            if validation == BY_HAND and (s["test"] or "").lower() != BY_HAND:
+                out.append((ROW_CRITERIA, "%s %s is a criterion by hand: its test line is 'by hand'"
+                            % (ident, s["id"])))
+            elif validation != BY_HAND and (not s["test"] or s["test"].lower() == BY_HAND):
+                out.append((ROW_CRITERIA, "%s %s has no test command (- Test: ...)" % (ident, s["id"])))
+    known = [i for i, _ in criteria]
+    for ident in found["criteria"]:
+        if ident not in known:
+            out.append((ROW_CRITERIA, "%s is not a criterion of intent.md" % ident))
+    seen = {}
+    for group in found["groups"]:
+        for path in group["files"]:
+            seen.setdefault(path, [])
+            if group["id"] not in seen[path]:
+                seen[path].append(group["id"])
+    for path, owners in seen.items():
+        if len(owners) > 1:
+            out.append((ROW_FILES, "%s is in more than one group: %s" % (path, ", ".join(owners))))
+    return out
+
+
+def rows(found, criteria, entries=()):
+    failed = {row for row, _ in problems(found, criteria, entries)}
+    return [("fail" if row in failed else "pass", row) for row in ROWS]
+
+
+def missing(text):
+    """The lines `- missing: <what> - needed for: <why>` of Sources, as `<what> (needed for: <why>)`."""
+    out = []
+    for line in section(text or "", "Sources") or []:
+        match = re.match(r"^-\s+missing:\s*(.*?)(?:\s+-\s+needed for:\s*(.*))?$", line.strip(), re.I)
+        if match:
+            out.append(match.group(1).strip() + (" (needed for: %s)" % match.group(2).strip() if match.group(2) else ""))
+    return out
+
+
+def completes(found):
+    """{group id: [criterion ids]}: the criteria that each group completes."""
+    out = dict((g["id"], []) for g in found["groups"])
+    for ident, entry in sorted(found["criteria"].items()):
+        if entry["group"] in out:
+            out[entry["group"]].append(ident)
+    return out
+
+
+def _plural(n, word):
+    return "%d %s" % (n, word if n == 1 else word + "s")
+
+
+def _wrap(text, width, first, rest):
+    return textwrap.wrap(text, width, initial_indent=first, subsequent_indent=rest, break_long_words=False,
+                         break_on_hyphens=False) or [first.rstrip()]
+
+
+def flow(found, width=60, most=4):
+    """The groups in sequence with arrows; below each, its tasks (title and number of files), its check command
+    and the criteria that it completes."""
+    done, lines = completes(found), []
+    groups = found["groups"]
+    for n, g in enumerate(groups):
+        bar = "   " if n == len(groups) - 1 else "\u2502  "
+        lines += _wrap("%s %s" % (g["id"], g["title"]), width, "", "   ")
+        for t in g["tasks"][:most]:
+            lines += _wrap("%s %s (%s%s)" % (t["id"], t["title"], _plural(len(t["files"]), "file"),
+                                             ", guard" if t.get("guard") else ""), width, bar, bar + "   ")
+        if len(g["tasks"]) > most:
+            lines.append(bar + "and %s" % _plural(len(g["tasks"]) - most, "more task"))
+        if g["check"]:
+            lines += _wrap("check: %s" % g["check"], width, bar, bar + "   ")
+        if done[g["id"]]:
+            lines += _wrap("completes %s" % ", ".join(done[g["id"]]), width, bar, bar + "   ")
+        if bar.strip():
+            lines.append("\u25bc")
+    return [line.rstrip() for line in lines]
+
+
+def proves(found):
+    scenarios = [s for c in found["criteria"].values() for s in c["scenarios"]]
+    by_hand = sum(1 for s in scenarios if (s["test"] or "").lower() == BY_HAND)
+    return "%s for %s, %d by hand" % (_plural(len(scenarios), "scenario"), _plural(len(found["criteria"]),
+                                                                                   "criterion").replace(
+        "criterions", "criteria"), by_hand)
+
+
+def design(text, most=2):
+    """The first items of the section Design, then how many more."""
+    items, takes = [], False  # an item that ends with ":" takes its nested items, so the row does not stop at ":"
+    for line in section(text or "", "Design") or []:
+        if line.startswith("- "):
+            items.append(line[2:].strip())
+            takes = items[-1].endswith(":")
+        elif takes and line.strip().startswith("- "):
+            items[-1] += ("" if items[-1].endswith(":") else ";") + " " + line.strip()[2:]
+    items = [i.rstrip(":") for i in items]
+    if not items:
+        items = [line.strip() for line in section(text or "", "Design") or [] if line.strip()][:1]
+    return items[:most] + (["and %d more in plan.md" % (len(items) - most)] if len(items) > most else [])
+
+
+def mermaid(found):
+    """The same flow as a Mermaid flowchart: a box for each group with its tasks, and the criteria."""
+    label = lambda t: t.replace('"', "'").replace("`", "")  # noqa: E731
+    lines = ["flowchart TD"]
+    groups = found["groups"]
+    for g in groups:
+        lines.append('  subgraph %s["%s %s"]' % (g["id"], g["id"], label(g["title"])))
+        lines += ['    %s["%s %s"]' % (t["id"], t["id"], label(t["title"])) for t in g["tasks"]]
+        lines.append("  end")
+    lines += ["  %s --> %s" % (a["id"], b["id"]) for a, b in zip(groups, groups[1:])]
+    for gid, crits in completes(found).items():
+        lines += ["  %s -.-> %s([%s])" % (gid, c.replace("-", ""), c) for c in crits]
+    return lines
+
+
+def with_overview(text, found):
+    """plan.md with the section Overview, drawn by the CLI, before the section Groups."""
+    text = without_section(text, "Overview")
+    block = "\n".join(["## Overview", "", "Temper drew this from the groups below.", "", "```text"]
+                      + flow(found, 100) + ["```", "", "```mermaid"] + mermaid(found) + ["```", "", ""])
+    at = text.find("\n## Groups")
+    return text + "\n" + block if at < 0 else text[:at + 1] + block + text[at + 1:]
+
+
+def _glob(pattern):
+    """A pattern of autonomy.park-on-touch as a regular expression: `**/` is zero or more folders, `**` is
+    anything, `*` is anything in one folder name, `?` is one character."""
+    out, i = "", 0
+    while i < len(pattern):
+        if pattern.startswith("**/", i):
+            out, i = out + "(?:.*/)?", i + 3
+        elif pattern.startswith("**", i):
+            out, i = out + ".*", i + 2
+        elif pattern[i] == "*":
+            out, i = out + "[^/]*", i + 1
+        elif pattern[i] == "?":
+            out, i = out + "[^/]", i + 1
+        else:
+            out, i = out + re.escape(pattern[i]), i + 1
+    return re.compile("^%s$" % out)
+
+
+def matches(path, patterns):
+    return any(_glob(p).match(path) for p in patterns)
+
+
+def parked(found, patterns):
+    """The files of the plan that match a path of autonomy.park-on-touch."""
+    return [f for f in files(found) if matches(f, patterns)]
+
+
+def set_status(text, status):
+    return re.sub(r"^- Status: .*$", "- Status: %s" % status, text, count=1, flags=re.M)

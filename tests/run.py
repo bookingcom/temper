@@ -1,0 +1,77 @@
+"""Run every test of Temper: python3 tests/run.py [--serial]
+
+The tests use the standard library only, and run on Python 3.9 or later. Each test runs in a process of its own,
+several at the same time: most of them wait on git, on the samples and on their baselines.
+With --serial, all the tests run in this process, one after the other.
+"""
+import os
+import subprocess
+import sys
+import time
+import unittest
+from concurrent.futures import ThreadPoolExecutor
+
+sys.dont_write_bytecode = True
+os.environ["PYTHONDONTWRITEBYTECODE"] = "1"
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+FOLDERS = ("unit", "plugin", "e2e")
+
+
+def suites():
+    loader = unittest.TestLoader()
+    for name in FOLDERS:
+        folder = os.path.join(HERE, name)
+        if os.path.isdir(folder):
+            yield folder, loader.discover(folder, pattern="test_*.py", top_level_dir=folder)
+
+
+def cases(suite):
+    for item in suite:
+        if isinstance(item, unittest.TestSuite):
+            for case in cases(item):
+                yield case
+        else:
+            yield item
+
+
+def serial():
+    suite = unittest.TestSuite(s for _, s in suites())
+    result = unittest.TextTestRunner(verbosity=1).run(suite)
+    return 0 if result.wasSuccessful() else 1
+
+
+def run_one(job):
+    folder, name = job
+    begin = time.time()
+    out = subprocess.run([sys.executable, "-m", "unittest", "-q", name], cwd=folder, capture_output=True,
+                         text=True, env=dict(os.environ, PYTHONDONTWRITEBYTECODE="1"))
+    return name, out.returncode, out.stderr + out.stdout, time.time() - begin
+
+
+def parallel():
+    jobs, count = [], 0
+    for folder, suite in suites():
+        for case in cases(suite):
+            if isinstance(case, unittest.loader._FailedTest):  # a module that does not import
+                jobs.append((folder, case.id().split(".", 1)[1]))
+                continue
+            count += 1
+            name = "%s.%s.%s" % (type(case).__module__, type(case).__name__, case._testMethodName)
+            if (folder, name) not in jobs:
+                jobs.append((folder, name))
+    begin, failed, times = time.time(), [], []
+    with ThreadPoolExecutor(max_workers=max(2, os.cpu_count() or 2)) as pool:
+        for name, code, output, seconds in pool.map(run_one, jobs):
+            times.append((seconds, name))
+            if code != 0:
+                failed.append(name)
+                print(output)
+    print("Ran %d tests in %d processes in %.0f s" % (count, len(jobs), time.time() - begin))
+    print("The slowest: %s" % ", ".join("%s %.0f s" % (n, t) for t, n in sorted(times, reverse=True)[:3]))
+    print("FAILED: %s" % ", ".join(failed) if failed else "OK")
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(serial() if "--serial" in sys.argv[1:] else parallel())

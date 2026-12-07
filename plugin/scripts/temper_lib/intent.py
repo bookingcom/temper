@@ -1,0 +1,290 @@
+"""intent.md: its sections, its checks and its open questions (SPEC section 6.2)."""
+import re
+
+SECTIONS = ("Summary", "Request", "Problem", "Users", "What exists today", "Entry points", "Acceptance criteria", "Scope", "Constraints",
+            "Assumptions", "Open questions", "Decisions", "Other repositories", "Complexity")
+ROW_SECTIONS = "each section exists"
+ROW_CRITERIA = "each criterion has an id and a validation"
+ROW_WHY = "each criterion has a Why"
+ROW_USERS = "each user has a chain"
+ROW_QUESTIONS = "no blocking question is left"
+ROWS = (ROW_SECTIONS, ROW_CRITERIA, ROW_WHY, ROW_USERS, ROW_QUESTIONS)
+CRITERION = re.compile(r"^- (AC-\d+)\b")
+OPTIONAL = ("Other repositories", "Business Outcome", "Source Traceability")
+SUMMARY = ("What:", "Who:", "Why:", "How:", "Done when:")
+SOURCE = re.compile(r"https?://|(?<![A-Za-z0-9])(?:[A-Z][A-Z0-9]*-[0-9]+|#[0-9]+)(?![A-Za-z0-9])")
+DEFERRED_LINES = ("Why the work can go on:", "Needed by:")
+LEVELS = ("unit test", "integration test", "end-to-end test", "by hand")
+VALIDATION = re.compile(r"\[(unit test|integration test|end-to-end test|by hand)\]", re.I)
+NO_TEST = re.compile(r"No test because:\s*(.*)$", re.I)
+MAX_QUESTIONS = 4
+
+
+def _spans(text):
+    """{heading: (first line, end line)} for each level 2 heading, as line numbers of text.splitlines()."""
+    lines = text.splitlines()
+    heads = [(i, line[3:].strip()) for i, line in enumerate(lines) if line.startswith("## ")]
+    spans = {}
+    for n, (i, name) in enumerate(heads):
+        end = heads[n + 1][0] if n + 1 < len(heads) else len(lines)
+        spans.setdefault(name, (i + 1, end))
+    return spans
+
+
+def section(text, name):
+    span = _spans(text).get(name)
+    if span is None:
+        return None
+    return text.splitlines()[span[0]:span[1]]
+
+
+def missing_sections(text):
+    spans = _spans(text)
+    return [s for s in SECTIONS if s not in spans and s not in OPTIONAL]
+
+
+def _items(lines):
+    """Top-level list items: (first line, [nested lines])."""
+    items = []
+    for line in lines or []:
+        if line.startswith("- "):
+            items.append([line[2:].strip(), []])
+        elif line.startswith((" ", "\t")) and line.strip() and items:
+            items[-1][1].append(line.strip())
+    return items
+
+
+def in_scope(text):
+    """The text of the item `- In scope: ...` of the section Scope, with its nested lines; None with no text."""
+    for head, nested in _items(section(text, "Scope")):
+        match = re.match(r"^In scope\s*:\s*(.*)$", head, re.I)
+        if match:
+            words = " ".join([match.group(1)] + nested).strip()
+            return words if words and not words.startswith("<") else None
+    return None
+
+
+def _validation(lines):
+    """(level, reason): the tag `[unit test]` ... `[by hand]` of the first line, and for `[by hand]` the text of
+    the line `No test because: ...`. (None, "") when there is no tag."""
+    found = VALIDATION.search(lines[0])
+    reason = ""
+    for line in lines:
+        match = NO_TEST.search(line)
+        if match:
+            reason = re.split(r"\s+Why:", match.group(1))[0].strip().rstrip(".")
+    return (found.group(1).lower() if found else None), reason
+
+
+def criteria(text):
+    """[(id, validation, reason)] for each item of Acceptance criteria; the id or the validation is None when
+    it has none; the reason is why a `by hand` criterion has no test."""
+    out = []
+    for head, nested in _items(section(text, "Acceptance criteria")):
+        match = CRITERION.match("- " + head)
+        level, reason = _validation([head] + nested)
+        out.append((match.group(1) if match else None, level, reason))
+    return out
+
+
+def criterion_words(text):
+    """[(id, validation, the words, required, reason)]: the words with no id, no [required] or [optional], no
+    source mark and no Why or Validation part."""
+    out = []
+    for (ident, validation, reason), (head, _) in zip(criteria(text),
+                                                      _items(section(text, "Acceptance criteria"))):
+        optional = "[optional]" in head
+        words = re.sub(r"^AC-\d+\s*((\[[^\]]*\])\s*)*[:.]?\s*", "", head)
+        words = re.split(r"\s+(?:Why|No test because):", words)[0].strip()
+        words = re.sub(r"\s*\((?:source|proposed)[^)]*\)", "", words).strip().rstrip(".")
+        out.append((ident, validation, words, not optional, reason))
+    return out
+
+
+def _questions(text):
+    """Each item of Open questions: its text, its ready answers (or its lines), and if it is deferred. An item
+    `- Q1: ...` of an older intent is a blocking question."""
+    out = []
+    for head, nested in _items(section(text, "Open questions")):
+        deferred = bool(re.match(r"^Deferred\s*:", head, re.I))
+        question = re.sub(r"^(?:Q\d+|Blocking|Deferred)\s*[:.]\s*", "", head, flags=re.I)
+        answers = [n[2:].strip() for n in nested if n.startswith("- ")]
+        out.append({"question": question, "answers": answers, "deferred": deferred})
+    return out
+
+
+def open_questions(text):
+    """The blocking questions: the CLI asks them (SPEC 6.2)."""
+    return [q for q in _questions(text) if not q["deferred"]]
+
+
+def deferred(text):
+    """The deferred questions: they stay in the intent, and nobody is asked."""
+    return [q for q in _questions(text) if q["deferred"]]
+
+
+ENTRY = re.compile(r"^(.*)\s+in\s+`?([^`\s()]+)`?\s*(?:\((new|existing)\b[^()]*(?:\([^()]*\)[^()]*)*\))?\s*$", re.I)
+
+
+def entry_points(text):
+    """[(name, file, new)] for each item of Entry points `- <name> in <file> (new | existing)` (SPEC 6.2); an item
+    with no file gives (the item, None, False)."""
+    out = []
+    for head, _ in _items(section(text, "Entry points")):
+        match = ENTRY.match(head)
+        if match:
+            out.append((match.group(1).strip().strip("`").strip(), match.group(2), (match.group(3) or "").lower() == "new"))
+        else:
+            out.append((head, None, False))
+    return out
+
+
+def problems(text):
+    """The failed rows that send the document back to its agent: [(row, reason)]."""
+    out = []
+    missing = missing_sections(text)
+    if missing:
+        out.append((ROW_SECTIONS, "intent.md has no section: %s" % ", ".join(missing)))
+    summary = [line.strip().lstrip("-* ").strip() for line in section(text, "Summary") or []]
+    if "Summary" not in missing:
+        for item in SUMMARY:
+            if not any(line.startswith(item) and line[len(item):].strip() for line in summary):
+                out.append((ROW_SECTIONS, "the section Summary has no item - %s" % item))
+    if "Entry points" not in missing:
+        points = entry_points(text)
+        if not points:
+            out.append((ROW_SECTIONS, "the section Entry points has no item: `- <name> in <file> (new | existing)`"))
+        for name, path, _ in points:
+            if path is None:
+                out.append((ROW_SECTIONS, "the entry point \"%s\" has no file: `- <name> in <file> (new | existing)`"
+                            % name))
+    if SOURCE.search(" ".join(section(text, "Request") or [])) and "Source Traceability" not in _spans(text):
+        out.append((ROW_SECTIONS, "the request names a ticket or a document, so intent.md needs the section "
+                                  "Source Traceability"))
+    elif None in complexity(text):
+        out.append((ROW_SECTIONS, "the section Complexity needs `- Level: simple` or `- Level: not simple`, "
+                                  "then `- Why: <the facts>`"))
+    found = criteria(text)
+    if not found:
+        out.append((ROW_CRITERIA, "Acceptance criteria has no criterion"))
+    for ident, validation, reason in found:
+        if ident is None:
+            out.append((ROW_CRITERIA, "a criterion has no id (AC-01, AC-02 ...)"))
+        elif validation is None:
+            out.append((ROW_CRITERIA, "%s has no validation tag after [required] or [optional]: [unit test], "
+                                      "[integration test], [end-to-end test] or [by hand]" % ident))
+        elif validation == "by hand" and not reason:
+            out.append((ROW_CRITERIA, "%s is [by hand], with no line \"No test because: <the reason>\"" % ident))
+    for (ident, _, _), (head, nested) in zip(found, _items(section(text, "Acceptance criteria"))):
+        if ident and "[required]" in head and re.search(r"\((?:source:\s*)?proposed\)", head):
+            out.append((ROW_CRITERIA, "%s is (proposed), so it is [optional], not [required]" % ident))
+        if ident and not re.search(r"Why:\s*\S", " ".join([head] + nested)):
+            out.append((ROW_WHY, "%s has no line `  - Why: <the outcome or the risk>`" % ident))
+    for head, _ in _items(section(text, "Users")):
+        if "->" not in head and "\u2192" not in head:
+            out.append((ROW_USERS, "the user \"%s\" has no chain: <who> -> <what they do> -> <what happens next>"
+                        % head))
+    if len(open_questions(text)) > MAX_QUESTIONS:
+        out.append((ROW_QUESTIONS, "intent.md has %d blocking questions; at most %d are allowed"
+                    % (len(open_questions(text)), MAX_QUESTIONS)))
+    for q in deferred(text):
+        for line in DEFERRED_LINES:
+            if not any(a.startswith(line) and a[len(line):].strip() for a in q["answers"]):
+                out.append((ROW_QUESTIONS, "the deferred question \"%s\" has no line `%s`" % (q["question"], line)))
+    for q in open_questions(text):
+        if not 2 <= len(q["answers"]) <= 3:
+            out.append((ROW_QUESTIONS, "the open question \"%s\" has %d ready answers, not two or three"
+                        % (q["question"], len(q["answers"]))))
+    return out
+
+
+def rows(text):
+    """The five check rows of Intent: [(result, row)]."""
+    failed = {row for row, _ in problems(text)}
+    if open_questions(text):
+        failed.add(ROW_QUESTIONS)
+    return [("fail" if row in failed else "pass", row) for row in ROWS]
+
+
+def decide(text, index, answer, date):
+    """Move the open question number index (from 0), with its answer, from Open questions to Decisions."""
+    lines = text.splitlines()
+    first, end = _spans(text)["Open questions"]
+    starts = [i for i in range(first, end) if lines[i].startswith("- ")
+              and not re.match(r"^- Deferred\s*:", lines[i], re.I)]
+    begin = starts[index]
+    stop = begin + 1
+    while stop < end and lines[stop].startswith((" ", "\t")) and lines[stop].strip():
+        stop += 1
+    question = open_questions(text)[index]["question"]
+    del lines[begin:stop]
+    first, end = first, end - (stop - begin)
+    if not any(lines[i].startswith("- ") for i in range(first, end)):
+        body = [i for i in range(first, end) if lines[i].strip()]
+        for i in reversed(body):
+            del lines[i]
+        lines.insert(first, "None.")
+    text = "\n".join(lines) + "\n"
+    lines = text.splitlines()
+    first, end = _spans(text)["Decisions"]
+    for i in range(first, end):
+        if lines[i].strip().rstrip(".").lower() == "none":
+            del lines[i]
+            end -= 1
+            break
+    last = max([i for i in range(first, end) if lines[i].strip()] or [first - 1])
+    lines.insert(last + 1, "- %s -> %s (the person, %s)" % (question, " ".join(answer.split()), date))
+    return "\n".join(lines) + "\n"
+
+
+def complexity(text):
+    """(simple or not simple, the reason after `Why:`); None for a part that is missing (SPEC 6.2)."""
+    word, why = None, None
+    for line in section(text, "Complexity") or []:
+        plain = line.strip().lstrip("-* ").strip()
+        if not plain:
+            continue
+        if plain.lower().startswith("why:"):
+            why = plain[4:].strip() or None
+            continue
+        if plain.lower().startswith("level:"):
+            plain = plain[6:].strip()
+        plain = plain.strip("*`").strip().lower().rstrip(".")
+        if word is None and plain in ("simple", "not simple"):
+            word = plain
+    return word, why
+
+
+def without_section(text, name):
+    """The text with the section name (its heading and its lines) removed."""
+    span = _spans(text).get(name)
+    if span is None:
+        return text
+    lines = text.splitlines()
+    del lines[span[0] - 1:span[1]]
+    return "\n".join(lines).rstrip("\n") + "\n"
+
+
+def set_header(text, author, created, request):
+    """The header of list items that the CLI writes: Request, Created (kept once it is there), Author, Ticket
+    (the first ticket key of the request, or none), Status (SPEC 6.2)."""
+    lines = text.splitlines()
+    first = next((i for i, line in enumerate(lines) if line.startswith("# ")), -1) + 1
+    end = next((i for i in range(first, len(lines)) if lines[i].startswith("## ")), len(lines))
+    old = {}
+    for line in lines[first:end]:
+        match = re.match(r"^- ([A-Za-z]+):\s*(.*)$", line)
+        if match:
+            old[match.group(1).lower()] = match.group(2).strip()
+    key = re.search(r"(?<![A-Za-z0-9])(?:[A-Z][A-Z0-9]*-[0-9]+|#[0-9]+)(?![A-Za-z0-9])", request)
+    head = ["- Request: %s" % old.get("request", request.splitlines()[0] if request.strip() else ""),
+            "- Created: %s" % (old["created"] if re.match(r"^\d{4}-\d\d-\d\d$", old.get("created", "")) else created),
+            "- Author: %s" % (author or old.get("author") or "unknown")]
+    if key:
+        head.append("- Ticket: %s" % key.group(0))
+    head.append("- Status: %s" % (old.get("status") or "draft"))
+    return "\n".join(lines[:first] + [""] + head + [""] + lines[end:]).rstrip("\n") + "\n"
+
+
+def set_status(text, status):
+    return re.sub(r"^- Status: .*$", "- Status: %s" % status, text, count=1, flags=re.M)

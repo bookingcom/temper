@@ -1,0 +1,322 @@
+"""intent.md: its sections, its checks and its open questions (SPEC section 6.2)."""
+import os
+import sys
+import unittest
+
+from clihelp import ROOT
+
+sys.path.insert(0, os.path.join(ROOT, "plugin", "scripts"))
+from temper_lib import intent  # noqa: E402
+
+GOOD = """# Intent: the quantity limit
+
+- Request: Limit the quantity
+- Date: 2026-11-29
+- Status: draft
+
+## Summary
+- What: a limit of 10 for one item in a cart.
+- Who: customers, and the support team that sees the errors.
+- Why: a script added 500 pens to one cart.
+- How: the cart refuses an add above 10 with a clear error.
+- Done when: an 11th unit fails, and the cart stays as it was.
+
+## Request
+Limit the quantity of one item to 10.
+
+## Problem
+A customer can add 500 of one item. Example: a script added 500 pens to one cart.
+
+## Users
+- A customer: adds items -> gets an error above 10
+
+## What exists today
+A Cart class.
+
+## Entry points
+- `Cart.add` in `cart/cart.py` (existing)
+
+## Acceptance criteria
+- AC-01 [required] [unit test]: to add an 11th unit fails with a clear error (source: the request)
+  - Why: the limit
+- AC-02 [optional] [by hand]: the error text is easy to read (source: ticket 12). Why: people read it. No test because: a person reads it
+
+## Scope
+- In scope: the cart.
+- Not in scope: a limit for each customer.
+- Must keep working: add, remove, total.
+
+## Constraints
+None.
+
+## Assumptions
+None.
+
+## Open questions
+- Q1: Is the limit for each item or for the whole cart?
+  - For each item
+  - For the whole cart
+- Q2: What does the error say?
+  - "At most 10 of one item"
+  - "Too many items"
+  - Each of the two texts
+
+## Decisions
+None.
+
+## Other repositories
+No code search tool is connected.
+
+## Complexity
+simple
+Why: one file and two criteria.
+"""
+
+D = "2026-11-29"
+ROWS = ["each section exists", "each criterion has an id and a validation", "each criterion has a Why",
+        "each user has a chain", "no blocking question is left"]
+
+
+def results(text):
+    return [(r, row) for r, row in intent.rows(text)]
+
+
+class IntentChecks(unittest.TestCase):
+    def test_each_row(self):
+        self.assertEqual([row for _, row in intent.rows(GOOD)], ROWS)
+        answered = intent.decide(intent.decide(GOOD, 0, "For each item", D), 0, "Too many items", D)
+        self.assertEqual([r for r, _ in intent.rows(answered)], ["pass"] * 5)
+
+    def test_a_missing_section_fails(self):
+        text = GOOD.replace("## Users\n- A customer: adds items -> gets an error above 10\n\n", "")
+        self.assertEqual(intent.missing_sections(text), ["Users"])
+        self.assertEqual(intent.rows(text)[0][0], "fail")
+
+    def test_other_repositories_is_a_section(self):
+        self.assertIn("Other repositories", intent.SECTIONS)
+        self.assertEqual(intent.missing_sections(GOOD), [])
+
+    def test_no_search_tool_is_not_a_fail(self):
+        text = GOOD.replace("## Other repositories\nNo code search tool is connected.\n\n", "")
+        self.assertNotIn("## Other repositories", text)
+        self.assertEqual(intent.missing_sections(text), [])
+        self.assertEqual(intent.problems(text), [])
+
+    def test_a_criterion_with_no_id_fails(self):
+        text = GOOD.replace("- AC-02 [optional] [by hand]: the error", "- the error")
+        self.assertEqual(intent.rows(text)[1][0], "fail")
+        self.assertIn("each criterion has an id and a validation", [p[0] for p in intent.problems(text)])
+
+    def test_a_criterion_with_no_validation_fails(self):
+        text = GOOD.replace("AC-01 [required] [unit test]", "AC-01 [required]")
+        self.assertEqual(intent.rows(text)[1][0], "fail")
+        self.assertIn("AC-01", " ".join(p[1] for p in intent.problems(text)))
+
+    def test_no_criterion_fails(self):
+        lines = GOOD.split("## Acceptance criteria\n")
+        text = lines[0] + "## Acceptance criteria\nNone.\n\n## Scope" + lines[1].split("## Scope", 1)[1]
+        self.assertEqual(intent.criteria(text), [])
+        self.assertEqual(intent.rows(text)[1][0], "fail")
+
+    def test_criteria(self):
+        self.assertEqual(intent.criteria(GOOD), [("AC-01", "unit test", ""),
+                                                 ("AC-02", "by hand", "a person reads it")])
+
+    def test_each_test_level_is_a_validation(self):
+        for level in ("unit test", "integration test", "end-to-end test"):
+            text = GOOD.replace("[unit test]", "[%s]" % level)
+            self.assertEqual(intent.criteria(text)[0][1], level)
+            self.assertEqual(intent.problems(text), [])
+
+    def test_test_alone_is_not_a_validation(self):
+        text = GOOD.replace("[unit test]", "[test]")
+        self.assertIn("AC-01 has no validation", " ".join(p[1] for p in intent.problems(text)))
+
+    def test_by_hand_needs_a_reason(self):
+        text = GOOD.replace(" No test because: a person reads it", "")
+        self.assertEqual([p[1] for p in intent.problems(text)],
+                         ['AC-02 is [by hand], with no line "No test because: <the reason>"'])
+
+    def test_the_reason_on_a_line_of_its_own(self):
+        text = GOOD.replace(" No test because: a person reads it", "\n  - No test because: a person reads it")
+        self.assertEqual(intent.criteria(text)[1], ("AC-02", "by hand", "a person reads it"))
+
+    def test_an_open_question_fails_the_last_row_but_is_not_a_problem(self):
+        self.assertEqual(intent.rows(GOOD)[-1][0], "fail")
+        self.assertEqual(intent.problems(GOOD), [])
+
+    def test_a_question_with_one_ready_answer_is_a_problem(self):
+        text = GOOD.replace("  - For the whole cart\n", "")
+        self.assertEqual([p[0] for p in intent.problems(text)], ["no blocking question is left"])
+
+    def test_a_question_with_four_ready_answers_is_a_problem(self):
+        text = GOOD.replace("  - Each of the two texts\n", "  - Each of the two texts\n  - No text\n")
+        self.assertEqual([p[0] for p in intent.problems(text)], ["no blocking question is left"])
+
+    def test_more_than_four_open_questions_is_a_problem(self):
+        extra = "".join("- Q%d: question %d?\n  - yes\n  - no\n" % (n, n) for n in (3, 4, 5))
+        text = GOOD.replace("\n## Decisions", extra + "\n## Decisions")
+        self.assertEqual(len(intent.open_questions(text)), 5)
+        self.assertEqual([p[0] for p in intent.problems(text)], ["no blocking question is left"])
+        four = GOOD.replace("\n## Decisions", extra.rsplit("- Q5", 1)[0] + "\n## Decisions")
+        self.assertEqual(intent.problems(four), [])
+
+    def test_the_words_of_each_criterion(self):
+        self.assertEqual(intent.criterion_words(GOOD),
+                         [("AC-01", "unit test", "to add an 11th unit fails with a clear error", True, ""),
+                          ("AC-02", "by hand", "the error text is easy to read", False, "a person reads it")])
+
+    def test_none_has_no_question(self):
+        text = GOOD.split("## Open questions")[0] + "## Open questions\nNone.\n\n## Decisions\nNone.\n"
+        self.assertEqual(intent.open_questions(text), [])
+
+    def test_size(self):
+        self.assertEqual(intent.complexity(GOOD), ("simple", "one file and two criteria."))
+        self.assertEqual(intent.complexity(GOOD.replace("\nsimple\n", "\nnot simple\n"))[0], "not simple")
+
+    def test_complexity_as_two_list_items(self):
+        text = GOOD.replace("## Complexity\nsimple\nWhy: one file and two criteria.\n",
+                            "## Complexity\n- Level: not simple\n- Why: two files and a new rule.\n")
+        self.assertEqual(intent.complexity(text), ("not simple", "two files and a new rule."))
+        self.assertEqual(intent.problems(text), [])
+
+    def test_complexity_needs_its_word_and_why(self):
+        rows = lambda text: [r for r, _ in intent.problems(text)]  # noqa: E731
+        self.assertEqual(rows(GOOD), [])
+        self.assertIn((intent.ROW_SECTIONS, "the section Complexity needs `- Level: simple` or `- Level: not simple`, "
+                                            "then `- Why: <the facts>`"),
+                      intent.problems(GOOD.replace("Why: one file", "One file")))
+        self.assertIn(intent.ROW_SECTIONS, rows(GOOD.replace("\nsimple\n", "\nsmall\n")))
+
+
+class OpenQuestions(unittest.TestCase):
+    def test_the_questions_and_their_ready_answers(self):
+        qs = intent.open_questions(GOOD)
+        self.assertEqual([q["question"] for q in qs],
+                         ["Is the limit for each item or for the whole cart?", "What does the error say?"])
+        self.assertEqual(qs[1]["answers"], ['"At most 10 of one item"', '"Too many items"', "Each of the two texts"])
+
+    def test_the_cli_moves_the_question_and_its_answer_to_decisions(self):
+        text = intent.decide(GOOD, 0, "For the whole cart", D)
+        self.assertNotIn("Is the limit for each item", "\n".join(intent.section(text, "Open questions")))
+        self.assertEqual(intent.section(text, "Decisions")[0],
+                         "- Is the limit for each item or for the whole cart? -> For the whole cart "
+                         "(the person, 2026-11-29)")
+        self.assertEqual([q["question"] for q in intent.open_questions(text)], ["What does the error say?"])
+        text = intent.decide(text, 0, "Too many items", D)
+        self.assertEqual(intent.section(text, "Open questions")[0], "None.")
+        self.assertEqual(len([l for l in intent.section(text, "Decisions") if l.startswith("- ")]), 2)
+        self.assertNotIn("None.", intent.section(text, "Decisions"))
+
+    def test_without_a_section(self):
+        text = intent.without_section(GOOD, "Complexity")
+        self.assertNotIn("## Complexity", text)
+        self.assertIn("## Other repositories\nNo code search tool is connected.\n", text)
+
+    def test_status(self):
+        self.assertIn("- Status: accepted\n", intent.set_status(GOOD, "accepted"))
+
+    def test_the_summary_needs_its_five_items(self):
+        text = GOOD.replace("- How: the cart refuses an add above 10 with a clear error.\n", "")
+        self.assertIn(("each section exists", "the section Summary has no item - How:"), intent.problems(text))
+        text = GOOD.replace("## Summary\n", "## Summary of it\n")
+        self.assertIn("Summary", intent.missing_sections(text))
+
+    def test_a_proposed_criterion_is_optional(self):
+        """Run D of step 11 (the owner, 2026-12-06): `(proposed)` with `[required]` fails."""
+        line = "- AC-01 [required] [unit test]: to add an 11th unit fails with a clear error (source: the request)"
+        reason = ("each criterion has an id and a validation", "AC-01 is (proposed), so it is [optional], not "
+                  "[required]")
+        for mark in ("(proposed)", "(source: proposed)"):
+            self.assertIn(reason, intent.problems(GOOD.replace(line, line.replace("(source: the request)", mark))))
+        ok = line.replace("[required]", "[optional]").replace("(source: the request)", "(proposed)")
+        self.assertEqual(intent.problems(GOOD.replace(line, ok)), [])
+
+    def test_the_entry_points(self):
+        """SPEC 6.2 (the owner, 2026-12-07): each function, class, command or endpoint that a caller uses."""
+        self.assertEqual(intent.entry_points(GOOD), [("Cart.add", "cart/cart.py", False)])
+        text = GOOD.replace("- `Cart.add` in `cart/cart.py` (existing)",
+                            "- `save_cart(cart, customer_id, folder)` in `cart/store.py` (new)\n"
+                            "- `Cart.add` in `cart/cart.py` (existing)")
+        self.assertEqual(intent.entry_points(text), [("save_cart(cart, customer_id, folder)", "cart/store.py", True),
+                                                     ("Cart.add", "cart/cart.py", False)])
+        empty = GOOD.replace("- `Cart.add` in `cart/cart.py` (existing)\n", "None.\n")
+        self.assertIn(("each section exists", "the section Entry points has no item: `- <name> in <file> (new | "
+                       "existing)`"), intent.problems(empty))
+        no_file = GOOD.replace("- `Cart.add` in `cart/cart.py` (existing)", "- `Cart.add` (existing)")
+        self.assertIn(("each section exists", "the entry point \"`Cart.add` (existing)\" has no file: `- <name> in "
+                       "<file> (new | existing)`"), intent.problems(no_file))
+
+    def test_a_criterion_with_no_why_fails(self):
+        text = GOOD.replace("  - Why: the limit\n", "")
+        self.assertIn(("each criterion has a Why", "AC-01 has no line `  - Why: <the outcome or the risk>`"),
+                      intent.problems(text))
+
+    def test_a_user_with_no_chain_fails(self):
+        text = GOOD.replace("- A customer: adds items -> gets an error above 10", "- A customer: benefits")
+        self.assertIn(("each user has a chain", "the user \"A customer: benefits\" has no chain: "
+                       "<who> -> <what they do> -> <what happens next>"), intent.problems(text))
+
+    def test_only_a_blocking_question_is_asked(self):
+        text = GOOD.replace("- Q1: Is the limit", "- Blocking: Is the limit").replace(
+            """- Q2: What does the error say?
+  - "At most 10 of one item"
+  - "Too many items"
+  - Each of the two texts""", """- Deferred: Does the limit change for business customers?
+  - Why the work can go on: the cart has no business customers today.
+  - Needed by: the first business customer.""")
+        self.assertEqual([q["question"] for q in intent.open_questions(text)],
+                         ["Is the limit for each item or for the whole cart?"])
+        self.assertEqual([q["question"] for q in intent.deferred(text)],
+                         ["Does the limit change for business customers?"])
+        answered = intent.decide(text, 0, "For each item", D)
+        self.assertEqual([r for r, _ in intent.rows(answered)], ["pass"] * 5)
+        self.assertIn("- Deferred: Does the limit change for business customers?", answered)
+        self.assertIn("- Is the limit for each item or for the whole cart? -> For each item (the person, %s)" % D,
+                      answered)
+
+    def test_a_deferred_question_needs_why_and_needed_by(self):
+        text = intent.decide(intent.decide(GOOD, 0, "a", D), 0, "b", D).replace(
+            "## Open questions\nNone.", "## Open questions\n- Deferred: Who owns the limit?\n  - Needed by: May.")
+        self.assertIn(("no blocking question is left", "the deferred question \"Who owns the limit?\" has no line "
+                       "`Why the work can go on:`"), intent.problems(text))
+
+    def test_source_traceability_when_the_request_names_a_ticket_or_a_url(self):
+        answered = intent.decide(intent.decide(GOOD, 0, "a", D), 0, "b", D)
+        for request in ("Limit the quantity, as in ABC-123.", "See https://example.com/doc for the limit."):
+            text = answered.replace("Limit the quantity of one item to 10.", request)
+            self.assertIn(("each section exists", "the request names a ticket or a document, so intent.md needs "
+                           "the section Source Traceability"), intent.problems(text))
+            text += "\n## Source Traceability\n- Problem: the ticket, its description.\n"
+            self.assertEqual(intent.problems(text), [])
+
+    def test_the_cli_writes_the_header(self):
+        text = intent.set_header(GOOD, "Ana Lee <ana@example.com>", "2026-12-04", "Limit, as in ABC-123 and #7")
+        self.assertTrue(text.startswith("# Intent: the quantity limit\n\n- Request: Limit the quantity\n"
+                                        "- Created: 2026-12-04\n- Author: Ana Lee <ana@example.com>\n"
+                                        "- Ticket: ABC-123\n- Status: draft\n\n## Summary\n"), text)
+        again = intent.set_header(text, "Ana Lee <ana@example.com>", "2026-12-05", "no key here")
+        self.assertIn("- Created: 2026-12-04\n- Author: Ana Lee <ana@example.com>\n- Status: draft\n", again)
+        self.assertNotIn("- Date:", again)
+        placeholder = text.replace("- Created: 2026-12-04", "- Created: <the CLI writes it>")
+        self.assertIn("- Created: 2026-12-06\n", intent.set_header(placeholder, None, "2026-12-06", "x"))
+
+
+
+class EntryNote(unittest.TestCase):
+    def test_a_note_after_new_or_existing(self):
+        """A real run (2026-12-07): the agent wrote a note after new; it is still an entry point with a file."""
+        text = "## Entry points\n- `Cart.load(path)` in cart/cart.py (new; a class method that returns a `Cart`)\n"
+        self.assertEqual(intent.entry_points(text), [("Cart.load(path)", "cart/cart.py", True)])
+
+
+class InScope(unittest.TestCase):
+    def test_the_text_of_in_scope(self):
+        text = "## Scope\n- In scope: the reader; the probe\n  and its demo page\n- Not in scope: the claim\n"
+        self.assertEqual(intent.in_scope(text), "the reader; the probe and its demo page")
+        self.assertIsNone(intent.in_scope("## Scope\n- In scope: <what the change touches>\n"))
+        self.assertIsNone(intent.in_scope("## Problem\nx\n"))
+
+
+if __name__ == "__main__":
+    unittest.main()

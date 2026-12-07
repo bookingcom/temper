@@ -1,0 +1,250 @@
+"""The stops before a run, the slug and the default branch (SPEC section 6.0)."""
+import json
+import os
+import subprocess
+import sys
+import unittest
+
+from clihelp import ROOT, Project
+
+sys.path.insert(0, os.path.join(ROOT, "plugin", "scripts"))
+from temper_lib import repo  # noqa: E402
+
+
+def git(path, *args):
+    subprocess.run(["git", "-C", path, "-c", "user.name=T", "-c", "user.email=t@example.invalid"] + list(args),
+                   check=True, capture_output=True)
+
+
+class Stops(unittest.TestCase):
+    def setUp(self):
+        self.p = Project()
+
+    def tearDown(self):
+        self.p.remove()
+
+    def start(self, text="add a thing"):
+        return self.p.run("start", "--stdin", stdin=text)
+
+    def test_a_folder_that_is_not_a_git_repository(self):
+        p = Project(git=False)
+        try:
+            result = p.run("start", "--stdin", stdin="x")
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("not a git repository", result.stdout)
+        finally:
+            p.remove()
+
+    def test_a_detached_head(self):
+        self.p.write("a.txt", "a")
+        git(self.p.path, "add", "a.txt")
+        git(self.p.path, "commit", "-q", "-m", "a")
+        git(self.p.path, "checkout", "-q", "--detach")
+        result = self.start()
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("detached", result.stdout)
+        self.assertFalse(os.path.exists(self.p.file(".temper/state.json")))
+
+    def test_temper_folder_is_a_symlink(self):
+        other = Project(git=False)
+        try:
+            os.symlink(other.path, self.p.file(".temper"))
+            result = self.start()
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("symlink", result.stdout)
+            self.assertEqual(os.listdir(other.path), [])
+        finally:
+            other.remove()
+
+    def test_files_of_temper_9(self):
+        for name in repo.OLD_TEMPER:
+            self.p.remove()
+            self.p = Project()
+            if name.endswith("/"):
+                os.makedirs(self.p.file(".temper/" + name))
+            else:
+                self.p.write(".temper/" + name, "{}")
+            result = self.start()
+            self.assertEqual(result.returncode, 1, name)
+            self.assertIn("Temper 9", result.stdout)
+            self.assertIn(name.rstrip("/"), result.stdout)
+            self.assertIn("mv .temper .temper-9x", result.stdout)
+            self.assertFalse(os.path.exists(self.p.file(".temper/state.json")))
+
+    def test_files_of_temper_9_are_not_changed(self):
+        self.p.write(".temper/gates.json", '{"old": true}')
+        self.p.write(".temper/build-state.json", "{}")
+        self.start()
+        with open(self.p.file(".temper/gates.json")) as f:
+            self.assertEqual(f.read(), '{"old": true}')
+        self.assertFalse(os.path.exists(self.p.file(".temper/.gitignore")))
+
+    def test_a_gates_file_alone_is_not_temper_9(self):
+        self.p.write(".temper/gates.json", "{}")
+        self.assertEqual(self.start().returncode, 0)
+
+    def test_the_home_folder(self):
+        result = self.p.run("start", "--stdin", stdin="x", env={"HOME": self.p.path})
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("home folder", result.stdout)
+
+    def test_a_run_that_is_active(self):
+        self.assertEqual(self.start().returncode, 0)
+        with open(os.path.join(self.p.path, ".temper", "state.json"), encoding="utf-8") as f:
+            slug = json.load(f)["slug"]
+        result = self.start("a second thing")
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertEqual(json.loads(result.stdout)["ask"]["id"], "second-start")
+        with open(os.path.join(self.p.path, ".temper", "state.json"), encoding="utf-8") as f:
+            self.assertEqual(json.load(f)["slug"], slug)
+
+    def test_python_older_than_3_9(self):
+        self.assertFalse(repo.python_ok((3, 8, 18)))
+        self.assertTrue(repo.python_ok((3, 9, 0)))
+        self.assertTrue(repo.python_ok((3, 14, 1)))
+
+
+class Slug(unittest.TestCase):
+    def test_lower_case_first_five_words_with_hyphens(self):
+        self.assertEqual(repo.make_slug("Add a Login LOCKOUT after five tries"), "add-a-login-lockout-after")
+
+    def test_at_most_40_characters(self):
+        slug = repo.make_slug("internationalization localization configuration administration x")
+        self.assertLessEqual(len(slug), 40)
+        self.assertFalse(slug.endswith("-"))
+
+    def test_signs_are_not_words(self):
+        self.assertEqual(repo.make_slug('"Fix: the $(cart) total!"'), "fix-the-cart-total")
+
+    def test_a_request_with_no_letters(self):
+        self.assertEqual(repo.make_slug("!!! ???"), "run")
+
+    def test_the_ticket_key_and_the_words_of_a_url_are_not_in_the_slug(self):
+        """SPEC 6.0 (the owner, 2026-12-02)."""
+        self.assertEqual(repo.make_slug("ABC-123 add login lockout"), "add-login-lockout")
+        self.assertEqual(repo.make_slug("add lockout for ABC-9 now"), "add-lockout-for-now")
+        self.assertEqual(repo.make_slug("Fix the cart https://tickets.example.com/browse/ABC-123 now"),
+                         "fix-the-cart-now")
+        self.assertEqual(repo.make_slug("#12 the total is wrong"), "the-total-is-wrong")
+
+    def test_a_request_that_is_only_a_url(self):
+        self.assertTrue(repo.only_url("https://tickets.example.com/browse/ABC-123"))
+        self.assertTrue(repo.only_url(" ABC-123  https://tickets.example.com/x "))
+        self.assertFalse(repo.only_url("Fix https://tickets.example.com/x now"))
+        self.assertEqual(repo.make_slug("https://tickets.example.com/browse/ABC-123"), "run")
+
+    def test_the_scope_of_a_commit_is_the_key_else_the_slug(self):
+        self.assertEqual(repo.scope({"request": "ABC-123 add login lockout", "slug": "add-login-lockout"}), "ABC-123")
+        self.assertEqual(repo.scope({"request": "#12 the total", "slug": "the-total"}), "#12")
+        self.assertEqual(repo.scope({"request": "add a lockout", "slug": "add-a-lockout"}), "add-a-lockout")
+
+    def test_a_slug_that_exists_gets_a_number(self):
+        p = Project()
+        try:
+            os.makedirs(p.file(".temper/specs/add-a-thing"))
+            os.makedirs(p.file(".temper/specs/add-a-thing-2"))
+            self.assertEqual(repo.unique_slug(p.path, "add a thing"), "add-a-thing-3")
+            self.assertEqual(repo.unique_slug(p.path, "other"), "other")
+        finally:
+            p.remove()
+
+
+class BranchName(unittest.TestCase):
+    """The name of the new branch: a ticket key of the request (SPEC 6.3; the owner, 2026-12-02)."""
+
+    def test_the_first_key(self):
+        self.assertEqual(repo.ticket_key("Fix ABC-123 and DEF-4 now"), "ABC-123")
+        self.assertEqual(repo.ticket_key("Fix #45 please"), "45")
+        self.assertEqual(repo.ticket_key("AB2-7: a key with a digit"), "AB2-7")
+
+    def test_no_key(self):
+        for text in ("fix the utf-8 bug", "Abc-123 is not upper case", "ABC-123x", "xABC-123", "SAVE10 twice",
+                     "C#1 is not an issue"):
+            self.assertIsNone(repo.ticket_key(text), text)
+
+    def test_the_key_leaves_the_slug(self):
+        self.assertEqual(repo.branch_base("feature/", "ABC-123 add login lockout", "add-login-lockout"),
+                         "feature/ABC-123-add-login-lockout")
+        self.assertEqual(repo.branch_base("fix/", "#12 the total is wrong", "the-total-is-wrong"),
+                         "fix/12-the-total-is-wrong")
+
+    def test_a_key_in_the_middle_goes_first(self):
+        self.assertEqual(repo.branch_base("feature/", "add lockout for ABC-9", "add-lockout-for"),
+                         "feature/ABC-9-add-lockout-for")
+
+    def test_no_key_gives_the_slug(self):
+        self.assertEqual(repo.branch_base("feature/", "add a lockout", "add-a-lockout"), "feature/add-a-lockout")
+
+    def test_a_typed_name_is_checked(self):
+        p = Project()
+        try:
+            git(p.path, "commit", "-q", "--allow-empty", "-m", "one")
+            git(p.path, "branch", "feature/taken")
+            self.assertIsNone(repo.branch_problem(p.path, "feature/my-lockout"))
+            self.assertEqual(repo.branch_problem(p.path, "feature/taken"), "a branch feature/taken exists already")
+            self.assertEqual(repo.branch_problem(p.path, "bad..name"), "bad..name is not a valid branch name")
+        finally:
+            p.remove()
+
+
+class DefaultBranch(unittest.TestCase):
+    def setUp(self):
+        self.p = Project()
+        self.p.write("a.txt", "a")
+        git(self.p.path, "add", "a.txt")
+        git(self.p.path, "commit", "-q", "-m", "a")
+
+    def tearDown(self):
+        self.p.remove()
+
+    def test_the_target_of_origin_head(self):
+        git(self.p.path, "branch", "-M", "work")
+        sha = subprocess.run(["git", "-C", self.p.path, "rev-parse", "HEAD"], capture_output=True,
+                             text=True).stdout.strip()
+        git(self.p.path, "update-ref", "refs/remotes/origin/develop", sha)
+        git(self.p.path, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/develop")
+        self.assertEqual(repo.default_branch(self.p.path), "develop")
+
+    def test_main_when_there_is_no_origin_head(self):
+        git(self.p.path, "branch", "-M", "work")
+        git(self.p.path, "branch", "main")
+        git(self.p.path, "branch", "master")
+        self.assertEqual(repo.default_branch(self.p.path), "main")
+
+    def test_master_when_there_is_no_main(self):
+        git(self.p.path, "branch", "-M", "master")
+        self.assertEqual(repo.default_branch(self.p.path), "master")
+
+    def test_main_when_neither_exists(self):
+        git(self.p.path, "branch", "-M", "trunk")
+        self.assertEqual(repo.default_branch(self.p.path), "main")
+
+    def test_current_branch_and_commit(self):
+        git(self.p.path, "branch", "-M", "work")
+        self.assertEqual(repo.current_branch(self.p.path), "work")
+        self.assertEqual(len(repo.head_commit(self.p.path)), 40)
+
+    def test_a_repository_with_no_commit(self):
+        p = Project()
+        try:
+            self.assertIsNone(repo.head_commit(p.path))
+            self.assertTrue(repo.current_branch(p.path))
+        finally:
+            p.remove()
+
+
+class Ignored(unittest.TestCase):
+    """SPEC 6.8 (the owner, 2026-12-07): a project that ignores .temper/ gets no record commit."""
+
+    def test_a_path_that_git_ignores(self):
+        p = Project()
+        try:
+            self.assertFalse(repo.ignored(p.path, ".temper/specs/a/report.md"))
+            p.write(".gitignore", ".temper/\n")
+            self.assertTrue(repo.ignored(p.path, ".temper/specs/a/report.md"))
+        finally:
+            p.remove()
+
+
+if __name__ == "__main__":
+    unittest.main()

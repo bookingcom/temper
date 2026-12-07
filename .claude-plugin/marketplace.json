@@ -1,0 +1,15 @@
+{
+  "name": "temper",
+  "description": "Temper makes AI-written code earn its merge: tests that fail first, an independent review, and checks that a script judges from recorded evidence, with your approval of the intent, the plan and the result.",
+  "owner": {
+    "name": "Booking.com",
+    "url": "https://github.com/bookingcom"
+  },
+  "plugins": [
+    {
+      "name": "temper",
+      "source": "./plugin",
+      "description": "Temper makes AI-written code earn its merge: tests that fail first, an independent review, and checks that a script judges from recorded evidence, with your approval of the intent, the plan and the result."
+    }
+  ]
+}

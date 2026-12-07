@@ -1,0 +1,37 @@
+{
+  "name": "temper",
+  "displayName": "Temper",
+  "version": "0.1.0",
+  "description": "Temper makes AI-written code earn its merge: tests that fail first, an independent review, and checks that a script judges from recorded evidence, with your approval of the intent, the plan and the result.",
+  "author": {
+    "name": "Booking.com",
+    "url": "https://github.com/bookingcom"
+  },
+  "homepage": "https://github.com/bookingcom/temper",
+  "repository": "https://github.com/bookingcom/temper",
+  "license": "Apache-2.0",
+  "keywords": [
+    "sdlc",
+    "tdd",
+    "code-review",
+    "quality-gates",
+    "workflow"
+  ],
+  "commands": [
+    "./commands/temper.md",
+    "./commands/fix.md"
+  ],
+  "agents": [
+    "./agents/intent.md",
+    "./agents/plan.md",
+    "./agents/acceptance.md",
+    "./agents/build.md",
+    "./agents/review.md",
+    "./agents/rca.md",
+    "./agents/fix.md"
+  ],
+  "skills": [
+    "./skills/grill-me",
+    "./skills/teach-me"
+  ]
+}

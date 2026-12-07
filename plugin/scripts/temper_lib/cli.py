@@ -1,0 +1,183 @@
+"""The commands of the CLI: start, next, agent-done, answer (SPEC section 4)."""
+import json
+import os
+import sys
+
+from temper_lib import baseline, build, config, flow, install, repo, store, words
+
+USAGE = ("Usage: temper.py start [--lite | --fix] --stdin | next | agent-done <name> | answer <id> <n> [<n> ...] | "
+         "answer <id> --stdin\nFor agents: temper.py task red|green|guard <id> | task need <id> <path> | "
+         "task stop <id> | acceptance record")
+
+
+def _utf8():
+    for stream in (sys.stdin, sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8")
+        except (AttributeError, ValueError):
+            pass
+
+
+def _print_json(obj):
+    print(json.dumps(obj, ensure_ascii=False, indent=2))
+
+
+def _emit(root, action):
+    """Print an action of the loop, and keep the question that waits for the hook (SPEC 12)."""
+    store.keep_ask(root, action)
+    store.keep_show(root, action)
+    _print_json(action)
+
+
+def cmd_start(args):
+    route = "bug" if "--fix" in args else "lite" if "--lite" in args else "full"
+    flag = {"bug": ["--fix"], "lite": ["--lite"]}.get(route, [])
+    if sorted(args) != sorted(["--stdin"] + flag):
+        raise store.Stop("Give the request on standard input: temper.py start [--lite | --fix] --stdin", 2)
+    request = words.unquote(sys.stdin.read())
+    if not request:
+        raise store.Stop("The request is empty. Type what to build.", 2)
+    root = repo.find_root()
+    word = words.find(request, route)
+    state = store.load_state(root)
+    if word == "abandon" and state is not None:
+        flow.interrupt(root, state, "abandon")
+        _emit(root, flow.next_action(root, state))
+        return 0
+    if word == "lite":  # `lite <feature>`: the request is the text after the word (SPEC 8, 9)
+        request, route, word = request.split(None, 1)[1].strip(), "lite", None
+    if word is not None:
+        _emit(root, {"show": word_text(root, word), "action": "done"})
+        return 0
+    if state is not None:
+        repo.preflight(root)
+        flow.interrupt(root, state, "second-start", request, route)
+        _emit(root, flow.next_action(root, state))
+        return 0
+    _emit(root, flow.next_action(root, flow.begin(root, request, route)))
+    return 0
+
+
+def init_text(root, state):
+    if store.load_state(root) is None:
+        repo.preflight(root)
+    lines = install.install(root)
+    path = os.path.join(root, config.REL)
+    if os.path.exists(path):
+        lines.append("The config %s is there. Temper did not change it." % config.REL)
+    elif state is not None and state.get("hold"):
+        lines.append("The config template is not written: the run %s holds the project files until your "
+                     "approval." % state["slug"])
+    else:
+        store.write_file(path, install.template())
+        lines.append("Temper wrote the config template %s." % config.REL)
+    return "\n".join(lines)
+
+
+def word_text(root, word):
+    state = store.load_state(root)
+    if word == "init":
+        return init_text(root, state)
+    if word == "init --remove":
+        return "\n".join(install.remove(root))
+    if word == "abandon":
+        return "No run is active."
+    if word == "status":
+        return "No run is active." if state is None else words.status(state, flow.waits(root, state))
+    if state is None:
+        return words.newest_report(root)
+    path = os.path.join(store.spec_dir(root, state["slug"]), "report.md")
+    if os.path.exists(path):
+        with open(path, encoding="utf-8") as f:
+            return f.read().rstrip("\n")
+    return words.report_so_far(state)
+
+
+def cmd_next(args):
+    if args:
+        raise store.Stop(USAGE, 2)
+    root = repo.find_root()
+    state = store.load_state(root)
+    if state is None:
+        _emit(root, {"show": 'No run is active. Start one with /temper:temper "<feature>".', "action": "done"})
+        return 0
+    _emit(root, flow.next_action(root, state))
+    return 0
+
+
+def _active(root):
+    state = store.load_state(root)
+    if state is None:
+        raise store.Stop("No run is active.", 2)
+    return state
+
+
+def cmd_agent_done(args):
+    if len(args) != 1:
+        raise store.Stop(USAGE, 2)
+    root = repo.find_root()
+    print(flow.agent_done(root, _active(root), args[0]))
+    return 0
+
+
+def cmd_answer(args):
+    if len(args) < 2:
+        raise store.Stop(USAGE, 2)
+    qid, values = args[0], args[1:]
+    root = repo.find_root()
+    state = _active(root)
+    if values == ["--stdin"]:
+        flow.answer(root, state, qid, text=sys.stdin.read().rstrip("\n"))
+    elif all(v.isdigit() for v in values):
+        flow.answer(root, state, qid, numbers=[int(v) for v in values])
+    else:
+        raise store.Stop("Give an option number, or --stdin with the typed text.", 2)
+    store.keep_ask(root, {"action": "answered"})
+    print("Temper: the answer to %s is recorded." % qid)
+    return 0
+
+
+def cmd_task(args):
+    """For the build agent: run the test command of its task and record it; or name a file that it needs, or
+    the reason that it stops, with the reason on standard input (SPEC 4)."""
+    root = repo.find_root()
+    if len(args) == 3 and args[0] == "need":
+        print(build.cmd_need(root, _active(root), args[1], args[2], sys.stdin.read()))
+        return 0
+    if len(args) == 2 and args[0] == "stop":
+        print(build.cmd_stop(root, _active(root), args[1], sys.stdin.read()))
+        return 0
+    if len(args) != 2 or args[0] not in ("red", "green", "guard"):
+        raise store.Stop(USAGE, 2)
+    return build.cmd_task(root, _active(root), args[0], args[1])
+
+
+def cmd_acceptance(args):
+    """For the acceptance agent: run each acceptance test of the manifest and record it (SPEC 4)."""
+    if args != ["record"]:
+        raise store.Stop(USAGE, 2)
+    root = repo.find_root()
+    print(build.cmd_record(root, _active(root)))
+    return 0
+
+
+def cmd_baseline(args):
+    """The separate process of the baseline. The main conversation never runs it."""
+    baseline.run_here(repo.find_root())
+    return 0
+
+
+COMMANDS = {"_baseline": cmd_baseline, "start": cmd_start, "next": cmd_next, "agent-done": cmd_agent_done,
+            "answer": cmd_answer, "task": cmd_task, "acceptance": cmd_acceptance}
+
+
+def main(argv):
+    _utf8()
+    if not argv or argv[0] not in COMMANDS:
+        print(USAGE)
+        return 2
+    try:
+        return COMMANDS[argv[0]](argv[1:])
+    except store.Stop as stop:
+        print(stop.line)
+        return stop.code

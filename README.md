@@ -1,0 +1,53 @@
+# Temper
+
+**Temper makes AI-written code earn its merge: tests that fail first, an independent review, and checks that a
+script judges from recorded evidence, with your approval of the intent, the plan and the result.**
+
+Temper is a plugin for Claude Code. Agents write the intent, the plan, the tests and the code. A script runs each
+test, records it, and decides each check and each next step. No project file changes before you approve the plan.
+
+## One run, as you see it
+
+```
+> /temper:temper "Limit the quantity of one item in a cart to 10."
+
+━━ Temper · Intent · done ━━            the intent agent read the code
+ Criteria  AC-01 an add above 10 raises a ValueError (unit test)
+           AC-02 a refused add leaves the cart as it was (unit test)
+ Next      Your approval of the intent
+━━━━━━
+  Approve the intent?   > Approve the intent   Share it   More
+
+━━ Temper · Plan · done ━━              the plan agent wrote groups and tasks
+ Flow      G1 the limit
+           │  T1 refuse an add above 10 (2 files)
+ Next      Your approval of the plan
+━━━━━━
+  Approve the plan?     > Approve: new branch   Approve: current branch   Share it   More
+                          (the hold lifts here: from now, Temper writes files and commits)
+
+━━ Temper · Build · done ━━             each test failed first, then passed; one commit for each group
+━━ Temper · Review · done ━━            a second agent read the change: 0 findings
+━━ Temper · Check · done ━━             the script ran your test command: passed
+  Approve the result?   > Finish   Finish and push   Change   More
+━━ Temper · Finish · done ━━            the record commit, and report.md
+```
+
+A finding of Review, a failed check or a file outside the plan stops the run with a question to you first.
+
+| Type | The route |
+|---|---|
+| `/temper:temper "<feature>"` | Intent, plan, build, review, check, finish: three approvals |
+| `/temper:temper lite "<feature>"` | No plan: for a small change, at most 10 files that are not tests |
+| `/temper:fix "<bug>"` | Root cause, then a test that fails because of the bug, then the fix |
+
+## Install
+
+`/plugin marketplace add bookingcom/temper`, then `/plugin install temper`. It needs `python3` 3.9 or later
+and `git`, on macOS or Linux.
+
+- Start here: [docs/getting-started.md](docs/getting-started.md).
+- Each stage and each question: [docs/flow.md](docs/flow.md).
+- What Temper runs and changes on your computer: [plugin/README.md](plugin/README.md).
+
+License: Apache 2.0. Copyright Booking.com.

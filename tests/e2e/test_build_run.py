@@ -1,0 +1,370 @@
+"""Scenarios of Build, the normal path, in each of the three samples (SPEC 6.4 items 1, 2 and 4)."""
+import json
+import os
+import re
+import subprocess
+import unittest
+
+from conversation import SAMPLES, cli, file_in_prompt, git_log, make_sample, plan_fixture, play, remove
+from test_start_run import FIXTURES, REQUEST, SLUG
+
+PLAN = """# Plan: the quantity limit
+
+- Request: Limit the quantity
+- Date: 2026-11-30
+- Status: draft
+
+## Request
+Limit the quantity of one item in a cart to 10.
+
+## Groups
+
+### G1: the limit in the cart
+- Files: `cart/limit.txt`, `tests/limit_test.txt`
+- Check: `test -f tests/limit_test.txt && grep -q 10 cart/limit.txt`
+
+#### T1: the limit of 10
+- Files: `cart/limit.txt`, `tests/limit_test.txt`
+- Test: `grep -q 10 cart/limit.txt`
+- Does: the limit is 10.
+
+### G2: the error text
+- Files: `cart/error.txt`
+- Check: `grep -q stays cart/error.txt`
+
+#### T2: the error names the limit
+- Files: `cart/error.txt`
+- Test: `grep -q limit cart/error.txt`
+- Does: the error names the limit.
+
+#### T3: the cart stays as it was
+- Files: `cart/error.txt`
+- Test: `grep -q stays cart/error.txt`
+- Does: the error says that the cart stays as it was.
+
+## Scenarios
+
+### AC-01: completed by G1
+- S1: an 11th unit fails
+  - Then: the limit is 10
+  - Test: `grep -q 10 cart/limit.txt`
+
+### AC-02: completed by G2
+- S2: the cart stays as it was
+  - Then: the error says so
+  - Test: `grep -q stays cart/error.txt`
+"""
+
+# The acceptance tests: ac01 completes AC-01 (G1); ac02 has AC-01 and AC-02, so it is due at G2, the later group.
+AC01 = ("tests/acceptance/ac01.sh", ["AC-01"], "grep -q 10 cart/limit.txt\n")
+AC02 = ("tests/acceptance/ac02.sh", ["AC-01", "AC-02"], "grep -q limit cart/error.txt && grep -q 10 cart/limit.txt\n")
+WORK = {"T1": [("cart/limit.txt", "10\n"), ("tests/limit_test.txt", "the limit is 10\n")],
+        "T2": [("cart/error.txt", "more than the limit of 10\n")],
+        "T3": [("cart/error.txt", "more than the limit of 10; the cart stays as it was\n")]}
+ACCEPTANCE_LINE = "Temper · Build · acceptance tests · agent: acceptance (sonnet) · started"
+TO_BUILD = [("approval-1", 1), ("approval-2", 2)]
+TITLES = ["feat(%s): G2 the error text" % SLUG, "feat(%s): G1 the limit in the cart" % SLUG, "The sample project"]
+
+
+def write(path, rel, text):
+    target = os.path.join(path, rel)
+    os.makedirs(os.path.dirname(target), exist_ok=True)
+    with open(target, "w", encoding="utf-8") as f:
+        f.write(text)
+
+
+def acceptance_fixture(tests=(AC01, AC02), record=True, also=None):
+    prompts = []
+
+    def fixture(path, prompt):
+        prompts.append(prompt)
+        for rel, _, text in tests:
+            write(path, rel, text)
+        for rel, text in (also or {}).items():
+            write(path, rel, text)
+        manifest = {"tests": [{"path": rel, "criteria": crit, "command": "sh " + rel} for rel, crit, _ in tests]}
+        write(path, ".temper/acceptance/manifest.json", json.dumps(manifest))
+        if record:
+            out = cli(path, "acceptance", "record")
+            assert out.returncode == 0, out.stdout
+    fixture.prompts = prompts
+    return fixture
+
+
+def build_fixture(work=WORK):
+    """A builder: task red, then the files of the task, then task green. It notes the acceptance files that it
+    sees at each task, and each prompt."""
+    seen, prompts = {}, []
+
+    def fixture(path, prompt):
+        prompts.append(prompt)
+        found = re.search(r"^Your task: (T\d+) ", prompt, re.M)
+        if found is None:  # a repair of a group: this builder repairs nothing
+            return
+        task = found.group(1)
+        seen[task] = [rel for rel, _, _ in (AC01, AC02) if os.path.exists(os.path.join(path, rel))]
+        cli(path, "task", "red", task)
+        for rel, text in work[task]:
+            write(path, rel, text)
+        cli(path, "task", "green", task)
+    fixture.seen, fixture.prompts = seen, prompts
+    return fixture
+
+
+def fixtures(accept=None, builder=None):
+    plan = lambda path, prompt: plan_fixture(path, prompt, PLAN)  # noqa: E731
+    return dict(FIXTURES, plan=plan, acceptance=accept or acceptance_fixture(), build=builder or build_fixture())
+
+
+def git(path, *args):
+    out = subprocess.run(["git", "-C", path] + list(args), capture_output=True, text=True)
+    assert out.returncode == 0, out.stderr
+    return out.stdout.strip()
+
+
+def ledger(path):
+    with open(os.path.join(path, ".temper", "ledger.jsonl"), encoding="utf-8") as f:
+        return [json.loads(line) for line in f]
+
+
+class Build(object):
+    kind = None
+
+    def setUp(self):
+        self.base, self.path = make_sample(self.kind)
+
+    def tearDown(self):
+        remove(self.base)
+
+    def shows(self, t):
+        return [e[1] for e in t if e[0] == "show"]
+
+    def box(self, t, title):
+        found = [s[s.index(title):] for s in self.shows(t) if title in s]
+        self.assertEqual(len(found), 1, title)
+        return found[0][:found[0].index("\n━━━━━━") + 7]
+
+    def committed(self, ref):
+        return sorted(git(self.path, "show", "--name-only", "--format=", ref).splitlines())
+
+    def test_group_commit(self):
+        t = play(self.path, fixtures(), TO_BUILD, request=REQUEST)
+        self.assertEqual(t[-1], ("done",))
+        self.assertEqual(git_log(self.path), TITLES)
+        self.assertEqual(self.committed("HEAD~1"), ["cart/limit.txt", "tests/acceptance/ac01.sh", "tests/limit_test.txt"])
+        self.assertEqual(self.committed("HEAD"), ["cart/error.txt", "tests/acceptance/ac02.sh"])
+        self.assertEqual(git(self.path, "branch", "--show-current"), "main")
+        self.assertEqual(git(self.path, "status", "--porcelain", "--untracked-files=all", "--", ".", ":!.temper"), "")
+        kinds = [(r["kind"], r["id"]) for r in ledger(self.path) if r["kind"] in ("group-check", "acceptance")]
+        self.assertEqual(kinds[-4:], [("group-check", "G1"), ("acceptance", AC01[0]), ("group-check", "G2"),
+                                      ("acceptance", AC02[0])])
+
+    def test_commits_on_a_new_branch(self):
+        t = play(self.path, fixtures(), [("approval-1", 1), ("approval-2", 1)], request=REQUEST)
+        self.assertEqual(t[-1], ("done",))
+        self.assertEqual(git(self.path, "branch", "--show-current"), "feature/" + SLUG)
+        self.assertEqual(git_log(self.path), TITLES)
+        self.assertEqual(git(self.path, "log", "-1", "--format=%s", "main"), "The sample project")
+
+    def test_one_start_for_each_task(self):
+        builder = build_fixture()
+        t = play(self.path, fixtures(builder=builder), TO_BUILD, request=REQUEST)
+        agents = [e[1] for e in t if e[0] == "agent"]
+        self.assertEqual(agents, ["intent", "plan", "acceptance", "build", "build", "build", "review"])
+        starts = [line for s in self.shows(t) for line in s.splitlines() if line.startswith("Temper · Build · ")]
+        self.assertEqual(starts, [ACCEPTANCE_LINE,
+                                  "Temper · Build · G1 · task 1 of 1 · agent: build (sonnet) · started",
+                                  "Temper · Build · G2 · task 1 of 2 · agent: build (sonnet) · started",
+                                  "Temper · Build · G2 · task 2 of 2 · agent: build (sonnet) · started"])
+        runs = [(r["kind"], r["id"], r["exit"] == 0) for r in ledger(self.path) if r["kind"].startswith("task-")]
+        self.assertEqual(runs, [("task-red", "T1", False), ("task-green", "T1", True), ("task-red", "T2", False),
+                                ("task-green", "T2", True), ("task-red", "T3", False), ("task-green", "T3", True)])
+        prompt = builder.prompts[1]
+        for part in ("Your task: T2 the error names the limit, in the group G2 the error text.",
+                     "The files of the group G2: cart/error.txt. Change these. A file that is in no group: change "
+                     "it when your work needs it, and go on: Temper asks the person after you (question B). Do not "
+                     "wait for an answer.",
+                     "Do not change these files: cart/limit.txt, tests/limit_test.txt (files of other groups); "
+                     "tests/acceptance/ac01.sh, tests/acceptance/ac02.sh (acceptance tests).",
+                     "The test command of your task: grep -q limit cart/error.txt",
+                     "The acceptance tests that must pass when G2 ends: tests/acceptance/ac02.sh (AC-01, AC-02).",
+                     'task red T2"   (the test must fail)'.replace('"', ""),
+                     "Read these packs, and obey their rules for the Build stage: "):
+            self.assertIn(part, prompt.replace('"', ""))
+
+    def test_the_show_of_an_agent_is_its_start_line(self):
+        """The owner's test of step 7: a model skips a long show that comes with an agent. The boxes and the
+        lines of an approval come alone, with the action show; the agent comes with its start line only."""
+        t = play(self.path, fixtures(), TO_BUILD, request=REQUEST)
+        for n, entry in enumerate(t):
+            if entry[0] == "agent":
+                self.assertEqual(t[n - 1][0], "show", t[n - 1])
+                self.assertEqual(len(t[n - 1][1].splitlines()), 1, t[n - 1][1])
+                self.assertTrue(t[n - 1][1].startswith("Temper · "), t[n - 1][1])
+        printed = [t[n - 1][1] for n, e in enumerate(t) if e == ("printed",)]
+        self.assertTrue(printed[0].startswith("You approved the plan of %s." % SLUG), printed[0])
+        self.assertTrue(printed[1].startswith("━━ Temper · Build · G1 · done ━━"), printed[1])
+        self.assertTrue(printed[2].startswith("━━ Temper · Build · G2 · done ━━"), printed[2])
+        self.assertIn("━━ Temper · Build · done ━━", printed[2])
+        self.assertEqual(t[t.index(("agent", "review")) - 2], ("printed",))
+
+    def test_acceptance_record(self):
+        true = ("tests/acceptance/ac02.sh", ["AC-01", "AC-02"], "true\n")
+        accept = acceptance_fixture(tests=(AC01, true))
+        t = play(self.path, fixtures(accept=accept), TO_BUILD, request=REQUEST)
+        self.assertEqual([e[1] for e in t if e[0] == "ask"], ["approval-1", "approval-2", "approval-3", "approval-3"])
+        g1 = self.box(t, "━━ Temper · Build · G1 · done ━━")
+        self.assertIn(" Written   2 acceptance tests from the intent: 1 red, as it must be\n"
+                      "             before the code; 1 already true: ", g1)
+        self.assertIn("already true: tests/acceptance/ac02.sh (AC-01, AC-02)", " ".join(g1.split()))
+        records = [(r["id"], r["exit"] == 0) for r in ledger(self.path) if r["kind"] == "acceptance"]
+        self.assertEqual(records[:2], [(AC01[0], False), (true[0], True)])
+        prompt = accept.prompts[0]
+        self.assertIn("The approved intent: %s" % os.path.join(self.path, ".temper", "specs", SLUG, "intent.md"),
+                      prompt)
+        self.assertNotIn("plan.md", prompt)
+        self.assertIn("The criteria with a test validation: AC-01 (unit test), AC-02 (unit test).", prompt)
+        self.assertIn('acceptance record', prompt)
+
+    def test_acceptance_files_move(self):
+        builder = build_fixture()
+        play(self.path, fixtures(builder=builder), TO_BUILD, request=REQUEST)
+        self.assertEqual(builder.seen, {"T1": [AC01[0]], "T2": [AC01[0], AC02[0]], "T3": [AC01[0], AC02[0]]})
+
+    def test_acceptance_files_wait_in_temper(self):
+        t = play(self.path, fixtures(), TO_BUILD, request=REQUEST, until="build")
+        self.assertEqual(t[-1], ("agent", "build"))
+        hidden = os.path.join(self.path, ".temper", "acceptance", "files")
+        self.assertTrue(os.path.exists(os.path.join(self.path, AC01[0])))
+        self.assertFalse(os.path.exists(os.path.join(self.path, AC02[0])))
+        self.assertTrue(os.path.exists(os.path.join(hidden, AC02[0])))
+        self.assertEqual(git(self.path, "status", "--porcelain", "--", ".temper/acceptance"), "")
+
+    def test_acceptance_new_files_only(self):
+        calls = []
+        good = acceptance_fixture()
+        bad = acceptance_fixture(tests=(AC01,), also={"REQUESTS.md": "changed by the agent\n"})
+
+        def accept(path, prompt):
+            calls.append(prompt)
+            if len(calls) == 1:
+                bad(path, prompt)
+            else:
+                subprocess.run(["git", "-C", path, "checkout", "--", "REQUESTS.md"], check=True)
+                good(path, prompt)
+        t = play(self.path, fixtures(accept=accept), TO_BUILD, request=REQUEST)
+        self.assertIn(("agent-done", "acceptance", 1), t)
+        self.assertEqual(t[-1], ("done",))
+        self.assertIn("- AC-02 (unit test) has no acceptance test in the manifest", calls[1])
+        self.assertIn("- you changed files that were there before you started: REQUESTS.md. Put them back as "
+                      "they were", calls[1])
+
+    def test_acceptance_that_fails_two_times_asks_agent_failed(self):
+        accept = acceptance_fixture(tests=(("README.md", ["AC-01", "AC-02"], "# Cart\n"),))
+        t = play(self.path, fixtures(accept=accept), TO_BUILD + [("agent-failed", 2)], request=REQUEST)
+        self.assertIn(("ask", "agent-failed", ["Try again", "Stop"]), t)
+        self.assertEqual(git_log(self.path), ["The sample project"])
+
+    def test_a_red_that_passed_first_is_named(self):
+        """SPEC 6.4 item 6 (the owner, 2026-12-02): red passed first, then failed."""
+        base = build_fixture()
+
+        def builder(path, prompt):
+            if re.search(r"^Your task: T1 ", prompt, re.M):
+                for rel, text in WORK["T1"]:
+                    write(path, rel, text)
+                cli(path, "task", "red", "T1")  # it passes: the test does not check the new behavior yet
+                for rel, _ in WORK["T1"]:
+                    os.remove(os.path.join(path, rel))
+            return base(path, prompt)
+        t = play(self.path, fixtures(builder=builder), TO_BUILD, request=REQUEST)
+        box = self.box(t, "━━ Temper · Build · done ━━")
+        self.assertIn(" Red runs  T1: red passed first, then failed: the test changed between\n", box)
+
+    def test_summaries(self):
+        t = play(self.path, fixtures(), TO_BUILD, request=REQUEST)
+        g1 = self.box(t, "━━ Temper · Build · G1 · done ━━")
+        sha1, sha2 = git(self.path, "rev-parse", "--short", "HEAD~1"), git(self.path, "rev-parse", "--short", "HEAD")
+        for part in (" Stage 3 of 6      agent: build (sonnet) ",
+                     " Made      commit %s: 3 files\n" % sha1,
+                     " Checks    [pass] each task has a red run then a green run\n"
+                     "           [pass] the check command of the group passes\n"
+                     "           [pass] each acceptance test passes and is unchanged\n"
+                     "           [pass] each task changed only the files of its group\n",
+                     " Tasks     T1 the limit of 10: red, then green\n",
+                     " Proves    tests/acceptance/ac01.sh passes: it proves AC-01\n",
+                     " Next      G2 the error text: 2 tasks\n"):
+            self.assertIn(part, g1)
+        last = [s for s in self.shows(t) if "━━ Temper · Build · done ━━" in s][0]
+        g2 = self.box(t, "━━ Temper · Build · G2 · done ━━")
+        build = self.box(t, "━━ Temper · Build · done ━━")
+        self.assertLess(last.index(g2), last.index(build))
+        self.assertIn(" Next      The summary of Build\n", g2)
+        self.assertNotIn(" Written ", g2)
+        for part in (" Made      2 commits on the branch main\n",
+                     " Checks    [pass] each task has a red run then a green run\n"
+                     "           [pass] each acceptance test passes and is unchanged\n"
+                     "           [pass] each task changed only the files of its group\n",
+                     " Groups    G1 the limit in the cart: %s (3 files)\n"
+                     "           G2 the error text: %s (2 files)\n" % (sha1, sha2),
+                     " Proves    tests/acceptance/ac01.sh passes: it proves AC-01\n"
+                     "           tests/acceptance/ac02.sh passes: it proves AC-01, AC-02\n",
+                     " Next      Review: 1 reviewer (sonnet)\n"):
+            self.assertIn(part, build)
+        self.assertTrue(last.endswith("━━━━━━"), last)
+        for box in (g1, g2, build):
+            self.assertTrue(all(len(line) <= 74 for line in box.splitlines()), box)
+
+    def test_baseline_again_on_a_new_base(self):
+        bare = os.path.join(self.base, "origin.git")
+        other = os.path.join(self.base, "other")
+        git(self.base, "clone", "-q", "--bare", self.path, bare)
+        git(self.path, "remote", "add", "origin", bare)
+        git(self.base, "clone", "-q", bare, other)
+        git(other, "-c", "user.name=o", "-c", "user.email=o@example.invalid", "commit", "-q", "--allow-empty",
+            "-m", "a commit of someone else")
+        git(other, "push", "-q", "origin", "main")
+        t = play(self.path, fixtures(), [("approval-1", 1), ("approval-2", 1)], request=REQUEST)
+        again = [s for s in self.shows(t) if "Temper · Baseline · runs again on the start of the branch" in s]
+        self.assertEqual(len(again), 1)
+        shows = self.shows(t)
+        self.assertEqual(shows.index(again[0]) + 1, shows.index(ACCEPTANCE_LINE))
+        with open(os.path.join(self.path, ".temper", "baseline.json"), encoding="utf-8") as f:
+            self.assertEqual(json.load(f)["commit"], git(self.path, "rev-parse", "origin/main"))
+        self.assertIn(" Baseline  ran again on the start of the branch: your project's",
+                      self.box(t, "━━ Temper · Build · G1 · done ━━"))
+        self.assertNotIn("baseline", [e[1] for e in t if e[0] == "ask"])
+
+    def test_abandon_puts_back_the_acceptance_files(self):
+        play(self.path, fixtures(), TO_BUILD, request=REQUEST, until="build")
+        self.assertFalse(os.path.exists(os.path.join(self.path, AC02[0])))
+        cli(self.path, "start", "--stdin", stdin="abandon")
+        self.assertEqual(cli(self.path, "answer", "abandon", "1").returncode, 0)
+        self.assertIn("is abandoned", json.loads(cli(self.path, "next").stdout)["show"])
+        for rel in (AC01[0], AC02[0]):
+            self.assertTrue(os.path.exists(os.path.join(self.path, rel)), rel)
+        self.assertFalse(os.path.exists(os.path.join(self.path, ".temper", "acceptance")))
+        self.assertFalse(os.path.exists(os.path.join(self.path, ".temper", "state.json")))
+        self.assertEqual(git_log(self.path), ["The sample project"])
+
+    def test_fail_rows_of_a_group(self):
+        careless = build_fixture(work=dict(WORK, T1=[("cart/limit.txt", "10\n"), (AC01[0], "true\n")]))
+        t = play(self.path, fixtures(builder=careless), TO_BUILD + [("file-no-group", 1), ("build-failed", 3)],
+                 request=REQUEST)
+        self.assertIn(("ask", "build-failed", ["Change the plan", "Repair again", "Stop"]), t)
+        with open(os.path.join(self.path, ".temper", "gates.json"), encoding="utf-8") as f:
+            rows = [(r["check"], r["result"]) for r in json.load(f)["rows"] if r["stage"] == "build G1"]
+        self.assertEqual(rows, [("each task has a red run then a green run", "pass"),
+                                ("the check command of the group passes", "fail"),
+                                ("each acceptance test passes and is unchanged", "pass"),
+                                ("each task changed only the files of its group", "pass")])
+        self.assertEqual(git_log(self.path), ["The sample project"])
+
+
+for _kind in SAMPLES:
+    _name = "Build" + _kind.capitalize()
+    globals()[_name] = type(_name, (Build, unittest.TestCase), {"kind": _kind})
+
+
+if __name__ == "__main__":
+    unittest.main()

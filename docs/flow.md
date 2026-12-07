@@ -1,0 +1,107 @@
+# The flow of a Temper run
+
+A run goes from your request to commits on a branch. A script (the CLI) decides each step, each check and
+each question. Agents write the documents and the code. You decide three times in a feature run: the intent,
+the plan and the result.
+
+## The full route
+
+```
+/temper:temper "<feature>"
+
+   BASELINE   the CLI, in the background: the tests of your project, one time, on the code as it is
+1. INTENT     agent intent: intent.md                         >> APPROVAL 1: the intent
+2. PLAN       agent plan: plan.md                             >> APPROVAL 2: the plan and the branch
+3. BUILD      agent acceptance, then agent build, group after group
+4. REVIEW     agent review: review.json
+5. CHECK      the CLI, no model: your check commands
+6. FINISH     the CLI: report.md                              >> APPROVAL 3: the result
+```
+
+Before approval 2, no project file changes, no branch is made and no commit is made. Only files in `.temper/`
+change. A hook denies each other write. This approval "lifts the hold".
+
+- **Baseline.** The CLI runs the test command of your project one time, before any change. A test of the run
+  that fails with only the failing lines of a red baseline is not a red. When the baseline is red or there is
+  no test command, the question `baseline` comes before the approval that lifts the hold.
+- **Intent.** The intent agent reads the code and writes `intent.md`: a summary for a reader who is not in the
+  run (what, who, why, how, done when), the problem, the users, the entry points (the functions or commands
+  that a caller uses; the plan and the acceptance tests use them), the acceptance criteria (`AC-01` ...), the
+  scope, the outcome after the release, and the sources. An open question is blocking or deferred. The blocking
+  questions (at most four) come together, as tabs of one question `intent-question`; a deferred one stays in the
+  document, with when it is needed. Then the agent makes the document follow your answers. The CLI writes the
+  author and the date, and sets the status `accepted` at your approval.
+- **Plan.** The plan agent writes `plan.md`: groups of tasks, each group with its files and its check
+  command, each task with its test command, and a scenario for each criterion. The CLI draws the flow of the
+  plan in the summary.
+- **Build.** The acceptance agent writes the acceptance tests from the intent only, in new files. Then the
+  build agent starts one time for each task: it writes the test (`task red`: it must fail), then the code
+  (`task green`: it must pass). At the end of each group, the CLI runs the check of the group and the due
+  acceptance tests, then makes one commit.
+- **Review.** A different agent reads the change, against the intent and the plan, and against defects. Its
+  findings have a level: `critical`, `high`, `medium` or `low`.
+- **Check.** The CLI runs each command of `check.commands`: `test`, `coverage`, `lint`, `security`. A command
+  passes when it exits 0. Coverage passes when it is not below the baseline.
+- **Finish.** The CLI writes `report.md`: each criterion, each check, each finding, each repair, each answer
+  of yours, the commits and the times. "Finish" commits the documents of the run as the last commit.
+
+## The lite route
+
+`/temper:temper lite "<feature>"`, or option 2 of approval 1 when the intent is simple. There is no plan:
+baseline, Intent, approval 1 (with the branch), the acceptance tests, Build as one task, Review, Check,
+approval 3. Before the commit the CLI checks the limits: at most 10 changed files that are not test files, and
+no path of `autonomy.park-on-touch`. Above a limit, the question `lite-limit` offers "Make a plan".
+
+## The bug run
+
+`/temper:fix "<bug>"`: Baseline, **Root cause** (agent rca: `rca.md`, the cause with its evidence and the
+proposed fix), approval 1 with the branch (it lifts the hold), **Fix** (agent fix: one test that fails because
+of the bug, then the fix), Review, Check, Finish. A red baseline is recorded and not asked: a failing test can
+be the bug.
+
+## The questions
+
+Each question has two to four options. The first option repairs the cause. An option that cannot work is not
+offered. You can also type text: text that names an option counts as that option. At an approval, other text
+counts as "Change", and text that starts with "Share it" shares the document.
+
+| Id | When | The options |
+|---|---|---|
+| `intent-question` | The intent has open questions | One tab for each question, with two or three ready answers |
+| `baseline` | The baseline is red, or there is no test command | Go on / Give a command / Stop |
+| `approval-1` | The intent passed its checks | Approve the intent / Approve: no plan (lite) / Share it / More: Change, Grill me, Teach me, Stop |
+| `branch` | Lite, after approval 1 | Approve: new branch / Approve: current branch |
+| `approval-2` | The plan passed its checks | Approve: new branch / Approve: current branch / Share it / More: Change the plan, Grill me, Teach me, Stop |
+| `share` | "Share it" | Publish it (then where) / Keep the file |
+| `file-other-group` | A task needs a file of a different group | Allow / Change the plan / Stop |
+| `file-no-group` | A task changed a file that is in no group | Allow / Remove the change and go on / Change the plan / Stop |
+| `build-failed` | A step failed after its one repair | Repair again / Change the plan / Stop |
+| `findings` | Review or Check found a fault | Repair these findings / Accept a finding / Stop (and Write the test again, or Go on) |
+| `lite-limit` | Lite went above a limit | Make a plan / Stop |
+| `approval-3` | Check is done | Finish / Finish and push / Change / More: Teach me, Stop |
+| `agent-failed` | An agent left work of the wrong form two times | Try again / Stop |
+| `second-start` | A start while a run is active | Continue the run / Abandon it and start the new one / Stop |
+| `abandon` | `/temper:temper abandon` | Yes / No |
+
+## When something goes wrong
+
+- **A failed step** (a test, a group check, a commit) gets one repair by the build agent, with the failing
+  output. A second failure asks `build-failed`.
+- **The file rule.** A builder changes only the files of its group. A file of a different group is put back,
+  and the task runs one more time. A file that is in no group asks `file-no-group`.
+- **A finding that blocks** (a level of `review.block-on`) asks `findings` first. A repair is one start of the
+  build agent, then one commit `fix(<slug>): repair <n>: <the first finding>`. Then the checks of Build, Review
+  and Check run again.
+- **Stop** saves the run. `/temper:temper` with no text continues at the same question.
+
+## The files of a run
+
+| File | Who writes it | In git |
+|---|---|---|
+| `.temper/specs/<slug>/intent.md` | agent intent | Yes, in the last commit |
+| `.temper/specs/<slug>/plan.md` | agent plan | Yes |
+| `.temper/specs/<slug>/rca.md` | agent rca | Yes |
+| `.temper/specs/<slug>/report.md` | the CLI | Yes |
+| `.temper/specs/<slug>/review.json` | agent review | No |
+| `.temper/state.json`, `ledger.jsonl`, `gates.json`, `baseline.json`, `lock` | the CLI | No |
+| The acceptance tests | agent acceptance | Yes, in the test folders of your project |

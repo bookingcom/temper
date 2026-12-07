@@ -1,0 +1,260 @@
+"""plan.md: its groups, tasks and scenarios, and the four checks of Plan (SPEC section 6.3)."""
+import os
+import sys
+import unittest
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
+                                "plugin", "scripts"))
+from temper_lib import plan  # noqa: E402
+
+PLAN = """# Plan: the quantity limit
+
+- Request: Limit the quantity
+- Date: 2026-11-29
+- Status: draft
+
+## Request
+Limit the quantity of one item in a cart to 10.
+
+## Groups
+
+### G1: the limit rule
+- Files: `cart/limit.py`, `tests/test_limit.py`
+- Check: `python3 -m unittest tests.test_limit`
+
+#### T1: the limit of 10
+- Files: `cart/limit.py`, `tests/test_limit.py`
+- Test: `python3 -m unittest tests.test_limit`
+- Does: a function that refuses an 11th unit.
+
+### G2: the cart uses the rule
+- Files: `cart/cart.py`, `tests/test_cart.py`, `tests/__init__.py`
+- Check: `python3 -m unittest tests.test_cart`
+
+#### T2: the cart refuses an 11th unit
+- Files: `cart/cart.py`, `tests/test_cart.py`
+- Test: `python3 -m unittest tests.test_cart`
+
+#### T3: the cart stays as it was
+- Files: `cart/cart.py`, `tests/test_cart.py`, `tests/__init__.py`
+- Test: `python3 -m unittest tests.test_cart.Stays`
+
+## Scenarios
+
+### AC-01: completed by G2
+- S1: an 11th unit fails
+  - Then: add raises an error that names the limit of 10
+  - Test: `python3 -m unittest tests.test_cart`
+
+### AC-02: completed by G2
+- S2: the cart stays as it was
+  - Then: the quantity is 10 after the error
+  - Test: `python3 -m unittest tests.test_cart.Stays`
+
+## Sources
+- cart/: read each file
+- the README: no rule about limits found
+"""
+IDS = [("AC-01", "unit test"), ("AC-02", "unit test")]
+
+
+def rows(text, criteria=IDS):
+    return dict((row, result) for result, row in plan.rows(plan.parse(text), criteria))
+
+
+class Parse(unittest.TestCase):
+    def test_groups_tasks_and_scenarios(self):
+        found = plan.parse(PLAN)
+        self.assertEqual([g["id"] for g in found["groups"]], ["G1", "G2"])
+        self.assertEqual(found["groups"][1]["title"], "the cart uses the rule")
+        self.assertEqual(found["groups"][0]["check"], "python3 -m unittest tests.test_limit")
+        self.assertEqual([t["id"] for t in found["groups"][1]["tasks"]], ["T2", "T3"])
+        self.assertEqual(found["groups"][1]["tasks"][0]["files"], ["cart/cart.py", "tests/test_cart.py"])
+        self.assertEqual(found["criteria"]["AC-02"]["group"], "G2")
+        self.assertEqual(found["criteria"]["AC-01"]["scenarios"][0]["then"],
+                         "add raises an error that names the limit of 10")
+        self.assertEqual(plan.files(found), ["cart/limit.py", "tests/test_limit.py", "cart/cart.py",
+                                             "tests/test_cart.py", "tests/__init__.py"])
+
+    def test_the_form_that_agent_done_needs(self):
+        self.assertEqual(plan.form_problems(PLAN), [])
+        self.assertEqual(plan.form_problems(None), ["plan.md does not exist"])
+        no_groups = PLAN.replace("### G1", "### X1").replace("### G2", "### X2")
+        self.assertIn("plan.md has no group (### G1: <title>)", plan.form_problems(no_groups))
+        no_scenarios = PLAN.split("## Scenarios")[0]
+        self.assertIn("plan.md has no section: Scenarios", plan.form_problems(no_scenarios))
+
+    def test_missing_sources(self):
+        self.assertEqual(plan.missing(PLAN), [])
+        text = PLAN + ("- missing: the ticket CART-12 (no access) - needed for: the error text that support "
+                       "wants\n")
+        self.assertEqual(plan.missing(text), ["the ticket CART-12 (no access) (needed for: the error text that "
+                                              "support wants)"])
+        self.assertEqual(plan.missing(PLAN + "- missing: the spec of codes\n"), ["the spec of codes"])
+
+
+class PlanChecks(unittest.TestCase):
+    def test_a_new_entry_point_is_in_a_group(self):
+        """SPEC 6.3 (the owner, 2026-12-07): the plan uses the entry points of the intent."""
+        found = plan.parse(PLAN)
+        crit = IDS
+        self.assertEqual(plan.problems(found, crit, [("save_cart", "cart/store.py", True)]),
+                         [("each file is in one group", "the new entry point save_cart of the intent is in "
+                           "cart/store.py, a file that is in no group")])
+        self.assertEqual(plan.problems(found, crit, [("Cart.add", "cart/store.py", False)]), [])
+
+    def test_each_row(self):
+        self.assertEqual(set(rows(PLAN).values()), {"pass"})
+        self.assertEqual(len(plan.ROWS), 4)
+
+    def test_a_task_with_no_test_command_fails(self):
+        text = PLAN.replace("- Test: `python3 -m unittest tests.test_limit`\n", "")
+        self.assertEqual(rows(text)[plan.ROW_TASKS], "fail")
+
+    def test_a_task_file_outside_its_group_fails(self):
+        text = PLAN.replace("- Files: `cart/cart.py`, `tests/test_cart.py`\n",
+                            "- Files: `cart/cart.py`, `cart/limit.py`\n", 1)
+        reasons = [r for row, r in plan.problems(plan.parse(text), IDS) if row == plan.ROW_TASKS]
+        self.assertEqual(reasons, ["T2 names cart/limit.py, a file that is not a file of its group G2"])
+
+    def test_a_criterion_with_no_scenario_fails(self):
+        text = PLAN.split("### AC-02")[0]
+        found = plan.problems(plan.parse(text), IDS)
+        self.assertIn((plan.ROW_CRITERIA, "AC-02 has no scenario (### AC-02: completed by G<n>)"), found)
+
+    def test_a_criterion_with_an_unknown_group_fails(self):
+        text = PLAN.replace("### AC-02: completed by G2", "### AC-02: completed by G7")
+        self.assertEqual(rows(text)[plan.ROW_CRITERIA], "fail")
+
+    def test_a_by_hand_criterion_has_the_test_line_by_hand(self):
+        by_hand = [("AC-01", "unit test"), ("AC-02", "by hand")]
+        text = PLAN.replace("`python3 -m unittest tests.test_cart.Stays`\n\n## Sources", "by hand\n\n## Sources")
+        self.assertEqual(rows(text, by_hand)[plan.ROW_CRITERIA], "pass")
+        self.assertEqual(rows(text)[plan.ROW_CRITERIA], "fail")
+        self.assertEqual(rows(PLAN, by_hand)[plan.ROW_CRITERIA], "fail")
+
+    def test_a_file_in_two_groups_fails(self):
+        text = PLAN.replace("`cart/cart.py`, `tests/test_cart.py`, `tests/__init__.py`",
+                            "`cart/cart.py`, `tests/test_cart.py`, `tests/__init__.py`, `cart/limit.py`", 1)
+        reasons = [r for row, r in plan.problems(plan.parse(text), IDS) if row == plan.ROW_FILES]
+        self.assertEqual(reasons, ["cart/limit.py is in more than one group: G1, G2"])
+
+    def test_a_group_with_no_check_command_fails(self):
+        text = PLAN.replace("- Check: `python3 -m unittest tests.test_cart`\n", "")
+        self.assertEqual(rows(text)[plan.ROW_CHECK], "fail")
+
+
+GUARDED = PLAN.replace("- Test: `python3 -m unittest tests.test_cart.Stays`",
+                       "- Test: `python3 -m unittest tests.test_cart.Stays`\n- Guard: the cart keeps its rule as it is")
+
+
+class Guard(unittest.TestCase):
+    def test_a_guard_task(self):
+        tasks = plan.tasks(plan.parse(GUARDED))
+        self.assertEqual([t["guard"] for t in tasks], [None, None, "the cart keeps its rule as it is"])
+
+    def test_the_flow_shows_guard(self):
+        self.assertIn("   T3 the cart stays as it was (3 files, guard)", plan.flow(plan.parse(GUARDED)))
+
+
+class Flow(unittest.TestCase):
+    def test_ascii(self):
+        self.assertEqual(plan.flow(plan.parse(PLAN)), [
+            "G1 the limit rule",
+            "\u2502  T1 the limit of 10 (2 files)",
+            "\u2502  check: python3 -m unittest tests.test_limit",
+            "\u25bc",
+            "G2 the cart uses the rule",
+            "   T2 the cart refuses an 11th unit (2 files)",
+            "   T3 the cart stays as it was (3 files)",
+            "   check: python3 -m unittest tests.test_cart",
+            "   completes AC-01, AC-02"])
+
+    def test_long_lines_wrap_to_the_width(self):
+        long = PLAN.replace("the cart uses the rule", "the cart uses the rule of the limit in each place of the shop")
+        lines = plan.flow(plan.parse(long), 40)
+        self.assertTrue(all(len(l) <= 40 for l in lines), lines)
+        at = lines.index("G2 the cart uses the rule of the limit")
+        self.assertEqual(lines[at + 1], "   in each place of the shop")
+
+    def test_at_most_four_tasks_for_each_group(self):
+        many = PLAN.replace("#### T3: the cart stays as it was", "#### T4: a\n- Files: `cart/cart.py`\n\n"
+                            "#### T5: b\n- Files: `cart/cart.py`\n\n#### T6: c\n- Files: `cart/cart.py`\n\n"
+                            "#### T3: the cart stays as it was")
+        self.assertIn("   and 1 more task", plan.flow(plan.parse(many)))
+
+    def test_proves(self):
+        self.assertEqual(plan.proves(plan.parse(PLAN)), "2 scenarios for 2 criteria, 0 by hand")
+
+    def test_design_lines(self):
+        self.assertEqual(plan.design(PLAN), [])
+        text = PLAN + "\n## Design\n- One constant `MAX = 10`.\n- The checks come first.\n- A third.\n"
+        self.assertEqual(plan.design(text, 2), ["One constant `MAX = 10`.", "The checks come first.",
+                                                "and 1 more in plan.md"])
+        text = PLAN + "\n## Design\n- The functions are:\n  - `save_cart(cart)`\n  - `load_cart(id)`\n- Two.\n"
+        self.assertEqual(plan.design(text, 2), ["The functions are: `save_cart(cart)`; `load_cart(id)`", "Two."])
+
+    def test_mermaid(self):
+        self.assertEqual(plan.mermaid(plan.parse(PLAN.replace("the limit rule", 'the "limit" rule'))), [
+            "flowchart TD",
+            '  subgraph G1["G1 the \'limit\' rule"]',
+            '    T1["T1 the limit of 10"]',
+            "  end",
+            '  subgraph G2["G2 the cart uses the rule"]',
+            '    T2["T2 the cart refuses an 11th unit"]',
+            '    T3["T3 the cart stays as it was"]',
+            "  end",
+            "  G1 --> G2",
+            "  G2 -.-> AC01([AC-01])",
+            "  G2 -.-> AC02([AC-02])"])
+
+    def test_the_section_is_written_and_replaced(self):
+        found = plan.parse(PLAN)
+        once = plan.with_overview(PLAN, found)
+        self.assertIn("## Overview\n", once)
+        self.assertLess(once.index("## Overview"), once.index("## Groups"))
+        self.assertIn("```text\nG1 the limit rule\n", once)
+        self.assertIn("```mermaid\nflowchart TD\n", once)
+        self.assertEqual(plan.with_overview(once, found), once)
+        self.assertEqual(plan.parse(once), found)
+
+
+class ParkOnTouch(unittest.TestCase):
+    def test_paths_of_the_plan_that_match(self):
+        text = PLAN.replace("cart/cart.py", "src/auth/cart.py")
+        self.assertEqual(plan.parked(plan.parse(text), ["**/auth/**"]), ["src/auth/cart.py"])
+        self.assertEqual(plan.parked(plan.parse(PLAN), ["**/auth/**"]), [])
+        self.assertEqual(plan.parked(plan.parse(PLAN.replace("cart/cart.py", "auth/cart.py")), ["**/auth/**"]),
+                         ["auth/cart.py"])
+        self.assertEqual(plan.parked(plan.parse(PLAN), ["cart/*.py"]), ["cart/limit.py", "cart/cart.py"])
+
+
+
+class Removes(unittest.TestCase):
+    """SPEC 6.3 (the owner, 2026-12-07): a task that deletes files names them; a guard task deletes nothing."""
+
+    def plan_with(self, line, guard=False):
+        text = PLAN.replace("- Files: `cart/cart.py`, `tests/test_cart.py`\n- Test: `python3 -m unittest tests.test_cart`\n",
+                            "- Files: `cart/cart.py`, `tests/test_cart.py`\n%s- Test: `python3 -m unittest tests.test_cart`\n"
+                            % (line + ("- Guard: the cart keeps its rule\n" if guard else "")), 1)
+        return plan.parse(text)
+
+    def test_the_line_is_read(self):
+        found = self.plan_with("- Removes: `cart/cart.py`\n")
+        self.assertEqual(plan.removed(found), ["cart/cart.py"])
+        self.assertEqual(plan.problems(found, IDS), [])
+
+    def test_a_removed_file_is_a_file_of_the_task(self):
+        found = self.plan_with("- Removes: `cart/old.py`\n")
+        self.assertIn((plan.ROW_TASKS, "T2 removes cart/old.py, a file that is not a file of the task (- Files: ...)"),
+                      plan.problems(found, IDS))
+
+    def test_a_guard_task_removes_nothing(self):
+        found = self.plan_with("- Removes: `cart/cart.py`\n", guard=True)
+        self.assertIn((plan.ROW_TASKS, "T2 is a guard task, so it writes no code and cannot remove cart/cart.py: make "
+                                       "it a task with a red run and a green run, with no line - Guard:"),
+                      plan.problems(found, IDS))
+
+
+if __name__ == "__main__":
+    unittest.main()

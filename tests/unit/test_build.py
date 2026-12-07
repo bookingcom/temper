@@ -1,0 +1,124 @@
+"""The checks of Build: a red run then a green run for each task, and the acceptance tests (SPEC 6.4)."""
+import os
+import sys
+import unittest
+
+from clihelp import ROOT, Project
+
+sys.path.insert(0, os.path.join(ROOT, "plugin", "scripts"))
+from temper_lib import acceptance, build  # noqa: E402
+
+
+def run(kind, ident, code):
+    return {"kind": kind, "id": ident, "exit": code, "command": "x", "seconds": 0.1}
+
+
+class BuildChecks(unittest.TestCase):
+    def test_a_red_run_then_a_green_run_passes(self):
+        self.assertIsNone(build.task_evidence([run("task-red", "T1", 1), run("task-green", "T1", 0)], "T1"))
+
+    def test_red_green_red_green_passes(self):
+        records = [run("task-red", "T1", 1), run("task-green", "T1", 1), run("task-green", "T1", 0)]
+        self.assertIsNone(build.task_evidence(records, "T1"))
+
+    def test_no_red_run_fails(self):
+        self.assertEqual(build.task_evidence([run("task-green", "T1", 0)], "T1"), "T1 has no task red run")
+
+    def test_no_green_run_fails(self):
+        self.assertEqual(build.task_evidence([run("task-red", "T1", 1)], "T1"), "T1 has no task green run")
+
+    def test_a_red_run_that_passed_fails(self):
+        self.assertEqual(build.task_evidence([run("task-red", "T1", 0), run("task-green", "T1", 0)], "T1"),
+                         "the test of T1 passed at task red, before the code")
+
+    def test_a_red_run_that_passed_with_no_green_run_says_so(self):
+        self.assertEqual(build.task_evidence([run("task-red", "T2", 0)], "T2"),
+                         "the test of T2 passed at task red, before the code")
+
+    def test_a_red_run_that_passed_then_a_red_run_that_failed_passes(self):
+        records = [run("task-red", "T1", 0), run("task-red", "T1", 1), run("task-green", "T1", 0)]
+        self.assertIsNone(build.task_evidence(records, "T1"))
+
+    def test_a_last_green_run_that_failed_fails(self):
+        self.assertEqual(build.task_evidence([run("task-red", "T1", 1), run("task-green", "T1", 2)], "T1"),
+                         "the test of T1 failed at task green (exit 2)")
+
+    def test_a_green_run_before_the_red_run_fails(self):
+        records = [run("task-green", "T1", 0), run("task-red", "T1", 1)]
+        self.assertEqual(build.task_evidence(records, "T1"), "T1 has no task green run after its task red run")
+
+    def test_the_runs_of_an_other_task_do_not_count(self):
+        records = [run("task-red", "T2", 1), run("task-green", "T2", 0)]
+        self.assertEqual(build.task_evidence(records, "T1"), "T1 has no task red run")
+
+    def test_the_words_for_one_test(self):
+        one = [{"path": "t.py", "criteria": ["AC-01"], "result": "red"}]
+        self.assertEqual(build.written(one), "1 acceptance test from the intent: 1 red, as it must be before the code")
+        self.assertEqual(build.passing(one), ["%s passes: it proves AC-01" % one[0]["path"]])
+        two = one + [{"path": "u.py", "criteria": ["AC-02"], "result": "red"}]
+        self.assertEqual(build.written(two),
+                         "2 acceptance tests from the intent: 2 red, as they must be before the code")
+        self.assertEqual(build.passing(two), ["%s passes: it proves %s" % (e["path"], ", ".join(e["criteria"]))
+                                              for e in two])
+
+    def test_criteria_in_sequence_are_a_range(self):
+        """The owner's test of step 7: 'AC-01, AC-02, ... AC-08: 1 acceptance test passes' was not clear."""
+        entry = {"path": "tests/test_limit.py", "criteria": ["AC-%02d" % n for n in range(1, 9)]}
+        self.assertEqual(build.passing([entry]), ["tests/test_limit.py passes: it proves AC-01 to AC-08"])
+
+    def test_acceptance_changed(self):
+        p = Project()
+        try:
+            p.write("tests/a.sh", "exit 1\n")
+            p.write("tests/b.sh", "exit 1\n")
+            entries = [{"path": rel, "criteria": ["AC-01"], "command": "sh " + rel, "result": "red",
+                        "digest": acceptance.digest(p.file(rel)), "where": "project"}
+                       for rel in ("tests/a.sh", "tests/b.sh")]
+            acceptance.hide(p.path, entries[1])
+            self.assertEqual(build.changed_tests(p.path, entries), [])
+            p.write("tests/a.sh", "exit 0\n")
+            p.write(".temper/acceptance/files/tests/b.sh", "exit 0\n")
+            self.assertEqual(build.changed_tests(p.path, entries), ["tests/a.sh", "tests/b.sh"])
+        finally:
+            p.remove()
+
+
+
+class PlanAgain(unittest.TestCase):
+    def test_change_the_plan_ends_the_time_of_build(self):
+        """The plan agent and the wait of the person are not time of Build (6.8, the flow)."""
+        state = {"groups": [], "times": [{"event": "build-start", "epoch": 1}]}
+        build.replan(state, "one more group")
+        self.assertEqual([t["event"] for t in state["times"]], ["build-start", "build-done"])
+
+
+
+class RedPassedFirst(unittest.TestCase):
+    """SPEC 6.4 item 6 (the owner, 2026-12-02): a red run that passed, then a red run that failed."""
+
+    def test_a_red_run_that_passed_before_a_red_run_that_failed(self):
+        from temper_lib import build, finish
+        runs = [{"id": "T1", "kind": "task-red", "exit": 0}, {"id": "T1", "kind": "task-red", "exit": 1},
+                {"id": "T1", "kind": "task-green", "exit": 0}, {"id": "T2", "kind": "task-red", "exit": 1},
+                {"id": "T2", "kind": "task-green", "exit": 0}]
+        self.assertTrue(build.red_passed_first(runs, "T1"))
+        self.assertFalse(build.red_passed_first(runs, "T2"))
+        state = {"tasks": [{"id": "T1", "how": "red-green"}, {"id": "T2", "how": "red-green"}]}
+        self.assertEqual(finish._tasks(state, runs), ["- T1: red, then green; red passed first, then failed",
+                                                      "- T2: red, then green"])
+
+class FailureText(unittest.TestCase):
+    """A real run (2026-12-07): a failure keeps the lines that say what failed, not the help text of Maven."""
+
+    def test_no_help_text_of_the_build_tool(self):
+        out = ("[ERROR] Failures: \n[ERROR]   GoneTest.test_ac03:35 expected: <[]> but was: <[X.java]>\n[ERROR] \n"
+               "[ERROR] To see the full stack trace of the errors, re-run Maven with the -e switch.\n"
+               "[ERROR] Re-run Maven using the -X switch to enable full debug logging.\n"
+               "[ERROR] [Help 1] http://example.invalid/MojoFailureException\n"
+               "* Try:\n> Run with --stacktrace option to get the stack trace.\n")
+        self.assertEqual(build._tail(out), ["  [ERROR] Failures: ",
+                                            "  [ERROR]   GoneTest.test_ac03:35 expected: <[]> but was: <[X.java]>"])
+
+
+if __name__ == "__main__":
+    unittest.main()

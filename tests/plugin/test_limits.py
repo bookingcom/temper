@@ -1,0 +1,68 @@
+"""The limits of size (SPEC section 14). Only the owner raises one."""
+import json
+import os
+import re
+import unittest
+
+from helpers import ROOT, plugin_files, read
+
+MAX_FILES = 100
+MAX_CLI_LINES = 7000
+MAX_AGENTS = 7
+MAX_PROMPT_BYTES = 80000
+MAX_CONFIG_KEYS = 5
+MAX_FILE_BYTES = 100 * 1024
+MAX_QUESTION_IDS = 16
+MAX_CHECK_ROWS = 30
+SPEC_QUESTION_IDS = {"intent-question", "approval-1", "branch", "baseline", "approval-2",
+                     "file-other-group", "file-no-group", "build-failed", "findings", "lite-limit",
+                     "approval-3", "second-start", "abandon", "agent-failed", "share"}
+PROMPT_FOLDERS =("plugin/commands/", "plugin/agents/", "plugin/skills/", "plugin/packs/")
+
+
+class Limits(unittest.TestCase):
+    def test_files_in_plugin(self):
+        self.assertLessEqual(len(plugin_files()), MAX_FILES)
+
+    def test_cli_lines(self):
+        lines = 0
+        for rel in plugin_files():
+            if rel.endswith(".py"):
+                lines += len(read(rel).splitlines())
+        self.assertLessEqual(lines, MAX_CLI_LINES)
+
+    def test_agents(self):
+        agents = [r for r in plugin_files() if r.startswith("plugin/agents/")]
+        self.assertLessEqual(len(agents), MAX_AGENTS)
+        data = json.loads(read("plugin/.claude-plugin/plugin.json"))
+        self.assertLessEqual(len(data.get("agents", [])), MAX_AGENTS)
+
+    def test_prompt_bytes(self):
+        total = sum(os.path.getsize(os.path.join(ROOT, r)) for r in plugin_files()
+                    if r.startswith(PROMPT_FOLDERS))
+        self.assertLessEqual(total, MAX_PROMPT_BYTES)
+
+    def test_config_keys(self):
+        path = os.path.join(ROOT, "plugin", "templates", "temper.config.yaml")
+        if not os.path.exists(path):
+            return
+        keys = [l for l in read("plugin/templates/temper.config.yaml").splitlines()
+                if re.match(r"^[A-Za-z][\w.-]*\s*:", l)]
+        self.assertLessEqual(len(keys), MAX_CONFIG_KEYS)
+
+    def test_question_ids_and_check_rows(self):
+        import sys
+        sys.path.insert(0, os.path.join(ROOT, "plugin", "scripts"))
+        from temper_lib import catalog
+        self.assertLessEqual(len(catalog.QUESTION_IDS), MAX_QUESTION_IDS)
+        self.assertLessEqual(set(catalog.QUESTION_IDS), SPEC_QUESTION_IDS)
+        self.assertLessEqual(len(catalog.CHECK_ROWS), MAX_CHECK_ROWS)
+        self.assertLessEqual(len(catalog.AGENTS), MAX_AGENTS)
+
+    def test_size_of_each_file(self):
+        for rel in plugin_files():
+            self.assertLessEqual(os.path.getsize(os.path.join(ROOT, rel)), MAX_FILE_BYTES, rel)
+
+
+if __name__ == "__main__":
+    unittest.main()

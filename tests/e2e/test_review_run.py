@@ -1,0 +1,490 @@
+"""Scenarios of Review and the question findings, in each of the three samples (SPEC 6.5 and 6.7)."""
+import json
+import os
+import re
+import subprocess
+import unittest
+
+from conversation import (SAMPLES, clean_review, cli, file_in_prompt, git_log, make_sample, plan_fixture, play,
+                          prompt_list, remove, write)
+from test_build_run import PLAN, TITLES, WORK, acceptance_fixture
+from test_start_run import FIXTURES, REQUEST, SLUG
+
+TO_REVIEW = [("approval-1", 1), ("approval-2", 2)]
+OPTIONS = ["Repair these findings", "Accept a finding", "Stop"]
+WRITE = "Write the test again"
+REVIEW_LINE = "Temper · Review · agent: review (sonnet) · started"
+CHANGED = ["cart/error.txt", "cart/limit.txt", "tests/acceptance/ac01.sh", "tests/acceptance/ac02.sh",
+           "tests/limit_test.txt"]
+
+
+def high(file, line, claim, level="high"):
+    return {"level": level, "file": file, "line": line, "claim": claim}
+
+
+LIMIT = high("cart/limit.txt", 1, "the limit is not checked for admin users")
+ERROR = high("cart/error.txt", 1, "the error does not name the item")
+LOW = high("cart/limit.txt", 1, "the name is not clear", level="low")
+LOCKED = high("tests/acceptance/ac01.sh", 1, "the test reads git status, so it fails after the commit")
+
+
+def reviewer(*runs):
+    """A reviewer that writes one review.json for each run: a list of findings, or a function (prompt) -> data.
+    After the last run, each run is clean. It keeps each prompt."""
+    prompts = []
+
+    def fixture(path, prompt):
+        n = len(prompts)
+        prompts.append(prompt)
+        run = runs[n] if n < len(runs) else []
+        data = run(prompt) if callable(run) else clean_review(prompt, findings=run)
+        write(path, file_in_prompt(prompt), json.dumps(data))
+    fixture.prompts = prompts
+    return fixture
+
+
+def builder(repairs=()):
+    """A builder: each task does its normal work; repair n writes the files of repairs[n - 1]."""
+    prompts = []
+
+    def fixture(path, prompt):
+        prompts.append(prompt)
+        repair = re.search(r"^Your repair: repair (\d+) ", prompt, re.M)
+        if repair:
+            n = int(repair.group(1))
+            for rel, text in (repairs[n - 1] if n <= len(repairs) else []):
+                write(path, rel, text)
+            return
+        task = re.search(r"^Your task: (T\d+) ", prompt, re.M).group(1)
+        cli(path, "task", "red", task)
+        for rel, text in WORK[task]:
+            write(path, rel, text)
+        cli(path, "task", "green", task)
+    fixture.prompts = prompts
+    return fixture
+
+
+def fixtures(review, build=None, acceptance=None):
+    return dict(FIXTURES, plan=lambda path, prompt: plan_fixture(path, prompt, PLAN),
+                acceptance=acceptance or acceptance_fixture(), build=build or builder(), review=review)
+
+
+def rewriter(text="grep -q 10 cart/limit.txt && test -s cart/limit.txt\n", change=True):
+    """The acceptance agent: its normal work at Build; at "Write the test again" it writes ac01.sh again."""
+    base, prompts = acceptance_fixture(), []
+
+    def fixture(path, prompt):
+        if "Your work: write again " not in prompt:
+            return base(path, prompt)
+        prompts.append(prompt)
+        if change:
+            write(path, "tests/acceptance/ac01.sh", text)
+    fixture.prompts = prompts
+    return fixture
+
+
+def git(path, *args):
+    out = subprocess.run(["git", "-C", path] + list(args), capture_output=True, text=True)
+    assert out.returncode == 0, out.stderr
+    return out.stdout.strip()
+
+
+class Review(object):
+    kind = None
+
+    def setUp(self):
+        self.base, self.path = make_sample(self.kind)
+
+    def tearDown(self):
+        remove(self.base)
+
+    def shows(self, t):
+        return [e[1] for e in t if e[0] == "show"]
+
+    def asks(self, t):
+        """The questions of the run, without approval 3 at the end (test_finish.py has it)."""
+        return [(e[1], e[2]) for e in t if e[0] == "ask" and e[1] != "approval-3"]
+
+    def log(self):
+        """The commit titles, without the record commit of Finish."""
+        found = git_log(self.path)
+        return found[1:] if found and found[0].startswith("docs(") else found
+
+    def box(self, t, title, which=-1):
+        found = [s[s.index(title):] for s in self.shows(t) if title in s]
+        return found[which][:found[which].index("\n━━━━━━") + 7]
+
+    def questions(self):
+        """The text of each question after the two approvals, in order, without approval 3."""
+        return [q for q in self._questions[2:] if not q.startswith("Approve the result of ")]
+
+    def play(self, review, answers, build=None, acceptance=None):
+        self._questions = []
+        return play(self.path, fixtures(review, build, acceptance), TO_REVIEW + list(answers) + [("approval-3", 1)],
+                    request=REQUEST, questions=self._questions)
+
+    def review_json(self):
+        with open(os.path.join(self.path, ".temper", "specs", SLUG, "review.json"), encoding="utf-8") as f:
+            return json.load(f)
+
+    def test_review_json(self):
+        review = reviewer()
+        t = self.play(review, [])
+        self.assertEqual([e[1] for e in t if e[0] == "agent"][-1], "review")
+        self.assertEqual(t[-1], ("done",))
+        self.assertEqual([a for a, _ in self.asks(t)], ["approval-1", "approval-2"])
+        self.assertEqual(self._questions[-1][:22], "Approve the result of ")
+        shows = self.shows(t)
+        self.assertIn("━━ Temper · Build · done ━━", shows[shows.index(REVIEW_LINE) - 1])
+        prompt = review.prompts[0]
+        spec = os.path.join(self.path, ".temper", "specs", SLUG)
+        self.assertEqual(prompt_list(prompt, "The changed files"), CHANGED)
+        self.assertEqual(prompt_list(prompt, "The criteria"), ["AC-01 (unit test)", "AC-02 (unit test)"])
+        for part in ("The approved intent: %s" % os.path.join(spec, "intent.md"),
+                     "The approved plan: %s" % os.path.join(spec, "plan.md"),
+                     "Write the file %s." % os.path.join(spec, "review.json"),
+                     "Read these packs, and obey their rules for the Review stage: "):
+            self.assertIn(part, prompt)
+        box = self.box(t, "━━ Temper · Review · done ━━")
+        for part in (" Stage 4 of 6      agent: review (sonnet) ",
+                     " Made      review.json: 5 files read, 2 criteria, 0 findings\n",
+                     " Checks    [pass] Review read each changed file\n"
+                     "           [pass] each criterion and the scope have a Review entry\n"
+                     "           [pass] no open finding that blocks (critical, high)\n",
+                     " Criteria  AC-01, AC-02: implemented, and the test proves it\n",
+                     " Findings  none\n",
+                     " Next      Check: the CLI runs your commands, no model\n"):
+            self.assertIn(part, box)
+        self.assertTrue(all(len(line) <= 74 for line in box.splitlines()), box)
+        review_show = [s for s in self.shows(t) if "━━ Temper · Review · done ━━" in s][-1]
+        self.assertTrue(review_show.endswith("\n━━━━━━\nTemper · Check · the CLI runs your commands, no model · "
+                                             "started"), review_show)
+        self.assertEqual(self.log(), TITLES)
+
+    def test_review_form_fails_then_passes(self):
+        partial = lambda prompt: dict(clean_review(prompt), files_read=["cart/limit.txt"])  # noqa: E731
+        review = reviewer(lambda prompt: {"files_read": []}, partial)
+        t = self.play(review, [("agent-failed", 1)])
+        self.assertEqual(t[-1], ("done",))
+        self.assertIn(("agent-done", "review", 1), t)
+        self.assertIn(("ask", "agent-failed", ["Try again", "Stop"]), t)
+        self.assertIn("- review.json has no list criteria", review.prompts[1])
+        self.assertIn("- files_read does not name these changed files: cart/error.txt, tests/acceptance/ac01.sh",
+                      review.prompts[2])
+        self.assertEqual(len(review.prompts), 3)
+
+    def test_findings_first(self):
+        proves = lambda prompt: dict(clean_review(prompt, findings=[LIMIT]), criteria=[  # noqa: E731
+            {"id": "AC-01", "implemented": True, "test_proves_it": True, "reason": "ok"},
+            {"id": "AC-02", "implemented": True, "test_proves_it": False, "reason": "the test mocks the cart"}])
+        build = builder()
+        t = self.play(reviewer(proves), [("findings", 4)], build=build)
+        self.assertEqual(self.asks(t)[-1], ("findings", ["Write the test again"] + OPTIONS))
+        question = self.questions()[-1]
+        self.assertTrue(question.startswith(  # on its acceptance test (a real run, 2026-12-07)
+            "Review found 2 findings that block:\n"
+            "  #1 [high]  tests/acceptance/ac02.sh   the test mocks the cart (AC-02:\n      the test proves it: no)\n"
+            "  #2 [high]  cart/limit.txt:1   the limit is not checked for admin users"), question)
+        self.assertNotIn("━━", question)  # the summary came alone before the question (SPEC 4)
+        box = self.box(t, "━━ Temper · Review · done ━━")
+        self.assertIn("[fail] no open finding that blocks (critical, high)", box)
+        self.assertIn(" Criteria  AC-01: implemented, and the test proves it\n"
+                      "           AC-02: implemented, but the test does not prove it\n", box)
+        self.assertEqual(len(build.prompts), 3)  # the three tasks; no repair before the answer
+        self.assertEqual(self.log(), TITLES)
+        self.assertIn("Temper stopped.", self.shows(t)[-1])
+
+    def test_repair(self):
+        build = builder(repairs=[[("cart/limit.txt", "10, for each user\n")]])
+        review = reviewer([LIMIT])
+        t = self.play(review, [("findings", 1)], build=build)
+        self.assertEqual(t[-1], ("done",))
+        title = "fix(%s): repair 1: the limit is not checked for\u2026" % SLUG
+        self.assertEqual(self.log(), [title] + TITLES)
+        self.assertEqual(git(self.path, "log", "-1", "--format=%B", "HEAD~1"),
+                         title + "\n\nRepair 1 of the findings of Review:\n"
+                         "- #1 [high] cart/limit.txt:1 the limit is not checked for admin users")
+        self.assertEqual(git(self.path, "show", "--name-only", "--format=", "HEAD~1"), "cart/limit.txt")
+        repair = build.prompts[-1]
+        self.assertIn("#1 [high]  cart/limit.txt:1   the limit is not checked for admin users", repair)
+        self.assertIn("Do not run task red or task green.", repair)
+        self.assertIn("Do not change these files: tests/acceptance/ac01.sh, tests/acceptance/ac02.sh "
+                      "(acceptance tests).", repair)
+        again = review.prompts[1]
+        self.assertEqual(prompt_list(again, "The changed files"), ["cart/limit.txt"])
+        self.assertIn("  #1 [high]  cart/limit.txt:1   the limit is not checked for admin users (open)", again)
+        self.assertEqual(prompt_list(again, "Answer each of these kept findings"), ["#1"])
+        starts = [line for s in self.shows(t) for line in s.splitlines() if line.startswith("Temper · Review")]
+        self.assertEqual(starts, [REVIEW_LINE, "Temper · Review · repair 1 · agent: build (sonnet) · started",
+                                  "Temper · Review · after repair 1 · agent: review (sonnet) · started"])
+        sha = git(self.path, "rev-parse", "--short", "HEAD~1")
+        box = " ".join(self.box(t, "━━ Temper · Review · done ━━").split())
+        self.assertIn("#1 [high] cart/limit.txt:1 the limit is not checked for admin users: repaired in repair 1", box)
+        self.assertIn("Repairs repair 1 (%s, 1 file): #1 " % sha, box)
+        report = git(self.path, "show", "HEAD:.temper/specs/%s/report.md" % SLUG)
+        self.assertIn("- Review, repair 1 (%s, 1 file): #1 [high] cart/limit.txt:1 the limit is not checked for admin "
+                      "users\n" % sha, report)
+        self.assertIn("- %s fix(%s): repair 1: the limit is not checked for\u2026\n" % (sha, SLUG), report)
+        self.assertEqual(self.review_json()["answers"], [{"number": 1, "still_open": False}])
+
+    def test_repair_names_finding(self):
+        """A finding that is still open after a repair: the same question, and it says what was tried."""
+        build = builder(repairs=[[("cart/limit.txt", "10, for each user\n")]])
+        still = lambda prompt: clean_review(prompt, answers=[{"number": 1, "still_open": True,  # noqa: E731
+                                                              "reason": "admin users still skip the check"}])
+        t = self.play(reviewer([LIMIT], still), [("findings", 1), ("findings", 3)], build=build)
+        self.assertEqual(self.asks(t)[-2:], [("findings", OPTIONS), ("findings", OPTIONS)])
+        sha = git(self.path, "rev-parse", "--short", "HEAD")
+        question = self.questions()[-1]
+        self.assertTrue(question.startswith(
+            "Review found 1 finding that blocks:\n"
+            "  #1 [high]  cart/limit.txt:1   the limit is not checked for admin users\n"
+            "Tried: repair 1 (%s, 1 file, for #1). Still open: #1.\n"
+            "Review: #1 is still open: admin users still skip the check" % sha), question)
+
+    def test_two_repairs_that_leave_a_finding_open(self):
+        """SPEC 6.5 and 6.7 (the owner, 2026-12-07): the reason of Review goes to the next repair; after 2 repairs
+        that left a finding open, Repair is not offered for it."""
+        build = builder(repairs=[[("cart/limit.txt", "10, for each user\n")], [("cart/limit.txt", "10, all\n")]])
+        still = lambda prompt: clean_review(prompt, answers=[{"number": 1, "still_open": True,  # noqa: E731
+                                                              "reason": "admin users still skip the check"}])
+        t = self.play(reviewer([LIMIT], still, still), [("findings", 1), ("findings", 1), ("findings", 1),
+                                                        ("findings", "admins have no limit")], build=build)
+        self.assertEqual(self.asks(t)[2:5], [("findings", OPTIONS), ("findings", OPTIONS),
+                                             ("findings", ["Accept a finding", "Stop"])])
+        self.assertIn("  Review after repair 1: still open: admin users still skip the check", build.prompts[-1])
+        self.assertIn("A change that does not do what a finding asks is not a repair", build.prompts[-1])
+        self.assertIn("#1: 2 repairs left it open. Repair is not offered for it again.", self.questions()[2])
+        self.assertEqual(t[-1], ("done",))
+
+    def test_accept(self):
+        t = self.play(reviewer([LIMIT, ERROR]), [
+            ("findings", 2), ("findings", 2), ("findings", "the item name comes in a later change"),
+            ("findings", 2), ("findings", "admins have no limit, it's \"by design\"")])
+        self.assertEqual(t[-1], ("done",))
+        self.assertEqual(self.asks(t)[-5:], [
+            ("findings", OPTIONS), ("findings", ["#1 [high] cart/limit.txt:1", "#2 [high] cart/error.txt:1"]),
+            ("findings", None), ("findings", OPTIONS), ("findings", None)])
+        self.assertEqual(self.questions()[-3], "Why do you accept #2? Type the reason.\n"
+                                               "  #2 [high]  cart/error.txt:1   the error does not name the item")
+        self.assertTrue(self.questions()[-2].startswith("Review found 1 finding that blocks:\n  #1 [high]"))
+        self.assertEqual(self.questions()[-1], "Why do you accept #1? Type the reason.\n"
+                                               "  #1 [high]  cart/limit.txt:1   the limit is not checked for admin "
+                                               "users")
+        box = " ".join(self.box(t, "━━ Temper · Review · done ━━").split())
+        self.assertIn("[pass] no open finding that blocks (critical, high)", box)
+        self.assertIn("#2 [high] cart/error.txt:1 the error does not name the item: accepted by you: the item "
+                      "name comes in a later change", box)
+        self.assertIn('accepted by you: admins have no limit, it\'s "by design"', box)
+        self.assertEqual(self.log(), TITLES)
+
+    def test_accept_by_number(self):
+        six = [high("cart/limit.txt", n, "claim %d" % n) for n in range(1, 7)]
+        t = self.play(reviewer(six), [("findings", 2), ("findings", "#4"), ("findings", "known"),
+                                      ("findings", 2), ("findings", "#9"), ("findings", "4"), ("findings", "3"),
+                                      ("findings", "known too"), ("findings", 3)])
+        self.assertEqual(self.questions()[1], "Type the number of the finding to accept, for example #2.\n"
+                                              + "\n".join("  #%d [high]  cart/limit.txt:%d   claim %d" % (n, n, n)
+                                                          for n in range(1, 7)))
+        self.assertIn(("refused", "No open finding has the number 9. The question waits."), t)
+        self.assertIn(("refused", "Finding 4 is accepted already. The question waits."), t)
+        self.assertIn("Review found 5 findings that block:", self.questions()[3])
+        self.assertIn("Review found 4 findings that block:", self.questions()[-1])
+        self.assertEqual(self.asks(t)[-1], ("findings", OPTIONS))
+        self.assertNotIn("#4 [high]", self.questions()[3])
+
+    def test_low_finding(self):
+        """Only a finding below the blocking level: Repair / Go on / Stop; Go on leaves it open."""
+        t = self.play(reviewer([LOW]), [("findings", 2)])
+        self.assertEqual(t[-1], ("done",))
+        self.assertEqual(self.asks(t)[-1], ("findings", ["Repair these findings", "Go on", "Stop"]))
+        self.assertTrue(self.questions()[-1].startswith(
+            "Review found 1 finding below the blocking level (critical, high). It does\n    not block:\n"
+            "  #1 [low]  cart/limit.txt:1   the name is not clear"), self.questions()[-1])
+        box = " ".join(self.box(t, "━━ Temper · Review · done ━━").split())
+        self.assertIn("Findings #1 [low] cart/limit.txt:1 the name is not clear: open, below the blocking level "
+                      "(you chose Go on)", box)
+        self.assertEqual(self.log(), TITLES)
+
+    def test_repair_takes_low_findings(self):
+        build = builder(repairs=[[("cart/limit.txt", "10, for each user\n")]])
+        review = reviewer([LIMIT, dict(LOW, claim="the name is not clear.")])
+        t = self.play(review, [("findings", 1)], build=build)
+        self.assertEqual(t[-1], ("done",))
+        self.assertIn("Review found 1 finding that blocks:\n  #1 [high]  cart/limit.txt:1   the limit is not "
+                      "checked for admin users\nAlso in the repair, below the blocking level:\n"
+                      "  #2 [low]  cart/limit.txt:1   the name is not clear.", self.questions()[-1])
+        self.assertIn("  #2 [low]  cart/limit.txt:1   the name is not clear", build.prompts[-1])
+        self.assertEqual(prompt_list(review.prompts[1], "Answer each of these kept findings"), ["#1", "#2"])
+        box = " ".join(self.box(t, "━━ Temper · Review · done ━━").split())
+        self.assertIn("the name is not clear: repaired in repair 1", box)
+        self.assertIn("1 file): #1, #2 ", box)
+        self.assertNotIn(".:", box)
+
+    def test_acceptance_files_named_to_review(self):
+        review = reviewer()
+        self.play(review, [])
+        self.assertIn("The acceptance tests: tests/acceptance/ac01.sh, tests/acceptance/ac02.sh. The acceptance agent "
+                      "wrote them from the intent only, and nobody may change them after Build. An overlap with the "
+                      "tests of the tasks is expected: it is not a finding. A finding may not ask to change or remove "
+                      "them. A test of theirs that proves nothing is still a finding.", review.prompts[0])
+
+    def test_finding_on_an_acceptance_file(self):
+        locked = high("tests/acceptance/ac01.sh", 1, "the test repeats the test of T1")
+        t = self.play(reviewer([locked]), [("findings", 2), ("findings", "the overlap is by design")])
+        self.assertEqual(self.asks(t)[2], ("findings", [WRITE, "Accept a finding", "Stop"]))
+        self.assertIn("#1 is on an acceptance test file: a repair may not change it.", self.questions()[0])
+        self.assertEqual(t[-1], ("done",))
+
+    def test_write_the_test_again(self):
+        """A finding on an acceptance test: the acceptance agent writes that file again (6.7, the owner,
+        2026-12-04). The CLI commits it as a repair, runs the tests, and Review reads it."""
+        acceptance, review = rewriter(), reviewer([LOCKED])
+        t = self.play(review, [("findings", 1)], acceptance=acceptance)
+        self.assertEqual(len(acceptance.prompts), 1)
+        prompt = acceptance.prompts[0]
+        self.assertIn("Your work: write again tests/acceptance/ac01.sh.", prompt)
+        self.assertIn("#1 [high]  tests/acceptance/ac01.sh:1   the test reads git status", prompt)
+        self.assertIn("The criteria of tests/acceptance/ac01.sh: AC-01.", prompt)
+        self.assertIn("Temper · Review · repair 1 · the acceptance test again · agent: acceptance (sonnet) · started",
+                      self.shows(t))
+        self.assertEqual(git(self.path, "show", "--name-only", "--format=", "HEAD~1"), "tests/acceptance/ac01.sh")
+        self.assertTrue(self.log()[0].startswith("fix(%s): repair 1: the test reads git status" % SLUG), self.log())
+        self.assertIn("This is the review after repair 1.", review.prompts[1])
+        self.assertIn("The changed files: tests/acceptance/ac01.sh.", review.prompts[1])
+        box = " ".join(self.box(t, "━━ Temper · Review · done ━━").split())
+        self.assertIn("so it fails after the commit: repaired in repair 1", box)
+        self.assertIn("repair 1 (", box)
+        self.assertEqual(t[-1], ("done",))
+
+    def test_one_accept_covers_the_effects(self):
+        """A failed acceptance test that comes from a finding on that file: no Repair for it, and the Accept of the
+        finding accepts it too (6.7, the owner, 2026-12-04)."""
+        locked = high("tests/acceptance/ac02.sh", 1, "the test checks the wrong file")
+        build = builder(repairs=[[("cart/error.txt", "no\n")]])
+        keep = lambda prompt: clean_review(prompt, answers=[{"number": 1, "still_open": False},
+                                                            {"number": 2, "still_open": True,
+                                                             "reason": "the file is the same"}])
+        t = self.play(reviewer([LIMIT, locked], keep), [("findings", 2), ("findings", 2), ("findings", 1),
+                                                        ("findings", "the test is wrong, I fix it later")],
+                      build=build)
+        question = self.questions()[1]
+        self.assertRegex(question, r"#3(, #\d+)? comes? from #2: a repair does not take")
+        self.assertEqual(self.asks(t)[3], ("findings", [WRITE, "Accept a finding", "Stop"]))
+        with open(os.path.join(self.path, ".temper", "specs", SLUG, "report.md"), encoding="utf-8") as f:
+            report = f.read()
+        self.assertIn("the effect of #2: the test is wrong, I fix it later", " ".join(report.split()))
+        self.assertEqual(t[-1], ("done",))
+
+    def test_write_again_must_change_the_test(self):
+        acceptance = rewriter(change=False)
+        t = self.play(reviewer([LOCKED]), [("findings", 1), ("agent-failed", 2)], acceptance=acceptance)
+        self.assertEqual(len(acceptance.prompts), 2)
+        self.assertIn("tests/acceptance/ac01.sh did not change", acceptance.prompts[1])
+        self.assertIn("The acceptance agent failed two times", self._questions[-1])
+
+    def test_a_reason_that_names_an_option_is_refused(self):
+        t = self.play(reviewer([LIMIT]), [("findings", 2), ("findings", "Accept a finding"),
+                                         ("findings", "admins have no limit")])
+        self.assertIn(("refused", "Temper: type why you accept #1, not the name of an option. The question waits."),
+                      t)
+        self.assertEqual(t[-1], ("done",))
+
+    def test_repair_takes_only_the_findings_it_can_change(self):
+        locked = high("tests/acceptance/ac01.sh", 1, "the test repeats the test of T1")
+        build = builder(repairs=[[("cart/limit.txt", "10, for each user\n")]])
+        self.play(reviewer([LIMIT, locked]), [("findings", 2)], build=build)
+        self.assertIn("  #1 [high]  cart/limit.txt:1   the limit is not checked for admin users", build.prompts[-1])
+        self.assertNotIn("#2 [high]", build.prompts[-1])
+        self.assertNotIn("#2", git(self.path, "log", "-1", "--format=%B", "HEAD~1"))
+
+    def test_a_repair_agent_that_stops_gives_its_reason(self):
+        """Run D of step 11: the reason of a repair that changed no file is in the question (6.7)."""
+        base, prompts = builder(), []
+
+        def build(path, prompt):
+            if "Your repair: repair 1 " not in prompt:
+                return base(path, prompt)
+            prompts.append(prompt)
+            out = cli(path, "task", "stop", "R1", stdin="#1 needs a change to an acceptance test.\nI changed nothing.")
+            self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
+        self.play(reviewer([LIMIT]), [("findings", 1), ("findings", 2)], build=build)
+        self.assertIn("task stop R1", prompts[0])
+        question = self.questions()[1]
+        self.assertIn("Repair 1 changed no file: the build agent could not repair #1.\n"
+                      "The agent: #1 needs a change to an acceptance test.\nThe agent: I changed nothing.", question)
+
+    def test_a_repair_that_changes_no_file(self):
+        review = reviewer([LIMIT])
+        t = self.play(review, [("findings", 1), ("findings", 1), ("findings", "it is not a fault")])
+        self.assertEqual(len(review.prompts), 1)
+        self.assertEqual(self.asks(t)[2:4], [("findings", OPTIONS), ("findings", ["Accept a finding", "Stop"])])
+        question = self.questions()[1]
+        self.assertIn("Repair 1 changed no file: the build agent could not repair #1.", question)
+        self.assertNotIn("Tried:", question)
+        self.assertEqual(t[-1], ("done",))
+
+    def test_tests_after_a_repair(self):
+        """The repair breaks the tests of the project: one more start by rule repairs it, with no question; Check
+        does not run the test command again on that commit."""
+        write(self.path, ".claude/temper.config.yaml", "check.commands:\n  test: test ! -f cart/broken.txt\n")
+        git(self.path, "add", ".claude/temper.config.yaml")
+        git(self.path, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "-m", "config")
+        prompts, base = [], builder()
+
+        def build(path, prompt):
+            if not prompt.startswith("Temper run") or "Your repair: repair 1 " not in prompt:
+                return base(path, prompt)
+            prompts.append(prompt)
+            if len(prompts) == 1:
+                write(path, "cart/limit.txt", "10, for each user\n")
+                write(path, "cart/broken.txt", "x\n")
+            else:
+                os.remove(os.path.join(path, "cart/broken.txt"))
+        t = self.play(reviewer([LIMIT]), [("findings", 1)], build=build)
+        self.assertEqual(len(prompts), 2)
+        self.assertIn("The CLI ran the tests after your work, and they failed.", prompts[1])
+        self.assertIn("Temper · Review · repair 1 · again: the tests failed after it · agent: build (sonnet) · "
+                      "started", self.shows(t))
+        self.assertIn("- the test command of the run failed (test ! -f cart/broken.txt)", prompts[1])
+        self.assertIn("Change only what each finding names. Keep the style of the code that is there: its names, "
+                      "its form and its comments.", prompts[0])
+        self.assertEqual([a for a, _ in self.asks(t)], ["approval-1", "approval-2", "findings"])
+        with open(os.path.join(self.path, ".temper", "ledger.jsonl"), encoding="utf-8") as f:
+            runs = [json.loads(line) for line in f if line.strip()]
+        self.assertEqual([r["exit"] for r in runs if r["kind"] == "repair-test"], [1, 0])
+        self.assertEqual([r for r in runs if r["kind"] == "check" and r["id"] == "test"], [])
+        check = [s for s in self.shows(t) if "━━ Temper · Check · done ━━" in s][-1]
+        self.assertIn("(after repair 1, on this commit: not run again)", " ".join(check.split()))
+        self.assertEqual(self.log()[:2], ["fix(%s): repair 1: the limit is not checked for\u2026" % SLUG] * 2)
+
+    def test_build_check_after_repair(self):
+        build = builder(repairs=[[("cart/limit.txt", "10, for each user\n"), ("tests/acceptance/ac01.sh", "false\n")]])
+        t = self.play(reviewer([LIMIT]), [("findings", 1), ("findings", 3)], build=build)
+        self.assertEqual(self.asks(t)[-1], ("findings", OPTIONS))
+        question = self.questions()[-1]
+        self.assertIn("The checks of Build failed after repair 1: "
+                      "#2 [build check] tests/acceptance/ac01.sh the acceptance test changed after Build "
+                      "#3 [build check] tests/acceptance/ac01.sh the acceptance test failed (sh "
+                      "tests/acceptance/ac01.sh, exit 1) ", " ".join(question.split()))
+        self.assertIn("The CLI ran the tests after your work, and they failed.", build.prompts[-1])
+
+    def test_park_on_touch_named_after_repair(self):
+        write(self.path, ".claude/temper.config.yaml", 'autonomy.park-on-touch: ["cart/**"]\n')
+        git(self.path, "add", ".claude/temper.config.yaml")
+        git(self.path, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "-m", "config")
+        build = builder(repairs=[[("cart/limit.txt", "10, for each user\n")]])
+        still = lambda prompt: clean_review(prompt, answers=[{"number": 1, "still_open": True,  # noqa: E731
+                                                              "reason": "no"}])
+        self.play(reviewer([LIMIT], still), [("findings", 1), ("findings", 3)], build=build)
+        self.assertTrue(self.questions()[-1].endswith(
+            "\nRepair 1 changed a path of autonomy.park-on-touch: cart/limit.txt."), self.questions()[-1])
+
+
+for _kind in SAMPLES:
+    _name = "Review" + _kind.capitalize()
+    globals()[_name] = type(_name, (Review, unittest.TestCase), {"kind": _kind})
+
+
+if __name__ == "__main__":
+    unittest.main()

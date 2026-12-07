@@ -1,0 +1,258 @@
+"""A script that plays the main conversation (SPEC section 15).
+
+It reads `next`, answers each question from a list, and puts a fixture in the place of each agent. A fixture
+is a function (project_path, prompt) that writes the files of the agent and calls the agent commands.
+The result is a transcript: a list of tuples that a scenario compares.
+"""
+import json
+import os
+import re
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(HERE))
+CLI = os.path.join(ROOT, "plugin", "scripts", "temper.py")
+MAKE = os.path.join(ROOT, "tests", "make_sample.py")
+SAMPLES = {"python": [], "maven": ["--java", "maven"], "gradle": ["--java", "gradle"]}
+
+
+def cli(path, *args, stdin=None):
+    env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")
+    return subprocess.run([sys.executable, "-I", CLI] + list(args), input=stdin, cwd=path,
+                          capture_output=True, text=True, env=env)
+
+
+def make_sample(kind):
+    base = os.path.realpath(tempfile.mkdtemp(prefix="temper-e2e-"))
+    path = os.path.join(base, kind)
+    subprocess.run([sys.executable, MAKE, path] + SAMPLES[kind], check=True, capture_output=True)
+    return base, path
+
+
+def stop_baselines(base):
+    """Stop each baseline that still runs below base, so no process outlives the test."""
+    for folder, dirs, files in os.walk(base):
+        if os.path.basename(folder) == ".temper" and "baseline.json" in files:
+            try:
+                with open(os.path.join(folder, "baseline.json"), encoding="utf-8") as f:
+                    pid = json.load(f).get("pid")
+                if pid:
+                    os.killpg(pid, signal.SIGKILL)
+            except (OSError, ValueError):
+                pass
+
+
+def remove(base):
+    stop_baselines(base)
+    shutil.rmtree(base, ignore_errors=True)
+
+
+def git_log(path):
+    out = subprocess.run(["git", "-C", path, "log", "--format=%s"], capture_output=True, text=True)
+    return out.stdout.splitlines()
+
+
+def changed_paths(path):
+    out = subprocess.run(["git", "-C", path, "status", "--porcelain", "--untracked-files=all"],
+                         capture_output=True, text=True)
+    return sorted(line[3:] for line in out.stdout.splitlines())
+
+
+def file_in_prompt(prompt):
+    match = re.search(r"Write the file (\S+?)\.?$", prompt, re.M)
+    return match.group(1) if match else None
+
+
+PLAN = """# Plan: the quantity limit
+
+- Request: Limit the quantity
+- Date: 2026-11-29
+- Status: draft
+
+## Request
+Limit the quantity of one item in a cart to 10.
+
+## Groups
+
+### G1: the limit in the cart
+- Files: `cart/limit.txt`, `tests/limit_test.txt`
+- Check: `true`
+
+#### T1: an 11th unit fails
+- Files: `cart/limit.txt`, `tests/limit_test.txt`
+- Test: `test -s cart/limit.txt`
+- Does: add refuses an 11th unit of one item.
+
+## Scenarios
+
+### AC-01: completed by G1
+- S1: an 11th unit fails
+  - Then: add raises an error that names the limit of 10
+  - Test: `true`
+
+### AC-02: completed by G1
+- S2: the cart stays as it was
+  - Then: the quantity is 10 after the error
+  - Test: `true`
+
+## Sources
+- cart/: the cart and its tests
+"""
+
+
+def plan_fixture(path, prompt, text=PLAN):
+    target = file_in_prompt(prompt)
+    os.makedirs(os.path.dirname(target), exist_ok=True)
+    with open(target, "w", encoding="utf-8") as f:
+        f.write(text)
+
+
+def write(path, rel, text):
+    target = os.path.join(path, rel)
+    os.makedirs(os.path.dirname(target), exist_ok=True)
+    with open(target, "w", encoding="utf-8") as f:
+        f.write(text)
+
+
+def acceptance_fixture(path, prompt):
+    """One acceptance test for the two criteria of the intent, red before the code."""
+    rel = "tests/acceptance_limit.sh"
+    write(path, rel, "test -s cart/limit.txt\n")
+    write(path, ".temper/acceptance/manifest.json", json.dumps(
+        {"tests": [{"path": rel, "criteria": ["AC-01", "AC-02"], "command": "sh " + rel}]}))
+    assert cli(path, "acceptance", "record").returncode == 0
+
+
+def build_fixture(path, prompt):
+    """A builder: task red, then each file of the task, then task green."""
+    found = re.search(r"^Your task: (T\d+) ", prompt, re.M)
+    if found is None:  # a repair of a group: this builder repairs nothing
+        return
+    task = found.group(1)
+    files = re.search(r"^The files of your task: (.*)\.$", prompt, re.M).group(1).split(", ")
+    cli(path, "task", "red", task)
+    for rel in files:
+        write(path, rel, "10\n")
+    cli(path, "task", "green", task)
+
+
+def prompt_list(prompt, head):
+    """The items of the line `<head>: a, b, c.` of a prompt."""
+    match = re.search(r"^%s: (.*)\.$" % re.escape(head), prompt, re.M)
+    return [] if match is None or match.group(1) == "none" else match.group(1).split(", ")
+
+
+def clean_review(prompt, findings=(), answers=None):
+    """A review.json that reads each changed file and finds each criterion implemented and proved."""
+    data = {"files_read": prompt_list(prompt, "The changed files"), "findings": list(findings)}
+    kept = prompt_list(prompt, "Answer each of these kept findings")
+    if kept or "Answer each of these kept findings" in prompt:
+        data["answers"] = answers if answers is not None else [
+            {"number": int(n.lstrip("#")), "still_open": False} for n in kept]
+    else:
+        data["criteria"] = [{"id": c.split(" ")[0], "implemented": True, "test_proves_it": True,
+                             "reason": "its acceptance test checks it"} for c in prompt_list(prompt, "The criteria")]
+        scope = re.search(r"^In scope, from the intent: (.*)\. Write one entry", prompt, re.M)
+        if scope:
+            data["scope"] = [{"item": scope.group(1), "done": True, "reason": "the change does it"}]
+    return data
+
+
+def review_fixture(path, prompt):
+    write(path, file_in_prompt(prompt), json.dumps(clean_review(prompt)))
+
+
+DEFAULT_FIXTURES = {"plan": plan_fixture, "acceptance": acceptance_fixture, "build": build_fixture,
+                    "review": review_fixture}
+
+
+class Unexpected(AssertionError):
+    pass
+
+
+def check_ask(ask):
+    """SPEC 5: a question has two to four options (each tab of intent-question too); typed text has none."""
+    tabs = ask["questions"] if "questions" in ask else ([] if ask.get("free_text") else [ask])
+    for tab in tabs:
+        if not 2 <= len(tab["options"]) <= 4:
+            raise Unexpected("The question %s has %d options" % (ask["id"], len(tab["options"])))
+
+
+def play(path, fixtures, answers, request=None, limit=60, until=None, questions=None):
+    """Start with the request (or continue with `next`), then play to `done`, or to the start of the agent
+    `until`. With a list questions: the text of each question is added to it."""
+    answers = list(answers)
+    transcript = []
+    if request is not None:
+        result = cli(path, "start", "--stdin", stdin=request)
+    else:
+        result = cli(path, "next")
+    if result.returncode != 0:
+        return transcript + [("stop", result.stdout.strip())]
+    obj = json.loads(result.stdout)
+    for _ in range(limit):
+        if obj["show"]:
+            transcript.append(("show", obj["show"]))
+        action = obj["action"]
+        if action == "done":
+            transcript.append(("done",))
+            return transcript
+        if action == "show":
+            transcript.append(("printed",))
+        if action == "agent":
+            name = obj["agent"]["name"]
+            transcript.append(("agent", name))
+            if name == until:
+                return transcript
+            (fixtures.get(name) or DEFAULT_FIXTURES[name])(path, obj["agent"]["prompt"])
+            done = cli(path, "agent-done", name)
+            transcript.append(("agent-done", name, done.returncode))
+        elif action == "ask":
+            if transcript[-1:] == [("printed",)]:  # the summary came alone just before its question (SPEC 4)
+                transcript.pop()
+            ask = obj["ask"]
+            check_ask(ask)
+            question = ask["question"]
+            if questions is not None:
+                questions.append(question)
+            if "\n━━━━━━" in question and "━━ Temper · " in question and "━━ Temper · " not in obj["show"]:
+                begin = question.index("━━ Temper · ")
+                transcript.append(("show", question[begin:question.index("\n━━━━━━", begin) + 7]))
+            if "questions" in ask:
+                options = [[o["label"] for o in q["options"]] for q in ask["questions"]]
+            else:
+                options = None if ask["free_text"] else [o["label"] for o in ask["options"]]
+            transcript.append(("ask", ask["id"], options))
+            if not answers and ask["id"] == "approval-3":  # a scenario that ends before Finish: the person stops
+                labels = [o["label"] for o in ask["options"]]
+                answers = [("approval-3", labels.index("Stop" if "Stop" in labels else "More") + 1)]
+            if not answers:
+                raise Unexpected("No answer is left for the question %s. Transcript: %r" % (ask["id"], transcript))
+            qid, value = answers.pop(0)
+            if qid != ask["id"]:
+                raise Unexpected("The question is %s, the next answer is for %s" % (ask["id"], qid))
+            if isinstance(value, int):
+                result = cli(path, "answer", qid, str(value))
+            elif isinstance(value, list):
+                result = cli(path, "answer", qid, *[str(v) for v in value])
+            else:
+                result = cli(path, "answer", qid, "--stdin", stdin=value)
+            if result.returncode != 0:
+                transcript.append(("refused", result.stdout.strip()))
+        elif action == "skill":
+            transcript.append(("skill", obj["skill"]["name"]))
+        elif action == "show":
+            pass
+        elif action == "share":
+            transcript.append(("share", os.path.relpath(obj["share"]["document"], path)))
+        else:
+            raise Unexpected("Unknown action: %s" % action)
+        result = cli(path, "next")
+        if result.returncode != 0:
+            raise Unexpected("next failed: %s" % result.stdout)
+        obj = json.loads(result.stdout)
+    raise Unexpected("The run did not end in %d actions" % limit)
