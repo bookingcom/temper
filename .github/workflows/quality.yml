@@ -14,12 +14,12 @@ jobs:
   tests:
     strategy:
       fail-fast: false
-      # Python 3.9 has builds only for Ubuntu 24.04 (not 26.04, which is ubuntu-latest) and for Intel macOS.
+      # Python 3.9 has builds for Ubuntu 24.04 (not 26.04, which is ubuntu-latest). macOS runs the newest Python
+      # only: the lowest Python on Linux and the newest on each system cover the promise of the README.
       matrix:
         include:
           - { os: ubuntu-24.04, python: "3.9" }
           - { os: ubuntu-24.04, python: "3.x" }
-          - { os: macos-15-intel, python: "3.9" }
           - { os: macos-latest, python: "3.x" }
     runs-on: ${{ matrix.os }}
     steps:

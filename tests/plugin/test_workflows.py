@@ -28,8 +28,9 @@ class Workflows(unittest.TestCase):
         self.assertIn("pull_request:", text)
         self.assertRegex(text, r"\n  quality:\n(    .*\n)*    needs: \[tests, secrets, words\]")
         for cell in ('{ os: ubuntu-24.04, python: "3.9" }', '{ os: ubuntu-24.04, python: "3.x" }',
-                     '{ os: macos-15-intel, python: "3.9" }', '{ os: macos-latest, python: "3.x" }'):
+                     '{ os: macos-latest, python: "3.x" }'):
             self.assertIn(cell, text)
+        self.assertNotIn("macos-15-intel", text)  # Intel macOS runners end in 2027
         self.assertIn("python3 tests/run.py", text)
         self.assertIn("gitleaks", text)
         self.assertIn("python3 tests/plugin/test_rules.py", text)
