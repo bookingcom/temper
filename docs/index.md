@@ -1,3 +1,5 @@
+<p align="center"><img src="assets/temper-banner.jpg" alt="Temper. Your AI writes fast. Temper makes it last." width="800"></p>
+
 # Temper
 
 **Temper makes AI-written code earn its merge: tests that fail first, an independent review, and checks that a
@@ -6,6 +8,11 @@ script judges from recorded evidence, with your approval of the intent, the plan
 Temper is a plugin for Claude Code. You type what you want. Agents write the intent, the plan, the tests and
 the code. A script runs each test and each check, and decides each next step. You decide three times: the
 intent, the plan and the result.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/flow-dark.svg">
+  <img alt="The routes of Temper: Intent, Plan, Build, Review, Check and Finish, with three approvals; the lite route has no plan; the bug route starts with the root cause" src="assets/flow-light.svg" width="960">
+</picture>
 
 ## Install
 

@@ -88,7 +88,7 @@ class Texts(unittest.TestCase):
 
     def test_no_internal_word_in_the_repository(self):
         for rel in repo_files():
-            if rel == THIS_FILE or rel == "LICENSE":
+            if rel == THIS_FILE or rel == "LICENSE" or rel.endswith((".png", ".jpg")):  # an image has no text
                 continue
             text = read(rel)
             for pattern in INTERNAL_WORDS:

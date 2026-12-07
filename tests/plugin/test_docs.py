@@ -20,7 +20,23 @@ class Docs(unittest.TestCase):
     def test_the_documents_are_there(self):
         for name in ("flow.md", "getting-started.md", "index.md"):
             self.assertTrue(os.path.isfile(os.path.join(ROOT, "docs", name)), name)
-        self.assertFalse([n for n in os.listdir(os.path.join(ROOT, "docs")) if not n.endswith(".md")])
+        self.assertFalse([n for n in os.listdir(os.path.join(ROOT, "docs")) if not n.endswith(".md") and n != "assets"])
+        assets = os.path.join(ROOT, "docs", "assets")
+        self.assertFalse([n for n in os.listdir(assets) if not n.endswith((".svg", ".png", ".jpg"))])
+
+    def test_the_banner_is_at_the_top(self):
+        self.assertTrue(os.path.isfile(os.path.join(ROOT, "docs", "assets", "temper-banner.jpg")))
+        self.assertLess(os.path.getsize(os.path.join(ROOT, "docs", "assets", "temper-banner.jpg")), 300 * 1024)
+        for path, prefix in (("README.md", "docs/assets/"), ("docs/index.md", "assets/")):
+            self.assertTrue(read(path).startswith('<p align="center"><img src="%stemper-banner.jpg"' % prefix), path)
+
+    def test_the_flow_diagram_has_a_light_and_a_dark_version(self):
+        for name in ("flow-light.svg", "flow-dark.svg"):
+            self.assertTrue(os.path.isfile(os.path.join(ROOT, "docs", "assets", name)), name)
+        for path, prefix in (("README.md", "docs/assets/"), ("docs/index.md", "assets/")):
+            text = read(path)
+            self.assertIn('<source media="(prefers-color-scheme: dark)" srcset="%sflow-dark.svg">' % prefix, text)
+            self.assertIn('src="%sflow-light.svg"' % prefix, text)
 
     def test_each_document_gives_the_same_install(self):
         for path in ("README.md", "plugin/README.md", "docs/getting-started.md", "docs/index.md"):
