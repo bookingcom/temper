@@ -24,6 +24,10 @@ class Docs(unittest.TestCase):
         assets = os.path.join(ROOT, "docs", "assets")
         self.assertFalse([n for n in os.listdir(assets) if not n.endswith((".svg", ".png", ".jpg"))])
 
+    def test_the_tagline_of_the_banner_is_in_the_text(self):
+        for path in ("README.md", "docs/index.md"):
+            self.assertIn("# Temper **Your AI writes fast. Temper makes it last.**", read(path), path)
+
     def test_the_banner_is_at_the_top(self):
         self.assertTrue(os.path.isfile(os.path.join(ROOT, "docs", "assets", "temper-banner.jpg")))
         self.assertLess(os.path.getsize(os.path.join(ROOT, "docs", "assets", "temper-banner.jpg")), 300 * 1024)
