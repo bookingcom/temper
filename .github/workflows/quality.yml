@@ -2,10 +2,11 @@
 # job passed.
 #
 # To save the minutes of Actions:
-# - A pull request runs the tests on one system: Ubuntu with Python 3.9, the lowest version that Temper supports.
+# - A pull request runs the tests on one system: Ubuntu with Python 3.9, the lowest version that Temper supports,
+#   with --quick (no end-to-end classes of the Maven and Gradle samples: on 4 cores they take about 50 minutes).
 #   When it changes only documents, it runs only the fast tests of the documents and the rules.
 # - The full matrix (Ubuntu with Python 3.9 and the newest Python, macOS with the newest Python) runs one time a
-#   week, and by hand (Actions > quality > Run workflow).
+#   week, and by hand (Actions > quality > Run workflow), with the full suite.
 # - A new push to a pull request cancels the run of the push before it.
 # Python 3.9 has builds for Ubuntu 24.04, not for 26.04 (ubuntu-latest).
 name: quality
@@ -30,7 +31,7 @@ jobs:
       matrix:
         include: ${{ fromJSON(github.event_name == 'pull_request' && '[{"os":"ubuntu-24.04","python":"3.9"}]' || '[{"os":"ubuntu-24.04","python":"3.9"},{"os":"ubuntu-24.04","python":"3.x"},{"os":"macos-latest","python":"3.x"}]') }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 40
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
         with:
@@ -64,7 +65,7 @@ jobs:
           git config --global user.email "tests@example.invalid"
           git config --global init.defaultBranch main
           python3 --version
-          python3 tests/run.py
+          python3 tests/run.py ${{ github.event_name == 'pull_request' && '--quick' || '' }}
       - name: The tests of the documents and the rules (only documents changed)
         if: steps.scope.outputs.full != 'true'
         run: |

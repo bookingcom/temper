@@ -45,6 +45,8 @@ class Workflows(unittest.TestCase):
         self.assertIn("workflow_dispatch:", text)
         self.assertIn("cancel-in-progress: true", text)
         self.assertEqual(text.count("timeout-minutes:"), 3)
+        # A pull request runs --quick; the week and a run by hand run the full suite.
+        self.assertIn("python3 tests/run.py ${{ github.event_name == 'pull_request' && '--quick' || '' }}", text)
         # A pull request of documents only runs the fast tests.
         self.assertIn("steps.scope.outputs.full != 'true'", text)
 
