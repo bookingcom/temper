@@ -22,11 +22,20 @@ class Docs(unittest.TestCase):
             self.assertTrue(os.path.isfile(os.path.join(ROOT, "docs", name)), name)
         self.assertFalse([n for n in os.listdir(os.path.join(ROOT, "docs")) if not n.endswith(".md") and n != "assets"])
         assets = os.path.join(ROOT, "docs", "assets")
-        self.assertFalse([n for n in os.listdir(assets) if not n.endswith((".svg", ".png", ".jpg"))])
+        self.assertFalse([n for n in os.listdir(assets) if not n.endswith((".svg", ".png", ".jpg", ".mp4"))])
 
     def test_the_tagline_of_the_banner_is_in_the_text(self):
         for path in ("README.md", "docs/index.md"):
             self.assertIn("# Temper **Your AI writes fast. Temper makes it last.**", read(path), path)
+
+    def test_the_two_videos(self):
+        for name in ("temper-explainer", "temper-teaser"):
+            video = os.path.join(ROOT, "docs", "assets", name + ".mp4")
+            self.assertLess(os.path.getsize(video), 10 * 1024 * 1024, name)  # small enough for the repository
+            self.assertTrue(os.path.isfile(os.path.join(ROOT, "docs", "assets", name + ".jpg")), name)
+            self.assertIn("(docs/assets/%s.jpg)](docs/assets/%s.mp4)" % (name, name), read("README.md"))
+            self.assertIn('poster="assets/%s.jpg"> <source src="assets/%s.mp4" type="video/mp4">' % (name, name),
+                          read("docs/index.md"))
 
     def test_the_banner_is_at_the_top(self):
         self.assertTrue(os.path.isfile(os.path.join(ROOT, "docs", "assets", "temper-banner.jpg")))

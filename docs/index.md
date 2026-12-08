@@ -11,6 +11,22 @@ Temper is a plugin for Claude Code. You type what you want. Agents write the int
 the code. A script runs each test and each check, and decides each next step. You decide three times: the
 intent, the plan and the result.
 
+## Watch
+
+**How it works**: the stages and the approvals, 90 seconds, with narration.
+
+<video controls preload="none" width="100%" poster="assets/temper-explainer.jpg">
+  <source src="assets/temper-explainer.mp4" type="video/mp4">
+  <a href="assets/temper-explainer.mp4">How Temper works (MP4)</a>
+</video>
+
+**Teaser**: one run, 24 seconds.
+
+<video controls preload="none" width="100%" poster="assets/temper-teaser.jpg">
+  <source src="assets/temper-teaser.mp4" type="video/mp4">
+  <a href="assets/temper-teaser.mp4">Temper in 24 seconds (MP4)</a>
+</video>
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/flow-dark.svg">
   <img alt="The routes of Temper: Intent, Plan, Build, Review, Check and Finish, with three approvals; the lite route has no plan; the bug route starts with the root cause" src="assets/flow-light.svg" width="960">
