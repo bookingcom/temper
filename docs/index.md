@@ -1,3 +1,7 @@
+---
+title: Temper
+---
+
 <p align="center"><img src="assets/temper-banner.jpg" alt="Temper. Your AI writes fast. Temper makes it last." width="800"></p>
 
 # Temper

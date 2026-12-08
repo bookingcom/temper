@@ -16,11 +16,17 @@ def read(path):
         return " ".join(f.read().split())
 
 
+
+def read_raw(path):
+    with open(os.path.join(ROOT, path), encoding="utf-8") as f:
+        return f.read()
+
+
 class Docs(unittest.TestCase):
     def test_the_documents_are_there(self):
         for name in ("flow.md", "getting-started.md", "index.md"):
             self.assertTrue(os.path.isfile(os.path.join(ROOT, "docs", name)), name)
-        self.assertFalse([n for n in os.listdir(os.path.join(ROOT, "docs")) if not n.endswith(".md") and n != "assets"])
+        self.assertFalse([n for n in os.listdir(os.path.join(ROOT, "docs")) if not n.endswith(".md") and n not in ("assets", "_config.yml")])
         assets = os.path.join(ROOT, "docs", "assets")
         self.assertFalse([n for n in os.listdir(assets) if not n.endswith((".svg", ".png", ".jpg", ".mp4"))])
 
@@ -37,11 +43,20 @@ class Docs(unittest.TestCase):
             self.assertIn('poster="assets/%s.jpg"> <source src="assets/%s.mp4" type="video/mp4">' % (name, name),
                           read("docs/index.md"))
 
+    def test_the_page_has_one_title(self):
+        # The theme of the page prints the site title on each page whose title is different: with the same title,
+        # the home page shows only the banner and its own heading.
+        self.assertIn("title: Temper\n", read_raw("docs/_config.yml"))
+
     def test_the_banner_is_at_the_top(self):
         self.assertTrue(os.path.isfile(os.path.join(ROOT, "docs", "assets", "temper-banner.jpg")))
         self.assertLess(os.path.getsize(os.path.join(ROOT, "docs", "assets", "temper-banner.jpg")), 300 * 1024)
         for path, prefix in (("README.md", "docs/assets/"), ("docs/index.md", "assets/")):
-            self.assertTrue(read(path).startswith('<p align="center"><img src="%stemper-banner.jpg"' % prefix), path)
+            text = read(path)
+            if path == "docs/index.md":  # the title of the page first, so that the theme shows no second title
+                self.assertTrue(text.startswith("--- title: Temper --- "), text[:40])
+                text = text[len("--- title: Temper --- "):]
+            self.assertTrue(text.startswith('<p align="center"><img src="%stemper-banner.jpg"' % prefix), path)
 
     def test_the_flow_diagram_has_a_light_and_a_dark_version(self):
         for name in ("flow-light.svg", "flow-dark.svg"):
