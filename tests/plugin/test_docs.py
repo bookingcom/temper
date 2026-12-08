@@ -29,7 +29,7 @@ class Docs(unittest.TestCase):
             self.assertIn("# Temper **Your AI writes fast. Temper makes it last.**", read(path), path)
 
     def test_the_two_videos(self):
-        for name in ("temper-explainer", "temper-teaser"):
+        for name in ("temper-explainer", "temper-one-run"):
             video = os.path.join(ROOT, "docs", "assets", name + ".mp4")
             self.assertLess(os.path.getsize(video), 10 * 1024 * 1024, name)  # small enough for the repository
             self.assertTrue(os.path.isfile(os.path.join(ROOT, "docs", "assets", name + ".jpg")), name)

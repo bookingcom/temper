@@ -13,18 +13,18 @@ intent, the plan and the result.
 
 ## Watch
 
-**How it works**: the stages and the approvals, 90 seconds, with narration.
+**How Temper works** (90 s): each stage and each approval, explained with narration.
 
 <video controls preload="none" width="100%" poster="assets/temper-explainer.jpg">
   <source src="assets/temper-explainer.mp4" type="video/mp4">
   <a href="assets/temper-explainer.mp4">How Temper works (MP4)</a>
 </video>
 
-**Teaser**: one run, 24 seconds.
+**One run, start to finish** (24 s): a feature request goes from the intent to the finish.
 
-<video controls preload="none" width="100%" poster="assets/temper-teaser.jpg">
-  <source src="assets/temper-teaser.mp4" type="video/mp4">
-  <a href="assets/temper-teaser.mp4">Temper in 24 seconds (MP4)</a>
+<video controls preload="none" width="100%" poster="assets/temper-one-run.jpg">
+  <source src="assets/temper-one-run.mp4" type="video/mp4">
+  <a href="assets/temper-one-run.mp4">One run of Temper (MP4)</a>
 </video>
 
 <picture>
