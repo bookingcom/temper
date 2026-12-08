@@ -27,12 +27,37 @@ class Workflows(unittest.TestCase):
         text = read("quality.yml")
         self.assertIn("pull_request:", text)
         self.assertRegex(text, r"\n  quality:\n(    .*\n)*    needs: \[tests, secrets, words\]")
-        for cell in ('{ os: ubuntu-24.04, python: "3.9" }', '{ os: ubuntu-24.04, python: "3.x" }',
-                     '{ os: macos-15-intel, python: "3.9" }', '{ os: macos-latest, python: "3.x" }'):
-            self.assertIn(cell, text)
         self.assertIn("python3 tests/run.py", text)
         self.assertIn("gitleaks", text)
         self.assertIn("python3 tests/plugin/test_rules.py", text)
+
+    def test_quality_saves_minutes(self):
+        text = read("quality.yml")
+        # A pull request: one cell. The week and a run by hand: the full matrix. No run on the push to main.
+        pr, full = re.search(r"github.event_name == 'pull_request' && '(\[.*?\])' \|\| '(\[.*?\])'", text).groups()
+        self.assertEqual(json.loads(pr), [{"os": "ubuntu-24.04", "python": "3.9"}])
+        self.assertEqual(json.loads(full), [{"os": "ubuntu-24.04", "python": "3.9"},
+                                            {"os": "ubuntu-24.04", "python": "3.x"},
+                                            {"os": "macos-latest", "python": "3.x"}])
+        self.assertNotIn("macos-15-intel", text)  # Intel macOS runners end in 2027
+        self.assertNotRegex(text, r"\n  push:")
+        self.assertIn("schedule:", text)
+        self.assertIn("workflow_dispatch:", text)
+        self.assertIn("cancel-in-progress: true", text)
+        self.assertEqual(text.count("timeout-minutes:"), 3)
+        # A pull request runs --quick; the week and a run by hand run the full suite.
+        self.assertIn("python3 tests/run.py ${{ github.event_name == 'pull_request' && '--quick' || '' }}", text)
+        # A pull request of documents only runs the fast tests.
+        self.assertIn("steps.scope.outputs.full != 'true'", text)
+
+    def test_the_documents_only_pattern(self):
+        pattern = re.search(r"grep -qvE '([^']+)'", read("quality.yml")).group(1)
+        docs = ["README.md", "CHANGELOG.md", "NOTICE", "docs/flow.md", "docs/assets/flow-dark.svg"]
+        code = ["plugin/README.md", "plugin/scripts/temper_lib/finish.py", "tests/run.py", ".github/workflows/quality.yml"]
+        for name in docs:
+            self.assertRegex(name, pattern, name)
+        for name in code:
+            self.assertNotRegex(name, pattern, name)
 
     def test_no_job_runs_on_ubuntu_latest(self):
         # ubuntu-latest is Ubuntu 26.04, which has no build of Python 3.9 for setup-python.

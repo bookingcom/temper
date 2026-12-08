@@ -17,4 +17,6 @@ code. A script runs each test, records it, and decides each check and each next 
 - Finish writes `report.md` and the record commit. "Finish and push" pushes the branch, or one branch for each
   group as stacked merge requests, and writes the text of the merge request.
 - Stop saves the run. The same command with no text continues at the same question.
+- The README and the page show the logo, the tagline, a diagram of the three routes and two videos: how
+  Temper works (90 seconds, with narration) and one run, start to finish (24 seconds).
 - Tested with Python, Maven and Gradle projects. It needs `python3` 3.9 or later and `git`, on macOS or Linux.

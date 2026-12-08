@@ -1,4 +1,8 @@
+<p align="center"><img src="assets/temper-banner.jpg" alt="Temper. Your AI writes fast. Temper makes it last." width="800"></p>
+
 # Temper
+
+**Your AI writes fast. Temper makes it last.**
 
 **Temper makes AI-written code earn its merge: tests that fail first, an independent review, and checks that a
 script judges from recorded evidence, with your approval of the intent, the plan and the result.**
@@ -6,6 +10,27 @@ script judges from recorded evidence, with your approval of the intent, the plan
 Temper is a plugin for Claude Code. You type what you want. Agents write the intent, the plan, the tests and
 the code. A script runs each test and each check, and decides each next step. You decide three times: the
 intent, the plan and the result.
+
+## Watch
+
+**How Temper works** (90 s): each stage and each approval, explained with narration.
+
+<video controls preload="none" width="100%" poster="assets/temper-explainer.jpg">
+  <source src="assets/temper-explainer.mp4" type="video/mp4">
+  <a href="assets/temper-explainer.mp4">How Temper works (MP4)</a>
+</video>
+
+**One run, start to finish** (24 s): a feature request goes from the intent to the finish.
+
+<video controls preload="none" width="100%" poster="assets/temper-one-run.jpg">
+  <source src="assets/temper-one-run.mp4" type="video/mp4">
+  <a href="assets/temper-one-run.mp4">One run of Temper (MP4)</a>
+</video>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/flow-dark.svg">
+  <img alt="The routes of Temper: Intent, Plan, Build, Review, Check and Finish, with three approvals; the lite route has no plan; the bug route starts with the root cause" src="assets/flow-light.svg" width="960">
+</picture>
 
 ## Install
 

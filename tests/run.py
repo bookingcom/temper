@@ -1,8 +1,11 @@
-"""Run every test of Temper: python3 tests/run.py [--serial]
+"""Run every test of Temper: python3 tests/run.py [--serial] [--quick]
 
 The tests use the standard library only, and run on Python 3.9 or later. Each test runs in a process of its own,
 several at the same time: most of them wait on git, on the samples and on their baselines.
 With --serial, all the tests run in this process, one after the other.
+With --quick, the end-to-end classes of the Maven and Gradle samples do not run (they repeat the scenarios of
+the Python sample, and each one starts a JVM); test_samples still builds both samples. A pull request runs
+--quick; the full suite runs each week. TEMPER_TEST_WORKERS sets the number of tests at the same time.
 """
 import os
 import subprocess
@@ -26,6 +29,13 @@ def suites():
             yield folder, loader.discover(folder, pattern="test_*.py", top_level_dir=folder)
 
 
+def quick_skips(case):
+    """True for an end-to-end class of a Maven or a Gradle sample, which --quick does not run."""
+    name = type(case).__name__
+    return (name.endswith(("Maven", "Gradle")) and type(case).__module__ != "test_samples"
+            and isinstance(case, unittest.TestCase))
+
+
 def cases(suite):
     for item in suite:
         if isinstance(item, unittest.TestSuite):
@@ -35,8 +45,8 @@ def cases(suite):
             yield item
 
 
-def serial():
-    suite = unittest.TestSuite(s for _, s in suites())
+def serial(quick=False):
+    suite = unittest.TestSuite(c for _, s in suites() for c in cases(s) if not (quick and quick_skips(c)))
     result = unittest.TextTestRunner(verbosity=1).run(suite)
     return 0 if result.wasSuccessful() else 1
 
@@ -49,19 +59,22 @@ def run_one(job):
     return name, out.returncode, out.stderr + out.stdout, time.time() - begin
 
 
-def parallel():
+def parallel(quick=False):
     jobs, count = [], 0
     for folder, suite in suites():
         for case in cases(suite):
             if isinstance(case, unittest.loader._FailedTest):  # a module that does not import
                 jobs.append((folder, case.id().split(".", 1)[1]))
                 continue
+            if quick and quick_skips(case):
+                continue
             count += 1
             name = "%s.%s.%s" % (type(case).__module__, type(case).__name__, case._testMethodName)
             if (folder, name) not in jobs:
                 jobs.append((folder, name))
     begin, failed, times = time.time(), [], []
-    with ThreadPoolExecutor(max_workers=max(2, os.cpu_count() or 2)) as pool:
+    workers = int(os.environ.get("TEMPER_TEST_WORKERS") or max(2, os.cpu_count() or 2))
+    with ThreadPoolExecutor(max_workers=workers) as pool:
         for name, code, output, seconds in pool.map(run_one, jobs):
             times.append((seconds, name))
             if code != 0:
@@ -74,4 +87,5 @@ def parallel():
 
 
 if __name__ == "__main__":
-    sys.exit(serial() if "--serial" in sys.argv[1:] else parallel())
+    quick = "--quick" in sys.argv[1:]
+    sys.exit(serial(quick) if "--serial" in sys.argv[1:] else parallel(quick))
