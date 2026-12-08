@@ -86,6 +86,18 @@ class Push(unittest.TestCase):
         self.assertEqual(finish.pushed_lines("b", new, drafted=True).splitlines()[1],
                          "https://host.example/g/p/-/merge_requests/new?x=b")
 
+    def test_a_server_that_takes_the_options_but_opens_no_request(self):
+        """A server can take push options and ignore them: with only a link to open a new request, or another
+        link, there is no draft."""
+        output = ("remote: \nremote: Create a pull request for 'b' on the host by visiting:\n"
+                  "remote:      https://host.example/o/r/pull/new/b\nremote: \n"
+                  "remote: A notice: https://host.example/o/r/security\nTo host.example:o/r.git\n")
+        lines = finish.pushed_lines("b", output, drafted=True)
+        self.assertEqual(lines.splitlines(), ["pushed to origin/b", "https://host.example/o/r/pull/new/b",
+                                              "https://host.example/o/r/security"])
+        self.assertFalse(finish.has_draft({"push_result": lines}))
+        self.assertTrue(finish.has_draft({"push_result": "pushed to origin/b\ndraft: https://h/g/p/-/merge_requests/3"}))
+
     def test_the_questions_to_confirm(self):
         state = {"confirm": [{"question": "Is it the same base?", "took": "Yes"}]}
         self.assertEqual(finish.confirm_lines(state), ["Is it the same base? (the run took: Yes)"])

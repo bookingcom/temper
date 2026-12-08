@@ -382,7 +382,6 @@ def _push(root, state):
     if not ok:
         state["push_output"], state["step"] = output, "push-failed"
         return
-    state["drafted"] = drafted
     if not found:
         state["push_result"] = pushed_lines(state["branch"], output, drafted)
     else:
@@ -415,14 +414,21 @@ def parts(root, state):
 
 def pushed_lines(branch, output, drafted=False):
     """The lines of a push that passed: where it went, then each link of the remote, with no prefix of git.
-    After a push that opened a draft, a link that is not a link to open a new request is `draft: <link>`."""
+    After a push with the draft options, a link to a request that exists (a number at its end) is `draft: <link>`:
+    a server can take the options and open no request."""
     links = []
     for line in output.splitlines():
         found = re.search(r"https?://\S+", line) if line.strip().startswith("remote:") else None
         if found and found.group(0) not in links:
             links.append(found.group(0))
-    links = ["draft: " + l if drafted and not re.search(r"/new\b", l) else l for l in links]
+    links = ["draft: " + l if drafted and re.search(r"/(merge_requests|pull|pull-requests)/\d+/?$", l) else l
+             for l in links]
     return "\n".join(["pushed to origin/%s" % branch] + links)
+
+
+def has_draft(state):
+    """True when the push opened a draft request: its link is in the row Push."""
+    return any(line.startswith("draft: ") for line in (state.get("push_result") or "").splitlines())
 
 
 def merge_link(state):
@@ -513,12 +519,12 @@ def summary(root, state):
     made = "no commit: the record of the run stays in %s/, not committed" % spec
     made = terminal.wrap(made, 0)  # a long path goes on the next line
     text = os.path.relpath(os.path.join(store.spec_dir(root, state["slug"]), TEXT), root)
-    if state.get("stacked") and state.get("drafted"):
+    if state.get("stacked") and has_draft(state):
         after = ("Each part is a draft request. Mark each one ready for review in the order of Push. Their text: %s"
                  % text)
     elif state.get("stacked"):
         after = "Open one merge request for each part, as a draft, in the order of Push. Their text: %s" % text
-    elif state.get("drafted") and merge_link(state):
+    elif has_draft(state) and merge_link(state):
         after = "The merge request is a draft. Mark it ready for review when you want a reviewer. Its text: %s" % text
     elif merge_link(state):
         after = "Open the merge request as a draft:\n%s\nIts text: %s" % (merge_link(state), text)
