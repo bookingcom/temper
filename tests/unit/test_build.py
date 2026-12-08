@@ -1,4 +1,4 @@
-"""The checks of Build: a red run then a green run for each task, and the acceptance tests (SPEC 6.4)."""
+"""The checks of Build: a red run then a green run for each task, and the acceptance tests."""
 import os
 import sys
 import unittest
@@ -62,7 +62,7 @@ class BuildChecks(unittest.TestCase):
                                               for e in two])
 
     def test_criteria_in_sequence_are_a_range(self):
-        """The owner's test of step 7: 'AC-01, AC-02, ... AC-08: 1 acceptance test passes' was not clear."""
+        """'AC-01, AC-02, ... AC-08: 1 acceptance test passes' was not clear."""
         entry = {"path": "tests/test_limit.py", "criteria": ["AC-%02d" % n for n in range(1, 9)]}
         self.assertEqual(build.passing([entry]), ["tests/test_limit.py passes: it proves AC-01 to AC-08"])
 
@@ -86,7 +86,7 @@ class BuildChecks(unittest.TestCase):
 
 class PlanAgain(unittest.TestCase):
     def test_change_the_plan_ends_the_time_of_build(self):
-        """The plan agent and the wait of the person are not time of Build (6.8, the flow)."""
+        """The plan agent and the wait of the person are not time of Build."""
         state = {"groups": [], "times": [{"event": "build-start", "epoch": 1}]}
         build.replan(state, "one more group")
         self.assertEqual([t["event"] for t in state["times"]], ["build-start", "build-done"])
@@ -94,7 +94,7 @@ class PlanAgain(unittest.TestCase):
 
 
 class RedPassedFirst(unittest.TestCase):
-    """SPEC 6.4 item 6 (the owner, 2026-12-02): a red run that passed, then a red run that failed."""
+    """A red run that passed, then a red run that failed."""
 
     def test_a_red_run_that_passed_before_a_red_run_that_failed(self):
         from temper_lib import build, finish

@@ -1,4 +1,4 @@
-"""The config, .claude/temper.config.yaml: five keys, in a small part of YAML (SPEC section 8).
+"""The config, .claude/temper.config.yaml: five keys, in a small part of YAML.
 
 The CLI uses the standard library only, so it reads only this form: a key with an inline list, a key with
 "- item" lines, check.commands with one indented "name: command" line for each command, and check.env with

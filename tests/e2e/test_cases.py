@@ -1,4 +1,4 @@
-"""The four cases of SPEC section 16, each as a scenario, in each of the three samples."""
+"""Four cases of a run, each as a scenario, in each of the three samples."""
 import os
 import subprocess
 import unittest

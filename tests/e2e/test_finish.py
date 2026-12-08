@@ -1,4 +1,4 @@
-"""Scenarios of Finish: report.md, approval 3, the record commit, the push and a change (SPEC 6.8)."""
+"""Scenarios of Finish: report.md, approval 3, no commit of its own, the push and a change."""
 import os
 import re
 import subprocess
@@ -92,21 +92,21 @@ class Finish(object):
                      "approval-2: Approve: current branch",
                      "## Commits\n\n- %s feat(%s): G1 the limit in the cart\n" % (
                          git(self.path, "rev-parse", "--short", "HEAD~1"), SLUG),
-                     "\n- then the record commit: docs(%s): the Temper record (it holds this report)" % SLUG):
+                     "\n- no commit of the record: this report and the documents of the run stay in "
+                     ".temper/specs/%s, not committed" % SLUG):
             self.assertIn(part, text)
 
     def test_finish(self):
         t = self.play(FINISH)
-        self.assertEqual(git_log(self.path)[0], "docs(%s): the Temper record" % SLUG)
-        files = git(self.path, "show", "--name-only", "--format=", "HEAD").splitlines()
-        rel = ".temper/specs/%s/" % SLUG
-        self.assertEqual(files, [rel + "intent.md", rel + "plan.md", rel + "report.md"])
-        committed = git(self.path, "show", "HEAD:%sreport.md" % rel)
-        self.assertIn("- Status: finished", committed)
-        self.assertIn("approval-3: Finish", committed)
+        self.assertTrue(git_log(self.path)[0].startswith("feat(%s): G2 " % SLUG), git_log(self.path)[0])
+        for name in ("intent.md", "plan.md", "report.md"):
+            self.assertTrue(os.path.exists(self.spec(name)), name)
+        report = self.read(self.spec("report.md"))
+        self.assertIn("- Status: finished", report)
+        self.assertIn("approval-3: Finish", report)
         for name in ("state.json", "lock"):
             self.assertFalse(os.path.exists(os.path.join(self.path, ".temper", name)), name)
-        self.assertEqual(changed_paths(self.path), [".temper/.gitignore"])
+        self.assertEqual(changed_paths(self.path), [])
         box = self.shows(t)[-1]
         self.assertTrue(box.startswith("━━ Temper · Finish · done ━━"), box)
         self.assertNotIn("# Temper report", box)
@@ -117,11 +117,11 @@ class Finish(object):
                               r"\d+ (s|min)\n")
         self.assertIn("\n Report    .temper/specs/%s/report.md\n" % SLUG, box)
         self.assertTrue(all(len(line) <= 74 for line in box.splitlines()), box)
-        sha = git(self.path, "rev-parse", "--short", "HEAD")
+        self.assertIn("Made no commit: the record of the run stays in .temper/specs/%s/, not committed" % SLUG,
+                      " ".join(box.split()))
         for part in ("━━ Temper · Finish · done ━━\n Stage 6 of 6      the CLI, no model      ",
-                     " Made      commit %s: the Temper record (3 files)\n" % sha,
                      " Branch    main\n",
-                     " Next      Open a merge request with the text in\n"):
+                     " Next      Open a merge request as a draft, with the text in\n"):
             self.assertIn(part, box)
         self.assertNotIn(" Push ", box)
         self.assertEqual(cli(self.path, "next").stdout.count("No run is active"), 1)
@@ -137,66 +137,83 @@ class Finish(object):
             git(self.path, "remote", "add", "origin", url)
         return url
 
-    def test_the_record_when_the_project_ignores_temper(self):
-        """SPEC 6.8 (the owner, 2026-12-07): no record commit; the documents stay in .temper/specs/<slug>/."""
-        write(self.path, ".gitignore", ".temper/\n")
-        git(self.path, "add", ".gitignore")
-        git(self.path, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "-m", "ignore")
+    def test_no_file_of_temper_is_in_git(self):
+        """Finish makes no commit of its own: git ignores all of .temper/, so no document of the run is in git."""
         t = self.play(FINISH)
-        self.assertIn("Your project ignores .temper/: the record of the run stays there, not committed.", self.asks_text(t))
-        self.assertTrue(git_log(self.path)[0].startswith("feat(%s): G2 " % SLUG), git_log(self.path)[0])
-        self.assertIn("- Status: finished", self.read(self.spec("report.md")))
-        self.assertIn("- no record commit: your project ignores .temper/", self.read(self.spec("report.md")))
-        self.assertIn(" Made      no record commit: your project ignores .temper/, so the\n           record stays in "
-                      ".temper/specs/%s/\n" % SLUG, self.shows(t)[-1])
-        self.assertTrue(all(len(line) <= 74 for line in self.shows(t)[-1].splitlines()))
-
-    def test_a_record_commit_that_a_hook_refuses(self):
-        """SPEC 6.8: the line of git with error:, no finished, then Finish with no record commit / Stop."""
-        hook = os.path.join(self.path, ".git", "hooks", "pre-commit")
-        with open(hook, "w") as f:
-            f.write("#!/bin/sh\nif git diff --cached --name-only | grep -q report.md; then\n"
-                    "  echo 'hint: a hint first' >&2; echo 'error: the record is not allowed here' >&2;\n"
-                    "  echo 'hint: a hint last' >&2; exit 1\nfi\n")
-        os.chmod(hook, 0o755)
-        t = self.play([("approval-3", 1), ("approval-3", 1)])
-        self.assertEqual(self.asks(t)[-1], ("approval-3", ["Finish with no record commit", "Stop"]))
-        self.assertIn("The record commit failed: error: the record is not allowed here", self.questions[-1])
-        self.assertNotEqual(git_log(self.path)[0], "docs(%s): the Temper record" % SLUG)
-        self.assertNotIn("- Status: finished", self.read(self.spec("report.md")))
         self.assertEqual(t[-1], ("done",))
+        self.assertIn("- Status: finished", self.read(self.spec("report.md")))
+        self.assertEqual(git(self.path, "ls-files", ".temper"), "")
+        self.assertEqual([s for s in git(self.path, "log", "--format=%s").splitlines() if s.startswith("docs(")], [])
+        status = git(self.path, "status", "--porcelain", "--untracked-files=all", "--ignored=no")
+        self.assertEqual([line for line in status.splitlines() if ".temper" in line], [])
 
     def test_finish_and_push(self):
         bare = self.origin()
         t = self.play([("approval-3", 2), ("approval-3", 1)])
         self.assertEqual(self.asks(t)[-2:], [("approval-3", ["Finish", "Finish and push", "Change", "More"]), HOW])
-        self.assertEqual(git_log(self.path)[0], "docs(%s): the Temper record" % SLUG)
+        self.assertTrue(git_log(self.path)[0].startswith("feat(%s): G2 " % SLUG), git_log(self.path)[0])
         remote = subprocess.run(["git", "--git-dir", bare, "rev-parse", "main"], capture_output=True, text=True)
         self.assertEqual(remote.stdout.strip(), git(self.path, "rev-parse", "HEAD"))
         self.assertEqual(git(self.path, "rev-parse", "--abbrev-ref", "main@{upstream}"), "origin/main")
         box = self.shows(t)[-1]
         self.assertIn(" Push      pushed to origin/main\n", box)
         self.assertNotIn("To %s" % bare, box)
-        self.assertIn(" Next      Open a merge request with the text in\n", box)
-        self.assertIn("approval-3: Finish and push", git(self.path, "show", "HEAD:.temper/specs/%s/report.md" % SLUG))
+        self.assertIn(" Next      Open a merge request as a draft, with the text in\n", box)
+        self.assertIn("approval-3: Finish and push", self.read(self.spec("report.md")))
+
+    def drafting_origin(self):
+        """An origin that takes push options and answers like a server that opens a draft request; the options
+        that it gets go to a file."""
+        bare = self.origin()
+        subprocess.run(["git", "--git-dir", bare, "config", "receive.advertisePushOptions", "true"], check=True)
+        got = os.path.join(self.base, "push-options.txt")
+        hook = os.path.join(bare, "hooks", "post-receive")
+        with open(hook, "w") as f:
+            f.write('#!/bin/sh\ni=0\nwhile [ "$i" -lt "${GIT_PUSH_OPTION_COUNT:-0}" ]; do\n'
+                    '  eval "echo \\"\\$GIT_PUSH_OPTION_$i\\"" >> "%s"; i=$((i+1))\ndone\n'
+                    'echo "---" >> "%s"\necho "View merge request for the branch:" >&2\n'
+                    'echo "  https://host.example/g/p/-/merge_requests/$(grep -c -- --- "%s")" >&2\n' % (got, got, got))
+        os.chmod(hook, 0o755)
+        return got
+
+    def test_finish_and_push_opens_a_draft(self):
+        """A server that takes the push options opens the request as a draft."""
+        got = self.drafting_origin()
+        t = self.play([("approval-3", 2), ("approval-3", 1)])
+        options = self.read(got).split("---")[0].split()
+        self.assertEqual(options[:2], ["merge_request.create", "merge_request.draft"])
+        self.assertTrue(any(o.startswith("merge_request.title=") for o in options), options)
+        box = self.shows(t)[-1]
+        self.assertIn(" Push      pushed to origin/main\n           draft: https://host.example/g/p/-/merge_requests/1\n",
+                      box)
+        self.assertIn("Mark it ready for review when you want a reviewer", " ".join(box.split()))
+
+    def test_stacked_drafts_target_the_part_before(self):
+        got = self.drafting_origin()
+        t = self.play([("approval-3", 2), ("approval-3", 2)])
+        first, second = self.read(got).split("---")[:2]
+        self.assertNotIn("merge_request.target=", first)
+        self.assertIn("merge_request.target=main-part-1", second)
+        box = self.shows(t)[-1]
+        self.assertIn("draft: https://host.example/g/p/-/merge_requests/2", box)
+        self.assertIn("Each part is a draft request", " ".join(box.split()))
 
     def test_push_that_fails(self):
         missing = self.origin(os.path.join(self.base, "missing.git"))
         t = self.play([("approval-3", 2), ("approval-3", 1), ("approval-3", 1), ("approval-3", 2)])
         failed = ("approval-3", ["Push again", "Finish with no push", "Stop"])
         self.assertEqual(self.asks(t)[-3:], [HOW, failed, failed])
-        sha = git(self.path, "rev-parse", "--short", "HEAD")
         question = self.questions[-1]
-        self.assertTrue(question.startswith("git push -u origin main failed. The record commit %s is on the branch "
-                                            "main. The output of git:\n" % sha), question)
+        self.assertTrue(question.startswith("git push -u origin main failed. The commits of the run are on the branch "
+                                            "main. The output of git:\n"), question)
         self.assertIn(missing, question)
-        self.assertEqual([l for l in git_log(self.path) if l.startswith("docs(")], ["docs(%s): the Temper record" % SLUG])
+        self.assertEqual([l for l in git_log(self.path) if l.startswith("docs(")], [])
         box = self.shows(t)[-1]
         self.assertIn(" Push      not pushed: you chose Finish with no push\n", box)
         self.assertFalse(os.path.exists(os.path.join(self.path, ".temper", "state.json")))
 
     def test_stacked_merge_requests(self):
-        """SPEC 6.8 (the owner, 2026-12-07): one pushed branch for each group, each on top of the one before."""
+        """One pushed branch for each group, each on top of the one before."""
         bare = self.origin()
         t = self.play([("approval-3", 2), ("approval-3", 2)])
         self.assertEqual(self.asks(t)[-1], HOW)
@@ -214,16 +231,17 @@ class Finish(object):
         self.assertIn("- Part 2 of 2: main, target main-part-1: G2 ", text)
 
     def test_the_text_of_the_merge_request(self):
-        """SPEC 6.8 (the owner, 2026-12-07): Finish writes merge-request.md, and does not commit it."""
+        """Finish writes merge-request.md, and does not commit it."""
         self.play(FINISH)
         text = self.read(self.spec("merge-request.md"))
         for part in ("# %s: " % SLUG, "\n## Summary\n\n- What: ", "\n## Changes\n\n- feat(%s): G1 " % SLUG,
                      "\n## How it is proved\n\n- AC-01 ", "\n## Open points\n\nNone.",
                      "\n## Tests\n\n- [pass] Check: the tests of your project pass (test)"):
             self.assertIn(part, text)
+        self.assertIn("\n- The record of the run: .temper/specs/%s (on this computer, not committed)\n" % SLUG, text)
         self.assertIn("## For the merge request\n\n- Its text: .temper/specs/%s/merge-request.md (not committed: copy "
-                      "it)" % SLUG, git(self.path, "show", "HEAD:.temper/specs/%s/report.md" % SLUG))
-        self.assertNotIn("merge-request.md", git(self.path, "show", "--name-only", "--format=", "HEAD"))
+                      "it)" % SLUG, self.read(self.spec("report.md")))
+        self.assertNotIn("merge-request.md", git(self.path, "ls-files", ".temper"))
 
     def test_change(self):
         build, review = changer([("cart/error.txt", "pen: the limit is 10, the cart stays\n")]), reviewer()
@@ -231,8 +249,8 @@ class Finish(object):
         self.assertEqual(self.asks(t)[-3:], [("approval-3", NO_ORIGIN), ("approval-3", None), ("approval-3", NO_ORIGIN)])
         self.assertEqual(self.questions[-2], "What must change in the result of %s? Type it." % SLUG)
         log = git_log(self.path)
-        self.assertEqual(log[:2], ["docs(%s): the Temper record" % SLUG, "fix(%s): change 1" % SLUG])
-        self.assertEqual(git(self.path, "show", "--name-only", "--format=", "HEAD~1"), "cart/error.txt")
+        self.assertEqual(log[0], "fix(%s): change 1" % SLUG)
+        self.assertEqual(git(self.path, "show", "--name-only", "--format=", "HEAD"), "cart/error.txt")
         prompt = build.prompts[0]
         self.assertIn(CHANGE_TEXT, prompt)
         self.assertIn("There is no task and no group.", prompt)
@@ -245,10 +263,10 @@ class Finish(object):
         checks = [s for s in self.shows(t) if "━━ Temper · Check · done ━━" in s]
         self.assertEqual(len(checks), 2)
         self.assertIn("\n           Change  1 change, ", self.shows(t)[-1])
-        sha = git(self.path, "rev-parse", "--short", "HEAD~1")
-        committed = git(self.path, "show", "HEAD:.temper/specs/%s/report.md" % SLUG)
-        self.assertIn("- Finish, change 1 (%s, 1 file): %s" % (sha, CHANGE_TEXT), committed)
-        self.assertIn("- %s fix(%s): change 1\n" % (sha, SLUG), committed)
+        sha = git(self.path, "rev-parse", "--short", "HEAD")
+        report = self.read(self.spec("report.md"))
+        self.assertIn("- Finish, change 1 (%s, 1 file): %s" % (sha, CHANGE_TEXT), report)
+        self.assertIn("- %s fix(%s): change 1\n" % (sha, SLUG), report)
         box = " ".join([s for s in self.shows(t) if "Review · done" in s][-1].split())
         self.assertIn("Changes change 1 (%s, 1 file): %s" % (sha, CHANGE_TEXT), box)
 
@@ -257,10 +275,10 @@ class Finish(object):
         t = self.play([("approval-3", CHANGE_TEXT), ("approval-3", 1)], build=build)
         self.assertEqual([a for a, _ in self.asks(t)], ["approval-1", "approval-2", "approval-3", "approval-3"])
         self.assertIn(CHANGE_TEXT, build.prompts[0])
-        self.assertEqual(git_log(self.path)[1], "fix(%s): change 1" % SLUG)
+        self.assertEqual(git_log(self.path)[0], "fix(%s): change 1" % SLUG)
 
     def test_park_on_touch_named_after_a_change(self):
-        """A change at approval 3 that changes a path of autonomy.park-on-touch: approval 3 names it (6.7)."""
+        """A change at approval 3 that changes a path of autonomy.park-on-touch: approval 3 names it."""
         write(self.path, ".claude/temper.config.yaml", 'autonomy.park-on-touch: ["cart/**"]\n')
         git(self.path, "add", ".claude/temper.config.yaml")
         git(self.path, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "-m", "config")
@@ -289,7 +307,8 @@ class Finish(object):
         self.assertIn("Temper stopped.", self.shows(t)[-1])
         t = self.play(FINISH, request=None)
         self.assertEqual(self.asks(t), [("approval-3", NO_ORIGIN)])
-        self.assertEqual(git_log(self.path)[0], "docs(%s): the Temper record" % SLUG)
+        self.assertIn("- Status: finished", self.read(self.spec("report.md")))
+        self.assertFalse(os.path.exists(os.path.join(self.path, ".temper", "state.json")))
 
 
 for _kind in SAMPLES:

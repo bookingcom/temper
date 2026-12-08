@@ -1,4 +1,4 @@
-"""The rules of each question (SPEC 5): two to four options, and a question that waits stays."""
+"""The rules of each question: two to four options, and a question that waits stays."""
 import os
 import sys
 import unittest

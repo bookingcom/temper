@@ -1,4 +1,4 @@
-"""Rules of the CLI as a whole (SPEC section 12): no network call; git fetch and git push only after an approval."""
+"""Rules of the CLI as a whole: no network call; git fetch and git push only after an approval."""
 import ast
 import os
 import unittest
@@ -29,7 +29,7 @@ def functions_with(tree, word):
                 name = getattr(call.func, "id", None) or getattr(call.func, "attr", None)
                 if name == "git" and any(isinstance(a, ast.Constant) and a.value == word for a in call.args):
                     found.add(node.name)
-                lists = [a for a in call.args if isinstance(a, ast.List) and len(a.elts) > 1]
+                lists = [n for a in call.args for n in ast.walk(a) if isinstance(n, ast.List) and len(n.elts) > 1]
                 if any([getattr(e, "value", None) for e in a.elts[:2]] == ["git", word] for a in lists):
                     found.add(node.name)
     return found
@@ -63,7 +63,7 @@ class Rules(unittest.TestCase):
         push = {rel: functions_with(tree, "push") for rel, tree in trees.items()}
         self.assertEqual({k: v for k, v in fetch.items() if v}, {"temper_lib/repo.py": {"new_branch"}})
         self.assertEqual({k: v for k, v in push.items() if v}, {"temper_lib/repo.py": {"push"}})
-        self.assertEqual(callers(trees["temper_lib/finish.py"], "push"), {"_push"})
+        self.assertEqual(callers(trees["temper_lib/finish.py"], "push"), {"_push_draft"})  # only from _push
         named = lambda tree, name: {n.name for n in ast.walk(tree) if isinstance(n, ast.FunctionDef) and any(  # noqa
             isinstance(c, ast.Call) and getattr(c.func, "id", None) == name for c in ast.walk(n))}
         self.assertEqual(named(trees["temper_lib/finish.py"], "_push"), {"finish_step", "push_step"})

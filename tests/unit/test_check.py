@@ -1,4 +1,4 @@
-"""The Check stage: the commands of the project, the compare with the baseline, the rows (SPEC 6.6)."""
+"""The Check stage: the commands of the project, the compare with the baseline, the rows."""
 import os
 import sys
 import unittest

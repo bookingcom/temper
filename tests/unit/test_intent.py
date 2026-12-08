@@ -1,4 +1,4 @@
-"""intent.md: its sections, its checks and its open questions (SPEC section 6.2)."""
+"""intent.md: its sections, its checks and its open questions."""
 import os
 import sys
 import unittest
@@ -223,7 +223,7 @@ class OpenQuestions(unittest.TestCase):
         self.assertIn("Summary", intent.missing_sections(text))
 
     def test_a_proposed_criterion_is_optional(self):
-        """Run D of step 11 (the owner, 2026-12-06): `(proposed)` with `[required]` fails."""
+        """`(proposed)` with `[required]` fails."""
         line = "- AC-01 [required] [unit test]: to add an 11th unit fails with a clear error (source: the request)"
         reason = ("each criterion has an id and a validation", "AC-01 is (proposed), so it is [optional], not "
                   "[required]")
@@ -233,7 +233,7 @@ class OpenQuestions(unittest.TestCase):
         self.assertEqual(intent.problems(GOOD.replace(line, ok)), [])
 
     def test_the_entry_points(self):
-        """SPEC 6.2 (the owner, 2026-12-07): each function, class, command or endpoint that a caller uses."""
+        """Each function, class, command or endpoint that a caller uses."""
         self.assertEqual(intent.entry_points(GOOD), [("Cart.add", "cart/cart.py", False)])
         text = GOOD.replace("- `Cart.add` in `cart/cart.py` (existing)",
                             "- `save_cart(cart, customer_id, folder)` in `cart/store.py` (new)\n"

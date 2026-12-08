@@ -1,4 +1,4 @@
-"""The start line and the summary, in their fixed form (SPEC section 5)."""
+"""The start line and the summary, in their fixed form."""
 
 import os
 import re

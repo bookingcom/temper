@@ -1,4 +1,4 @@
-"""The baseline: the project's own test suite, one time, on the code as it is (SPEC section 6.1).
+"""The baseline: the project's own test suite, one time, on the code as it is.
 
 `start` writes .temper/baseline.json and starts a separate process (`temper.py _baseline`), then returns at
 once. That process runs the test command, then the coverage command when one is set, and writes the result.
@@ -65,7 +65,7 @@ def _failsafe(root):
 
 
 def not_run(root, command):
-    """Each kind of test that the test command does not run, for the summary of Check (SPEC 5)."""
+    """Each kind of test that the test command does not run, for the summary of Check."""
     if (command or "").split() != ["mvn", "-q", "test"]:
         return []
     for folder, _, names in os.walk(root):
@@ -81,13 +81,13 @@ def failing_lines(text):
 
 
 def compare_form(line):
-    """A failing line with its digits removed, for a compare (6.1, 6.6)."""
+    """A failing line with its digits removed, for a compare."""
     return re.sub(r"\d", "", line).strip()
 
 
 def same_failure(record, code, output):
     """True when a failing run fails the same way as a failed baseline: each of its failing lines is a failing
-    line of the baseline, digits too (a test number is part of the name of the test). Such a run is not a red: the project may not build here (6.1)."""
+    line of the baseline, digits too (a test number is part of the name of the test). Such a run is not a red: the project may not build here."""
     if code in (0, None) or record is None or record.get("status") != "failed":
         return False
     lines = [line.strip() for line in failing_lines(output)]
@@ -214,7 +214,7 @@ def wait(root, limit=WAIT_LIMIT, poll=0.2):
 
 
 def run_now(root, command, limit=WAIT_LIMIT):
-    """The baseline again, in the foreground, with a command that the person typed (6.1)."""
+    """The baseline again, in the foreground, with a command that the person typed."""
     record = load(root) or _blank(None, None, None, "none")
     result, output = ledger.run(root, "baseline", "test", command, limit)
     record.update({"pid": None, "command": command, "exit": result["exit"], "seconds": result["seconds"],
@@ -225,7 +225,7 @@ def run_now(root, command, limit=WAIT_LIMIT):
 
 
 def again(root, command, commit, limit=WAIT_LIMIT):
-    """The baseline again, in the foreground, on the commit where the branch starts (6.1). It only replaces
+    """The baseline again, in the foreground, on the commit where the branch starts. It only replaces
     the record."""
     record = run_now(root, command, limit)
     record["commit"] = commit

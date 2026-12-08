@@ -1,4 +1,4 @@
-"""The words of SPEC section 8: how start finds them, and the texts of status and report."""
+"""The words of how start finds them, and the texts of status and report."""
 import glob
 import os
 import time
@@ -14,7 +14,7 @@ QUOTES = (('"', '"'), ("'", "'"), ("\u201c", "\u201d"))
 
 
 def unquote(text):
-    """The text with one pair of quotes around the whole of it removed (SPEC section 4)."""
+    """The text with one pair of quotes around the whole of it removed."""
     text = text.strip()
     for left, right in QUOTES:
         inner = text[1:-1]
@@ -55,7 +55,7 @@ def status(state, waits):
 
 def seconds(state, end=None):
     """(seconds worked, seconds waited), from the timestamps of state.json. A wait lasts from a question to its
-    answer; a Stop does not end it (6.8)."""
+    answer; a Stop does not end it."""
     stamps = state.get("times", [])
     if not stamps:
         return 0, 0

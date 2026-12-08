@@ -1,7 +1,7 @@
-"""The one list of the agents, the question ids and the check rows of the CLI (SPEC sections 3 and 14).
+"""The one list of the agents, the question ids and the check rows of the CLI.
 
 Only the names of the agents: terminal.model reads the model of each one from its agent file, so a new host
-changes only its agent files and its write hold (SPEC 3 and 17)."""
+changes only its agent files and its write hold."""
 from temper_lib import build, check, fix, intent, lite, plan, review
 
 AGENTS = ("intent", "plan", "acceptance", "build", "review", "rca", "fix")

@@ -1,7 +1,7 @@
-"""The Check stage (SPEC 6.6): the CLI runs the commands of the project, no model.
+"""The Check stage: the CLI runs the commands of the project, no model.
 
 Each command of check.commands that is set runs one time. The command `test` is the test command of the run
-(6.1). A failed command is a finding with the source `check`: the question findings (6.7) asks about it.
+. A failed command is a finding with the source `check`: the question findings asks about it.
 """
 from temper_lib import baseline, config, gates, ledger, repo, review, store, terminal
 
@@ -58,7 +58,7 @@ def run(root, state, record):
     head = repo.head_commit(root) if green else None
     for name, command in commands(root, state):
         code, seconds, output, reused = None, None, "", None
-        if name == "test" and command and green and green["commit"] == head:  # passed on this commit (6.6)
+        if name == "test" and command and green and green["commit"] == head:  # passed on this commit
             code, seconds, reused = green["exit"], green["seconds"], green["after"]
         elif command and not (name == "test" and baseline.counts_as_none(record)):
             done, output = ledger.run(root, "check", name, command)
@@ -105,7 +105,7 @@ def _status(f):
 
 
 def summary(root, state):
-    """The row Ran in the place of Made; the commands that are not set share one row (SPEC 5 and 6.6)."""
+    """The row Ran in the place of Made; the commands that are not set share one row."""
     results = state.get("check_results") or []
     accepted = set(r["check"] for r in gates.rows(root) if r["stage"] == "check" and r["accepted"])
     rows, ran = [], []

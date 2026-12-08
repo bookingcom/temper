@@ -1,4 +1,4 @@
-"""The packs of plugin/packs/: which agent reads which pack (SPEC section 11)."""
+"""The packs of plugin/packs/: which agent reads which pack."""
 import os
 import re
 

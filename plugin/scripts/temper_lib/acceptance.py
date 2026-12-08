@@ -1,4 +1,4 @@
-"""The acceptance tests: the manifest, their recorded runs and digests, and the place of each file (SPEC 6.4 item 1).
+"""The acceptance tests: the manifest, their recorded runs and digests, and the place of each file.
 
 After `agent-done acceptance`, each file goes into .temper/acceptance/files/, and comes back at its path when the
 group that completes its criteria starts. So a test that cannot pass yet is not in the project.
@@ -118,7 +118,7 @@ def code_only(text):
 
 
 def names_removed(root, tests, removed):
-    """The reasons that an acceptance test names a file that the plan removes (6.4 item 1): the test would keep
+    """The reasons that an acceptance test names a file that the plan removes: the test would keep
     that code alive. The name of the file with no extension, as a whole word of the code (a string or a comment,
     such as a path that the test checks is gone, does not count)."""
     out = []

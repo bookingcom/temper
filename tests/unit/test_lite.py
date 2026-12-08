@@ -1,4 +1,4 @@
-"""The rules of the lite route (SPEC section 9): test files, the limits, the test of T1, the plan check of Make a plan."""
+"""The rules of the lite route: test files, the limits, the test of T1, the plan check of Make a plan."""
 import os
 import shutil
 import subprocess

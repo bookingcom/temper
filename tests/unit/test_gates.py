@@ -1,4 +1,4 @@
-"""gates.json: the rows of each check that ran (SPEC sections 7 and 12)."""
+"""gates.json: the rows of each check that ran."""
 import json
 import os
 import sys

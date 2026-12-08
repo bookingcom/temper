@@ -1,4 +1,4 @@
-"""The documents for a user: the two READMEs and docs/ (SPEC section 13; PLAN step 11)."""
+"""The documents for a user: the two READMEs and docs/."""
 import os
 import re
 import sys

@@ -39,7 +39,7 @@ class Project:
                               cwd=cwd or self.path, capture_output=True, text=True, env=env)
 
     def next(self, raw=False):
-        """The next action. A summary comes alone before its question (SPEC 4): unless raw, the two come back as
+        """The next action. A summary comes alone before its question: unless raw, the two come back as
         one ask with that show, so a test reads them in one place."""
         pending, self.pending = getattr(self, "pending", None), None
         if pending and not raw:

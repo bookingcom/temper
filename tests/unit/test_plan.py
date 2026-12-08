@@ -1,4 +1,4 @@
-"""plan.md: its groups, tasks and scenarios, and the four checks of Plan (SPEC section 6.3)."""
+"""plan.md: its groups, tasks and scenarios, and the four checks of Plan."""
 import os
 import sys
 import unittest
@@ -95,7 +95,7 @@ class Parse(unittest.TestCase):
 
 class PlanChecks(unittest.TestCase):
     def test_a_new_entry_point_is_in_a_group(self):
-        """SPEC 6.3 (the owner, 2026-12-07): the plan uses the entry points of the intent."""
+        """The plan uses the entry points of the intent."""
         found = plan.parse(PLAN)
         crit = IDS
         self.assertEqual(plan.problems(found, crit, [("save_cart", "cart/store.py", True)]),
@@ -231,7 +231,7 @@ class ParkOnTouch(unittest.TestCase):
 
 
 class Removes(unittest.TestCase):
-    """SPEC 6.3 (the owner, 2026-12-07): a task that deletes files names them; a guard task deletes nothing."""
+    """A task that deletes files names them; a guard task deletes nothing."""
 
     def plan_with(self, line, guard=False):
         text = PLAN.replace("- Files: `cart/cart.py`, `tests/test_cart.py`\n- Test: `python3 -m unittest tests.test_cart`\n",

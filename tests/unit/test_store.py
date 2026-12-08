@@ -1,4 +1,4 @@
-"""state.json, the lock and .temper/.gitignore (SPEC section 7)."""
+"""state.json, the lock and .temper/.gitignore."""
 import json
 import os
 import subprocess
@@ -47,11 +47,10 @@ class State(unittest.TestCase):
         self.assertIn("T", when)
 
     def test_gitignore_keeps_the_run_files_out_of_git(self):
+        """git ignores all of .temper/, the .gitignore file too: no file of Temper goes into a commit."""
         self.p.run("start", "--stdin", stdin="x")
         with open(self.p.file(".temper/.gitignore")) as f:
-            ignored = f.read().split()
-        for name in ("state.json", "ledger.jsonl", "gates.json", "baseline.json", "lock", "saved/", "acceptance/"):
-            self.assertIn(name, ignored)
+            self.assertEqual(f.read(), "*\n")
 
     def test_a_broken_state_stops_with_one_line(self):
         self.p.run("start", "--stdin", stdin="x")

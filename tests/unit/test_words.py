@@ -1,4 +1,4 @@
-"""The words of SPEC section 8: start finds them; status and report."""
+"""The words of start finds them; status and report."""
 import json
 import os
 import unittest

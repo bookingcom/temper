@@ -1,4 +1,4 @@
-"""The config, .claude/temper.config.yaml, with five keys (SPEC section 8)."""
+"""The config, .claude/temper.config.yaml, with five keys."""
 import os
 import sys
 import unittest

@@ -1,4 +1,4 @@
-"""The commit gate: a git pre-commit hook (SPEC section 12 item 2)."""
+"""The commit gate: a git pre-commit hook."""
 import json
 import os
 import subprocess

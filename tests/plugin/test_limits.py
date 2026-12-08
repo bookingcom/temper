@@ -1,4 +1,4 @@
-"""The limits of size (SPEC section 14). Only the owner raises one."""
+"""The limits of size."""
 import json
 import os
 import re
@@ -14,7 +14,7 @@ MAX_CONFIG_KEYS = 5
 MAX_FILE_BYTES = 100 * 1024
 MAX_QUESTION_IDS = 16
 MAX_CHECK_ROWS = 30
-SPEC_QUESTION_IDS = {"intent-question", "approval-1", "branch", "baseline", "approval-2",
+ALLOWED_QUESTION_IDS = {"intent-question", "approval-1", "branch", "baseline", "approval-2",
                      "file-other-group", "file-no-group", "build-failed", "findings", "lite-limit",
                      "approval-3", "second-start", "abandon", "agent-failed", "share"}
 PROMPT_FOLDERS =("plugin/commands/", "plugin/agents/", "plugin/skills/", "plugin/packs/")
@@ -55,7 +55,7 @@ class Limits(unittest.TestCase):
         sys.path.insert(0, os.path.join(ROOT, "plugin", "scripts"))
         from temper_lib import catalog
         self.assertLessEqual(len(catalog.QUESTION_IDS), MAX_QUESTION_IDS)
-        self.assertLessEqual(set(catalog.QUESTION_IDS), SPEC_QUESTION_IDS)
+        self.assertLessEqual(set(catalog.QUESTION_IDS), ALLOWED_QUESTION_IDS)
         self.assertLessEqual(len(catalog.CHECK_ROWS), MAX_CHECK_ROWS)
         self.assertLessEqual(len(catalog.AGENTS), MAX_AGENTS)
 

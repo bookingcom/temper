@@ -1,4 +1,4 @@
-"""finish.py: the flow of Finish gives each stage the same time as its summary (SPEC 6.8; the owner, 2026-12-04)."""
+"""finish.py: the flow of Finish gives each stage the same time as its summary."""
 import os
 import shutil
 import sys
@@ -33,7 +33,7 @@ class Flow(unittest.TestCase):
         self.assertEqual(times["Check"], 1)
 
     def test_a_stage_leaves_out_the_waits_for_an_answer(self):
-        """SPEC 6.8 (the owner, 2026-12-07): a Stop does not end the wait; the run waits until the next answer."""
+        """A Stop does not end the wait; the run waits until the next answer."""
         state = {"times": [t("start", 0), t("build-start", 0), t("asked build-failed", 100),
                            t("answer build-failed", 160), t("asked build-failed", 200), t("stopped build-failed", 210),
                            t("asked build-failed", 3800), t("answer build-failed", 3830), t("build-done", 3900)]}
@@ -42,7 +42,7 @@ class Flow(unittest.TestCase):
         self.assertEqual(words.seconds(state, 4000), (4000 - 3690, 3690))
 
     def test_the_total_line(self):
-        """SPEC 6.8 (the owner, 2026-12-07): the last line of Flow is the total time of the run."""
+        """The last line of Flow is the total time of the run."""
         state = {"slug": "x", "route": "bug", "findings": [], "answers": [], "agents": [],
                  "times": [t("start", 0), t("rca-start", 0), t("rca-done", 60), t("asked approval-1", 60),
                            t("answer approval-1", 300), t("check-start", 400), t("check-done", 540)]}
@@ -52,7 +52,7 @@ class Flow(unittest.TestCase):
 
 
 class Push(unittest.TestCase):
-    """SPEC 6.8 (the owner, 2026-12-07): the row Push has where it went and the links; Next gives the merge link."""
+    """The row Push has where it went and the links; Next gives the merge link."""
 
     def test_the_lines_of_a_push(self):
         output = ("remote: \nremote: To create a merge request for b, visit:        \n"
@@ -65,6 +65,38 @@ class Push(unittest.TestCase):
         self.assertEqual(finish.merge_link({"push_result": lines}), lines.splitlines()[1])
         self.assertEqual(finish.pushed_lines("b", "Everything up-to-date"), "pushed to origin/b")
         self.assertIsNone(finish.merge_link({"push_result": "pushed to origin/b"}))
+
+    def test_the_push_options_ask_for_a_draft(self):
+        """A request is a draft by default, with git only (principle 4)."""
+        self.assertEqual(finish.draft_options("feat: the limit", None),
+                         ["merge_request.create", "merge_request.draft", "merge_request.title=feat: the limit"])
+        self.assertEqual(finish.draft_options("a\nb", "main-part-1")[-2:],
+                         ["merge_request.title=a b", "merge_request.target=main-part-1"])
+        self.assertTrue(finish.options_refused("fatal: the receiving end does not support push options\n"))
+        self.assertFalse(finish.options_refused("fatal: repository 'x' does not exist"))
+
+    def test_the_link_of_a_draft(self):
+        output = ("remote: \nremote: View merge request for b:\n"
+                  "remote:   https://host.example/g/p/-/merge_requests/12\nremote: \n"
+                  "To https://host.example/g/p.git\n * [new branch]      b -> b")
+        lines = finish.pushed_lines("b", output, drafted=True)
+        self.assertEqual(lines.splitlines(), ["pushed to origin/b", "draft: https://host.example/g/p/-/merge_requests/12"])
+        self.assertEqual(finish.merge_link({"push_result": lines}), "https://host.example/g/p/-/merge_requests/12")
+        new = "remote:   https://host.example/g/p/-/merge_requests/new?x=b"
+        self.assertEqual(finish.pushed_lines("b", new, drafted=True).splitlines()[1],
+                         "https://host.example/g/p/-/merge_requests/new?x=b")
+
+    def test_a_server_that_takes_the_options_but_opens_no_request(self):
+        """A server can take push options and ignore them: with only a link to open a new request, or another
+        link, there is no draft."""
+        output = ("remote: \nremote: Create a pull request for 'b' on the host by visiting:\n"
+                  "remote:      https://host.example/o/r/pull/new/b\nremote: \n"
+                  "remote: A notice: https://host.example/o/r/security\nTo host.example:o/r.git\n")
+        lines = finish.pushed_lines("b", output, drafted=True)
+        self.assertEqual(lines.splitlines(), ["pushed to origin/b", "https://host.example/o/r/pull/new/b",
+                                              "https://host.example/o/r/security"])
+        self.assertFalse(finish.has_draft({"push_result": lines}))
+        self.assertTrue(finish.has_draft({"push_result": "pushed to origin/b\ndraft: https://h/g/p/-/merge_requests/3"}))
 
     def test_the_questions_to_confirm(self):
         state = {"confirm": [{"question": "Is it the same base?", "took": "Yes"}]}

@@ -51,6 +51,15 @@ def serial(quick=False):
     return 0 if result.wasSuccessful() else 1
 
 
+def progress_line(done, total, failed, seconds):
+    return "%d/%d tests done, %d failed, %dm %02ds" % (done, total, failed, seconds // 60, seconds % 60)
+
+
+def shows_progress(done, total):
+    """A progress line every 50 tests and at the end, so that a long run does not look stuck."""
+    return done % 50 == 0 or done == total
+
+
 def run_one(job):
     folder, name = job
     begin = time.time()
@@ -75,11 +84,13 @@ def parallel(quick=False):
     begin, failed, times = time.time(), [], []
     workers = int(os.environ.get("TEMPER_TEST_WORKERS") or max(2, os.cpu_count() or 2))
     with ThreadPoolExecutor(max_workers=workers) as pool:
-        for name, code, output, seconds in pool.map(run_one, jobs):
+        for done, (name, code, output, seconds) in enumerate(pool.map(run_one, jobs), 1):
             times.append((seconds, name))
             if code != 0:
                 failed.append(name)
                 print(output)
+            if shows_progress(done, len(jobs)):
+                print(progress_line(done, len(jobs), len(failed), int(time.time() - begin)), flush=True)
     print("Ran %d tests in %d processes in %.0f s" % (count, len(jobs), time.time() - begin))
     print("The slowest: %s" % ", ".join("%s %.0f s" % (n, t) for t, n in sorted(times, reverse=True)[:3]))
     print("FAILED: %s" % ", ".join(failed) if failed else "OK")

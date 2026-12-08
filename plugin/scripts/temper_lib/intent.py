@@ -1,4 +1,4 @@
-"""intent.md: its sections, its checks and its open questions (SPEC section 6.2)."""
+"""intent.md: its sections, its checks and its open questions."""
 import re
 
 SECTIONS = ("Summary", "Request", "Problem", "Users", "What exists today", "Entry points", "Acceptance criteria", "Scope", "Constraints",
@@ -114,7 +114,7 @@ def _questions(text):
 
 
 def open_questions(text):
-    """The blocking questions: the CLI asks them (SPEC 6.2)."""
+    """The blocking questions: the CLI asks them."""
     return [q for q in _questions(text) if not q["deferred"]]
 
 
@@ -127,7 +127,7 @@ ENTRY = re.compile(r"^(.*)\s+in\s+`?([^`\s()]+)`?\s*(?:\((new|existing)\b[^()]*(
 
 
 def entry_points(text):
-    """[(name, file, new)] for each item of Entry points `- <name> in <file> (new | existing)` (SPEC 6.2); an item
+    """[(name, file, new)] for each item of Entry points `- <name> in <file> (new | existing)`; an item
     with no file gives (the item, None, False)."""
     out = []
     for head, _ in _items(section(text, "Entry points")):
@@ -238,7 +238,7 @@ def decide(text, index, answer, date):
 
 
 def complexity(text):
-    """(simple or not simple, the reason after `Why:`); None for a part that is missing (SPEC 6.2)."""
+    """(simple or not simple, the reason after `Why:`); None for a part that is missing."""
     word, why = None, None
     for line in section(text, "Complexity") or []:
         plain = line.strip().lstrip("-* ").strip()
@@ -267,7 +267,7 @@ def without_section(text, name):
 
 def set_header(text, author, created, request):
     """The header of list items that the CLI writes: Request, Created (kept once it is there), Author, Ticket
-    (the first ticket key of the request, or none), Status (SPEC 6.2)."""
+    (the first ticket key of the request, or none), Status."""
     lines = text.splitlines()
     first = next((i for i, line in enumerate(lines) if line.startswith("# ")), -1) + 1
     end = next((i for i in range(first, len(lines)) if lines[i].startswith("## ")), len(lines))

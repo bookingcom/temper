@@ -1,4 +1,4 @@
-"""The rules of plugin/ (SPEC section 13) and the words that no file holds (PLAN rule 8)."""
+"""The rules of plugin/ and the words that no file holds ()."""
 import ast
 import json
 import os

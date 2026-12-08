@@ -1,4 +1,4 @@
-"""Scenarios of the Plan stage and approval 2, in each of the three samples (SPEC section 6.3)."""
+"""Scenarios of the Plan stage and approval 2, in each of the three samples."""
 import json
 import os
 import subprocess
@@ -41,7 +41,7 @@ def plans(*texts):
 
 def tail(t):
     """The text of the last shows: an approval prints its lines with the action show, then the agent comes with
-    its start line (SPEC 4)."""
+    its start line."""
     return "\n".join(e[1] for e in t[-4:] if e[0] == "show")
 
 

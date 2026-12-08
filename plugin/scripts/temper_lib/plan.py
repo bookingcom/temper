@@ -1,4 +1,4 @@
-"""plan.md: its groups, tasks and scenarios, and the four checks of Plan (SPEC section 6.3)."""
+"""plan.md: its groups, tasks and scenarios, and the four checks of Plan."""
 import re
 import textwrap
 
@@ -128,7 +128,7 @@ def form_problems(text):
 
 def problems(found, criteria, entries=()):
     """The failed rows: [(row, reason)]. criteria: [(id, validation)] of intent.md; entries: its entry points,
-    [(name, file, new)]: the file of each new one is in a group (6.3)."""
+    [(name, file, new)]: the file of each new one is in a group."""
     out = []
     files = {path for g in found["groups"] for path in g["files"]}
     for name, path, new in entries:

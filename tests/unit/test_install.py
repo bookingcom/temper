@@ -1,4 +1,4 @@
-"""The installer of the commit gate: init and init --remove (SPEC sections 8 and 12)."""
+"""The installer of the commit gate: init and init --remove."""
 import json
 import os
 import stat

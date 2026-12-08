@@ -1,11 +1,10 @@
-"""The files of a run in .temper/: state.json and the lock (SPEC section 7)."""
+"""The files of a run in .temper/: state.json and the lock."""
 import hashlib
 import json
 import os
 import time
 
-GITIGNORE = ("state.json\nledger.jsonl\ngates.json\nbaseline.json\nask.json\nshow.txt\nlock\nsaved/\nacceptance/\n"
-             "specs/*/review.json\nspecs/*/merge-request.md\n*.tmp\n")
+GITIGNORE = "*\n"  # git ignores all of .temper/, this file too: no file of Temper goes into a commit
 
 
 class Stop(Exception):
@@ -69,7 +68,7 @@ def stamp(state, event):
 
 def waits(state, end=None):
     """The spans (from, to) that wait for the person: from a question to its answer. A Stop does not end the
-    wait: the run waits until the next answer (SPEC 6.8, the owner, 2026-12-07)."""
+    wait: the run waits until the next answer."""
     spans, asked = [], None
     for t in state.get("times") or []:
         if t["event"].startswith("asked ") and asked is None:
@@ -84,7 +83,7 @@ def waits(state, end=None):
 
 def stage_seconds(state, name, last=False):
     """The time of the summary of a stage: from each start of the stage to its end, less each wait for an answer
-    in it (6.8). last: only the last start."""
+    in it. last: only the last start."""
     starts = [t["epoch"] for t in state.get("times") or [] if t["event"] == "%s-start" % name]
     ends = [t["epoch"] for t in state.get("times") or [] if t["event"] == "%s-done" % name]
     pairs = list(zip(starts, ends))[-1:] if last else list(zip(starts, ends))
@@ -100,7 +99,7 @@ def run_active(root):
 
 
 def begin_run(root, request, slug, facts, route="full"):
-    """facts: branch, base, default_branch, test_command. route: full, lite or bug (SPEC 2)."""
+    """facts: branch, base, default_branch, test_command. route: full, lite or bug."""
     if run_active(root):
         state = load_state(root)
         if state is None:
@@ -123,7 +122,7 @@ RUN_FILES = ("state.json", "ledger.jsonl", "gates.json", "baseline.json", "ask.j
 
 
 def abandon(root):
-    """Remove the state files and the lock. No commit, branch or project file is removed (6.9)."""
+    """Remove the state files and the lock. No commit, branch or project file is removed."""
     import shutil
     for name in RUN_FILES:
         path = os.path.join(temper_dir(root), name)
@@ -138,7 +137,7 @@ def ask_path(root):
 
 
 def keep_ask(root, action):
-    """The question that waits, for the hook that holds its words (SPEC 12); no file when none waits."""
+    """The question that waits, for the hook that holds its words; no file when none waits."""
     if action.get("action") == "ask":
         write_file(ask_path(root), json.dumps(action["ask"], ensure_ascii=False) + "\n")
     elif os.path.exists(ask_path(root)):
@@ -146,7 +145,7 @@ def keep_ask(root, action):
 
 
 def keep_show(root, action):
-    """The last show that is not empty, for the hook that shows it in place of the line [temper show] (SPEC 12)."""
+    """The last show that is not empty, for the hook that shows it in place of the line [temper show]."""
     if action.get("show"):
         write_file(os.path.join(temper_dir(root), "show.txt"), action["show"])
 

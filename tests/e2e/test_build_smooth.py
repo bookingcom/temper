@@ -1,6 +1,6 @@
-"""Scenarios of Build from a real run with 10 repairs and no fault of the code (the owner, 2026-12-01): an agent
+"""Scenarios of Build from a real run with 10 repairs and no fault of the code: an agent
 that needs a file of another group, an agent that stops, a guard task, a red that fails as the baseline, the
-same failure after a repair, and the note of a group repair (SPEC 6.1, 6.3, 6.4 items 2, 3 and 5)."""
+same failure after a repair, and the note of a group repair."""
 import json
 import os
 import re
@@ -75,7 +75,7 @@ class BuildSmooth(object):
         with open(os.path.join(self.path, rel), encoding="utf-8") as f:
             return f.read()
 
-    # task need: question A at once (6.4 item 3)
+    # task need: question A at once
 
     def test_need_asks_question_a_at_once(self):
         build = builder({"T2": [["red", ("need", "cart/limit.txt", WHY)]]})
@@ -100,7 +100,7 @@ class BuildSmooth(object):
         self.assertIn("cart/error.txt is a file of your group G2. You can change it.\n", build.outputs)
 
     def test_need_for_a_file_in_no_group_says_change_it_now(self):
-        """Run G of step 11: the agent read the old line as 'wait for the person', and changed nothing."""
+        """The agent read the old line as 'wait for the person', and changed nothing."""
         build = builder({"T2": [["red", ("need", "cart/new.txt", WHY)] + WORK["T2"] + ["green"]]})
         play(self.path, fixtures(build), TO_BUILD, request=REQUEST)
         self.assertTrue(any(o.startswith("cart/new.txt is in no group. Change it now, if your work needs it, and "
@@ -122,7 +122,7 @@ class BuildSmooth(object):
         self.assertRegex(prompt, r'task need T1 <path>   \(the reason on standard input\)\. Then stop\.')
         self.assertRegex(prompt, r'task stop T1   \(the reason on standard input\)\.')
 
-    # task stop: the reason in the question, and no repair by rule when no file changed (6.4 item 5)
+    # task stop: the reason in the question, and no repair by rule when no file changed
 
     def test_stop_with_no_change_asks_at_once(self):
         build = builder({"T1": [[("stop", STOPPED)]]})
@@ -139,7 +139,7 @@ class BuildSmooth(object):
         self.assertEqual(t[-1], ("done",))
         self.assertEqual(self.units(build), ["T1", "T1", "T2", "T3"])
 
-    # The same failure after a repair (6.4 item 5)
+    # The same failure after a repair
 
     def test_the_same_failure_puts_change_the_plan_first(self):
         bad = ["red", ("cart/limit.txt", "11\n"), "green"]
@@ -164,7 +164,7 @@ class BuildSmooth(object):
         self.assertIn("FAIL the limit, in", ask["question"])
         self.assertEqual([o["label"] for o in ask["options"]], ["Change the plan", "Repair again", "Stop"])
 
-    # A guard task (6.3, 6.4 item 2)
+    # A guard task
 
     def test_a_guard_task(self):
         build = builder({"T3": [[("cart/error.txt", "more than the limit of 10; the cart stays as it was\n"),
@@ -209,7 +209,7 @@ class BuildSmooth(object):
         self.assertIn("the test of T3 failed at task guard (exit 1): a guard test passes on the code as it is",
                       self.question("build-failed")["question"])
 
-    # A red that fails as the baseline (6.1)
+    # A red that fails as the baseline
 
     def test_a_red_that_fails_as_the_baseline(self):
         write(self.path, ".claude/temper.config.yaml", "check.commands:\n  test: %s\n" % BROKEN)
@@ -238,7 +238,7 @@ class BuildSmooth(object):
 
 
 class Env(unittest.TestCase):
-    """check.env reaches each test run of the CLI (SPEC 8)."""
+    """check.env reaches each test run of the CLI."""
 
     def setUp(self):
         self.base, self.path = make_sample("python")

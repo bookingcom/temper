@@ -1,4 +1,4 @@
-"""The command page, the agent files and the validator of the host (SPEC sections 4 and 13)."""
+"""The command page, the agent files and the validator of the host."""
 import json
 import os
 import re
@@ -49,15 +49,15 @@ class CommandPage(unittest.TestCase):
         self.assertIn("A summary comes alone, with the action `show`; its question comes at the next `next`.", text)
         self.assertEqual(text.count("After step 2, ask"), 2)
     def test_show_is_printed_before_each_agent(self):
-        """The owner's test of step 7: the boxes of Build came with the start of the review agent, and were not
+        """The boxes of Build came with the start of the review agent, and were not
         printed."""
         text = " ".join(read("plugin/commands/temper.md").split())
         self.assertIn("After step 2, start the agent", text)
         self.assertIn("| `show` | Nothing more: step 2 wrote the line `[temper show]` | Step 1 |", text)
 
     def test_the_host_shows_show(self):
-        """The owner's tests of step 7: the model skipped show, and a hook message has a prefix. The model writes a
-        marker line, and the hook shows show in its place (SPEC 12, item 3)."""
+        """The model skipped show, and a hook message has a prefix. The model writes a
+        marker line, and the hook shows show in its place."""
         text = " ".join(read("plugin/commands/temper.md").split())
         self.assertIn("If `show` is not empty, write this one line as text of your reply, before your next tool "
                       "call: `[temper show]`. Temper's hook shows the text of `show` in its place. Do not print "
@@ -119,7 +119,7 @@ class CommandPage(unittest.TestCase):
 
 class FixPage(CommandPage):
     """/temper:fix is the page of /temper:temper with the bug run: only its front matter, its title and its start
-    command differ (SPEC sections 8 and 10)."""
+    command differ."""
 
     def setUp(self):
         self.text = read("plugin/commands/fix.md")
@@ -157,7 +157,7 @@ class Agents(unittest.TestCase):
                       "task that an earlier task can make pass: put its cases in that earlier task.", brief)
 
     def test_the_intent_brief_follows_the_new_intent(self):
-        """SPEC 6.2 (the owner, 2026-12-04): the parts of the skill that writes an intent."""
+        """The parts of the skill that writes an intent."""
         brief = " ".join(read("plugin/agents/intent.md").split())
         for sentence in (
                 "- **Summary:** five list items for a reader who is not in the run: `- What:` the change, `- Who:` "
@@ -181,7 +181,7 @@ class Agents(unittest.TestCase):
             self.assertIn(sentence, brief)
 
     def test_a_finding_that_needs_an_acceptance_test_change(self):
-        """Run D of step 11: a repair that cannot work stops at once with its reason; the reviewer names the
+        """A repair that cannot work stops at once with its reason; the reviewer names the
         conflict."""
         build = " ".join(read("plugin/agents/build.md").split())
         self.assertIn("When you cannot repair a finding (for example its repair needs a change to an acceptance "
@@ -192,7 +192,7 @@ class Agents(unittest.TestCase):
                       "file, and say why: it goes to the acceptance agent.", review)
 
     def test_the_data_of_another_service_is_searched_first(self):
-        """SPEC 6.2 (the owner, 2026-12-07): with a code search tool of the host, of any make."""
+        """With a code search tool of the host, of any make."""
         intent = " ".join(read("plugin/agents/intent.md").split())
         self.assertIn("When the change reads data that another service makes (a field, an event, a response), search "
                       "the code of that service before you write a question about the data", intent)
@@ -201,19 +201,18 @@ class Agents(unittest.TestCase):
                       "when it leaves it empty", " ".join(read("plugin/agents/plan.md").split()))
 
     def test_a_removed_signal_is_asked_about(self):
-        """SPEC 6.2 and 6.5 (the owner, 2026-12-07): a removed metric, log line or alert needs a replacement."""
+        """A removed metric, log line or alert needs a replacement."""
         self.assertIn("| Signals | Does the change remove a metric, a log line or an alert? What tells the team about "
                       "that case after it? |", read("plugin/agents/intent.md"))
         self.assertIn("When the change removes a metric, a log line or an alert, check what tells the team about that "
                       "case now; with nothing, it is a finding.", " ".join(read("plugin/agents/review.md").split()))
 
     def test_an_assertion_on_each_item_checks_the_size(self):
-        """The tdd pack (the owner, 2026-12-07): an empty list passes an assertion on each item."""
+        """The tdd pack: an empty list passes an assertion on each item."""
         self.assertIn("An assertion on each item of a list first checks its size, or that it is not empty",
                       " ".join(read("plugin/packs/tdd.md").split()))
 
     def test_the_entry_points_join_the_plan_and_the_acceptance_tests(self):
-        """SPEC 6.2 (the owner, 2026-12-07); Run G of step 11."""
         self.assertIn("- **Entry points:** each function, class, command or endpoint that a caller uses for this "
                       "change, new or existing, with its file: `- <name> in <file> (new | existing)`.",
                       " ".join(read("plugin/agents/intent.md").split()))
@@ -225,7 +224,6 @@ class Agents(unittest.TestCase):
                       read("plugin/templates/intent.md"))
 
     def test_a_file_in_no_group_is_changed_and_question_b_comes_after(self):
-        """SPEC 6.4 item 3; Run G of step 11."""
         build = " ".join(read("plugin/agents/build.md").split())
         self.assertIn("When a change needs a file of a different group, do not change it: run the command `task "
                       "need`", build)
@@ -234,7 +232,7 @@ class Agents(unittest.TestCase):
                       "Do not wait for an answer.", build)
 
     def test_a_part_of_the_intent_left_out_stays_open(self):
-        """SPEC 6.7 (the owner, 2026-12-02)."""
+        """A part of the intent that the change left out is a finding that stays open."""
         review = " ".join(read("plugin/agents/review.md").split())
         self.assertIn("When the repair, or the build agent, leaves a part of a criterion or of the example of the "
                       "intent out because the intent leaves it out (out of scope), write `\"out_of_scope\": true` in the answer of that finding: it "
@@ -243,7 +241,7 @@ class Agents(unittest.TestCase):
         self.assertIn("Do not leave out a part of a criterion or of the example of the intent as out of scope.", build)
 
     def test_the_end_result_goes_through_the_real_code_path(self):
-        """SPEC 6.2 (the owner, 2026-12-02)."""
+        """An end result of the example goes through the real code path."""
         sentence = ("When the example of the intent has an end result (a verdict, an amount, a status that the user "
                     "sees), one criterion states that end result")
         self.assertIn(sentence + ".", " ".join(read("plugin/agents/intent.md").split()))
@@ -253,7 +251,7 @@ class Agents(unittest.TestCase):
                       "result, not only through a helper.", " ".join(read("plugin/agents/plan.md").split()))
 
     def test_the_briefs_are_tuned_with_the_saved_runs(self):
-        """PLAN step 11: each sentence repairs a fault of the runs of steps 8 to 10."""
+        """: each sentence repairs a fault of the runs of steps 8 to 10."""
         want = {
             "intent": ["A result that the code gives already before the change (an old check, an old message, the old "
                        "tests) is a line of Must keep working, never a criterion.",

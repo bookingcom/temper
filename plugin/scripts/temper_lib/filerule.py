@@ -1,4 +1,4 @@
-"""The file rule of Build (SPEC 6.4 item 3).
+"""The file rule of Build.
 
 At the start of a task the CLI records the work tree: each changed path with its digest, and a copy of each
 one in .temper/saved/before/. After the task it compares, and it can put a path back as it was at the start.

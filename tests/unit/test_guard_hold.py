@@ -1,4 +1,4 @@
-"""The write hold (SPEC section 12 item 1): it only denies, or says nothing."""
+"""The write hold: it only denies, or says nothing."""
 import json
 import os
 import subprocess
@@ -153,7 +153,7 @@ Why: one file and two criteria, and a new rule for the cart.
 
 
 class Words(unittest.TestCase):
-    """The same hook holds the words of a question (SPEC section 12 item 1)."""
+    """The same hook holds the words of a question."""
 
     def setUp(self):
         self.p = Project()
@@ -203,7 +203,7 @@ class Words(unittest.TestCase):
             self.assertEqual(json.loads(reason.split("\n", 1)[1]), self.exact(ask))
 
     def test_moved_line_breaks_pass(self):
-        """The owner's test of step 7: the model moved line breaks in the box of a long question, and kept each
+        """The model moved line breaks in the box of a long question, and kept each
         word. The words count, not the spaces between them."""
         ask = self.to_ask()
         given = self.exact(ask)

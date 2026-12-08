@@ -1,4 +1,4 @@
-"""The Review stage: the form of review.json, its checks, and the findings in the state (SPEC 6.5)."""
+"""The Review stage: the form of review.json, its checks, and the findings in the state."""
 import os
 import sys
 import unittest
@@ -86,7 +86,7 @@ class ReviewChecks(unittest.TestCase):
                                (3, "low", "the name is not clear")])
 
     def test_by_hand_is_not_a_finding(self):
-        """SPEC 6.5 (the owner, 2026-12-02): no test can prove a [by hand] criterion by design."""
+        """No test can prove a [by hand] criterion by design."""
         state = {"findings": []}
         data = dict(GOOD, findings=[], criteria=[
             {"id": "AC-01", "implemented": True, "test_proves_it": False, "reason": "a person reads it"},
@@ -98,7 +98,7 @@ class ReviewChecks(unittest.TestCase):
         self.assertIsNone(review.by_hand_line({}))
 
     def test_the_title_of_a_repair(self):
-        """SPEC 6.7 (the owner, 2026-12-02): the claim of the first finding with a file, at the highest level."""
+        """The claim of the first finding with a file, at the highest level."""
         no_file = dict(finding(1, "high"), file=None, claim="AC-02 is not met")
         medium = dict(finding(2, "medium"), file="a.py", claim="a medium fault")
         high = dict(finding(3, "high"), file="b.py", claim="a high fault")
@@ -108,7 +108,7 @@ class ReviewChecks(unittest.TestCase):
         self.assertEqual(title, "fix(ABC-1): repair 4: 2 findings")
 
     def test_out_of_scope_stays_open_and_is_not_repaired(self):
-        """SPEC 6.7 (the owner, 2026-12-02): only the person can accept a part of the intent that is left out."""
+        """Only the person can accept a part of the intent that is left out."""
         state = {"findings": [finding(1), finding(2)]}
         data = {"files_read": [], "findings": [], "answers": [
             {"number": 1, "still_open": False, "out_of_scope": True}, {"number": 2, "still_open": False}]}
@@ -130,7 +130,7 @@ class ReviewChecks(unittest.TestCase):
         self.assertEqual(state["findings"][1]["still"], "x")
 
     def test_a_still_open_answer_needs_a_reason(self):
-        """SPEC 6.5 (the owner, 2026-12-07): the reviewer says what the repair did not do."""
+        """The reviewer says what the repair did not do."""
         data = {"files_read": [], "findings": [], "answers": [{"number": 2, "still_open": True}]}
         self.assertEqual(review.form_problems(data, True, [2]), [
             "entry 1 of answers in review.json is still open: give its reason (what the repair did not do)"])
@@ -138,7 +138,7 @@ class ReviewChecks(unittest.TestCase):
         self.assertEqual(review.form_problems(data, True, [2]), [])
 
     def test_two_repairs_that_left_it_open(self):
-        """SPEC 6.7 (the owner, 2026-12-07): after 2 repairs that left a finding open, Repair is not offered."""
+        """After 2 repairs that left a finding open, Repair is not offered."""
         state = {"findings": [finding(1), finding(2)], "acceptance": [],
                  "review_repairs": [{"n": 1, "for": [1, 2]}, {"n": 2, "for": [1]}]}
         self.assertEqual([f["number"] for f in review.repairable(state, state["findings"])], [2])
@@ -158,7 +158,7 @@ class ReviewChecks(unittest.TestCase):
 
 
 class Effects(unittest.TestCase):
-    """A failed acceptance test or test command that comes from a finding on an acceptance test file (6.7)."""
+    """A failed acceptance test or test command that comes from a finding on an acceptance test file."""
 
     def state(self, status="open"):
         locked = dict(finding(1), file="tests/ac01.sh", status=status, reason="the test is wrong" if
@@ -223,7 +223,7 @@ class RepairMessage(unittest.TestCase):
 
 
 class ScopeAndTitle(unittest.TestCase):
-    """SPEC 6.5 and 6.7 (the owner, 2026-12-07)."""
+    """The scope of a review and the title of a finding."""
 
     def test_the_first_review_has_a_list_scope(self):
         self.assertEqual(review.form_problems(GOOD, False, [], True), ["review.json has no list scope"])

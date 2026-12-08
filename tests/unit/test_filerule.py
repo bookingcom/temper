@@ -1,5 +1,5 @@
 """The file rule of Build: the work tree at the start of a task, what the task changed, how a file goes back,
-and the group of each changed file (SPEC 6.4 item 3)."""
+and the group of each changed file."""
 import os
 import subprocess
 import sys

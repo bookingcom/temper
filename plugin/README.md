@@ -23,7 +23,9 @@ Each hook says nothing on an error, with no active run, and in each other case.
 
 - `python3` (the CLI and the hooks, standard library only).
 - `git`: to find the root and the branch, to make the branch and the commits. Only `git fetch origin` (after your
-  approval with a new branch) and `git push -u origin <branch>` (after "Finish and push") use the network.
+  approval with a new branch) and `git push -u origin <branch>` (after "Finish and push") use the network. The
+  push asks the server to open the request as a draft (`-o merge_request.create -o merge_request.draft ...`); a
+  server that does not support push options gets the same push with none.
 - The test command of your project: `check.commands.test`, else the first that fits the root (`npm test`,
   `mvn -q test`, `./gradlew test` or `gradle test`, `python3 -m pytest -q`, `make test`). It runs one time at
   the start (the baseline, in the background), for each test of a task, and at Check. With it, the other commands
@@ -38,9 +40,9 @@ Each hook says nothing on an error, with no active run, and in each other case.
   one task; review writes only `review.json`.
 - They can read other repositories with a code search tool of your session. They write only in this one.
 
-**The commits** (none is pushed without your click): one for each group (`feat(<slug>): G1 <title>`), one for
-each repair or change (`fix(<slug>): ...`), and the record (`docs(<slug>): the Temper record`). With a ticket key
-in the request, the key is the scope in the place of the slug. Your own git hooks run on each one.
+**The commits** (none is pushed without your click): one for each group (`feat(<slug>): G1 <title>`), and one for
+each repair or change (`fix(<slug>): ...`). With a ticket key in the request, the key is the scope in the place
+of the slug. No file of `.temper/` is committed: git ignores the whole folder. Your own git hooks run on each one.
 
 **The skills and the packs.** `skills/grill-me` and `skills/teach-me` are talks with you behind "More"; they
 change no file. `packs/*.md` are rules that the agents read: `tdd` and `security` (on by default), `quality`,

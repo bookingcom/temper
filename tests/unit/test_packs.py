@@ -1,4 +1,4 @@
-"""The packs: one Markdown file of rules each, at most 4 KB, read by the agents of its stages (SPEC 11)."""
+"""The packs: one Markdown file of rules each, at most 4 KB, read by the agents of its stages."""
 import os
 import sys
 import unittest
