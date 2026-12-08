@@ -232,18 +232,5 @@ class DefaultBranch(unittest.TestCase):
             p.remove()
 
 
-class Ignored(unittest.TestCase):
-    """A project that ignores .temper/ gets no record commit."""
-
-    def test_a_path_that_git_ignores(self):
-        p = Project()
-        try:
-            self.assertFalse(repo.ignored(p.path, ".temper/specs/a/report.md"))
-            p.write(".gitignore", ".temper/\n")
-            self.assertTrue(repo.ignored(p.path, ".temper/specs/a/report.md"))
-        finally:
-            p.remove()
-
-
 if __name__ == "__main__":
     unittest.main()

@@ -1,7 +1,8 @@
-"""The Finish stage: report.md, approval 3, the record commit.
+"""The Finish stage: report.md, approval 3, the push.
 
-The CLI writes report.md and prints it. Approval 3 has the summary of Check in its question. Finish commits the
-documents of the run as `docs(<slug>): the Temper record`, then the run ends and the lock goes.
+The CLI writes report.md and prints it. Approval 3 has the summary of Check in its question. Finish makes no
+commit of its own: the documents of the run stay in .temper/, which git ignores. Then the run ends and the lock
+goes.
 """
 import os
 import re
@@ -9,14 +10,12 @@ import time
 
 from temper_lib import gates, intent, ledger, plan, repo, review, store, terminal, words
 
-QUESTIONS = ("approval-3", "approval-3-more", "approval-3-change", "approval-3-push", "push-failed", "record-failed")
+QUESTIONS = ("approval-3", "approval-3-more", "approval-3-change", "approval-3-push", "push-failed")
 FINISH, PUSH, CHANGE, MORE, TEACH = "Finish", "Finish and push", "Change", "More", "Teach me"
 AGAIN, NO_PUSH = "Push again", "Finish with no push"
 ONE, STACKED = "One branch", "One branch for each group"
 TEXT = "merge-request.md"  # the text of the merge request, not committed
-NO_RECORD = "Finish with no record commit"
 OUTPUT_LINES = 12
-DOCUMENTS = ("intent.md", "plan.md", "rca.md", "report.md")
 
 
 def path(root, state):
@@ -114,15 +113,8 @@ def _tasks(state, records=()):
 def _commits(root, state):
     """The commits of the CLI in the order that it made them, with their titles, as git log has them."""
     lines = ["- %s %s" % (c["commit"], c["title"]) for c in state.get("commits") or []]
-    if record_ignored(root, state):
-        return lines + ["- no record commit: your project ignores .temper/, so this report stays in %s"
-                        % os.path.relpath(store.spec_dir(root, state["slug"]), root)]
-    return lines + ["- then the record commit: docs(%s): the Temper record (it holds this report)" % repo.scope(state)]
-
-
-def record_ignored(root, state):
-    """True when git ignores the documents of the run: then Finish makes no record commit."""
-    return repo.ignored(root, os.path.relpath(path(root, state), root))
+    return lines + ["- no commit of the record: this report and the documents of the run stay in %s, not committed"
+                    % os.path.relpath(store.spec_dir(root, state["slug"]), root)]
 
 
 def confirm_lines(state):
@@ -278,17 +270,11 @@ def current_ask(root, state):
                           ", ".join(p["branch"] for p in found[:-1]), branch)), stop])
     if state["step"] == "push-failed":
         output = state["push_output"].splitlines()[-OUTPUT_LINES:] or ["no output"]
-        where = ("The record commit %s is on the branch %s." % (state["record"]["commit"], branch)
-                 if state.get("record") else "The commits of the run are on the branch %s." % branch)
+        where = "The commits of the run are on the branch %s." % branch
         return _ask("approval-3", "\n".join(["git push -u origin %s failed. %s The output of git:" % (branch, where)]
                                              + ["  " + line for line in output]), [
             (AGAIN, "Run git push -u origin %s one more time." % branch),
-            (NO_PUSH, "The run ends. No new commit: the %s on %s." % (
-                "record commit stays" if state.get("record") else "commits stay", branch)), stop])
-    if state["step"] == "record-failed":  # the same question with no change is not asked again
-        return _ask("approval-3", "\n".join([state["finish_note"], "The commits of the run stay on the branch %s. "
-                                              "The documents of the run are not committed." % branch]), [
-            (NO_RECORD, "The run ends. The documents of the run stay in .temper/, not committed."), stop])
+            (NO_PUSH, "The run ends. No new commit: the commits stay on %s." % branch), stop])
     lines = ["Approve the result of %s?" % state["slug"], "The report: %s" % os.path.relpath(path(root, state), root),
              "Nothing is pushed without your click."]  # short lines: a dialog cuts a long one
     lines += [line for line in review.protected_lines(state) if line.startswith("Change ")]
@@ -297,15 +283,11 @@ def current_ask(root, state):
     if review.by_hand_line(state.get("by_hand")):
         lines.append(review.by_hand_line(state["by_hand"]))
     lines += ["Confirm before the merge: %s" % c for c in confirm_lines(state)]
-    if record_ignored(root, state):
-        lines.append("Your project ignores .temper/: the record of the run stays there, not committed.")
     if state.get("finish_note"):
         lines.append(state["finish_note"])
     record = {"bug": "the root cause and the report", "lite": "the intent and the report"}.get(
         state.get("route"), "the intent, the plan and the report")
-    keep = ("Your project ignores .temper/, so the record of the run (%s) stays there, not committed. Then the run "
-            "ends." % record if record_ignored(root, state)
-            else "Temper commits the record of the run (%s), then the run ends." % record)
+    keep = "The record of the run (%s) stays in .temper/, not committed. Then the run ends." % record
     options = [(FINISH, "The commits stay on the branch %s. %s" % (branch, keep)),
                (CHANGE, "Type what must change. The build agent does it as one more task; then the checks of Build, "
                         "Review and Check run again, and this question comes again."),
@@ -325,9 +307,6 @@ def choose(root, state, label):
         if label == NO_PUSH:
             state["push_result"] = "not pushed: you chose Finish with no push"
             _end(root, state)
-    elif state["step"] == "record-failed":
-        state["record"] = None
-        _end(root, state)
     elif state["step"] == "approval-3-push":
         store.stamp(state, "finish-start")
         state["step"], state["push"], state["stacked"] = "finish", True, label == STACKED
@@ -353,37 +332,13 @@ def change(state, text):
 # The end
 
 def finish_step(root, state):
-    """The record commit; then the summary of Finish, and the run ends. A project that ignores .temper/ gets no
-    record commit: the documents stay there."""
+    """The summary of Finish, after the push when the person chose it; then the run ends. Finish makes no commit:
+    the documents of the run stay in .temper/, which git ignores."""
     store.write_file(path(root, state), report(root, state, "finished"))
-    if record_ignored(root, state):
-        state["record"], state["record_ignored"] = None, True
-        if state.get("push"):
-            _push(root, state)
-        else:
-            _end(root, state)
-        return
-    spec = store.spec_dir(root, state["slug"])
-    paths = [os.path.relpath(os.path.join(spec, n), root) for n in DOCUMENTS if os.path.exists(os.path.join(spec, n))]
-    sha, output = repo.commit(root, paths, "docs(%s): the Temper record" % repo.scope(state))
-    if sha is None:
-        store.write_file(path(root, state), report(root, state, "the record commit failed; waits for your answer"))
-        state["finish_note"] = "The record commit failed: %s" % git_line(output)
-        state["step"], state["summary_pending"] = "record-failed", False
-        return
-    state["record"] = {"commit": sha, "files": len(paths)}
     if state.get("push"):
         _push(root, state)
     else:
         _end(root, state)
-
-
-def git_line(output):
-    """The line of git that says why: the first with error: or fatal:, else the last that is not a hint:."""
-    lines = [line.strip() for line in output.splitlines() if line.strip()]
-    found = [line for line in lines if line.startswith(("error:", "fatal:"))]
-    plain = [line for line in lines if not line.startswith("hint:")]
-    return (found or plain[-1:] or ["no output"])[0]
 
 
 def draft_options(title, target):
@@ -511,7 +466,7 @@ def merge_text(root, state):
                          for name in ("Symptom", "Root cause", "Proposed fix") if intent.section(doc, name)]
     else:
         summary_lines = [l for l in intent.section(doc, "Summary") or [] if l.strip()]
-    record = ("committed in %s" % state["record"]["commit"] if state.get("record") else "not committed")
+    record = "on this computer, not committed"
     lines = ["# %s: %s" % (repo.scope(state), _title(root, state)), "",
              "- Request: %s" % state["request"].splitlines()[0],
              "- Branch: %s" % state.get("branch"),
@@ -555,9 +510,7 @@ def summary(root, state):
         details.append(("Confirm", [p for c in confirm_lines(state) for p in terminal.wrap(c, 0)]))
     details.append(("Report", terminal.wrap(os.path.relpath(path(root, state), root), 0)))
     spec = os.path.relpath(store.spec_dir(root, state["slug"]), root)
-    made = ("commit %s: the Temper record (%s)" % (state["record"]["commit"], _plural(state["record"]["files"], "file"))
-            if state.get("record") else "no record commit: your project ignores .temper/, so the record stays in "
-            "%s/" % spec if state.get("record_ignored") else "no record commit: you chose Finish with no record commit")
+    made = "no commit: the record of the run stays in %s/, not committed" % spec
     made = terminal.wrap(made, 0)  # a long path goes on the next line
     text = os.path.relpath(os.path.join(store.spec_dir(root, state["slug"]), TEXT), root)
     if state.get("stacked") and state.get("drafted"):

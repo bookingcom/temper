@@ -146,12 +146,12 @@ class Fix(object):
         self.assertIn(" Stage 3 of 5      agent: review (sonnet)", self.box(t, "Review"))
         self.assertIn(" Stage 4 of 5      the CLI, no model", self.box(t, "Check"))
         self.assertIn(" Stage 5 of 5      the CLI, no model", self.box(t, "Finish"))
-        self.assertEqual(git_log(self.path), ["docs(%s): the Temper record" % SLUG,
-                                              "fix(%s): %s" % (SLUG, TITLE)] + self.log)
+        self.assertEqual(git_log(self.path), ["fix(%s): %s" % (SLUG, TITLE)] + self.log)
         self.assertEqual(git(self.path, "branch", "--show-current"), "fix/" + SLUG)
-        record = git(self.path, "show", "--name-only", "--format=", "HEAD").splitlines()
-        self.assertEqual(sorted(record), [".temper/specs/%s/rca.md" % SLUG, ".temper/specs/%s/report.md" % SLUG])
-        self.assertEqual(git(self.path, "show", "--name-only", "--format=", "HEAD~1"), "cart/fixed.txt")
+        for name in ("rca.md", "report.md"):  # the record of the run stays on disk, not committed
+            self.assertTrue(os.path.exists(os.path.join(self.path, ".temper", "specs", SLUG, name)), name)
+        self.assertEqual(git(self.path, "ls-files", ".temper"), "")
+        self.assertEqual(git(self.path, "show", "--name-only", "--format=", "HEAD"), "cart/fixed.txt")
         self.assertEqual(self.project_changes(), [])
         with open(os.path.join(self.path, ".temper", "specs", SLUG, "report.md"), encoding="utf-8") as f:
             report = f.read()
@@ -237,7 +237,7 @@ class Fix(object):
     def test_repair_again_then_it_passes(self):
         t = self.play([("approval-1", 2), ("build-failed", 1), ("approval-3", 1)], fix=fixer(works=(False, False, True)))
         self.assertEqual(len(self.fix.prompts), 3)
-        self.assertEqual(git_log(self.path)[1], "fix(%s): %s" % (SLUG, TITLE))
+        self.assertEqual(git_log(self.path)[0], "fix(%s): %s" % (SLUG, TITLE))
         self.assertIn("T1 repair 2 (your answer)", self.box(t, "Fix"))
 
     def test_task_need_is_refused(self):

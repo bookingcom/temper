@@ -103,7 +103,7 @@ class Check(object):
         self.assertIn("#1 [check] the command lint failed (test -f cart/lint.txt, exit 1): repaired in repair 1 ",
                       " ".join(self.box(t).split()))
         self.assertIn("[pass] the lint command passes (lint)\n", self.box(t))
-        self.assertTrue(git_log(self.path)[1].startswith("fix(%s): repair 1: 1 finding" % SLUG), git_log(self.path))
+        self.assertTrue(git_log(self.path)[0].startswith("fix(%s): repair 1: 1 finding" % SLUG), git_log(self.path))
         self.assertEqual([r["exit"] for r in self.ledger() if r["kind"] == "check" and r["id"] == "lint"], [1, 0])
 
 

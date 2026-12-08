@@ -4,8 +4,7 @@ import json
 import os
 import time
 
-GITIGNORE = ("state.json\nledger.jsonl\ngates.json\nbaseline.json\nask.json\nshow.txt\nlock\nsaved/\nacceptance/\n"
-             "specs/*/review.json\nspecs/*/merge-request.md\n*.tmp\n")
+GITIGNORE = "*\n"  # git ignores all of .temper/, this file too: no file of Temper goes into a commit
 
 
 class Stop(Exception):

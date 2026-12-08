@@ -20,7 +20,7 @@ is `built`.
 | B012 | `state.json` holds each field of section 7, with a timestamp for each move | unit/test_store.py::State.test_start_writes_each_field_of_the_state | built |
 | B013 | A missing or broken `state.json` stops the CLI with one clear line | unit/test_store.py::State.test_a_broken_state_stops_with_one_line | built |
 | B014 | A lock with no state stops the CLI with one clear line | unit/test_store.py::State.test_a_lock_with_no_state_stops_with_one_line | built |
-| B015 | `.temper/.gitignore` keeps the run files out of git | unit/test_store.py::State.test_gitignore_keeps_the_run_files_out_of_git | built |
+| B015 | `.temper/.gitignore` is `*`: git ignores all of `.temper/`, so no file of a run goes into a commit | unit/test_store.py::State.test_gitignore_keeps_the_run_files_out_of_git | built |
 | B016 | The ledger has one line for each test run, written only by the CLI that runs the command | unit/test_ledger.py::Ledger.test_a_run_is_recorded_with_its_command_exit_code_and_seconds | built |
 | B017 | A project command runs with the environment of the person, with only the variables of check.env added | unit/test_ledger.py::Ledger.test_the_command_runs_in_the_root_with_the_environment_unchanged | built |
 | B018 | `gates.json` holds each check row with pass, fail or not measured | unit/test_gates.py::Gates.test_rows_are_recorded_with_pass_fail_or_not_measured | built |
@@ -134,11 +134,11 @@ is `built`.
 | B160 | A failed command of Check is a finding: the question `findings` asks first, with Repair and Accept | e2e/test_check_run.py::Check.test_failed_command_asks_first | built |
 | B161 | After a repair, Review and Check run again; a command that passes now sets its finding to repaired | e2e/test_check_run.py::Check.test_repair_of_a_failed_command | built |
 | B101 | `report.md` holds each part of 6.8, with the time worked and the time waited | e2e/test_finish.py::Finish.test_report | built |
-| B102 | Finish makes the record commit; the run ends and the lock goes | e2e/test_finish.py::Finish.test_finish | built |
+| B102 | Finish makes no commit of its own; the documents of the run stay in `.temper/specs/<slug>/`, not committed; the run ends and the lock goes | e2e/test_finish.py::Finish.test_finish | built |
 | B103 | Finish and push is not offered with no origin; a failed push asks with the same id | e2e/test_finish.py::Finish.test_push_that_fails | built |
 | B104 | Change at approval 3: one more task, `fix(<slug>): change <n>`, the checks again | e2e/test_finish.py::Finish.test_change | built |
 | B162 | Approval 3: the question has the path of report.md and the summary of Check; report.md is printed after Finish; More gives Teach me and Stop, and Stop continues at approval 3 | e2e/test_finish.py::Finish.test_teach_me_and_stop | built |
-| B163 | Finish and push: the record commit, then `git push -u origin <branch>`; the summary of Finish shows the output of git | e2e/test_finish.py::Finish.test_finish_and_push | built |
+| B163 | Finish and push: `git push -u origin <branch>` with the commits of the run, and no commit of Finish; the summary of Finish shows the output of git | e2e/test_finish.py::Finish.test_finish_and_push | built |
 | B164 | At approval 3, typed text that names no option counts as Change | e2e/test_finish.py::Finish.test_typed_text_is_change | built |
 | B165 | A change that breaks an acceptance test is a line of the question `findings`, after change <n> | e2e/test_finish.py::Finish.test_change_that_fails_a_build_check | built |
 | B166 | The review prompt names the acceptance test files and the rule: an overlap with task tests is no finding, and no finding asks to change them | e2e/test_review_run.py::Review.test_acceptance_files_named_to_review | built |
@@ -211,7 +211,6 @@ is `built`.
 | B204 | intent.md has a Summary (what, who, why, how, done when), a header that the CLI writes (Created, Author, Ticket, Status accepted at approval 1), blocking and deferred questions (only blocking ones are asked), Business Outcome, Source Traceability, and the checks each criterion has a Why and each user has a chain | unit/test_intent.py::OpenQuestions.test_only_a_blocking_question_is_asked | built |
 | B205 | A repair agent that cannot repair calls task stop R<n> with its reason, and the question findings shows it; a proposed criterion is optional (CLI check); the intent header keeps no placeholder date; the lite route keeps the status accepted | e2e/test_review_run.py::Review.test_a_repair_agent_that_stops_gives_its_reason | built |
 | B206 | The slug has no ticket key and no word of a URL; a request that is only a URL takes its slug from the title of intent.md after approval 1; the scope of each commit is the ticket key, else the slug | e2e/test_lite_run.py::Lite.test_a_ticket_key_is_the_scope_of_each_commit | built |
-| B207 | The record commit adds the documents with git add -f; a refused record commit names the line of git with error: or fatal:, the report does not say finished, and the next question offers Finish with no record commit / Stop | e2e/test_finish.py::Finish.test_a_record_commit_that_a_hook_refuses | built |
 | B208 | A [by hand] criterion with test_proves_it false is not a finding; the summary of Review and approval 3 list it as a check for the person | unit/test_review.py::ReviewChecks.test_by_hand_is_not_a_finding | built |
 | B209 | When the example of the intent has an end result, one criterion states it, and its acceptance test and its scenario go through the code path that gives it | plugin/test_pages.py::Agents.test_the_end_result_goes_through_the_real_code_path | built |
 | B210 | For pom.xml the test command is mvn -q verify with the failsafe plugin, else mvn -q test; the summary of Check names the integration tests that mvn -q test does not run | unit/test_baseline.py::FindCommand.test_maven_with_failsafe_runs_verify | built |
@@ -227,7 +226,7 @@ is `built`.
 | B220 | A finding has a title of at most 50 characters; the repair commit uses it, with (+ k more) when it fits in 72 characters | unit/test_review.py::ScopeAndTitle.test_the_repair_title_uses_the_title | built |
 | B221 | A finding on an acceptance test file is never out of scope: the question offers Write the test again | unit/test_review.py::ScopeAndTitle.test_a_finding_on_an_acceptance_test_is_not_out_of_scope | built |
 | B222 | Each blocking intent question has the option Not known yet: the run takes the first answer, and Finish lists it to confirm before the merge | e2e/test_intent_run.py::Intent.test_not_known_yet | built |
-| B223 | A project that ignores .temper/ gets no record commit; the documents stay in .temper/specs/<slug>/ | unit/test_repo.py::Ignored.test_a_path_that_git_ignores | built |
+| B223 | After a run that ends with Finish, no file of `.temper/` is in git, git log has no `docs(` commit, and `git status` shows nothing of `.temper/` | e2e/test_finish.py::Finish.test_no_file_of_temper_is_in_git | built |
 | B224 | After a push, the row Push has only where it went and the links of the remote; Next gives the merge request link | unit/test_finish_flow.py::Push.test_the_lines_of_a_push | built |
 | B225 | Only a failed check row can be accepted | unit/test_gates.py::AcceptOnlyAFail.test_a_pass_stays_not_accepted | built |
 | B226 | Finish writes merge-request.md (not committed) from the documents of the run; report.md and the row Next name it | e2e/test_finish.py::Finish.test_the_text_of_the_merge_request | built |

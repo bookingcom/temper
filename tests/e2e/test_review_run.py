@@ -106,9 +106,8 @@ class Review(object):
         return [(e[1], e[2]) for e in t if e[0] == "ask" and e[1] != "approval-3"]
 
     def log(self):
-        """The commit titles, without the record commit of Finish."""
-        found = git_log(self.path)
-        return found[1:] if found and found[0].startswith("docs(") else found
+        """The commit titles of git log, the last first: Finish makes no commit of its own."""
+        return git_log(self.path)
 
     def box(self, t, title, which=-1):
         found = [s[s.index(title):] for s in self.shows(t) if title in s]
@@ -201,10 +200,10 @@ class Review(object):
         self.assertEqual(t[-1], ("done",))
         title = "fix(%s): repair 1: the limit is not checked for\u2026" % SLUG
         self.assertEqual(self.log(), [title] + TITLES)
-        self.assertEqual(git(self.path, "log", "-1", "--format=%B", "HEAD~1"),
+        self.assertEqual(git(self.path, "log", "-1", "--format=%B", "HEAD"),
                          title + "\n\nRepair 1 of the findings of Review:\n"
                          "- #1 [high] cart/limit.txt:1 the limit is not checked for admin users")
-        self.assertEqual(git(self.path, "show", "--name-only", "--format=", "HEAD~1"), "cart/limit.txt")
+        self.assertEqual(git(self.path, "show", "--name-only", "--format=", "HEAD"), "cart/limit.txt")
         repair = build.prompts[-1]
         self.assertIn("#1 [high]  cart/limit.txt:1   the limit is not checked for admin users", repair)
         self.assertIn("Do not run task red or task green.", repair)
@@ -217,11 +216,12 @@ class Review(object):
         starts = [line for s in self.shows(t) for line in s.splitlines() if line.startswith("Temper · Review")]
         self.assertEqual(starts, [REVIEW_LINE, "Temper · Review · repair 1 · agent: build (sonnet) · started",
                                   "Temper · Review · after repair 1 · agent: review (sonnet) · started"])
-        sha = git(self.path, "rev-parse", "--short", "HEAD~1")
+        sha = git(self.path, "rev-parse", "--short", "HEAD")
         box = " ".join(self.box(t, "━━ Temper · Review · done ━━").split())
         self.assertIn("#1 [high] cart/limit.txt:1 the limit is not checked for admin users: repaired in repair 1", box)
         self.assertIn("Repairs repair 1 (%s, 1 file): #1 " % sha, box)
-        report = git(self.path, "show", "HEAD:.temper/specs/%s/report.md" % SLUG)
+        with open(os.path.join(self.path, ".temper", "specs", SLUG, "report.md"), encoding="utf-8") as f:
+            report = f.read()
         self.assertIn("- Review, repair 1 (%s, 1 file): #1 [high] cart/limit.txt:1 the limit is not checked for admin "
                       "users\n" % sha, report)
         self.assertIn("- %s fix(%s): repair 1: the limit is not checked for\u2026\n" % (sha, SLUG), report)
@@ -348,7 +348,7 @@ class Review(object):
         self.assertIn("The criteria of tests/acceptance/ac01.sh: AC-01.", prompt)
         self.assertIn("Temper · Review · repair 1 · the acceptance test again · agent: acceptance (sonnet) · started",
                       self.shows(t))
-        self.assertEqual(git(self.path, "show", "--name-only", "--format=", "HEAD~1"), "tests/acceptance/ac01.sh")
+        self.assertEqual(git(self.path, "show", "--name-only", "--format=", "HEAD"), "tests/acceptance/ac01.sh")
         self.assertTrue(self.log()[0].startswith("fix(%s): repair 1: the test reads git status" % SLUG), self.log())
         self.assertIn("This is the review after repair 1.", review.prompts[1])
         self.assertIn("The changed files: tests/acceptance/ac01.sh.", review.prompts[1])
@@ -396,7 +396,7 @@ class Review(object):
         self.play(reviewer([LIMIT, locked]), [("findings", 2)], build=build)
         self.assertIn("  #1 [high]  cart/limit.txt:1   the limit is not checked for admin users", build.prompts[-1])
         self.assertNotIn("#2 [high]", build.prompts[-1])
-        self.assertNotIn("#2", git(self.path, "log", "-1", "--format=%B", "HEAD~1"))
+        self.assertNotIn("#2", git(self.path, "log", "-1", "--format=%B", "HEAD"))
 
     def test_a_repair_agent_that_stops_gives_its_reason(self):
         """The reason of a repair that changed no file is in the question."""

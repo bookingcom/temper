@@ -134,15 +134,9 @@ def changed_since(root, before):
     return sorted(out)
 
 
-def ignored(root, path):
-    """True when git ignores the path (for example a project that ignores .temper/)."""
-    return git(root, "check-ignore", "-q", "--", path).returncode == 0
-
-
-def commit(root, paths, message, force=False):
-    """Commit only these paths, with the hooks of the person. Returns (the short commit or None, the output).
-    force: git add -f, for the documents of the run in a project that ignores .temper/."""
-    added = git(root, "add", "-A", *(["-f"] if force else []), "--", *paths)
+def commit(root, paths, message):
+    """Commit only these paths, with the hooks of the person. Returns (the short commit or None, the output)."""
+    added = git(root, "add", "-A", "--", *paths)
     if added.returncode != 0:
         return None, (added.stderr or added.stdout).strip()
     env = dict(os.environ, TEMPER_COMMIT="1")

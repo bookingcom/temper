@@ -43,7 +43,8 @@ change. A hook denies each other write. This approval "lifts the hold".
 - **Check.** The CLI runs each command of `check.commands`: `test`, `coverage`, `lint`, `security`. A command
   passes when it exits 0. Coverage passes when it is not below the baseline.
 - **Finish.** The CLI writes `report.md`: each criterion, each check, each finding, each repair, each answer
-  of yours, the commits and the times. "Finish" commits the documents of the run as the last commit.
+  of yours, the commits and the times. Finish makes no commit: the documents of the run stay in `.temper/`, which git
+  ignores.
   "Finish and push" pushes the branch and asks the server to open the request as a draft. A server that
   supports push options for requests opens it; with any other server, open it yourself as a draft from the link.
 
@@ -100,10 +101,10 @@ counts as "Change", and text that starts with "Share it" shares the document.
 
 | File | Who writes it | In git |
 |---|---|---|
-| `.temper/specs/<slug>/intent.md` | agent intent | Yes, in the last commit |
-| `.temper/specs/<slug>/plan.md` | agent plan | Yes |
-| `.temper/specs/<slug>/rca.md` | agent rca | Yes |
-| `.temper/specs/<slug>/report.md` | the CLI | Yes |
+| `.temper/specs/<slug>/intent.md` | agent intent | No |
+| `.temper/specs/<slug>/plan.md` | agent plan | No |
+| `.temper/specs/<slug>/rca.md` | agent rca | No |
+| `.temper/specs/<slug>/report.md` | the CLI | No |
 | `.temper/specs/<slug>/review.json` | agent review | No |
 | `.temper/state.json`, `ledger.jsonl`, `gates.json`, `baseline.json`, `lock` | the CLI | No |
 | The acceptance tests | agent acceptance | Yes, in the test folders of your project |

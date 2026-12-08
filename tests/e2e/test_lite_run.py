@@ -185,12 +185,13 @@ class Lite(object):
         self.assertIn(" Stage 3 of 5      agent: review (sonnet)", self.box(t, "Review"))
         self.assertIn(" Stage 4 of 5      the CLI, no model", self.box(t, "Check"))
         self.assertIn(" Stage 5 of 5      the CLI, no model", self.box(t, "Finish"))
-        self.assertEqual(git_log(self.path), ["docs(%s): the Temper record" % SLUG, TITLE] + self.log)
+        self.assertEqual(git_log(self.path), [TITLE] + self.log)
         self.assertEqual(git(self.path, "branch", "--show-current"), "feature/" + SLUG)
-        self.assertEqual(sorted(git(self.path, "show", "--name-only", "--format=", "HEAD~1").splitlines()),
-                         ["cart/limit.txt", "tests/acceptance_limit.sh"])
         self.assertEqual(sorted(git(self.path, "show", "--name-only", "--format=", "HEAD").splitlines()),
-                         [".temper/specs/%s/intent.md" % SLUG, ".temper/specs/%s/report.md" % SLUG])
+                         ["cart/limit.txt", "tests/acceptance_limit.sh"])
+        for name in ("intent.md", "report.md"):  # the record of the run stays on disk, not committed
+            self.assertTrue(os.path.exists(os.path.join(self.path, ".temper", "specs", SLUG, name)), name)
+        self.assertEqual(git(self.path, "ls-files", ".temper"), "")
         self.assertEqual([p for p in changed_paths(self.path) if not p.startswith(".temper/")], [])
         report = self.report()
         for part in ("- Route: lite: no plan", "\n- Intent  2 criteria, ", "\n- Build   1 commit, 1 acceptance test",
@@ -238,8 +239,8 @@ class Lite(object):
         self.assertEqual(self.build.prompts, [])
         self.assertNotIn(("agent", "build"), t)
         self.assertIn(" Task      T1: each acceptance test was already true: no agent start", self.box(t, "Build"))
-        self.assertEqual(git_log(self.path)[1], TITLE)
-        self.assertEqual(git(self.path, "show", "--name-only", "--format=", "HEAD~1"), "tests/acceptance_true.sh")
+        self.assertEqual(git_log(self.path)[0], TITLE)
+        self.assertEqual(git(self.path, "show", "--name-only", "--format=", "HEAD"), "tests/acceptance_true.sh")
 
     def test_a_repair_by_rule_then_build_failed(self):
         t = self.play([("approval-1", 2), ("build-failed", 3)], build=builder(works=(False,)))
@@ -254,7 +255,7 @@ class Lite(object):
         t = self.play([("approval-1", 2), ("build-failed", "Repair again"), ("approval-3", 1)],
                       build=builder(works=(False, False, True)))
         self.assertEqual(len(self.build.prompts), 3)
-        self.assertEqual(git_log(self.path)[1], TITLE)
+        self.assertEqual(git_log(self.path)[0], TITLE)
         self.assertIn("T1 repair 2 (your answer)", self.box(t, "Build"))
 
     def test_lite_limit_then_make_a_plan(self):
@@ -276,9 +277,8 @@ class Lite(object):
         group = self.box(t, "Build · G1")
         self.assertIn(" Stage 3 of 6 ", group)
         self.assertIn("T1 an 11th unit fails: done before the plan", group)
-        self.assertEqual(git_log(self.path)[:2], ["docs(%s): the Temper record" % SLUG,
-                                                  "feat(%s): G1 the limit in the cart" % SLUG])
-        committed = git(self.path, "show", "--name-only", "--format=", "HEAD~1").splitlines()
+        self.assertEqual(git_log(self.path)[0], "feat(%s): G1 the limit in the cart" % SLUG)
+        committed = git(self.path, "show", "--name-only", "--format=", "HEAD").splitlines()
         self.assertEqual(sorted(committed), sorted(files + ["tests/acceptance_limit.sh"]))
         report = self.report()
         self.assertIn("- Route: full (it started as lite: Make a plan)", report)
@@ -299,8 +299,8 @@ class Lite(object):
         """The key, not the slug, and the key is not in the slug."""
         self.play([("approval-1", 1), ("approval-3", 1)], request="lite ABC-123 " + REQUEST)
         log = git_log(self.path)
-        self.assertTrue(log[0] == "docs(ABC-123): the Temper record", log)
-        self.assertTrue(log[1].startswith("feat(ABC-123): ABC-123 "), log)
+        self.assertTrue(log[0].startswith("feat(ABC-123): ABC-123 "), log)
+        self.assertFalse([line for line in log if line.startswith("docs(")], log)
         self.assertEqual(git(self.path, "branch", "--show-current"), "feature/ABC-123-" + SLUG)
 
     def test_start_with_the_option(self):
@@ -327,7 +327,7 @@ class Lite(object):
         self.assertNotIn(("agent", "plan"), t)
         self.assertIn(" Stage 2 of 5 ", self.box(t, "Build"))
         self.assertEqual(git(self.path, "branch", "--show-current"), "feature/" + SLUG)
-        self.assertEqual(git_log(self.path)[1], TITLE)
+        self.assertEqual(git_log(self.path)[0], TITLE)
 
     def test_no_lite_option_when_not_simple(self):
         t = self.play([("approval-1", 3), ("approval-1", 4)], request=REQUEST, complexity=NOT_SIMPLE)

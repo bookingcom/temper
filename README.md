@@ -45,7 +45,7 @@ test, records it, and decides each check and each next step. No project file cha
 ━━ Temper · Review · done ━━            a second agent read the change: 0 findings
 ━━ Temper · Check · done ━━             the script ran your test command: passed
   Approve the result?   > Finish   Finish and push   Change   More
-━━ Temper · Finish · done ━━            the record commit, and report.md
+━━ Temper · Finish · done ━━            report.md; .temper/ is never committed
 ```
 
 A finding of Review, a failed check or a file outside the plan stops the run with a question to you first.
