@@ -1,4 +1,4 @@
-"""state.json, the lock and .temper/.gitignore (SPEC section 7)."""
+"""state.json, the lock and .temper/.gitignore."""
 import json
 import os
 import subprocess

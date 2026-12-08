@@ -1,4 +1,4 @@
-"""tests/make_sample.py: the three sample projects (SPEC section 15)."""
+"""tests/make_sample.py: the three sample projects."""
 import os
 import shutil
 import subprocess

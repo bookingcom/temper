@@ -1,4 +1,4 @@
-"""Rules of the CLI as a whole (SPEC section 12): no network call; git fetch and git push only after an approval."""
+"""Rules of the CLI as a whole: no network call; git fetch and git push only after an approval."""
 import ast
 import os
 import unittest

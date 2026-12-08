@@ -1,4 +1,4 @@
-"""The acceptance tests: the manifest, the form that agent-done needs, the digests and the move (SPEC 4, 6.4)."""
+"""The acceptance tests: the manifest, the form that agent-done needs, the digests and the move."""
 import json
 import os
 import subprocess
@@ -59,7 +59,7 @@ class Manifest(unittest.TestCase):
 
 
 class Form(unittest.TestCase):
-    """What `agent-done acceptance` needs (SPEC 4, with the answers of the owner of 2026-11-30)."""
+    """What `agent-done acceptance` needs."""
 
     def setUp(self):
         self.p = Project()
@@ -157,7 +157,7 @@ class Places(unittest.TestCase):
 
 
 class NamesRemoved(unittest.TestCase):
-    """SPEC 6.4 item 1 (the owner, 2026-12-07): an acceptance test may not name a file that the plan removes."""
+    """An acceptance test may not name a file that the plan removes."""
 
     def setUp(self):
         self.p = Project()

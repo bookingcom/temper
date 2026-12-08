@@ -1,4 +1,4 @@
-"""Scenarios of the Intent stage, in each of the three samples (SPEC section 6.2)."""
+"""Scenarios of the Intent stage, in each of the three samples."""
 import json
 import os
 import unittest
@@ -86,7 +86,7 @@ class Intent(object):
         self.assertIn("[pass] no blocking question is left", summary)
 
     def test_not_known_yet(self):
-        """SPEC 6.2 (the owner, 2026-12-07): the run takes the first answer, to confirm before the merge."""
+        """The run takes the first answer, to confirm before the merge."""
         fixtures, _ = series(with_questions, keep)
         play(self.path, fixtures, [("intent-question", [3, 1]), ("approval-1", 1), ("approval-2", 2)], request=VAGUE)
         with open(self.intent, encoding="utf-8") as f:

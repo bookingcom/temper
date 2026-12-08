@@ -1,4 +1,4 @@
-"""terminal.py: the stage count of a route (SPEC 9: a summary counts the stages of its route)."""
+"""terminal.py: the stage count of a route."""
 import os
 import sys
 import unittest

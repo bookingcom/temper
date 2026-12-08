@@ -1,4 +1,4 @@
-"""The CLI: start, next, agent-done, answer, with the Intent stage and approval 1 (SPEC 4, 6.2)."""
+"""The CLI: start, next, agent-done, answer, with the Intent stage and approval 1."""
 import json
 import os
 import unittest
@@ -63,7 +63,7 @@ MORE_1 = ["Change", "Grill me", "Teach me", "Stop"]
 
 
 class UrlRequest(unittest.TestCase):
-    """A request that is only a URL: the slug comes from the title of intent.md, after approval 1 (SPEC 6.0)."""
+    """A request that is only a URL: the slug comes from the title of intent.md, after approval 1."""
 
     def setUp(self):
         self.p = Project()
@@ -107,7 +107,7 @@ class IntentRun(unittest.TestCase):
         return json.loads(self.p.run("start", "--stdin", stdin="status").stdout)["show"]
 
     def test_the_last_show_is_kept_for_the_hook(self):
-        """SPEC 12, item 3: the CLI keeps the last show that is not empty in .temper/show.txt."""
+        """The CLI keeps the last show that is not empty in .temper/show.txt."""
         with open(self.p.file(".temper/show.txt"), encoding="utf-8") as f:
             self.assertEqual(f.read(), "Temper · Intent · agent: intent (sonnet) · started")
         approval = self.to_approval()
@@ -196,7 +196,7 @@ class IntentRun(unittest.TestCase):
 
     def test_summary_and_approval_question(self):
         """The summary comes alone with the action show; then the question is short, so that a dialog that cuts a
-        long text shows all of it (SPEC 4, the owner, 2026-12-04)."""
+        long text shows all of it."""
         self.p.next()
         self.p.write(".temper/specs/hello/intent.md", INTENT)
         self.p.run("agent-done", "intent")
@@ -258,7 +258,7 @@ class IntentRun(unittest.TestCase):
                           ("intent", "no blocking question is left", "pass")])
 
     def test_the_cli_writes_the_header_and_accepts_the_intent(self):
-        """SPEC 6.2 (the owner, 2026-12-04): Created, Author and Status by the CLI; accepted at approval 1."""
+        """Created, Author and Status by the CLI; accepted at approval 1."""
         import subprocess
         subprocess.run(["git", "-C", self.p.path, "config", "user.name", "Ana Lee"], check=True)
         subprocess.run(["git", "-C", self.p.path, "config", "user.email", "ana@example.com"], check=True)
@@ -272,7 +272,7 @@ class IntentRun(unittest.TestCase):
             self.assertIn("- Status: accepted\n", f.read())
 
     def test_lite_keeps_the_status_accepted_after_the_branch(self):
-        """Run E of step 11: the approval that lifts the hold wrote approved into intent.md in lite."""
+        """The approval that lifts the hold wrote approved into intent.md in lite."""
         self.p.next()
         text = INTENT.replace("## Complexity\nnot simple\nWhy:", "## Complexity\n- Level: simple\n- Why:")
         self.p.write(".temper/specs/hello/intent.md", text.replace("- Created: ", "- Created: <the CLI writes it>"))
@@ -595,7 +595,7 @@ class PlanRun(unittest.TestCase):
 
 
 class TypedWord(unittest.TestCase):
-    """Typed text names an option by its label, or by the part of its label before ":" (SPEC 4, case 1 of 16)."""
+    """Typed text names an option by its label, or by the part of its label before ":"."""
 
     def choose(self, labels, text):
         import sys

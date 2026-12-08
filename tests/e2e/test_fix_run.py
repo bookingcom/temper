@@ -1,4 +1,4 @@
-"""Scenarios of the bug run, /temper:fix, in each of the three samples (SPEC section 10)."""
+"""Scenarios of the bug run, /temper:fix, in each of the three samples."""
 import json
 import os
 import re
@@ -290,7 +290,7 @@ class Fix(object):
 
 
 class NoTests(unittest.TestCase):
-    """With no test command (baseline none), the bug run asks the question baseline (the owner, 2026-12-02)."""
+    """With no test command (baseline none), the bug run asks the question baseline."""
 
     def setUp(self):
         self.base, self.path = make_sample("python")

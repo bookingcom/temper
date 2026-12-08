@@ -1,4 +1,4 @@
-"""Scenarios of Finish: report.md, approval 3, the record commit, the push and a change (SPEC 6.8)."""
+"""Scenarios of Finish: report.md, approval 3, the record commit, the push and a change."""
 import os
 import re
 import subprocess
@@ -138,7 +138,7 @@ class Finish(object):
         return url
 
     def test_the_record_when_the_project_ignores_temper(self):
-        """SPEC 6.8 (the owner, 2026-12-07): no record commit; the documents stay in .temper/specs/<slug>/."""
+        """No record commit; the documents stay in .temper/specs/<slug>/."""
         write(self.path, ".gitignore", ".temper/\n")
         git(self.path, "add", ".gitignore")
         git(self.path, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "-m", "ignore")
@@ -152,7 +152,7 @@ class Finish(object):
         self.assertTrue(all(len(line) <= 74 for line in self.shows(t)[-1].splitlines()))
 
     def test_a_record_commit_that_a_hook_refuses(self):
-        """SPEC 6.8: the line of git with error:, no finished, then Finish with no record commit / Stop."""
+        """The line of git with error:, no finished, then Finish with no record commit / Stop."""
         hook = os.path.join(self.path, ".git", "hooks", "pre-commit")
         with open(hook, "w") as f:
             f.write("#!/bin/sh\nif git diff --cached --name-only | grep -q report.md; then\n"
@@ -196,7 +196,7 @@ class Finish(object):
         return got
 
     def test_finish_and_push_opens_a_draft(self):
-        """SPEC 6.8 (the owner, 2026-12-08): a server that takes the push options opens the request as a draft."""
+        """A server that takes the push options opens the request as a draft."""
         got = self.drafting_origin()
         t = self.play([("approval-3", 2), ("approval-3", 1)])
         options = self.read(got).split("---")[0].split()
@@ -233,7 +233,7 @@ class Finish(object):
         self.assertFalse(os.path.exists(os.path.join(self.path, ".temper", "state.json")))
 
     def test_stacked_merge_requests(self):
-        """SPEC 6.8 (the owner, 2026-12-07): one pushed branch for each group, each on top of the one before."""
+        """One pushed branch for each group, each on top of the one before."""
         bare = self.origin()
         t = self.play([("approval-3", 2), ("approval-3", 2)])
         self.assertEqual(self.asks(t)[-1], HOW)
@@ -251,7 +251,7 @@ class Finish(object):
         self.assertIn("- Part 2 of 2: main, target main-part-1: G2 ", text)
 
     def test_the_text_of_the_merge_request(self):
-        """SPEC 6.8 (the owner, 2026-12-07): Finish writes merge-request.md, and does not commit it."""
+        """Finish writes merge-request.md, and does not commit it."""
         self.play(FINISH)
         text = self.read(self.spec("merge-request.md"))
         for part in ("# %s: " % SLUG, "\n## Summary\n\n- What: ", "\n## Changes\n\n- feat(%s): G1 " % SLUG,
@@ -297,7 +297,7 @@ class Finish(object):
         self.assertEqual(git_log(self.path)[1], "fix(%s): change 1" % SLUG)
 
     def test_park_on_touch_named_after_a_change(self):
-        """A change at approval 3 that changes a path of autonomy.park-on-touch: approval 3 names it (6.7)."""
+        """A change at approval 3 that changes a path of autonomy.park-on-touch: approval 3 names it."""
         write(self.path, ".claude/temper.config.yaml", 'autonomy.park-on-touch: ["cart/**"]\n')
         git(self.path, "add", ".claude/temper.config.yaml")
         git(self.path, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "-m", "config")

@@ -1,4 +1,4 @@
-"""The files at the root of the repository (SPEC section 13)."""
+"""The files at the root of the repository."""
 import json
 import os
 import unittest
@@ -38,7 +38,6 @@ class RootFiles(unittest.TestCase):
         self.assertEqual(data["plugins"][0]["source"], "./plugin")
 
     def test_temper_in_one_sentence_is_the_same_everywhere(self):
-        """SPEC, at the top (the owner, 2026-12-04)."""
         for path in ("README.md", "plugin/README.md", "docs/index.md", "plugin/.claude-plugin/plugin.json",
                      ".claude-plugin/marketplace.json"):
             self.assertIn(ONE_SENTENCE, " ".join(read(path).split()), path)
@@ -47,7 +46,7 @@ class RootFiles(unittest.TestCase):
             self.assertNotIn("an idea", read(path), path)
 
     def test_readme_shows_one_run_first(self):
-        """The owner, 2026-12-04: the flow first, the details last."""
+        """The flow first, the details last."""
         text = read("README.md")
         self.assertLess(text.index("━━ Temper · Intent · done ━━"), text.index("## Install"))
         self.assertLess(text.index("━━ Temper · Finish · done ━━"), text.index("## Install"))

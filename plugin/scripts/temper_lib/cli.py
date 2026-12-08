@@ -1,4 +1,4 @@
-"""The commands of the CLI: start, next, agent-done, answer (SPEC section 4)."""
+"""The commands of the CLI: start, next, agent-done, answer."""
 import json
 import os
 import sys
@@ -23,7 +23,7 @@ def _print_json(obj):
 
 
 def _emit(root, action):
-    """Print an action of the loop, and keep the question that waits for the hook (SPEC 12)."""
+    """Print an action of the loop, and keep the question that waits for the hook."""
     store.keep_ask(root, action)
     store.keep_show(root, action)
     _print_json(action)
@@ -44,7 +44,7 @@ def cmd_start(args):
         flow.interrupt(root, state, "abandon")
         _emit(root, flow.next_action(root, state))
         return 0
-    if word == "lite":  # `lite <feature>`: the request is the text after the word (SPEC 8, 9)
+    if word == "lite":  # `lite <feature>`: the request is the text after the word
         request, route, word = request.split(None, 1)[1].strip(), "lite", None
     if word is not None:
         _emit(root, {"show": word_text(root, word), "action": "done"})
@@ -139,7 +139,7 @@ def cmd_answer(args):
 
 def cmd_task(args):
     """For the build agent: run the test command of its task and record it; or name a file that it needs, or
-    the reason that it stops, with the reason on standard input (SPEC 4)."""
+    the reason that it stops, with the reason on standard input."""
     root = repo.find_root()
     if len(args) == 3 and args[0] == "need":
         print(build.cmd_need(root, _active(root), args[1], args[2], sys.stdin.read()))
@@ -153,7 +153,7 @@ def cmd_task(args):
 
 
 def cmd_acceptance(args):
-    """For the acceptance agent: run each acceptance test of the manifest and record it (SPEC 4)."""
+    """For the acceptance agent: run each acceptance test of the manifest and record it."""
     if args != ["record"]:
         raise store.Stop(USAGE, 2)
     root = repo.find_root()

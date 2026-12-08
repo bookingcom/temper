@@ -1,4 +1,4 @@
-"""The baseline: the project's own test suite, one time, in the background (SPEC section 6.1)."""
+"""The baseline: the project's own test suite, one time, in the background."""
 import json
 import os
 import sys
@@ -46,13 +46,13 @@ class FindCommand(unittest.TestCase):
         self.assertEqual(baseline.find_command(self.p.path), "npm test")
 
     def test_maven_with_failsafe_runs_verify(self):
-        """SPEC 6.1 (the owner, 2026-12-02)."""
+        """A Maven project with the failsafe plugin runs verify, so that the integration tests run."""
         self.p.write("pom.xml", "<project><build><plugins><plugin><artifactId>maven-failsafe-plugin</artifactId>"
                                 "</plugin></plugins></build></project>")
         self.assertEqual(baseline.find_command(self.p.path), "mvn -q verify")
 
     def test_the_kinds_of_test_that_a_command_does_not_run(self):
-        """SPEC 5: the summary of Check names each kind of test that the test command does not run."""
+        """The summary of Check names each kind of test that the test command does not run."""
         self.assertEqual(baseline.not_run(self.p.path, "mvn -q test"), [])
         self.p.write("src/test/java/a/CartIT.java", "class CartIT {}")
         self.assertEqual(baseline.not_run(self.p.path, "mvn -q test"),
@@ -205,7 +205,7 @@ if __name__ == "__main__":
 
 
 class Wait(unittest.TestCase):
-    """Before the approval that lifts the hold, the CLI waits for a baseline that runs (6.1)."""
+    """Before the approval that lifts the hold, the CLI waits for a baseline that runs."""
 
     def setUp(self):
         self.p = Project()

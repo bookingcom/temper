@@ -1,4 +1,4 @@
-"""ledger.jsonl: one line for each test run that counts; only the CLI writes it (SPEC section 7)."""
+"""ledger.jsonl: one line for each test run that counts; only the CLI writes it."""
 import os
 import sys
 import unittest

@@ -1,4 +1,4 @@
-"""abandon and second-start (SPEC sections 6.9 and 8)."""
+"""Abandon and second-start."""
 import json
 import os
 import time

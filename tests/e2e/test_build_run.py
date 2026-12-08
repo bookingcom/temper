@@ -1,4 +1,4 @@
-"""Scenarios of Build, the normal path, in each of the three samples (SPEC 6.4 items 1, 2 and 4)."""
+"""Scenarios of Build, the normal path, in each of the three samples."""
 import json
 import os
 import re
@@ -193,7 +193,7 @@ class Build(object):
             self.assertIn(part, prompt.replace('"', ""))
 
     def test_the_show_of_an_agent_is_its_start_line(self):
-        """The owner's test of step 7: a model skips a long show that comes with an agent. The boxes and the
+        """A model skips a long show that comes with an agent. The boxes and the
         lines of an approval come alone, with the action show; the agent comes with its start line only."""
         t = play(self.path, fixtures(), TO_BUILD, request=REQUEST)
         for n, entry in enumerate(t):
@@ -266,7 +266,7 @@ class Build(object):
         self.assertEqual(git_log(self.path), ["The sample project"])
 
     def test_a_red_that_passed_first_is_named(self):
-        """SPEC 6.4 item 6 (the owner, 2026-12-02): red passed first, then failed."""
+        """Red passed first, then failed."""
         base = build_fixture()
 
         def builder(path, prompt):

@@ -1,4 +1,4 @@
-"""catalog.py and terminal.py: the CLI reads the model of each agent from its agent file (SPEC 3 and 17; the owner, 2026-11-29)."""
+"""catalog.py and terminal.py: the CLI reads the model of each agent from its agent file."""
 import os
 import shutil
 import sys

@@ -1,4 +1,4 @@
-"""The four workflows of the repository (SPEC section 13; PLAN step 11). They run for the first time at the
+"""The four workflows of the repository. They run for the first time at the
 release, so this test reads their text: Python has no YAML reader in its standard library."""
 import json
 import os

@@ -1,9 +1,9 @@
-"""The show text of Temper (a MessageDisplay hook; SPEC 12, item 3).
+"""The show text of Temper (a MessageDisplay hook).
 
 The CLI keeps its last show in .temper/show.txt. When the text of the main conversation has a line
 [temper show], this hook shows that text, in a block of plain text, in place of the line. While a run is active
 (the lock is there), other text of the main conversation shows in italics after "Claude:", the name of this
-host, so the person sees which words are the model's own (SPEC 12, item 3). A hook of a different host writes
+host, so the person sees which words are the model's own. A hook of a different host writes
 its own name. A line of the CLI ("Temper: ...") and a line of the question that waits are
 not marked. It is display only: the model and the transcript keep the text. With no file, and on each error, it
 says nothing, and the text shows as it is (fail open).
@@ -38,7 +38,7 @@ def _read(path):
 
 
 def _question_lines(temper):
-    """The lines of the question that waits: the model prints a question with typed text (SPEC 4)."""
+    """The lines of the question that waits: the model prints a question with typed text."""
     try:
         ask = json.loads(_read(os.path.join(temper, "ask.json")) or "{}")
     except ValueError:

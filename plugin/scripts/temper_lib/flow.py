@@ -1,4 +1,4 @@
-"""What comes next in a run, and what each answer does (SPEC sections 4, 6.2, 6.3, 6.9 and 10).
+"""What comes next in a run, and what each answer does.
 
 The full route: Intent, approval 1, Plan, approval 2, Build (build.py), Review and the question findings
 (review.py), Check (check.py) and Finish (finish.py). The lite route: Intent, approval 1 (and the question branch
@@ -55,14 +55,14 @@ def _few(paths, count=3):
 # The start, abandon and second-start
 
 def begin(root, request, route="full"):
-    """Start a run: the stops of 6.0, the state, then the baseline in the background (6.1)."""
+    """Start a run: the stops of 6.0, the state, then the baseline in the background."""
     repo.preflight(root)
     commands = config.load(root)["check.commands"]
     facts = {"branch": repo.current_branch(root), "base": repo.head_commit(root),
              "default_branch": repo.default_branch(root),
              "test_command": commands.get("test") or baseline.find_command(root)}
     state = store.begin_run(root, request, repo.unique_slug(root, request), facts, route)
-    if repo.only_url(request):  # the slug comes from the title of the document, after approval 1 (6.0)
+    if repo.only_url(request):  # the slug comes from the title of the document, after approval 1
         state["slug_from_title"] = True
         store.save_state(root, state)
     baseline.start(root, facts["test_command"], commands.get("coverage"), facts["base"])
@@ -178,7 +178,7 @@ AGENT_STAGE = {"fix-agent": "fix", "acceptance-agent": "build", "task-agent": "b
 
 
 def _agent_run(state, name):
-    """The time of an agent run, for the flow of the report (6.8)."""
+    """The time of an agent run, for the flow of the report."""
     began = state.get("agent_began")
     if not began or began["name"] != name:
         return
@@ -258,7 +258,7 @@ def _passed(state, approval):
 
 
 def _author(root):
-    """`git config user.name <user.email>` of the project, for the header of intent.md (SPEC 6.2)."""
+    """`git config user.name <user.email>` of the project, for the header of intent.md."""
     name = repo.git(root, "config", "user.name").stdout.strip()
     email = repo.git(root, "config", "user.email").stdout.strip()
     return ("%s <%s>" % (name, email) if email else name) if name else None
@@ -297,7 +297,7 @@ def _run_plan_checks(root, state):
     entries = intent.entry_points(intent_text)
     bad = plan.problems(found, criteria, entries)
     rows = plan.rows(found, criteria, entries)
-    if state.get("lite_paths") is not None:  # after "Make a plan" (SPEC 9)
+    if state.get("lite_paths") is not None:  # after "Make a plan"
         more = lite.path_problems(found, state["lite_paths"])
         bad, rows = bad + more, rows + [("fail" if more else "pass", lite.ROW_PATHS)]
     gates.record(root, "plan", rows)
@@ -319,12 +319,12 @@ def _run_rca_checks(root, state):
 
 
 def _fix_done(root, state):
-    """The summary of Fix, then the review agent (SPEC 10 item 5)."""
+    """The summary of Fix, then the review agent."""
     review.begin(root, state)
 
 
 def _build_done(root, state):
-    """The summary of Build, then the review agent (6.5)."""
+    """The summary of Build, then the review agent."""
     store.stamp(state, "build-done")
     state["show_next"] = state["show_next"] + [build.build_summary(root, state)]
     review.begin(root, state)
@@ -337,7 +337,7 @@ def _review_checks(root, state):
 
 
 def _check_run(root, state):
-    """Check (6.6): each command of the project. A failed one asks the question findings (6.7)."""
+    """Check: each command of the project. A failed one asks the question findings."""
     store.stamp(state, "check-start")
     check.run(root, state, baseline.load(root))
     store.stamp(state, "check-done")
@@ -348,8 +348,8 @@ def _check_run(root, state):
 
 
 def _lifts(state):
-    """The approval that lifts the hold: approval 2 in the full route, approval 1 in lite and in the bug run (SPEC
-    2). After option 2 of approval 1 (lite), the question branch lifts it (6.2)."""
+    """The approval that lifts the hold: approval 2 in the full route, approval 1 in lite and in the bug run.
+    After option 2 of approval 1 (lite), the question branch lifts it."""
     route = state.get("route")
     if route == "lite":
         return "branch" if state.get("lite_option") else "approval-1"
@@ -358,7 +358,7 @@ def _lifts(state):
 
 def _branch_step(root, state):
     """The question branch, only when two branches are possible; else the hold lifts on the current branch, and
-    the next summary names it (6.2)."""
+    the next summary names it."""
     if state["step"] != "branch" or state.get("frozen"):
         return False
     frozen = _approval_2(root, state)
@@ -370,8 +370,8 @@ def _branch_step(root, state):
 
 
 def _plan_ready(root, state):
-    """Wait for a baseline that runs (6.1), then the question `baseline` when it is red or missing. The bug run
-    does not ask about a red baseline: a failing test can be the bug (SPEC 10)."""
+    """Wait for a baseline that runs, then the question `baseline` when it is red or missing. The bug run
+    does not ask about a red baseline: a failing test can be the bug."""
     record, waited = baseline.wait(root)
     if waited:
         state["wait_line"] = "Temper · Baseline · waits for your project's tests (%s) · started" % record["command"]
@@ -407,13 +407,13 @@ def _approval_2(root, state):
     if bug:
         parked = fix.parked(root, _read(doc_path(root, state, "rca")) or "")
     elif route == "lite":
-        parked = []  # no plan names the files: the limits of lite come after Build (SPEC 9)
+        parked = []  # no plan names the files: the limits of lite come after Build
     else:
         found = plan.parse(_read(doc_path(root, state, "plan")) or "")
         parked = plan.parked(found, config.load(root)["autonomy.park-on-touch"])
     what, verb, doc = (("the root cause and the fix", "Fix", "fix") if bug else
                        ("the intent", "Build", "intent") if route == "lite" else ("the plan", "Build", "plan"))
-    if state.get("replan"):  # the plan again (6.3): no branch options, the hold stays off
+    if state.get("replan"):  # the plan again: no branch options, the hold stays off
         lines = ["Approve the changed plan of %s? Build goes on on the branch %s. The commits of the finished "
                  "groups stay. Nothing is pushed." % (slug, state["branch"])]
         if parked:
@@ -543,7 +543,7 @@ def _plural(n, word):
 
 
 def _complexity(state, text):
-    """What the complexity of the request means for the run (SPEC 6.2)."""
+    """What the complexity of the request means for the run."""
     word, why = intent.complexity(text)
     if state.get("route") == "lite":
         meaning = ("Lite: no plan. Above a limit of lite, Temper asks you to make a plan." if word == "simple" else
@@ -577,7 +577,7 @@ def intent_summary(root, state):
 
 
 def _deferred_rows(text):
-    """The row Deferred of the summary of Intent: each deferred question, with when it is needed (SPEC 6.2)."""
+    """The row Deferred of the summary of Intent: each deferred question, with when it is needed."""
     lines = []
     for q in intent.deferred(text):
         needed = next((a.split(":", 1)[1].strip().rstrip(".") for a in q["answers"] if a.startswith("Needed by:")),
@@ -657,7 +657,7 @@ CHECKS = {"intent-checks": _run_checks, "plan-checks": _run_plan_checks, "plan-r
 
 def next_action(root, state):
     """The show of an agent is only its start line: text before it comes first, alone, with the action show
-    (SPEC 4). The state keeps that text, so the next call gives the agent."""
+. The state keeps that text, so the next call gives the agent."""
     action = _next_action(root, state)
     if action["action"] == "agent" and "\n" in action["show"]:
         before, start = action["show"].rsplit("\n", 1)
@@ -842,7 +842,7 @@ def _answer_tabs(root, state, ask, numbers, text):
     path = intent_path(root, state)
     text_now = _read(path)
     for tab, label in zip(tabs, chosen):
-        if label == NOT_KNOWN:  # the first ready answer, as an assumption to confirm before the merge (6.2)
+        if label == NOT_KNOWN:  # the first ready answer, as an assumption to confirm before the merge
             took = tab["options"][0]["label"]
             state.setdefault("confirm", []).append({"question": tab["question"], "took": took})
             label = "not known yet: the run takes \"%s\"; confirm it before the merge" % took
@@ -862,7 +862,7 @@ def _answer_tabs(root, state, ask, numbers, text):
 
 
 def _share_text(ask, text):
-    """The rest of a typed text that starts with "Share it", at a question that has that option (section 4)."""
+    """The rest of a typed text that starts with "Share it", at a question that has that option."""
     words = " ".join(text.split())
     if "Share it" in [o["label"] for o in ask.get("options", [])] and words.lower().startswith("share it "):
         return words[len("share it "):].strip(" :,-") or None
@@ -934,7 +934,7 @@ def answer(root, state, qid, numbers=None, text=None):
 
 def _branch_name(state, qid, frozen, name, root):
     """`branch: <name>` at the approval that lifts the hold: the CLI checks the name, then asks again with it in
-    the option of the new branch (SPEC 6.3). A name that fails the check is refused; the question waits."""
+    the option of the new branch. A name that fails the check is refused; the question waits."""
     if not frozen.get("new"):
         raise store.Stop("Temper: a new branch is not offered here (the question says why). The question waits.", 2)
     problem = repo.branch_problem(root, name)
@@ -1002,7 +1002,7 @@ def _title_slug(root, state):
 
 
 def _rename_slug(root, state):
-    """At approval 1: the folder of the run gets the slug from the title (6.0)."""
+    """At approval 1: the folder of the run gets the slug from the title."""
     new = _title_slug(root, state)
     state.pop("slug_from_title", None)
     if new != state["slug"]:
@@ -1019,7 +1019,7 @@ def _approve_intent(root, state):
 
 
 def _approve_plan(root, state, new, default):
-    """The approval that lifts the hold: the branch, then the hold is off, then the commit gate (6.3, 12). Then
+    """The approval that lifts the hold: the branch, then the hold is off, then the commit gate. Then
     Build, or Fix in the bug run."""
     _rename_slug(root, state)
     if new:
@@ -1066,7 +1066,7 @@ def _choose(root, state, label, frozen):
             state["step"] = step + "-more"
         elif label == "Approve the intent":
             _approve_intent(root, state)
-        elif label == LITE:  # option 2 of approval 1: the route is lite (6.2)
+        elif label == LITE:  # option 2 of approval 1: the route is lite
             _rename_slug(root, state)
             path = intent_path(root, state)
             store.write_file(path, intent.set_status(_read(path), "accepted"))

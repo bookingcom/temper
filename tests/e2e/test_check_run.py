@@ -1,4 +1,4 @@
-"""Scenarios of the Check stage, in each of the three samples (SPEC 6.6 and 6.7)."""
+"""Scenarios of the Check stage, in each of the three samples."""
 import json
 import os
 import unittest
@@ -63,7 +63,7 @@ class Check(object):
         t = self.play([("findings", 2), ("findings", "the lint rule is new")])
         self.assertEqual([(e[1], e[2]) for e in t if e[0] == "ask"][2], ("findings", OPTIONS))
         self.assertIn("Check found 1 command that failed:\n  %s" % FAILED, self.questions[2])
-        self.assertNotIn("━━", self.questions[2])  # the box came alone before it (SPEC 4)
+        self.assertNotIn("━━", self.questions[2])  # the box came alone before it
         ask = [e for e in t if e[0] == "ask"][2]
         self.assertIn("━━ Temper · Check · done ━━", t[t.index(ask) - 1][1])
         self.assertIn("Why do you accept #1?", self.questions[3])
@@ -76,8 +76,7 @@ class Check(object):
         self.assertEqual([r["accepted"] for r in self.gates() if r["result"] == "fail"], [True])
 
     def test_a_red_suite_is_named_at_approval_3(self):
-        """The person accepted a failed test command: approval 3 and Finish name the red suite (6.8, the owner,
-        2026-12-04)."""
+        """The person accepted a failed test command: approval 3 and Finish name the red suite."""
         self.config("check.commands:\n  test: test ! -f cart/limit.txt\n")
         t = self.play([("findings", 2), ("findings", "the old suite is wrong")])
         line = "The tests of your project fail on this branch (test ! -f cart/limit.txt, exit 1): accepted by you."

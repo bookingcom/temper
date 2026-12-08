@@ -1,4 +1,4 @@
-"""The Finish stage (SPEC 6.8): report.md, approval 3, the record commit.
+"""The Finish stage: report.md, approval 3, the record commit.
 
 The CLI writes report.md and prints it. Approval 3 has the summary of Check in its question. Finish commits the
 documents of the run as `docs(<slug>): the Temper record`, then the run ends and the lock goes.
@@ -13,7 +13,7 @@ QUESTIONS = ("approval-3", "approval-3-more", "approval-3-change", "approval-3-p
 FINISH, PUSH, CHANGE, MORE, TEACH = "Finish", "Finish and push", "Change", "More", "Teach me"
 AGAIN, NO_PUSH = "Push again", "Finish with no push"
 ONE, STACKED = "One branch", "One branch for each group"
-TEXT = "merge-request.md"  # the text of the merge request, not committed (6.8)
+TEXT = "merge-request.md"  # the text of the merge request, not committed
 NO_RECORD = "Finish with no record commit"
 OUTPUT_LINES = 12
 DOCUMENTS = ("intent.md", "plan.md", "rca.md", "report.md")
@@ -121,12 +121,12 @@ def _commits(root, state):
 
 
 def record_ignored(root, state):
-    """True when git ignores the documents of the run: then Finish makes no record commit (6.8)."""
+    """True when git ignores the documents of the run: then Finish makes no record commit."""
     return repo.ignored(root, os.path.relpath(path(root, state), root))
 
 
 def confirm_lines(state):
-    """Each intent question that the person answered Not known yet: to confirm before the merge (6.2, 6.8)."""
+    """Each intent question that the person answered Not known yet: to confirm before the merge."""
     return ["%s (the run took: %s)" % (c["question"], c["took"]) for c in state.get("confirm") or []]
 
 
@@ -135,7 +135,7 @@ def _stage_seconds(state, name):
 
 
 def flow(root, state, end=None):
-    """(stage, what it did, seconds or None) for each stage of the run (6.8). The time of a stage is the time of
+    """(stage, what it did, seconds or None) for each stage of the run. The time of a stage is the time of
     its summary: from each start of the stage to its end, less the waits for an answer; for a change, the time of
     its agents. The last row is the total time of the run."""
     agents = state.get("agents") or []
@@ -160,7 +160,7 @@ def flow(root, state, end=None):
             ("Build", "%s, %s" % (_plural(len(commits), "commit"), _plural(len(state.get("acceptance") or []),
                                                                          "acceptance test"))) + of("build")]
     if state.get("route") == "lite":
-        rows.pop(1)  # no plan (SPEC 9)
+        rows.pop(1)  # no plan
     if state.get("route") == "bug":
         from temper_lib import fix  # fix reads the rows of build
         text = _read(os.path.join(spec, "rca.md")) or ""
@@ -196,7 +196,7 @@ def _flow_lines(rows):
 
 
 def route(state):
-    """The route of the run for the report; lite says "lite: no plan" (SPEC 9)."""
+    """The route of the run for the report; lite says "lite: no plan"."""
     if state["route"] == "lite":
         return "lite: no plan"
     return "full (it started as lite: Make a plan)" if state.get("from_lite") else state["route"]
@@ -228,13 +228,13 @@ def report(root, state, status):
         if title == "Flow" and status == "finished":
             lines += ["", "## For the merge request", "", "- Its text: %s (not committed: copy it)"
                       % os.path.relpath(os.path.join(store.spec_dir(root, state["slug"]), TEXT), root)]
-        if title == "Flow" and confirm_lines(state):  # a reviewer reads it first (6.8)
+        if title == "Flow" and confirm_lines(state):  # a reviewer reads it first
             lines += ["", "## To confirm before the merge", ""] + ["- " + c for c in confirm_lines(state)]
     return "\n".join(lines) + "\n"
 
 
 def report_step(root, state):
-    """After Check: report.md, then approval 3 with its path and the summary of Check (6.8). The report is
+    """After Check: report.md, then approval 3 with its path and the summary of Check. The report is
     printed after Finish."""
     store.write_file(path(root, state), report(root, state, "waits for your approval of the result"))
     state.update({"stage": "finish", "step": "approval-3", "summary_pending": True, "show_next": []})
@@ -251,7 +251,7 @@ def _ask(qid, question, options=None):
 
 def red_suite(state):
     """`fail on this branch (make test, exit 2): accepted by you` when the person accepted a failed test command of
-    Check (6.8); else None."""
+    Check; else None."""
     for r in state.get("check_results") or []:
         found = [f for f in state["findings"] if f["source"] == "check" and f.get("check") == "test"
                  and f["status"] == "accepted"]
@@ -285,7 +285,7 @@ def current_ask(root, state):
             (AGAIN, "Run git push -u origin %s one more time." % branch),
             (NO_PUSH, "The run ends. No new commit: the %s on %s." % (
                 "record commit stays" if state.get("record") else "commits stay", branch)), stop])
-    if state["step"] == "record-failed":  # the same question with no change is not asked again (6.8)
+    if state["step"] == "record-failed":  # the same question with no change is not asked again
         return _ask("approval-3", "\n".join([state["finish_note"], "The commits of the run stay on the branch %s. "
                                               "The documents of the run are not committed." % branch]), [
             (NO_RECORD, "The run ends. The documents of the run stay in .temper/, not committed."), stop])
@@ -335,7 +335,7 @@ def choose(root, state, label):
         state["step"] = "approval-3-more"
     elif label == CHANGE:
         state["step"] = "approval-3-change"
-    elif label == PUSH and len(parts(root, state)) > 1:  # stacked merge requests can be asked (6.8)
+    elif label == PUSH and len(parts(root, state)) > 1:  # stacked merge requests can be asked
         state["step"] = "approval-3-push"
     elif label in (FINISH, PUSH):
         store.stamp(state, "finish-start")
@@ -343,7 +343,7 @@ def choose(root, state, label):
 
 
 def change(state, text):
-    """The typed text goes to the build agent as one more task (6.8). Its commit is fix(<slug>): change <n>."""
+    """The typed text goes to the build agent as one more task. Its commit is fix(<slug>): change <n>."""
     changes = state.setdefault("changes", [])
     changes.append({"n": len(changes) + 1, "text": text.strip(), "commit": None, "files": 0})
     state.update({"stage": "review", "step": "change-agent", "last_fix": "change", "summary_pending": False,
@@ -354,7 +354,7 @@ def change(state, text):
 
 def finish_step(root, state):
     """The record commit; then the summary of Finish, and the run ends. A project that ignores .temper/ gets no
-    record commit: the documents stay there (6.8)."""
+    record commit: the documents stay there."""
     store.write_file(path(root, state), report(root, state, "finished"))
     if record_ignored(root, state):
         state["record"], state["record_ignored"] = None, True
@@ -379,7 +379,7 @@ def finish_step(root, state):
 
 
 def git_line(output):
-    """The line of git that says why: the first with error: or fatal:, else the last that is not a hint: (6.8)."""
+    """The line of git that says why: the first with error: or fatal:, else the last that is not a hint:."""
     lines = [line.strip() for line in output.splitlines() if line.strip()]
     found = [line for line in lines if line.startswith(("error:", "fatal:"))]
     plain = [line for line in lines if not line.startswith("hint:")]
@@ -387,7 +387,7 @@ def git_line(output):
 
 
 def draft_options(title, target):
-    """The push options that ask the server to open the request as a draft (6.8). A server that does not know
+    """The push options that ask the server to open the request as a draft. A server that does not know
     them refuses them, and the push runs again with none: git only, no tool of a host (principle 4)."""
     options = ["merge_request.create", "merge_request.draft", "merge_request.title=%s" % " ".join(title.split())]
     return options + (["merge_request.target=%s" % target] if target else [])
@@ -407,8 +407,8 @@ def _push_draft(root, branch, title, target):
 
 
 def _push(root, state):
-    """git push of the branch; with stacked, first each part at the commit that ended its group (6.8). Each
-    request is a draft by default (the owner, 2026-12-08)."""
+    """git push of the branch; with stacked, first each part at the commit that ended its group. Each
+    request is a draft by default."""
     found = parts(root, state) if state.get("stacked") else []
     title = "%s: %s" % (repo.scope(state), _title(root, state))
     results = []
@@ -440,7 +440,7 @@ def _push(root, state):
 def parts(root, state):
     """The parts of stacked merge requests: one for each group with a commit, in the order of the commits. Part k
     is <branch>-part-<k> at the commit that ended group k; the last part is the branch itself. [] when a group has
-    no commit, or a group ended after a later one (6.8)."""
+    no commit, or a group ended after a later one."""
     groups = [g for g in state.get("groups") or [] if g.get("commit")]
     order = [c["commit"] for c in state.get("commits") or []]
     if len(groups) < 2 or state.get("route") in ("lite", "bug") or any(g["commit"] not in order for g in groups):
@@ -459,7 +459,7 @@ def parts(root, state):
 
 
 def pushed_lines(branch, output, drafted=False):
-    """The lines of a push that passed: where it went, then each link of the remote, with no prefix of git (6.8).
+    """The lines of a push that passed: where it went, then each link of the remote, with no prefix of git.
     After a push that opened a draft, a link that is not a link to open a new request is `draft: <link>`."""
     links = []
     for line in output.splitlines():
@@ -486,7 +486,7 @@ def push_step(root, state):
 
 
 def _end(root, state):
-    """The summary of Finish, with the flow and the path of report.md (6.8)."""
+    """The summary of Finish, with the flow and the path of report.md."""
     store.stamp(state, "finish-done")
     store.write_file(os.path.join(store.spec_dir(root, state["slug"]), TEXT), merge_text(root, state))
     state["end_text"], state["step"] = summary(root, state), "end"
@@ -503,7 +503,7 @@ def _title(root, state):
 
 
 def merge_text(root, state):
-    """The text of the merge request (6.8): written from the documents of the run, for the person to copy."""
+    """The text of the merge request: written from the documents of the run, for the person to copy."""
     spec = store.spec_dir(root, state["slug"])
     doc = _read(os.path.join(spec, "intent.md" if state.get("route") != "bug" else "rca.md")) or ""
     if state.get("route") == "bug":

@@ -1,4 +1,4 @@
-"""The git facts of the project, and the stops before a run (SPEC section 6.0)."""
+"""The git facts of the project, and the stops before a run."""
 import os
 import re
 import subprocess
@@ -55,7 +55,7 @@ def old_temper_files(root):
 
 
 def preflight(root):
-    """The stops of SPEC 6.0, except an active run (the caller knows the run)."""
+    """The stops before a run starts, except an active run (the caller knows the run)."""
     home = os.path.realpath(os.path.expanduser("~"))
     if root == home:
         raise Stop("Temper does not run in the home folder. Open the folder of a project.")
@@ -74,7 +74,7 @@ URL = re.compile(r"https?://\S+|www\.\S+")
 
 
 def _plain(text):
-    """The request with no URL and no ticket key: the words of a slug (SPEC 6.0)."""
+    """The request with no URL and no ticket key: the words of a slug."""
     return KEY.sub(" ", URL.sub(" ", text))
 
 
@@ -89,7 +89,7 @@ def only_url(text):
 
 
 def scope(state):
-    """The scope of each commit of the run: the ticket key of the request (ABC-123, #12), else the slug (6.0)."""
+    """The scope of each commit of the run: the ticket key of the request (ABC-123, #12), else the slug."""
     match = KEY.search(state.get("request") or "")
     return match.group(0) if match else state["slug"]
 
@@ -103,7 +103,7 @@ def unique_slug(root, text):
     return slug
 
 
-# The work tree (SPEC 6.4)
+# The work tree
 
 def dirty(root):
     """{path: digest or None} for each changed or new path that git does not ignore, outside .temper/."""
@@ -141,7 +141,7 @@ def ignored(root, path):
 
 def commit(root, paths, message, force=False):
     """Commit only these paths, with the hooks of the person. Returns (the short commit or None, the output).
-    force: git add -f, for the documents of the run in a project that ignores .temper/ (6.8)."""
+    force: git add -f, for the documents of the run in a project that ignores .temper/."""
     added = git(root, "add", "-A", *(["-f"] if force else []), "--", *paths)
     if added.returncode != 0:
         return None, (added.stderr or added.stdout).strip()
@@ -156,7 +156,7 @@ def commit(root, paths, message, force=False):
     return git(root, "rev-parse", "--short", "HEAD").stdout.strip(), ""
 
 
-# The branch of approval 2 (SPEC 6.3)
+# The branch of approval 2
 
 def changed_tracked(root):
     """The tracked files with changes that are not committed."""
@@ -185,7 +185,7 @@ KEY = re.compile(r"(?<![A-Za-z0-9])(?:([A-Z][A-Z0-9]*-[0-9]+)|#([0-9]+))(?![A-Za
 
 
 def ticket_key(text):
-    """The first ticket key of the request (ABC-123), or the number of an issue (#123), or None (SPEC 6.3)."""
+    """The first ticket key of the request (ABC-123), or the number of an issue (#123), or None."""
     match = KEY.search(text)
     return (match.group(1) or match.group(2)) if match else None
 
@@ -201,7 +201,7 @@ def branch_base(prefix, request, slug):
 
 
 def branch_problem(root, name):
-    """Why a typed branch name cannot be used, or None (SPEC 6.3)."""
+    """Why a typed branch name cannot be used, or None."""
     if not name or git(root, "check-ref-format", "--branch", name).returncode != 0:
         return "%s is not a valid branch name" % name
     if has_ref(root, "refs/heads/" + name) or has_ref(root, "refs/remotes/origin/" + name):
@@ -235,7 +235,7 @@ def new_branch(root, name, default):
 
 
 def push(root, branch, options=()):
-    """`git push -u [-o <option>]... origin <branch>`, only after the click Finish and push (SPEC 6.8). Returns
+    """`git push -u [-o <option>]... origin <branch>`, only after the click Finish and push. Returns
     (ok, the output)."""
     try:
         out = subprocess.run(["git", "push", "-u"] + [a for o in options for a in ("-o", o)] + ["origin", branch],

@@ -1,4 +1,4 @@
-"""The hook that shows the show text of the CLI in place of the line [temper show] (SPEC 12, item 3)."""
+"""The hook that shows the show text of the CLI in place of the line [temper show]."""
 import json
 import os
 import shutil

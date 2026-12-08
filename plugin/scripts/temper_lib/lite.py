@@ -1,4 +1,4 @@
-"""The lite route (SPEC section 9): Intent, approval 1 with the branch, the acceptance tests, Build as one group
+"""The lite route: Intent, approval 1 with the branch, the acceptance tests, Build as one group
 with one task T1, then the same Review, Check and Finish. No plan agent and no plan.md.
 
 T1 has no file list, so the file rule does not apply. Its test is the set of acceptance tests: its red run is their
@@ -27,7 +27,7 @@ def _intent_path(root, state):
 
 
 def is_test(path, entries):
-    """An acceptance test file, or a path with a folder or a file name that holds `test` or `spec` (SPEC 9)."""
+    """An acceptance test file, or a path with a folder or a file name that holds `test` or `spec`."""
     if path in [e["path"] for e in entries]:
         return True
     return any("test" in part or "spec" in part for part in path.lower().split("/"))
@@ -51,7 +51,7 @@ def _changed(root, state):
 # The start of Build
 
 def begin(root, state, lines):
-    """After the approval that lifts the hold: the one task T1, then the acceptance agent (SPEC 9)."""
+    """After the approval that lifts the hold: the one task T1, then the acceptance agent."""
     shutil.rmtree(os.path.join(store.temper_dir(root), "acceptance"), ignore_errors=True)
     t = {"id": "T1", "files": None, "test": None, "guard": None, "status": "open", "mark": None, "how": None}
     state.update({"stage": "build", "step": "build-start", "groups": [], "tasks": [t], "acceptance": [],
@@ -74,7 +74,7 @@ def start_step(root, state):
 
 
 def task_step(root, state):
-    """A later start of T1 (a repair) begins with a run of its test (6.4 item 6): if it passes, T1 is done."""
+    """A later start of T1 (a repair) begins with a run of its test: if it passes, T1 is done."""
     t = state["tasks"][0]
     if state.get("failure"):
         record, _ = ledger.run(root, "task-green", "T1", t["test"])
@@ -180,7 +180,7 @@ def end_step(root, state):
     state["step"] = "lite-done"
 
 
-# A failed step (6.4 item 5): one repair by rule, then build-failed: Repair again / Make a plan / Stop
+# A failed step: one repair by rule, then build-failed: Repair again / Make a plan / Stop
 
 def fail(root, state, reason):
     f = state.get("failure") or {"unit": "T1", "repairs": 0}
@@ -239,8 +239,8 @@ def choose(root, state, label):
 
 
 def make_plan(root, state):
-    """The route is full from here. The plan agent gets the intent and the paths that are changed already (SPEC 9).
-    The approval of the plan is "the plan again" (6.3): the hold stays off."""
+    """The route is full from here. The plan agent gets the intent and the paths that are changed already.
+    The approval of the plan is "the plan again": the hold stays off."""
     paths = _changed(root, state)
     why = "the change went above a limit of lite" if state["step"] == "lite-limit" else "Build of lite failed"
     state.update({"route": "full", "stage": "plan", "step": "plan-agent", "replan": True, "lite_paths": paths,

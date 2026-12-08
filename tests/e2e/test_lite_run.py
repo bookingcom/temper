@@ -1,4 +1,4 @@
-"""Scenarios of the lite route, in each of the three samples (SPEC section 9, and option 2 of approval 1 in 6.2)."""
+"""Scenarios of the lite route, in each of the three samples."""
 import json
 import os
 import re
@@ -296,7 +296,7 @@ class Lite(object):
         self.assertEqual(git(self.path, "branch", "--show-current"), "feature/limit-ten")
 
     def test_a_ticket_key_is_the_scope_of_each_commit(self):
-        """SPEC 6.0 (the owner, 2026-12-02): the key, not the slug, and the key is not in the slug."""
+        """The key, not the slug, and the key is not in the slug."""
         self.play([("approval-1", 1), ("approval-3", 1)], request="lite ABC-123 " + REQUEST)
         log = git_log(self.path)
         self.assertTrue(log[0] == "docs(ABC-123): the Temper record", log)
@@ -316,7 +316,7 @@ class Lite(object):
         out = cli(self.path, "start", "--stdin", stdin="status")
         self.assertIn(" Stage     Intent (1 of 5)", json.loads(out.stdout)["show"])
 
-    # Option 2 of approval 1 in the full route (6.2)
+    # Option 2 of approval 1 in the full route
 
     def test_option_lite_at_approval_1(self):
         t = self.play([("approval-1", 2), ("branch", 1), ("approval-3", 1)], request=REQUEST)

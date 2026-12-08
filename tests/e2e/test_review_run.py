@@ -1,4 +1,4 @@
-"""Scenarios of Review and the question findings, in each of the three samples (SPEC 6.5 and 6.7)."""
+"""Scenarios of Review and the question findings, in each of the three samples."""
 import json
 import os
 import re
@@ -185,7 +185,7 @@ class Review(object):
             "Review found 2 findings that block:\n"
             "  #1 [high]  tests/acceptance/ac02.sh   the test mocks the cart (AC-02:\n      the test proves it: no)\n"
             "  #2 [high]  cart/limit.txt:1   the limit is not checked for admin users"), question)
-        self.assertNotIn("━━", question)  # the summary came alone before the question (SPEC 4)
+        self.assertNotIn("━━", question)  # the summary came alone before the question
         box = self.box(t, "━━ Temper · Review · done ━━")
         self.assertIn("[fail] no open finding that blocks (critical, high)", box)
         self.assertIn(" Criteria  AC-01: implemented, and the test proves it\n"
@@ -243,7 +243,7 @@ class Review(object):
             "Review: #1 is still open: admin users still skip the check" % sha), question)
 
     def test_two_repairs_that_leave_a_finding_open(self):
-        """SPEC 6.5 and 6.7 (the owner, 2026-12-07): the reason of Review goes to the next repair; after 2 repairs
+        """The reason of Review goes to the next repair; after 2 repairs
         that left a finding open, Repair is not offered for it."""
         build = builder(repairs=[[("cart/limit.txt", "10, for each user\n")], [("cart/limit.txt", "10, all\n")]])
         still = lambda prompt: clean_review(prompt, answers=[{"number": 1, "still_open": True,  # noqa: E731
@@ -337,8 +337,8 @@ class Review(object):
         self.assertEqual(t[-1], ("done",))
 
     def test_write_the_test_again(self):
-        """A finding on an acceptance test: the acceptance agent writes that file again (6.7, the owner,
-        2026-12-04). The CLI commits it as a repair, runs the tests, and Review reads it."""
+        """A finding on an acceptance test: the acceptance agent writes that file again.
+        The CLI commits it as a repair, runs the tests, and Review reads it."""
         acceptance, review = rewriter(), reviewer([LOCKED])
         t = self.play(review, [("findings", 1)], acceptance=acceptance)
         self.assertEqual(len(acceptance.prompts), 1)
@@ -359,7 +359,7 @@ class Review(object):
 
     def test_one_accept_covers_the_effects(self):
         """A failed acceptance test that comes from a finding on that file: no Repair for it, and the Accept of the
-        finding accepts it too (6.7, the owner, 2026-12-04)."""
+        finding accepts it too."""
         locked = high("tests/acceptance/ac02.sh", 1, "the test checks the wrong file")
         build = builder(repairs=[[("cart/error.txt", "no\n")]])
         keep = lambda prompt: clean_review(prompt, answers=[{"number": 1, "still_open": False},
@@ -399,7 +399,7 @@ class Review(object):
         self.assertNotIn("#2", git(self.path, "log", "-1", "--format=%B", "HEAD~1"))
 
     def test_a_repair_agent_that_stops_gives_its_reason(self):
-        """Run D of step 11: the reason of a repair that changed no file is in the question (6.7)."""
+        """The reason of a repair that changed no file is in the question."""
         base, prompts = builder(), []
 
         def build(path, prompt):

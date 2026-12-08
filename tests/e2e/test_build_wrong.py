@@ -1,4 +1,4 @@
-"""Scenarios of Build when things go wrong, in each of the three samples (SPEC 6.4 items 3, 5, 6 and 7)."""
+"""Scenarios of Build when things go wrong, in each of the three samples."""
 import json
 import os
 import re
@@ -96,7 +96,7 @@ class BuildWrong(object):
         begin = text.index(title)
         return text[begin:text.index("\n━━━━━━", begin) + 7]
 
-    # The file rule (6.4 item 3)
+    # The file rule
 
     def test_file_of_other_group(self):
         wrong = ["red", ("cart/error.txt", "more than 10\n"), ("cart/limit.txt", "10 and the limit\n"), "green"]
@@ -187,7 +187,7 @@ class BuildWrong(object):
         self.assertNotIn("out/build.log", self.committed("HEAD~1"))
         self.assertTrue(os.path.exists(os.path.join(self.path, "out/build.log")))
 
-    # A failed step (6.4 items 5 and 6)
+    # A failed step
 
     def test_one_repair_then_question(self):
         bad = ["red", ("cart/limit.txt", "11\n"), "green"]
@@ -207,7 +207,7 @@ class BuildWrong(object):
         self.assertIn("T1 repair 2 (your answer): the test of T1 failed at task green", " ".join(g1.split()))
         self.assertEqual(git_log(self.path), TITLES)
 
-    # A task that deletes files (6.3, 6.4 item 2; the owner, 2026-12-07)
+    # A task that deletes files
 
     REMOVES = PLAN.replace("""### G2: the error text
 - Files: `cart/error.txt`""", """### G2: the error text
@@ -335,7 +335,7 @@ class BuildWrong(object):
                       "\n".join(e[1] for e in t if e[0] == "show"))
         self.assertEqual(self.committed("HEAD~1"), ["cart/limit.txt", AC01[0], "tests/limit_test.txt"])
 
-    # Change the plan after Build started (6.4 item 7, 6.3 "the plan again")
+    # Change the plan after Build started
 
     def change_the_plan(self, after):
         """T2 fails two times; the person changes the plan: G1 gets a new task T4, and T2 a new test."""

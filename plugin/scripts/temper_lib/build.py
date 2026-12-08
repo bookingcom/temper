@@ -1,4 +1,4 @@
-"""The Build stage (SPEC 6.4).
+"""The Build stage.
 
 The acceptance agent writes the tests from the intent only. Then one agent start for each task, with a task red
 run and a task green run that the CLI records. After each task, the file rule (filerule.py) with the questions
@@ -42,14 +42,14 @@ def _plan(root, state):
 
 
 def _removed(root, state):
-    """Each file that the plan removes (6.3); none in the lite route and the bug run, which have no plan."""
+    """Each file that the plan removes; none in the lite route and the bug run, which have no plan."""
     if state.get("route") in ("lite", "bug"):
         return []
     return plan.removed(_plan(root, state)[1])
 
 
 def _left(root, t):
-    """The files of the line - Removes: of the task t that are still there (6.4 item 2)."""
+    """The files of the line - Removes: of the task t that are still there."""
     return [p for p in t.get("removes") or [] if os.path.lexists(os.path.join(root, p))]
 
 
@@ -101,7 +101,7 @@ def begin(root, state, lines):
 
 
 def start_step(root, state):
-    """The baseline again, in the foreground, when the branch starts from a different commit (6.1)."""
+    """The baseline again, in the foreground, when the branch starts from a different commit."""
     record, head, command = baseline.load(root), repo.head_commit(root), state.get("test_command")
     if record is not None and record.get("commit") != head and command:
         state["show_next"].append("Temper · Baseline · runs again on the start of the branch %s (%s) · started"
@@ -137,7 +137,7 @@ def acceptance_prompt(root, state, head, tail):
 
 
 def _tell(unit):
-    """The two commands of an agent that cannot go on (6.4 items 3 and 5)."""
+    """The two commands of an agent that cannot go on."""
     return ["If the %s cannot pass without a change to a file that you must not change, run: %s   (the reason "
             "on standard input). Then stop." % ("task" if unit.startswith("T") else "repair",
                                                 _command("task", "need", unit, "<path>")),
@@ -251,7 +251,7 @@ def agent_done(root, state, name):
         paths = [t["path"] for t in tests]
         state["acceptance"] = [e for e in state["acceptance"] if e["path"] in paths]
         store.stamp(state, "acceptance-done")
-        if state.get("route") == "lite":  # one group: the tests stay at their paths (SPEC 9)
+        if state.get("route") == "lite":  # one group: the tests stay at their paths
             _next_agent(state, "lite-start")
             return [], "Temper: the acceptance tests are recorded."
         for entry in state["acceptance"]:
@@ -267,20 +267,20 @@ def _next_agent(state, step):
     state.update({"step": step, "agent_started": False, "attempts": 0, "agent_note": None, "show_next": []})
 
 
-# The file rule and the evidence of a task (SPEC 6.4 items 2, 3 and 6)
+# The file rule and the evidence of a task
 
 def _valid_red(records, ident):
     return any(r["id"] == ident and r["kind"] == "task-red" and _failed(r) for r in records)
 
 
 def _failed(record):
-    """A run that failed, and not the same way as the baseline (6.1)."""
+    """A run that failed, and not the same way as the baseline."""
     return record["exit"] not in (0, None) and not record.get("same_as_baseline")
 
 
 def task_start(root, state):
     """A first start of a task records the work tree (the file rule) and the place of its runs in the ledger.
-    A later start of a task that has a recorded red run begins with a run of its test (6.4 item 6)."""
+    A later start of a task that has a recorded red run begins with a run of its test."""
     t = _task(state, state["task"])
     state["unit"] = t["id"]
     if t.get("mark") is None:
@@ -312,7 +312,7 @@ def _protected(root, paths):
 
 
 def unit_after(root, state):
-    """After the agent: the file rule first (6.4 item 3), then the evidence of the task, or the end of the
+    """After the agent: the file rule first, then the evidence of the task, or the end of the
     group again after a repair of the group."""
     _, found = _plan(root, state)
     gid, unit = state["group"], state["unit"]
@@ -353,7 +353,7 @@ def unit_after(root, state):
     output = output or (state.get("outputs") or {}).get(unit, "")
     reason = task_evidence(ledger.records(root)[t["mark"]:], unit, guard)
     if reason and state.get("lite_paths") and reason.endswith("passed at task red, before the code"):
-        _task_done(state, t, "before-plan")  # the code of the lite route was there before the plan (SPEC 9)
+        _task_done(state, t, "before-plan")  # the code of the lite route was there before the plan
         _advance(state, found)
         return
     if reason and state.get("named"):
@@ -381,7 +381,7 @@ def _advance(state, found):
     state["show_next"] = show
 
 
-# A failed step (SPEC 6.4 item 5)
+# A failed step
 
 def _form(text):
     """The first line of a reason and its failing lines, with the digits removed: the times and counts of a run
@@ -404,14 +404,14 @@ def fail(root, state, reason):
     stopped = state.get("stopped")
     idle = repo.dirty(root) == (state.get("attempt_tree") or {})
     planned = [x for x in plan.tasks(found) if x["id"] == unit]
-    left = _left(root, planned[0]) if planned else []  # a removed file still there: the task is not done (6.4)
+    left = _left(root, planned[0]) if planned else []  # a removed file still there: the task is not done
     before = state.get("attempt_tree") or {}
     leftover = sorted(p for p in files if p in before) if not unit.startswith("G") else []
     f.update({"reason": reason, "red_passed": "passed at task red" in reason.splitlines()[0] and not left,
               "protected": _protected(root, files), "same": same, "stopped": stopped,
               "leftover": leftover if "passed at task red" in reason.splitlines()[0] else []})
     state["failure"], state["stopped"] = f, None
-    if f["leftover"]:  # the work of an earlier attempt made the red pass: a repair cannot help (6.4 item 6)
+    if f["leftover"]:  # the work of an earlier attempt made the red pass: a repair cannot help
         state["step"] = "build-failed"
     elif f["repairs"] == 0 and not f["protected"] and not (stopped and idle):
         _repair(root, state, "by rule")
@@ -477,7 +477,7 @@ def _failed_ask(state):
 
 
 def current_ask(root, state):
-    """The questions of Build: A and B of the file rule (6.4 item 3), and build-failed (6.4 item 5)."""
+    """The questions of Build: A and B of the file rule, and build-failed."""
     q, step, gid = state.get("file_question") or {}, state["step"], state["group"]
     if step == "build-failed":
         return _failed_ask(state)
@@ -553,7 +553,7 @@ def choose(root, state, label):
         state["run_green"], state["step"] = task, "unit-after"
 
 
-# Change the plan after Build started (SPEC 6.4 item 7)
+# Change the plan after Build started
 
 def replan_note(state):
     done = [g["id"] for g in state["groups"] if g.get("commit")]
@@ -597,7 +597,7 @@ def approve_changed(root, state, path):
     store.stamp(state, "build-start")
 
 
-# The evidence of the agents (SPEC 4: agents call the CLI)
+# The evidence of the agents
 
 def cmd_record(root, state):
     if state["step"] != "acceptance-agent":
@@ -621,13 +621,13 @@ def cmd_task(root, state, phase, ident):
     """`temper task red|green|guard <id>`: run the test command of the task and record it."""
     if state["step"] not in ("task-agent", "fix-agent", "lite-agent") or ident != state.get("task"):
         raise store.Stop("No task %s runs now." % ident, 2)
-    if state["step"] == "lite-agent" and phase != "green":  # SPEC 9: the red run of T1 is recorded already
+    if state["step"] == "lite-agent" and phase != "green":  # the red run of T1 is recorded already
         from temper_lib import lite
         if phase == "guard":
             raise store.Stop("T1 of lite is not a guard task: run %s." % _command("task", "green", "T1"), 2)
         print(lite.red_text(state))
         return 0
-    if state["step"] in ("fix-agent", "lite-agent"):  # the bug run: T1 with the test command of rca.md (SPEC 10)
+    if state["step"] in ("fix-agent", "lite-agent"):  # the bug run: T1 with the test command of rca.md
         t = state["tasks"][0]
     else:
         t = [x for x in plan.tasks(_plan(root, state)[1]) if x["id"] == ident][0]
@@ -668,14 +668,14 @@ def cmd_task(root, state, phase, ident):
 def _unit_now(state, unit):
     if state["step"] in ("task-agent", "fix-agent", "lite-agent") and unit == state.get("task"):
         return True
-    if state["step"] == "review-repair-agent" and state.get("review_repairs"):  # R<n>: a repair of findings (6.7)
+    if state["step"] == "review-repair-agent" and state.get("review_repairs"):  # R<n>: a repair of findings
         return unit == "R%d" % state["review_repairs"][-1]["n"]
     return state["step"] == "group-repair-agent" and unit == state.get("group")
 
 
 def cmd_need(root, state, unit, path, why):
     """`temper task need <unit> <path>`: the agent cannot go on without a change to a file of another group.
-    After the agent, the person gets question A at once (6.4 item 3)."""
+    After the agent, the person gets question A at once."""
     if not _unit_now(state, unit):
         raise store.Stop("No task or repair %s runs now." % unit, 2)
     if state["step"] == "fix-agent":
@@ -718,7 +718,7 @@ def cmd_stop(root, state, unit, why):
 
 
 def red_passed_first(records, ident):
-    """True when a red run of the task passed before a red run that failed: the test changed (6.4 item 6)."""
+    """True when a red run of the task passed before a red run that failed: the test changed."""
     reds = [r["exit"] for r in records if r["id"] == ident and r["kind"] == "task-red"]
     return any(code == 0 and any(later != 0 for later in reds[n + 1:]) for n, code in enumerate(reds))
 
@@ -796,7 +796,7 @@ def _tail(output, count=15):
 
 
 def group_end(root, state):
-    """The check command of the group, the acceptance tests that are due, then one commit (6.4 item 4)."""
+    """The check command of the group, the acceptance tests that are due, then one commit."""
     _, found = _plan(root, state)
     g = _group_of(found, state["group"])
     state["unit"], problems = g["id"], []

@@ -1,4 +1,4 @@
-"""The commit gate and its installer: `init` and `init --remove` (SPEC section 12).
+"""The commit gate and its installer: `init` and `init --remove`.
 
 The gate is a git pre-commit hook in a folder of its own inside the git folder. On the branch of the run,
 after the approval that lifts the hold, it refuses a commit while gates.json has a fail that the person did not

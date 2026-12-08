@@ -1,4 +1,4 @@
-"""The bug run (SPEC section 10): rca.md and its checks, then the Fix stage.
+"""The bug run: rca.md and its checks, then the Fix stage.
 
 The rca agent writes rca.md. Approval 1 lifts the hold. The fix agent has one task, T1, with the test command of
 rca.md: a red run, then a green run. One commit `fix(<slug>): <the title of rca.md>`. No acceptance agent, no
@@ -54,7 +54,7 @@ def test_command(text):
 
 
 def form_problems(text):
-    """What agent-done needs (SPEC 4): rca.md exists and has each section."""
+    """What agent-done needs: rca.md exists and has each section."""
     if text is None:
         return ["rca.md does not exist"]
     missing = [s for s in SECTIONS if intent.section(text, s) is None]
@@ -124,7 +124,7 @@ def summary(root, state, seconds, checks, baseline_line, waits):
 # The Fix stage
 
 def begin(root, state, lines):
-    """After approval 1: the one task T1 with the test command of rca.md (SPEC 10 item 4)."""
+    """After approval 1: the one task T1 with the test command of rca.md."""
     text = _read(path(root, state)) or ""
     t = {"id": "T1", "files": files(text), "test": test_command(text), "guard": None, "status": "open",
          "mark": None, "how": None}
@@ -134,7 +134,7 @@ def begin(root, state, lines):
 
 
 def start_step(root, state):
-    """The baseline again when the branch starts from a different commit (6.1), then T1."""
+    """The baseline again when the branch starts from a different commit, then T1."""
     record, head, command = baseline.load(root), repo.head_commit(root), state.get("test_command")
     if record is not None and record.get("commit") != head and command:
         state["show_next"].append("Temper · Baseline · runs again on the start of the branch %s (%s) · started"
@@ -147,7 +147,7 @@ def start_step(root, state):
 
 def task_step(root, state):
     """A first start records the place of its runs in the ledger. A later start of T1 with a recorded red run
-    begins with a run of its test (6.4 item 6): if it passes, the fix is done."""
+    begins with a run of its test: if it passes, the fix is done."""
     t = state["tasks"][0]
     if t.get("mark") is None:
         t["mark"] = len(ledger.records(root))
@@ -234,7 +234,7 @@ def _commit(root, state):
 
 
 def fail(root, state, reason):
-    """One repair by rule, then the question build-failed (6.4 item 5). An agent that stopped and changed no
+    """One repair by rule, then the question build-failed. An agent that stopped and changed no
     file gets no repair by rule."""
     f = state.get("failure") or {"unit": "T1", "repairs": 0}
     same = f["repairs"] > 0 and build._form(f.get("reason")) == build._form(reason)

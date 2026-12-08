@@ -1,4 +1,4 @@
-"""fix.py: rca.md, its form and its checks (SPEC sections 4 and 10)."""
+"""fix.py: rca.md, its form and its checks."""
 import os
 import sys
 import unittest

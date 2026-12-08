@@ -1,4 +1,4 @@
-"""A script that plays the main conversation (SPEC section 15).
+"""A script that plays the main conversation.
 
 It reads `next`, answers each question from a list, and puts a fixture in the place of each agent. A fixture
 is a function (project_path, prompt) that writes the files of the agent and calls the agent commands.
@@ -175,7 +175,7 @@ class Unexpected(AssertionError):
 
 
 def check_ask(ask):
-    """SPEC 5: a question has two to four options (each tab of intent-question too); typed text has none."""
+    """A question has two to four options (each tab of intent-question too); typed text has none."""
     tabs = ask["questions"] if "questions" in ask else ([] if ask.get("free_text") else [ask])
     for tab in tabs:
         if not 2 <= len(tab["options"]) <= 4:
@@ -212,7 +212,7 @@ def play(path, fixtures, answers, request=None, limit=60, until=None, questions=
             done = cli(path, "agent-done", name)
             transcript.append(("agent-done", name, done.returncode))
         elif action == "ask":
-            if transcript[-1:] == [("printed",)]:  # the summary came alone just before its question (SPEC 4)
+            if transcript[-1:] == [("printed",)]:  # the summary came alone just before its question
                 transcript.pop()
             ask = obj["ask"]
             check_ask(ask)

@@ -1,4 +1,4 @@
-"""The stops before a run, the slug and the default branch (SPEC section 6.0)."""
+"""The stops before a run, the slug and the default branch."""
 import json
 import os
 import subprocess
@@ -120,7 +120,6 @@ class Slug(unittest.TestCase):
         self.assertEqual(repo.make_slug("!!! ???"), "run")
 
     def test_the_ticket_key_and_the_words_of_a_url_are_not_in_the_slug(self):
-        """SPEC 6.0 (the owner, 2026-12-02)."""
         self.assertEqual(repo.make_slug("ABC-123 add login lockout"), "add-login-lockout")
         self.assertEqual(repo.make_slug("add lockout for ABC-9 now"), "add-lockout-for-now")
         self.assertEqual(repo.make_slug("Fix the cart https://tickets.example.com/browse/ABC-123 now"),
@@ -150,7 +149,7 @@ class Slug(unittest.TestCase):
 
 
 class BranchName(unittest.TestCase):
-    """The name of the new branch: a ticket key of the request (SPEC 6.3; the owner, 2026-12-02)."""
+    """The name of the new branch: a ticket key of the request."""
 
     def test_the_first_key(self):
         self.assertEqual(repo.ticket_key("Fix ABC-123 and DEF-4 now"), "ABC-123")
@@ -234,7 +233,7 @@ class DefaultBranch(unittest.TestCase):
 
 
 class Ignored(unittest.TestCase):
-    """SPEC 6.8 (the owner, 2026-12-07): a project that ignores .temper/ gets no record commit."""
+    """A project that ignores .temper/ gets no record commit."""
 
     def test_a_path_that_git_ignores(self):
         p = Project()

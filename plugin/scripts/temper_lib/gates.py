@@ -1,4 +1,4 @@
-"""gates.json: the rows of each check that ran, with pass, fail or not measured (SPEC sections 7 and 12)."""
+"""gates.json: the rows of each check that ran, with pass, fail or not measured."""
 import json
 import os
 
