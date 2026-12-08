@@ -50,6 +50,17 @@ class Workflows(unittest.TestCase):
         # A pull request of documents only runs the fast tests.
         self.assertIn("steps.scope.outputs.full != 'true'", text)
 
+    def test_the_week_does_not_run_while_the_repository_is_private(self):
+        # A private repository pays for its minutes: the full matrix costs about 660 of them (macOS counts 10 times).
+        text = read("quality.yml")
+        rule = "(github.event_name != 'schedule' || !github.event.repository.private)"
+        for job in ("tests", "secrets", "words", "quality"):
+            block = re.search(r"\n  %s:\n((?:    .*\n|\n)*?)(?=\n  \w|\Z)" % job, text).group(1)
+            self.assertIn(rule, block, job)
+
+    def test_release_has_a_time_limit(self):
+        self.assertIn("timeout-minutes: 90", read("release.yml"))
+
     def test_the_documents_only_pattern(self):
         pattern = re.search(r"grep -qvE '([^']+)'", read("quality.yml")).group(1)
         docs = ["README.md", "CHANGELOG.md", "NOTICE", "docs/flow.md", "docs/assets/flow-dark.svg"]
