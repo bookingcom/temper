@@ -121,7 +121,7 @@ class Finish(object):
         for part in ("━━ Temper · Finish · done ━━\n Stage 6 of 6      the CLI, no model      ",
                      " Made      commit %s: the Temper record (3 files)\n" % sha,
                      " Branch    main\n",
-                     " Next      Open a merge request with the text in\n"):
+                     " Next      Open a merge request as a draft, with the text in\n"):
             self.assertIn(part, box)
         self.assertNotIn(" Push ", box)
         self.assertEqual(cli(self.path, "next").stdout.count("No run is active"), 1)

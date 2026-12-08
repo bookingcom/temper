@@ -237,9 +237,9 @@ def new_branch(root, name, default):
 def push(root, branch, options=()):
     """`git push -u [-o <option>]... origin <branch>`, only after the click Finish and push (SPEC 6.8). Returns
     (ok, the output)."""
-    command = ["git", "push", "-u"] + [a for o in options for a in ("-o", o)] + ["origin", branch]
     try:
-        out = subprocess.run(command, cwd=root, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        out = subprocess.run(["git", "push", "-u"] + [a for o in options for a in ("-o", o)] + ["origin", branch],
+                             cwd=root, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     except OSError:
         raise Stop("Temper needs git, and git is not installed.")
     return out.returncode == 0, out.stdout.strip()
