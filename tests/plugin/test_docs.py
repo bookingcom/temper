@@ -39,7 +39,6 @@ class Docs(unittest.TestCase):
             video = os.path.join(ROOT, "docs", "assets", name + ".mp4")
             self.assertLess(os.path.getsize(video), 10 * 1024 * 1024, name)  # small enough for the repository
             self.assertTrue(os.path.isfile(os.path.join(ROOT, "docs", "assets", name + ".jpg")), name)
-            self.assertIn("(docs/assets/%s.jpg)](docs/assets/%s.mp4)" % (name, name), read("README.md"))
             self.assertIn('poster="assets/%s.jpg"> <source src="assets/%s.mp4" type="video/mp4">' % (name, name),
                           read("docs/index.md"))
 
@@ -47,6 +46,12 @@ class Docs(unittest.TestCase):
         # The theme of the page prints the site title on each page whose title is different: with the same title,
         # the home page shows only the banner and its own heading.
         self.assertIn("title: Temper\n", read_raw("docs/_config.yml"))
+
+    def test_github_plays_the_videos_of_the_readme(self):
+        # github.com plays a video in a README only from a link of its own uploads, alone on its line.
+        lines = [l for l in open(os.path.join(ROOT, "README.md"), encoding="utf-8").read().splitlines()
+                 if l.startswith("https://github.com/user-attachments/assets/")]
+        self.assertEqual(len(lines), 2, lines)
 
     def test_the_banner_is_at_the_top(self):
         self.assertTrue(os.path.isfile(os.path.join(ROOT, "docs", "assets", "temper-banner.jpg")))

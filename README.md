@@ -16,13 +16,13 @@ test, records it, and decides each check and each next step. No project file cha
 
 Each stage and each approval, explained with narration.
 
-[![How Temper works: each stage and each approval, with narration](docs/assets/temper-explainer.jpg)](docs/assets/temper-explainer.mp4)
+https://github.com/user-attachments/assets/d430e7dd-c6b5-435c-93ea-8ac5d503c9b2
 
 ### One run, start to finish (24 s)
 
 A feature request goes from the intent to the finish.
 
-[![One run of Temper, start to finish](docs/assets/temper-one-run.jpg)](docs/assets/temper-one-run.mp4)
+https://github.com/user-attachments/assets/6bfd92b3-6ccc-445a-86d0-16daae1defcd
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/flow-dark.svg">
