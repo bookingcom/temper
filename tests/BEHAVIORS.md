@@ -242,6 +242,8 @@ status `built` fails `tests/plugin/test_behaviors.py` when its test does not exi
 | B233 | The failure text of a step leaves out the help lines of the build tool (Maven, Gradle); a long reason of task stop breaks at words, not cut | S6.4 | unit/test_build.py::FailureText.test_no_help_text_of_the_build_tool | built |
 | B234 | Accept the task as done is not offered while a file of the line Removes of the task is still there | S6.4 | e2e/test_build_wrong.py::BuildWrong.test_no_accept_while_a_removed_file_is_there | built |
 | B235 | A task whose files had changes before its start and whose test passes at task red gets no repair by rule: build-failed comes at once, with Accept the task as done first | S6.4 | e2e/test_build_wrong.py::BuildWrong.test_a_red_that_passes_on_earlier_work_asks_at_once | built |
+| B236 | Finish and push asks for a draft request with git push options (merge_request.create, .draft, .title, and .target for a stacked part after the first); a server that refuses push options gets the same push with none | S6.8, S1 | e2e/test_finish.py::Finish.test_finish_and_push_opens_a_draft | built |
+| B237 | After a push that opened a draft, the link is `draft: <link>` and Next says to mark it ready for review; with no draft, Next says to open the request as a draft | S6.8 | unit/test_finish_flow.py::Push.test_the_link_of_a_draft | built |
 
 ## Sources that are not lines, and why
 

@@ -386,27 +386,54 @@ def git_line(output):
     return (found or plain[-1:] or ["no output"])[0]
 
 
+def draft_options(title, target):
+    """The push options that ask the server to open the request as a draft (6.8). A server that does not know
+    them refuses them, and the push runs again with none: git only, no tool of a host (principle 4)."""
+    options = ["merge_request.create", "merge_request.draft", "merge_request.title=%s" % " ".join(title.split())]
+    return options + (["merge_request.target=%s" % target] if target else [])
+
+
+def options_refused(output):
+    return "does not support push options" in output
+
+
+def _push_draft(root, branch, title, target):
+    """(ok, the output, drafted): the push with the draft options, else the push with none."""
+    ok, output = repo.push(root, branch, draft_options(title, target))
+    if not ok and options_refused(output):
+        ok, output = repo.push(root, branch)
+        return ok, output, False
+    return ok, output, ok
+
+
 def _push(root, state):
-    """git push of the branch; with stacked, first each part at the commit that ended its group (6.8)."""
+    """git push of the branch; with stacked, first each part at the commit that ended its group (6.8). Each
+    request is a draft by default (the owner, 2026-12-08)."""
     found = parts(root, state) if state.get("stacked") else []
+    title = "%s: %s" % (repo.scope(state), _title(root, state))
     results = []
     for p in found[:-1]:
         made = repo.git(root, "branch", "-f", p["branch"], p["commit"])
-        ok, output = repo.push(root, p["branch"]) if made.returncode == 0 else (False, made.stderr.strip())
+        ok, output, drafted = (_push_draft(root, p["branch"], "%s (part %d of %d)" % (title, p["n"], len(found)),
+                                           p["base"] if p["n"] > 1 else None)
+                               if made.returncode == 0 else (False, made.stderr.strip(), False))
         if not ok:
             state["push_output"], state["step"] = output, "push-failed"
             return
-        results.append((p, output))
-    ok, output = repo.push(root, state["branch"])
+        results.append((p, output, drafted))
+    last = found[-1] if found else None
+    ok, output, drafted = _push_draft(root, state["branch"], "%s (part %d of %d)" % (title, last["n"], len(found))
+                                      if last else title, last["base"] if last else None)
     if not ok:
         state["push_output"], state["step"] = output, "push-failed"
         return
+    state["drafted"] = drafted
     if not found:
-        state["push_result"] = pushed_lines(state["branch"], output)
+        state["push_result"] = pushed_lines(state["branch"], output, drafted)
     else:
-        results.append((found[-1], output))
+        results.append((last, output, drafted))
         state["push_result"] = "\n".join("part %d of %d, base %s: %s" % (
-            p["n"], len(found), p["base"], pushed_lines(p["branch"], out)) for p, out in results)
+            p["n"], len(found), p["base"], pushed_lines(p["branch"], out, d)) for p, out, d in results)
     _end(root, state)
 
 
@@ -431,19 +458,23 @@ def parts(root, state):
     return out
 
 
-def pushed_lines(branch, output):
-    """The lines of a push that passed: where it went, then each link of the remote, with no prefix of git (6.8)."""
+def pushed_lines(branch, output, drafted=False):
+    """The lines of a push that passed: where it went, then each link of the remote, with no prefix of git (6.8).
+    After a push that opened a draft, a link that is not a link to open a new request is `draft: <link>`."""
     links = []
     for line in output.splitlines():
         found = re.search(r"https?://\S+", line) if line.strip().startswith("remote:") else None
         if found and found.group(0) not in links:
             links.append(found.group(0))
+    links = ["draft: " + l if drafted and not re.search(r"/new\b", l) else l for l in links]
     return "\n".join(["pushed to origin/%s" % branch] + links)
 
 
 def merge_link(state):
     """The link of the remote to open a merge request or a pull request, from the output of the push; else None."""
     for line in (state.get("push_result") or "").splitlines():
+        if line.startswith("draft: http"):
+            return line[len("draft: "):]
         if line.startswith("http") and ("/merge_requests/new" in line or "/pull/new/" in line):
             return line
     return None
@@ -529,12 +560,17 @@ def summary(root, state):
             "%s/" % spec if state.get("record_ignored") else "no record commit: you chose Finish with no record commit")
     made = terminal.wrap(made, 0)  # a long path goes on the next line
     text = os.path.relpath(os.path.join(store.spec_dir(root, state["slug"]), TEXT), root)
-    if state.get("stacked"):
-        after = "Open one merge request for each part, in the order of Push. Their text: %s" % text
+    if state.get("stacked") and state.get("drafted"):
+        after = ("Each part is a draft request. Mark each one ready for review in the order of Push. Their text: %s"
+                 % text)
+    elif state.get("stacked"):
+        after = "Open one merge request for each part, as a draft, in the order of Push. Their text: %s" % text
+    elif state.get("drafted") and merge_link(state):
+        after = "The merge request is a draft. Mark it ready for review when you want a reviewer. Its text: %s" % text
     elif merge_link(state):
-        after = "Open the merge request:\n%s\nIts text: %s" % (merge_link(state), text)
+        after = "Open the merge request as a draft:\n%s\nIts text: %s" % (merge_link(state), text)
     else:
-        after = "Open a merge request with the text in %s" % text
+        after = "Open a merge request as a draft, with the text in %s" % text
     if confirm_lines(state):
         after = "Confirm the answers above before the merge.\n" + after
     return terminal.summary("Finish", *(terminal.stage_number(state, "finish") + (None, None)), _seconds(state), made, [], details,

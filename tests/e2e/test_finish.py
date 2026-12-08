@@ -177,8 +177,45 @@ class Finish(object):
         box = self.shows(t)[-1]
         self.assertIn(" Push      pushed to origin/main\n", box)
         self.assertNotIn("To %s" % bare, box)
-        self.assertIn(" Next      Open a merge request with the text in\n", box)
+        self.assertIn(" Next      Open a merge request as a draft, with the text in\n", box)
         self.assertIn("approval-3: Finish and push", git(self.path, "show", "HEAD:.temper/specs/%s/report.md" % SLUG))
+
+    def drafting_origin(self):
+        """An origin that takes push options and answers like a server that opens a draft request; the options
+        that it gets go to a file."""
+        bare = self.origin()
+        subprocess.run(["git", "--git-dir", bare, "config", "receive.advertisePushOptions", "true"], check=True)
+        got = os.path.join(self.base, "push-options.txt")
+        hook = os.path.join(bare, "hooks", "post-receive")
+        with open(hook, "w") as f:
+            f.write('#!/bin/sh\ni=0\nwhile [ "$i" -lt "${GIT_PUSH_OPTION_COUNT:-0}" ]; do\n'
+                    '  eval "echo \\"\\$GIT_PUSH_OPTION_$i\\"" >> "%s"; i=$((i+1))\ndone\n'
+                    'echo "---" >> "%s"\necho "View merge request for the branch:" >&2\n'
+                    'echo "  https://host.example/g/p/-/merge_requests/$(grep -c -- --- "%s")" >&2\n' % (got, got, got))
+        os.chmod(hook, 0o755)
+        return got
+
+    def test_finish_and_push_opens_a_draft(self):
+        """SPEC 6.8 (the owner, 2026-12-08): a server that takes the push options opens the request as a draft."""
+        got = self.drafting_origin()
+        t = self.play([("approval-3", 2), ("approval-3", 1)])
+        options = self.read(got).split("---")[0].split()
+        self.assertEqual(options[:2], ["merge_request.create", "merge_request.draft"])
+        self.assertTrue(any(o.startswith("merge_request.title=") for o in options), options)
+        box = self.shows(t)[-1]
+        self.assertIn(" Push      pushed to origin/main\n           draft: https://host.example/g/p/-/merge_requests/1\n",
+                      box)
+        self.assertIn("Mark it ready for review when you want a reviewer", " ".join(box.split()))
+
+    def test_stacked_drafts_target_the_part_before(self):
+        got = self.drafting_origin()
+        t = self.play([("approval-3", 2), ("approval-3", 2)])
+        first, second = self.read(got).split("---")[:2]
+        self.assertNotIn("merge_request.target=", first)
+        self.assertIn("merge_request.target=main-part-1", second)
+        box = self.shows(t)[-1]
+        self.assertIn("draft: https://host.example/g/p/-/merge_requests/2", box)
+        self.assertIn("Each part is a draft request", " ".join(box.split()))
 
     def test_push_that_fails(self):
         missing = self.origin(os.path.join(self.base, "missing.git"))

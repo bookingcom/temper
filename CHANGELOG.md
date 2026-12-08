@@ -19,5 +19,7 @@ code. A script runs each test, records it, and decides each check and each next 
 - Stop saves the run. The same command with no text continues at the same question.
 - The README and the page show the logo, the tagline, a diagram of the three routes and two videos: how
   Temper works (90 seconds, with narration) and one run, start to finish (24 seconds).
+- "Finish and push" asks for each request as a draft, with git push options; a server that does not support
+  them gets a normal push, and the summary says to open the request as a draft.
 - `tests/run.py` prints its progress every 50 tests.
 - Tested with Python, Maven and Gradle projects. It needs `python3` 3.9 or later and `git`, on macOS or Linux.

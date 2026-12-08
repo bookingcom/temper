@@ -44,6 +44,8 @@ change. A hook denies each other write. This approval "lifts the hold".
   passes when it exits 0. Coverage passes when it is not below the baseline.
 - **Finish.** The CLI writes `report.md`: each criterion, each check, each finding, each repair, each answer
   of yours, the commits and the times. "Finish" commits the documents of the run as the last commit.
+  "Finish and push" pushes the branch and asks the server to open the request as a draft. A server that
+  supports push options for requests opens it; with any other server, open it yourself as a draft from the link.
 
 ## The lite route
 

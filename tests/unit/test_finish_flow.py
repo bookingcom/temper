@@ -66,6 +66,26 @@ class Push(unittest.TestCase):
         self.assertEqual(finish.pushed_lines("b", "Everything up-to-date"), "pushed to origin/b")
         self.assertIsNone(finish.merge_link({"push_result": "pushed to origin/b"}))
 
+    def test_the_push_options_ask_for_a_draft(self):
+        """SPEC 6.8 (the owner, 2026-12-08): a request is a draft by default, with git only (principle 4)."""
+        self.assertEqual(finish.draft_options("feat: the limit", None),
+                         ["merge_request.create", "merge_request.draft", "merge_request.title=feat: the limit"])
+        self.assertEqual(finish.draft_options("a\nb", "main-part-1")[-2:],
+                         ["merge_request.title=a b", "merge_request.target=main-part-1"])
+        self.assertTrue(finish.options_refused("fatal: the receiving end does not support push options\n"))
+        self.assertFalse(finish.options_refused("fatal: repository 'x' does not exist"))
+
+    def test_the_link_of_a_draft(self):
+        output = ("remote: \nremote: View merge request for b:\n"
+                  "remote:   https://host.example/g/p/-/merge_requests/12\nremote: \n"
+                  "To https://host.example/g/p.git\n * [new branch]      b -> b")
+        lines = finish.pushed_lines("b", output, drafted=True)
+        self.assertEqual(lines.splitlines(), ["pushed to origin/b", "draft: https://host.example/g/p/-/merge_requests/12"])
+        self.assertEqual(finish.merge_link({"push_result": lines}), "https://host.example/g/p/-/merge_requests/12")
+        new = "remote:   https://host.example/g/p/-/merge_requests/new?x=b"
+        self.assertEqual(finish.pushed_lines("b", new, drafted=True).splitlines()[1],
+                         "https://host.example/g/p/-/merge_requests/new?x=b")
+
     def test_the_questions_to_confirm(self):
         state = {"confirm": [{"question": "Is it the same base?", "took": "Yes"}]}
         self.assertEqual(finish.confirm_lines(state), ["Is it the same base? (the run took: Yes)"])
