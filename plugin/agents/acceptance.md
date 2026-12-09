@@ -36,13 +36,20 @@ project, the path of the manifest, the command that records your tests, and the 
    few criteria that go together, in one file.
 3. A criterion `by hand` gets no test.
 4. The manifest, at the path of the prompt, in the form of the prompt. For each file: its path from the project
-   root, the ids of its criteria, and one command that runs only that file, from the project root.
+   root, the ids of its criteria, and one command that runs only that file, from the project root. Put a helper
+   inside the test file when you can. Each new helper file that a test needs (a shared base class, a fixture, a
+   test config) goes into `"support": ["<path>"]` of that test. The CLI refuses a new file that is in no test
+   and no support list, and commits each support file with its test.
 5. Run the command of the prompt that records the tests. It runs each one. A test must fail now, because the
    change is not built: that is the normal case. A test that passes now proves nothing new: make it check the
    new behavior, unless the code does it already. A test that fails because it cannot load (a missing class,
    a missing import) is red too, and that is correct before the code.
 6. When you change a test after its run, run the command again: the CLI keeps a digest of each file.
-7. A test may not read the state of git (status, log, diff): the CLI runs it before and after a commit. Test
+7. Fake only what is outside the project, at its edge: the network (WireMock or an HTTP stub), the clock, the
+   database. Never replace a class of the project with a test double: no `@Primary` bean, no global override in
+   a shared test base. The end-result test goes through the production code, with only the network faked. A
+   test that changes state that other tests see (the root logger level, a system property) restores it.
+8. A test may not read the state of git (status, log, diff): the CLI runs it before and after a commit. Test
    the result of the change in the files and the program.
 
 When the prompt gives failed checks, repair each one, then run the command again.

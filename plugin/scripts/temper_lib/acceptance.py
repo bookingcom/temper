@@ -50,9 +50,31 @@ def read_manifest(root):
         if os.path.isabs(rel) or rel.split(os.sep)[0] in ("..", ".temper"):
             reasons.append("%s is not a path inside the project, outside .temper/" % item["path"])
             continue
-        tests.append({"path": rel, "criteria": [c.strip() for c in item["criteria"]],
-                      "command": item["command"].strip()})
+        support, bad = [], False
+        for path in item.get("support") or []:
+            one = os.path.normpath(path.strip()) if isinstance(path, str) and path.strip() else ""
+            if not one or os.path.isabs(one) or one.split(os.sep)[0] in ("..", ".temper"):
+                reasons.append("the support file %r of test %d is not a path inside the project, outside .temper/"
+                               % (path, n))
+                bad = True
+            elif one not in support:
+                support.append(one)
+        if not isinstance(item.get("support", []), list):
+            reasons.append("support of test %d of the manifest must be a list of paths" % n)
+            continue
+        if bad:
+            continue
+        test = {"path": rel, "criteria": [c.strip() for c in item["criteria"]], "command": item["command"].strip()}
+        tests.append(dict(test, support=support) if support else test)
     return tests, reasons
+
+
+def support_of(entries):
+    """Each support file of the entries, in order, one time."""
+    out = []
+    for e in entries:
+        out += [p for p in e.get("support") or [] if p not in out]
+    return out
 
 
 def record(root, tests):
@@ -64,7 +86,8 @@ def record(root, tests):
             continue
         result, output = ledger.run(root, "acceptance", t["path"], t["command"], judge=baseline.judge(root))
         state = SAME if result.get("same_as_baseline") else RED if result["exit"] != 0 else ALREADY
-        entries.append(dict(t, result=state, digest=digest(os.path.join(root, t["path"])), where="project"))
+        entries.append(dict(t, result=state, digest=digest(os.path.join(root, t["path"])), where="project",
+                            support_digests=dict((p, digest(os.path.join(root, p))) for p in t.get("support") or [])))
         lines.append("%s: exit %s, %s (%s)." % (t["path"], result["exit"], state, t["command"]))
         if state == SAME:
             lines.append("  " + baseline.SAME_TEXT)
@@ -95,11 +118,29 @@ def problems(root, tests, recorded, needed, before):
     for ident, validation in needed:
         if validation != "by hand" and ident not in named:
             out.append("%s (%s) has no acceptance test in the manifest" % (ident, validation))
-    mine = set(t["path"] for t in tests)
+    support = support_of(tests)
+    for p in support:
+        if not os.path.isfile(os.path.join(root, p)):
+            out.append("the support file %s does not exist" % p)
+        elif p in before or repo.tracked(root, p):
+            out.append("the support file %s was there before you started: write new files only" % p)
+    for t in tests:
+        run = runs.get(t["path"])
+        for p in t.get("support") or []:
+            if run and os.path.isfile(os.path.join(root, p)) and \
+                    (run.get("support_digests") or {}).get(p) != digest(os.path.join(root, p)):
+                out.append("the support file %s changed after the recorded run of %s: run acceptance record"
+                           % (p, t["path"]))
+    mine = set(t["path"] for t in tests) | set(support)
     changed = [p for p in repo.changed_since(root, before) if p not in mine]
     if changed:
         out.append("you changed files that were there before you started: %s. Put them back as they were"
                    % ", ".join(changed))
+    new = sorted(p for p in repo.dirty(root) if p not in before and p not in mine and not repo.tracked(root, p))
+    if new:
+        out.append("you made files that are in no test of the manifest: %s. Name each helper file in the list "
+                   "support of the test that needs it, or remove it: a file that no list names goes into no commit, "
+                   "and the commit of the group does not build without it" % ", ".join(new))
     return out
 
 
@@ -136,30 +177,43 @@ def names_removed(root, tests, removed):
     return out
 
 
+def _move(source, target):
+    if os.path.isfile(source):
+        os.makedirs(os.path.dirname(target), exist_ok=True)
+        os.replace(source, target)
+
+
 def hide(root, entry):
-    target = hidden(root, entry["path"])
-    os.makedirs(os.path.dirname(target), exist_ok=True)
-    os.replace(os.path.join(root, entry["path"]), target)
+    """The test and its support files go into .temper/acceptance/files/ (a support file of two tests moves once)."""
+    for rel in [entry["path"]] + list(entry.get("support") or []):
+        _move(os.path.join(root, rel), hidden(root, rel))
     entry["where"] = "hidden"
 
 
 def bring_back(root, entry):
-    target = os.path.join(root, entry["path"])
-    os.makedirs(os.path.dirname(target), exist_ok=True)
-    os.replace(hidden(root, entry["path"]), target)
+    for rel in [entry["path"]] + list(entry.get("support") or []):
+        _move(hidden(root, rel), os.path.join(root, rel))
     entry["where"] = "project"
 
 
 def put_back_all(root, entries):
     """Each hidden file back at its path (abandon, and a run that ends early)."""
     for entry in entries:
-        if entry.get("where") == "hidden" and os.path.isfile(hidden(root, entry["path"])):
+        if entry.get("where") == "hidden" and (os.path.isfile(hidden(root, entry["path"])) or any(
+                os.path.isfile(hidden(root, p)) for p in entry.get("support") or [])):
             bring_back(root, entry)
 
 
 def unchanged(root, entry):
+    """The test and each of its support files have their recorded digests, in the project or in .temper/."""
     place = hidden(root, entry["path"]) if entry.get("where") == "hidden" else os.path.join(root, entry["path"])
-    return digest(place) == entry["digest"]
+    if digest(place) != entry["digest"]:
+        return False
+    for rel, known in (entry.get("support_digests") or {}).items():
+        here = os.path.join(root, rel)
+        if digest(here if os.path.isfile(here) else hidden(root, rel)) != known:
+            return False
+    return True
 
 
 def due_group(entry, found):

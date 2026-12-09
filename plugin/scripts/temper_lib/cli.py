@@ -69,8 +69,9 @@ def init_text(root, state):
         lines.append("The config template is not written: the run %s holds the project files until your "
                      "approval." % state["slug"])
     else:
-        store.write_file(path, install.template())
-        lines.append("Temper wrote the config template %s." % config.REL)
+        store.write_file(path, install.template(root))
+        lines.append("Temper wrote the config template %s, with the check commands that it found in your "
+                     "build files. Read them, and change a command that is not right for this project." % config.REL)
     return "\n".join(lines)
 
 

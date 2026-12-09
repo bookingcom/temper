@@ -182,7 +182,7 @@ class Lite(object):
         self.assertIn("[pass] each acceptance test passes and is unchanged", build)
         self.assertIn("[pass] the change is inside the limits of lite", build)
         self.assertIn(" Task      T1: the acceptance tests failed before the code,", build)
-        self.assertIn(" Stage 3 of 5      agent: review (sonnet)", self.box(t, "Review"))
+        self.assertIn(" Stage 3 of 5      agent: review (opus)", self.box(t, "Review"))
         self.assertIn(" Stage 4 of 5      the CLI, no model", self.box(t, "Check"))
         self.assertIn(" Stage 5 of 5      the CLI, no model", self.box(t, "Finish"))
         self.assertEqual(git_log(self.path), [TITLE] + self.log)

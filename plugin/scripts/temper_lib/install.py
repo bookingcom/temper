@@ -133,7 +133,18 @@ def remove(root):
     return ["The commit gate is removed."] + lines
 
 
-def template():
+def template(root=None):
+    """The config template. With root: the line check.commands is followed by the commands that the build files
+    of that project show (detect.py), so each repository gets the commands of its own language and tools."""
     here = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     with open(os.path.join(here, "templates", "temper.config.yaml"), encoding="utf-8") as f:
-        return f.read()
+        text = f.read()
+    if root is None:
+        return text
+    from temper_lib import baseline, detect
+    lines = text.splitlines()
+    for i, line in enumerate(lines):
+        if line.startswith("check.commands:"):
+            lines[i:i + 1] = detect.config_lines(root, baseline.find_command(root))
+            break
+    return "\n".join(lines) + "\n"

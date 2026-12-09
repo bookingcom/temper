@@ -18,7 +18,7 @@ VARIABLE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 
 
 def defaults():
-    return {"packs": ["tdd", "security"], "review.block-on": ["critical", "high"],
+    return {"packs": ["tdd", "security", "architecture"], "review.block-on": ["critical", "high"],
             "autonomy.park-on-touch": [], "check.commands": {}, "check.env": {}}
 
 

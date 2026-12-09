@@ -110,6 +110,20 @@ def coverage_number(text):
     return float(found[-1]) if found else None
 
 
+def coverage_of(root, output, since):
+    """The coverage of a run of the coverage command: the last percent of its output, else the line coverage
+    of the report files that it wrote (JaCoCo, Cobertura, lcov, Istanbul)."""
+    from temper_lib import detect
+    number = coverage_number(output)
+    return number if number is not None else detect.report_coverage(root, since)
+
+
+def lines_of_failure(code, output):
+    """The failing lines of a run that failed. A run that passed has none: its ERROR log lines are not
+    failures, and they would hide a new failure with the same text."""
+    return failing_lines(output) if code not in (0, None) else []
+
+
 def _save(root, record):
     store.write_file(path(root), json.dumps(record, indent=2, ensure_ascii=False) + "\n")
 
@@ -187,11 +201,13 @@ def run_here(root):
     record["pid"] = os.getpid()
     _save(root, record)
     result, output = ledger.run(root, "baseline", "test", record["command"])
-    record.update({"exit": result["exit"], "seconds": result["seconds"], "failing_lines": failing_lines(output),
+    record.update({"exit": result["exit"], "seconds": result["seconds"],
+                   "failing_lines": lines_of_failure(result["exit"], output),
                    "status": "passed" if result["exit"] == 0 else "failed"})
     if record.get("coverage_command"):
+        since = time.time()
         _, cov_output = ledger.run(root, "baseline", "coverage", record["coverage_command"])
-        record["coverage"] = coverage_number(cov_output)
+        record["coverage"] = coverage_of(root, cov_output, since)
     record["pid"] = None
     _save(root, record)
 
@@ -218,7 +234,7 @@ def run_now(root, command, limit=WAIT_LIMIT):
     record = load(root) or _blank(None, None, None, "none")
     result, output = ledger.run(root, "baseline", "test", command, limit)
     record.update({"pid": None, "command": command, "exit": result["exit"], "seconds": result["seconds"],
-                   "failing_lines": failing_lines(output),
+                   "failing_lines": lines_of_failure(result["exit"], output),
                    "status": "died" if result["exit"] is None else "passed" if result["exit"] == 0 else "failed"})
     _save(root, record)
     return record
@@ -230,8 +246,9 @@ def again(root, command, commit, limit=WAIT_LIMIT):
     record = run_now(root, command, limit)
     record["commit"] = commit
     if record.get("coverage_command") and record["status"] != "died":
+        since = time.time()
         _, output = ledger.run(root, "baseline", "coverage", record["coverage_command"], limit)
-        record["coverage"] = coverage_number(output)
+        record["coverage"] = coverage_of(root, output, since)
     _save(root, record)
     return record
 

@@ -20,7 +20,9 @@ criteria, the test command of the project, the path of `plan.md`, the template, 
 1. The intent, whole.
 2. The project instructions (`CLAUDE.md`, `AGENTS.md`, `README.md`, `CONTRIBUTING.md`), when they are there.
 3. The code that the change touches, its tests, and how one test runs alone (the build file, the test folder).
-4. **Other repositories.** When the host has a code search tool, you can read code of other repositories.
+   Search the code for the callers and the existing tests of each class or function that the change touches.
+4. The decision records that the intent names in "Decision records", whole. The plan obeys each one.
+5. **Other repositories.** When the host has a code search tool, you can read code of other repositories.
    Only read. Write each repository and why in the section "Other repositories". Else leave out that section.
    When the change reads data that another service makes, read where that service fills it and when it leaves
    it empty: the plan needs a case for each.
@@ -67,6 +69,14 @@ Rules for the files:
 - Name each file by its path from the project root. Name each file that a task changes: a task that changes a
   file that is in no group stops the run.
 - Use the test command of the project, made smaller: one test file, one test class.
+- Each existing test that the change breaks (a caller of a changed method, a test of a changed behavior) is a
+  file of the group that breaks it. Its task changes the expected value and keeps the test.
+- A task may not delete or weaken a test that a decision record names or that keeps a decision. A task deletes
+  a test only when its `- Removes:` line names the file.
+- For each line `New decision record:` of the intent, one task whose `- Files:` has a new file in the decision
+  folder of the project.
+- An item that the plan finds as needed (network access, the config of another repository, a new decision
+  record) goes into a task or into "Other repositories". Never put it only in a note "out of scope".
 
 **Scenarios.** For each criterion of the intent, one heading `### AC-01: completed by G2` that names the group
 that completes it, then at least one scenario below it:
@@ -88,10 +98,9 @@ use an acceptance test. Do not add a task that only repeats an acceptance test.
 stored format.
 
 **Sources** (optional): one line for each source that you used (a folder, a document, a ticket) and what you
-used it for: `- src/cart/: the cart and its tests`. A source that the plan needs and that you could not find or
-read is a line `- missing: <what> - needed for: <why the plan needs it>`. The summary of Plan shows only these
-lines, so write each one for a reviewer: `- missing: the ticket CART-12 (no access) - needed for: the error
-text that support wants`.
+used it for: `- src/cart/: the cart and its tests`. Each fact of the plan has a source. The CLI refuses a line of
+Sources with the word missing or unconfirmed: a guess must not become code. Find the source, or plan only what
+the confirmed facts and the intent give. A field or a shape of an outside API that no source shows is not a fact.
 
 Do not write a section Overview: Temper draws it from your groups.
 

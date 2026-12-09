@@ -309,7 +309,7 @@ class Build(object):
                      "           G2 the error text: %s (2 files)\n" % (sha1, sha2),
                      " Proves    tests/acceptance/ac01.sh passes: it proves AC-01\n"
                      "           tests/acceptance/ac02.sh passes: it proves AC-01, AC-02\n",
-                     " Next      Review: 1 reviewer (sonnet)\n"):
+                     " Next      Review: 1 reviewer (opus)\n"):
             self.assertIn(part, build)
         self.assertTrue(last.endswith("━━━━━━"), last)
         for box in (g1, g2, build):

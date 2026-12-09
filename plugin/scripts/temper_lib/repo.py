@@ -103,6 +103,32 @@ def unique_slug(root, text):
     return slug
 
 
+# The decision records
+
+DECISION_FOLDERS = ("docs/decisions", "docs/adr", "doc/adr", "adr", "docs/architecture/decisions",
+                    "architecture/decisions")
+
+
+def decision_records(root):
+    """The paths of the decision records of the project (Markdown files of its decision folders), sorted."""
+    out = []
+    for folder in DECISION_FOLDERS:
+        path = os.path.join(root, folder)
+        if os.path.isdir(path):
+            out += sorted("%s/%s" % (folder, n) for n in os.listdir(path)
+                          if n.endswith(".md") and n.lower() not in ("readme.md", "index.md", "template.md"))
+    return out
+
+
+def decision_line(root):
+    """The line of a prompt that names the decision records, or None when the project has none."""
+    found = decision_records(root)
+    if not found:
+        return None
+    return ("The decision records of the project: %s. Read each one that touches the change, whole. Name a record "
+            "by its path: two records can have the same number." % ", ".join(found))
+
+
 # The work tree
 
 def dirty(root):
@@ -119,6 +145,16 @@ def dirty(root):
         if path != ".temper" and not path.startswith(".temper/"):
             found[path] = digest(os.path.join(root, path))
     return found
+
+
+OUTPUT = ("target", "build", "dist", "node_modules", "__pycache__", ".pytest_cache", ".gradle", "coverage",
+          ".mypy_cache", ".ruff_cache", ".venv", "venv", "out")
+
+
+def is_output(path):
+    """True for a path in a folder of build output, which a project can forget to ignore: no run makes it on
+    purpose, so it is never a file of the change."""
+    return any(part in OUTPUT for part in path.replace(os.sep, "/").split("/")[:-1]) or path.endswith(".pyc")
 
 
 def tracked(root, path):
@@ -148,6 +184,37 @@ def commit(root, paths, message):
     if out.returncode != 0:
         return None, (out.stdout + out.stderr).strip()
     return git(root, "rev-parse", "--short", "HEAD").stdout.strip(), ""
+
+
+def amend(root, paths):
+    """Add these paths to the last commit, with its message: the second attempt of one repair is one commit.
+    Returns (the short commit or None, the output); ("", "") when the commit is gone because it became empty."""
+    added = git(root, "add", "-A", "--", *paths)
+    if added.returncode != 0:
+        return None, (added.stderr or added.stdout).strip()
+    if git(root, "diff", "--cached", "--quiet", "HEAD^").returncode == 0:  # the second attempt undid the first
+        git(root, "reset", "-q", "--soft", "HEAD^")
+        return "", ""
+    env = dict(os.environ, TEMPER_COMMIT="1")
+    out = subprocess.run(["git", "commit", "-q", "--amend", "--no-edit", "--"] + list(paths), cwd=root,
+                         capture_output=True, text=True, env=env)
+    if out.returncode != 0:
+        return None, (out.stdout + out.stderr).strip()
+    return git(root, "rev-parse", "--short", "HEAD").stdout.strip(), ""
+
+
+def blob(root, commit, path):
+    """The git object of path at commit, or None when the path is not there."""
+    out = git(root, "rev-parse", "-q", "--verify", "%s:%s" % (commit, path))
+    return out.stdout.strip() if out.returncode == 0 else None
+
+
+def work_blob(root, path):
+    """The git object that the file of the work tree would have, or None when the file is not there."""
+    if not os.path.isfile(os.path.join(root, path)):
+        return None
+    out = git(root, "hash-object", "--", path)
+    return out.stdout.strip() if out.returncode == 0 else None
 
 
 # The branch of approval 2

@@ -1,11 +1,26 @@
 # The config of Temper: five keys. A key that is not here has its default.
+# Each repository has its own file, so each repository has its own commands.
 # The packs that the agents read: tdd, security, quality, git, api-design, performance, architecture.
-packs: [tdd, security]
+packs: [tdd, security, architecture]
 # The levels of a Review finding that stop the run until you repair or accept it.
 review.block-on: [critical, high]
 # Paths where Temper asks before a repair, for example ["**/auth/**", "**/payment/**"].
 autonomy.park-on-touch: []
-# The commands of your project. With no test command, Temper finds one from the root of the project.
+# The commands of your project, one indented "name: command" line each (test, coverage, lint, security).
+# `/temper:temper init` writes the commands that it finds in the project. With no test command, Temper finds
+# one from the root of the project. A command that is not set is "not measured": the report says how to set it.
+# Coverage: Temper reads the last "NN%" of the output, or a report file (jacoco.xml, coverage.xml, lcov.info).
+# Examples:
+#   Maven:  test: mvn -q verify | coverage: mvn -q verify (with jacoco, target/site/jacoco/jacoco.xml)
+#           lint: mvn -q checkstyle:check or mvn -q spotless:check
+#           security: mvn -q org.owasp:dependency-check-maven:check
+#   Gradle: test: ./gradlew test | coverage: ./gradlew jacocoTestReport | lint: ./gradlew check
+#   npm:    test: npm test | coverage: npm run coverage | lint: npm run lint
+#           security: npm audit --audit-level=high
+#   Python: test: python3 -m pytest -q | coverage: python3 -m pytest -q --cov --cov-report=term
+#           lint: ruff check . | security: bandit -q -r .
+#   Go:     test: go test ./... | coverage: go test -cover ./... | lint: go vet ./...
+#           security: govulncheck ./...
 check.commands:
 #  test: mvn -q test
 #  coverage: mvn -q verify

@@ -17,7 +17,9 @@ Claude Code again, so that it loads the hooks of the plugin.
 
 1. Open Claude Code in the root of your repository. Commit or stash your changes.
 2. Optional: type `/temper:temper init`. It installs the commit gate and writes the config template
-   `.claude/temper.config.yaml`. Temper also installs the gate at the approval that lifts the hold.
+   `.claude/temper.config.yaml`, with the check commands that it finds in your project (for example jacoco,
+   checkstyle, ruff or `npm run lint`). Read them and change them. Temper also installs the gate at the approval
+   that lifts the hold.
 3. Type `/temper:temper "<what you want>"`, for example `/temper:temper "lock an account after five failed
    logins"`.
 4. Temper runs the tests of your project in the background, and the intent agent writes `intent.md`. Answer
@@ -26,7 +28,9 @@ Claude Code again, so that it loads the hooks of the plugin.
    branch. From here, Temper writes project files and makes local commits. Nothing is pushed.
 6. Temper builds the change group after group, then reviews it and runs your checks. A finding that blocks
    asks you first.
-7. At approval 3, read the summary and `report.md`. Choose "Finish" or "Finish and push".
+7. At approval 3, read the summary and `report.md`. Choose "Finish" or "Finish and push". With "Finish and
+   push", each request is a draft. When `gh` (GitHub) or `glab` is installed and logged in, Temper writes the
+   description of the draft from `merge-request.md`. Else it prints the text for you to copy.
 
 A small change: `/temper:temper lite "<what you want>"` (no plan). A bug: `/temper:fix "<the bug>"`.
 
@@ -39,7 +43,7 @@ A word counts when it is the first word and nothing follows it. Each other text 
 | `/temper:temper` (no text) | Continues the saved run at its question |
 | `/temper:temper status` | The stage, the question that waits, the last summary |
 | `/temper:temper report` | `report.md` of the run, or what it holds so far |
-| `/temper:temper init` | Installs the commit gate and writes the config template |
+| `/temper:temper init` | Installs the commit gate and writes the config template, with the commands it finds |
 | `/temper:temper init --remove` | Removes the commit gate |
 | `/temper:temper abandon` | Ends the run. Its commits, its branch and its files stay |
 | `/temper:temper lite "<feature>"` | A run with no plan |
@@ -50,7 +54,7 @@ A word counts when it is the first word and nothing follows it. Each other text 
 The file `.claude/temper.config.yaml` has five keys. Each key that is not there has its default.
 
 ```yaml
-packs: [tdd, security]
+packs: [tdd, security, architecture]
 review.block-on: [critical, high]
 autonomy.park-on-touch: ["**/auth/**", "**/payment/**"]
 check.commands:
@@ -64,13 +68,18 @@ check.env:
 ```
 
 - `packs`: the rules that the agents read. The packs are `tdd`, `security`, `quality`, `git`, `api-design`,
-  `performance` and `architecture`. The default is `[tdd, security]`.
+  `performance` and `architecture`. The default is `[tdd, security, architecture]`. With `architecture`, the
+  agents read the decision records of the project (for example `docs/decisions/` or `docs/adr/`), and the intent
+  names each record that touches the change.
 - `review.block-on`: the levels of a finding of Review that stop the run until you repair or accept it. The
   default is `[critical, high]`.
 - `autonomy.park-on-touch`: paths where Temper does no repair by rule and asks you first. The default is empty.
 - `check.commands`: the commands that Check runs. When `test` is not set, Temper finds it from the root of the
   project. Set it when the build file is not in the root. The other three are not measured when they are not
-  set.
+  set: the report says so, and gives the line to add, with a command that fits your project when Temper finds
+  one. Each repository has its own file, so a Java repository and a Python repository have their own commands.
+  For coverage, Temper reads the last `NN%` of the output, or a report file (`jacoco.xml`, `coverage.xml`,
+  `lcov.info`).
 - `check.env`: the variables that Temper sets for each command of your project that it runs. A `$NAME` in a
   value is your own variable.
 

@@ -1,0 +1,117 @@
+"""The description of a draft request, with the program of the host when the person has it.
+
+git push options carry one line only, so they cannot carry the text of the request. When the origin is on GitHub
+and `gh` is installed, Temper opens the draft pull request (or edits its body) with `gh`. For each other origin,
+when `glab` is installed, Temper sets the description of the merge request (or opens it as a draft) with `glab`.
+Each program uses the login of the person. With no program, or when it fails, the text stays in a file to copy.
+"""
+import json
+import shutil
+import subprocess
+
+TIMEOUT = 60
+
+
+def kind(root):
+    """`gh` when the origin is on GitHub, else `glab`; `folder` for an origin on this computer; None with no
+    origin."""
+    out = subprocess.run(["git", "remote", "get-url", "origin"], cwd=root, capture_output=True, text=True)
+    url = out.stdout.strip()
+    if out.returncode != 0 or not url:
+        return None
+    if url.startswith(("/", ".", "~", "file:")) or ("://" not in url and ":" not in url):
+        return "folder"
+    rest = url.split("://", 1)[1].split("/", 1)[0] if "://" in url else url.split(":", 1)[0]
+    host = rest.split("@")[-1].split(":")[0]
+    return "gh" if host and "github" in host.lower() else "glab"
+
+
+def _run(root, args):
+    try:
+        out = subprocess.run(args, cwd=root, capture_output=True, text=True, timeout=TIMEOUT,
+                             stdin=subprocess.DEVNULL)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        return 1, str(error)
+    return out.returncode, (out.stdout + out.stderr).strip()
+
+
+def _last(text):
+    lines = [line for line in text.splitlines() if line.strip()]
+    return lines[-1] if lines else "no output"
+
+
+def _link(text):
+    for word in text.split():
+        if word.startswith("http") and ("/pull/" in word or "/merge_requests/" in word):
+            return word
+    return None
+
+
+def read_back(root, tool, branch):
+    """The description of the request of branch as the host has it now, or None when it cannot be read."""
+    if tool == "gh":
+        code, out = _run(root, ["gh", "pr", "view", branch, "--json", "body", "-q", ".body"])
+        return out if code == 0 else None
+    code, out = _run(root, ["glab", "mr", "view", branch, "--output", "json"])
+    if code != 0:
+        return None
+    try:
+        data = json.loads(out[out.index("{"):])
+    except ValueError:
+        return None
+    return data.get("description") if isinstance(data, dict) else None
+
+
+def _same(a, b):
+    norm = lambda t: "\n".join(line.rstrip() for line in (t or "").replace("\r\n", "\n").strip().splitlines())  # noqa
+    return norm(a) == norm(b)
+
+
+def verify(root, tool, branch, text, done):
+    """The line for a description that the program set: Temper reads it back and compares it with the file, so
+    `verified` is a fact that git and the host give, not the word of a model."""
+    back = read_back(root, tool, branch)
+    if back is None:
+        return "%s, but Temper could not read it back with %s" % (done, tool)
+    if not _same(back, text):
+        return "%s, but the description that %s reads back is not the text of the file" % (done, tool)
+    return "description verified: %s reads back the text of the file" % tool
+
+
+def describe(root, branch, base, title, text, opened):
+    """Set the description of the request of branch to text, or open the request as a draft with it, then read it
+    back. base: the target branch, or None for the default one; opened: the push opened the request already.
+    Returns (a line for the person, the link of the request or None)."""
+    line, link = _set(root, branch, base, title, text, opened)
+    tool = kind(root)
+    if line.startswith(("description set", "draft")):
+        line = verify(root, tool, branch, text, line)
+    return line, link
+
+
+def _set(root, branch, base, title, text, opened):
+    """Set the description with the program of the host: (the line, the link or None)."""
+    tool = kind(root)
+    if tool is None:
+        return "no description set: there is no origin", None
+    if tool == "folder":
+        return "no description set: the origin is a folder on this computer. Copy the text of the file", None
+    if shutil.which(tool) is None:
+        return "no description set: %s is not installed. Copy the text of the file" % tool, None
+    if tool == "gh":
+        code, out = _run(root, ["gh", "pr", "view", branch, "--json", "url", "-q", ".url"])
+        if code == 0 and out.startswith("http"):
+            code, done = _run(root, ["gh", "pr", "edit", branch, "--body", text])
+            return ("description set with gh" if code == 0 else "gh pr edit failed: %s" % _last(done)), out
+        args = ["gh", "pr", "create", "--draft", "--head", branch, "--title", title, "--body", text]
+        code, out = _run(root, args + (["--base", base] if base else []))
+        return ("draft pull request opened with gh, with its description" if code == 0
+                else "gh pr create failed: %s" % _last(out)), _link(out)
+    if opened:
+        code, out = _run(root, ["glab", "mr", "update", branch, "--description", text])
+        return ("description set with glab" if code == 0 else "glab mr update failed: %s" % _last(out)), _link(out)
+    args = ["glab", "mr", "create", "--draft", "--yes", "--source-branch", branch, "--title", title,
+            "--description", text]
+    code, out = _run(root, args + (["--target-branch", base] if base else []))
+    return ("draft merge request opened with glab, with its description" if code == 0
+            else "glab mr create failed: %s" % _last(out)), _link(out)

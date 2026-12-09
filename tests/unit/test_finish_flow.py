@@ -98,6 +98,14 @@ class Push(unittest.TestCase):
         self.assertFalse(finish.has_draft({"push_result": lines}))
         self.assertTrue(finish.has_draft({"push_result": "pushed to origin/b\ndraft: https://h/g/p/-/merge_requests/3"}))
 
+    def test_the_loops_of_a_run(self):
+        """Each loop is counted from the state: the person sees how often a stage ran again, and why."""
+        state = {"loops": {"plan": 1, "acceptance": 2}, "repairs": [{}], "review_repairs": [{}, {}], "replans": 1}
+        self.assertEqual(finish.loop_lines(state), [
+            "acceptance: 2 starts again after a failed check", "plan: 1 start again after a failed check",
+            "Build: 1 repair", "Review: 2 repairs", "back to Plan: 1 time (your answer)"])
+        self.assertEqual(finish.loop_lines({}), [])
+
     def test_the_questions_to_confirm(self):
         state = {"confirm": [{"question": "Is it the same base?", "took": "Yes"}]}
         self.assertEqual(finish.confirm_lines(state), ["Is it the same base? (the run took: Yes)"])

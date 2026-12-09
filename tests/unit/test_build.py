@@ -120,5 +120,28 @@ class FailureText(unittest.TestCase):
                                             "  [ERROR]   GoneTest.test_ac03:35 expected: <[]> but was: <[X.java]>"])
 
 
+class Stray(unittest.TestCase):
+    """A real run (2026-12-08): a file that the run made was in no group, so no commit held it."""
+
+    def test_a_file_of_the_run_that_no_group_will_commit(self):
+        import subprocess
+        from clihelp import Project
+        p = Project()
+        try:
+            p.write("README.md", "x\n")
+            subprocess.run(["git", "-C", p.path, "add", "-A"], check=True)
+            subprocess.run(["git", "-C", p.path, "-c", "user.name=T", "-c", "user.email=t@example.invalid", "commit",
+                            "-q", "-m", "start"], check=True)
+            state = {"group": "G1", "start_dirty": {}, "allowed": [], "acceptance": [
+                {"path": "t/ac01.sh", "support": ["t/Base.sh"]}]}
+            found = {"groups": [{"id": "G1", "files": ["a.py"]}, {"id": "G2", "files": ["b.py"]}]}
+            for rel in ("a.py", "b.py", "t/Base.sh", "t/Helper.java", "api/target/classes/A.class", "x/__pycache__/a.pyc"):
+                p.write(rel, "x\n")
+            self.assertEqual(build._stray(p.path, state, found, {"a.py"}), ["t/Helper.java"])
+            self.assertEqual(build._stray(p.path, dict(state, start_dirty=None), found, {"a.py"}), [])
+        finally:
+            p.remove()
+
+
 if __name__ == "__main__":
     unittest.main()

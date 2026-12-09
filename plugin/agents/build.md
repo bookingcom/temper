@@ -19,6 +19,11 @@ commands of Temper for your evidence, and the packs to obey.
 - Run only the tests of your task: its test command through Temper, or one file or one class to look at one
   failure. Do not run the full test suite: the CLI runs the check of the group when the group ends.
 - Wait for each command in the foreground.
+- Obey each decision record that the intent names in "Decision records".
+- Never delete an existing test or make it weaker. The CLI checks that no test of the project was deleted or lost
+  a test, unless a task of the plan names the file in `Removes:`. When an existing test breaks because the
+  behavior changes on purpose, change its expected value and keep the test. When the test keeps a decision of a
+  decision record, change nothing for it: run `task stop` with the reason on standard input, then stop.
 
 ## The steps
 
@@ -65,7 +70,9 @@ test must pass on the code as it is.
   repair of a low finding must not make a new finding of the same kind. Do not leave out a part of a criterion
   or of the example of the intent as out of scope. When you cannot repair a finding (for
   example its repair needs a change to an acceptance test), change nothing for it: run `task stop R<n>` with the
-  reason on standard input. A change that does not do what a finding asks is not a repair. A line "Review after
+  reason on standard input. A change that does not do what a finding asks is not a repair. When the repair
+  would undo an earlier repair, or the finding conflicts with an acceptance test, do not change the code back:
+  run `task stop R<n>` and say why, so that the person decides. A line "Review after
   repair <n>: still open" says what the last repair did not do.
 - The prompt says "Your change": change only what the text of the person asks, in the fewest lines. Do not
   change a message, a test or a behavior that the intent says must keep working. Do not change a test to fit

@@ -13,7 +13,7 @@ from test_start_run import FIXTURES, REQUEST, SLUG
 TO_REVIEW = [("approval-1", 1), ("approval-2", 2)]
 OPTIONS = ["Repair these findings", "Accept a finding", "Stop"]
 WRITE = "Write the test again"
-REVIEW_LINE = "Temper · Review · agent: review (sonnet) · started"
+REVIEW_LINE = "Temper · Review · agent: review (opus) · started"
 CHANGED = ["cart/error.txt", "cart/limit.txt", "tests/acceptance/ac01.sh", "tests/acceptance/ac02.sh",
            "tests/limit_test.txt"]
 
@@ -145,7 +145,7 @@ class Review(object):
                      "Read these packs, and obey their rules for the Review stage: "):
             self.assertIn(part, prompt)
         box = self.box(t, "━━ Temper · Review · done ━━")
-        for part in (" Stage 4 of 6      agent: review (sonnet) ",
+        for part in (" Stage 4 of 6      agent: review (opus) ",
                      " Made      review.json: 5 files read, 2 criteria, 0 findings\n",
                      " Checks    [pass] Review read each changed file\n"
                      "           [pass] each criterion and the scope have a Review entry\n"
@@ -198,11 +198,11 @@ class Review(object):
         review = reviewer([LIMIT])
         t = self.play(review, [("findings", 1)], build=build)
         self.assertEqual(t[-1], ("done",))
-        title = "fix(%s): repair 1: the limit is not checked for\u2026" % SLUG
+        title = "fix(%s): the limit is not checked for admin users" % SLUG
         self.assertEqual(self.log(), [title] + TITLES)
         self.assertEqual(git(self.path, "log", "-1", "--format=%B", "HEAD"),
-                         title + "\n\nRepair 1 of the findings of Review:\n"
-                         "- #1 [high] cart/limit.txt:1 the limit is not checked for admin users")
+                         title + "\n\nThe findings of the review that this commit repairs:\n"
+                         "- #1 [high] cart/limit.txt:1: the limit is not checked for admin users")
         self.assertEqual(git(self.path, "show", "--name-only", "--format=", "HEAD"), "cart/limit.txt")
         repair = build.prompts[-1]
         self.assertIn("#1 [high]  cart/limit.txt:1   the limit is not checked for admin users", repair)
@@ -215,7 +215,7 @@ class Review(object):
         self.assertEqual(prompt_list(again, "Answer each of these kept findings"), ["#1"])
         starts = [line for s in self.shows(t) for line in s.splitlines() if line.startswith("Temper · Review")]
         self.assertEqual(starts, [REVIEW_LINE, "Temper · Review · repair 1 · agent: build (sonnet) · started",
-                                  "Temper · Review · after repair 1 · agent: review (sonnet) · started"])
+                                  "Temper · Review · after repair 1 · agent: review (opus) · started"])
         sha = git(self.path, "rev-parse", "--short", "HEAD")
         box = " ".join(self.box(t, "━━ Temper · Review · done ━━").split())
         self.assertIn("#1 [high] cart/limit.txt:1 the limit is not checked for admin users: repaired in repair 1", box)
@@ -224,7 +224,7 @@ class Review(object):
             report = f.read()
         self.assertIn("- Review, repair 1 (%s, 1 file): #1 [high] cart/limit.txt:1 the limit is not checked for admin "
                       "users\n" % sha, report)
-        self.assertIn("- %s fix(%s): repair 1: the limit is not checked for\u2026\n" % (sha, SLUG), report)
+        self.assertIn("- %s fix(%s): the limit is not checked for admin users\n" % (sha, SLUG), report)
         self.assertEqual(self.review_json()["answers"], [{"number": 1, "still_open": False}])
 
     def test_repair_names_finding(self):
@@ -349,7 +349,7 @@ class Review(object):
         self.assertIn("Temper · Review · repair 1 · the acceptance test again · agent: acceptance (sonnet) · started",
                       self.shows(t))
         self.assertEqual(git(self.path, "show", "--name-only", "--format=", "HEAD"), "tests/acceptance/ac01.sh")
-        self.assertTrue(self.log()[0].startswith("fix(%s): repair 1: the test reads git status" % SLUG), self.log())
+        self.assertTrue(self.log()[0].startswith("fix(%s): the test reads git status" % SLUG), self.log())
         self.assertIn("This is the review after repair 1.", review.prompts[1])
         self.assertIn("The changed files: tests/acceptance/ac01.sh.", review.prompts[1])
         box = " ".join(self.box(t, "━━ Temper · Review · done ━━").split())
@@ -456,7 +456,43 @@ class Review(object):
         self.assertEqual([r for r in runs if r["kind"] == "check" and r["id"] == "test"], [])
         check = [s for s in self.shows(t) if "━━ Temper · Check · done ━━" in s][-1]
         self.assertIn("(after repair 1, on this commit: not run again)", " ".join(check.split()))
-        self.assertEqual(self.log()[:2], ["fix(%s): repair 1: the limit is not checked for\u2026" % SLUG] * 2)
+        # the second attempt of one repair amends its commit: one commit, not two with the same title
+        self.assertEqual(self.log()[0], "fix(%s): the limit is not checked for admin users" % SLUG)
+        self.assertNotEqual(self.log()[1], self.log()[0])
+
+    def test_a_repair_that_goes_back_and_forth_stops(self):
+        """A real run (2026-12-08): a finding fought an acceptance test, and the repairs added, removed and added
+        again the same lines. The second attempt that puts a file back is seen, and Repair is not offered again."""
+        write(self.path, ".claude/temper.config.yaml", "check.commands:\n  test: test ! -f cart/broken.txt\n")
+        git(self.path, "add", ".claude/temper.config.yaml")
+        git(self.path, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "-m", "config")
+        prompts, base, before = [], builder(), {}
+
+        def build(path, prompt):
+            if not prompt.startswith("Temper run") or "Your repair: repair 1 " not in prompt:
+                return base(path, prompt)
+            prompts.append(prompt)
+            if len(prompts) == 1:
+                with open(os.path.join(path, "cart/limit.txt"), encoding="utf-8") as f:
+                    before["limit"] = f.read()
+                write(path, "cart/limit.txt", "10, for each user\n")
+                write(path, "cart/broken.txt", "x\n")
+            else:
+                write(path, "cart/limit.txt", before["limit"])
+                os.remove(os.path.join(path, "cart/broken.txt"))
+        still = lambda prompt: clean_review(prompt, answers=[  # noqa: E731
+            {"number": 1, "still_open": True, "reason": "the limit is still not checked"}])
+        try:
+            self.play(reviewer([LIMIT], still), [("findings", 1)], build=build)
+        except Exception:  # the question findings comes again: the scenario ends there
+            pass
+        self.assertEqual(len(prompts), 2)
+        question = " ".join(self.questions()[-1].split())
+        self.assertIn("Repair 1 went back and forth: its second attempt put back cart/broken.txt, cart/limit.txt as "
+                      "it was before the repair.", question)
+        self.assertNotIn("the commit of repair 1 failed", question)
+        self.assertNotIn("fix(", self.log()[0])  # the repair undid itself: no commit of it is left
+        self.assertNotIn("Repair these findings", self.questions()[-1].split("\n")[0])
 
     def test_build_check_after_repair(self):
         build = builder(repairs=[[("cart/limit.txt", "10, for each user\n"), ("tests/acceptance/ac01.sh", "false\n")]])

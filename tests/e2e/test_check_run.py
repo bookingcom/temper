@@ -50,8 +50,12 @@ class Check(object):
         for part in (" Stage 5 of 6      the CLI, no model      ",
                      " Ran       test: %s, exit 0, " % command,
                      " Checks    [pass] the tests of your project pass (test)\n"
-                     "           [not measured] coverage, lint, security: not set in\n"
-                     "             .claude/temper.config.yaml (check.commands)\n",
+                     "           [pass] each file that the run changed is in a commit\n"
+                     "           [pass] no test of the project was deleted or lost a test\n"
+                     "           [not measured] coverage, lint, security: not run, because\n"
+                     "             .claude/temper.config.yaml has no such command\n"
+                     "             (check.commands)\n",
+                     " To set    Temper did not run coverage, lint, security:",
                      " Baseline  your project's tests passed before any change"):
             self.assertIn(part, box)
         self.assertTrue(all(len(line) <= 74 for line in box.splitlines()), box)
@@ -103,7 +107,7 @@ class Check(object):
         self.assertIn("#1 [check] the command lint failed (test -f cart/lint.txt, exit 1): repaired in repair 1 ",
                       " ".join(self.box(t).split()))
         self.assertIn("[pass] the lint command passes (lint)\n", self.box(t))
-        self.assertTrue(git_log(self.path)[0].startswith("fix(%s): repair 1: 1 finding" % SLUG), git_log(self.path))
+        self.assertTrue(git_log(self.path)[0].startswith("fix(%s): 1 finding" % SLUG), git_log(self.path))
         self.assertEqual([r["exit"] for r in self.ledger() if r["kind"] == "check" and r["id"] == "lint"], [1, 0])
 
 

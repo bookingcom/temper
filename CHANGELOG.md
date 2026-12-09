@@ -2,9 +2,7 @@
 
 ## Unreleased
 
-- The release job updates a release that exists for the tag, in the place of a failure.
-
-## 0.1.0 (2026-12-08)
+## 0.1.0 (2026-12-09)
 
 The first release of Temper, a plugin for Claude Code. Agents write the intent, the plan, the tests and the
 code. A script runs each test, records it, and decides each check and each next step.
@@ -28,4 +26,30 @@ code. A script runs each test, records it, and decides each check and each next 
 - `tests/run.py` prints its progress every 50 tests.
 - Finish makes no commit of its own: git ignores all of `.temper/`, so no file of Temper goes into a pull request.
 - The README plays the two videos on github.com; the page has one title.
+- The release job updates a release that exists for the tag, in the place of a failure.
+- Lessons of a first real run, all in this release:
+  - Each file of the run must be in a commit. A new file of the acceptance agent goes in the list `support` of
+    its test, and goes into the commit of that test. Build asks about a file that no group holds, and Check
+    fails when a file of the run is in no commit.
+  - Stacked parts: a repair goes into the part of the group that owns its file, and each part is built alone in
+    a clean worktree before the push.
+  - The draft request gets its text as its description: with `gh` for a GitHub origin, else with `glab`, when
+    the program is installed. Temper reads the description back and says "verified" only when it is the text
+    of the file. Else the text stays in a file to copy.
+  - Decision records: Temper finds the decision folders of the project. The intent names each record that
+    touches the change, the plan has a task for each new record, and the review says if the change obeys each
+    one. The `architecture` pack is on by default.
+  - Check fails when the run deleted a test of the project, or a test file has fewer tests, more skipped
+    tests or fewer assertions, unless a task of the plan removes it.
+  - A blocking question with the answer "Not known yet" is a fail that you accepted, not a pass.
+  - A plan source that is "missing" or "unconfirmed" goes back to the plan agent.
+  - `init` writes the check commands that it finds in the build files (Maven, Gradle, npm, Python, Go, a
+    Makefile). A command that is not set is "not measured", and the summaries say how to set it. Coverage
+    comes from the output, or from a JaCoCo, Cobertura, lcov or Istanbul report.
+  - The review agent runs on Opus. It reads each changed file whole and the
+    callers of the change.
+  - A repair that undoes its own first attempt stops, and Repair is not offered again for its findings. The
+    second attempt of a repair amends its commit. A repair commit says what it fixed, with no words of Temper.
+  - report.md has a section Loops, and a test pins the limit of each loop.
+  - Each row of the ledger names its run. A baseline that passed keeps no failing lines.
 - Tested with Python, Maven and Gradle projects. It needs `python3` 3.9 or later and `git`, on macOS or Linux.

@@ -11,7 +11,7 @@ later and `git`, on macOS or Linux. Start: `/temper:temper "<feature>"`, `/tempe
 
 | Part | It reads | It does |
 |---|---|---|
-| The CLI, `scripts/temper.py` | The files of `.temper/`, the config `.claude/temper.config.yaml`, git | Decides each step, check and question. Writes only in `.temper/`, the commit gate and, with `init`, the config template. Makes the branch and the commits after your approval. No network call |
+| The CLI, `scripts/temper.py` | The files of `.temper/`, the config `.claude/temper.config.yaml`, git | Decides each step, check and question. Writes only in `.temper/`, the commit gate and, with `init`, the config template. Makes the branch and the commits after your approval. No network call, except the push and `gh` or `glab` (below) |
 | The write hold, `scripts/guard_hold.py` (hook on `Write`, `Edit`, `MultiEdit`, `NotebookEdit`, `AskUserQuestion`) | The tool input, `.temper/state.json`, `.temper/ask.json` | One answer, "deny": a write to a project file outside `.temper/` before your approval, or a question whose words are not those of the CLI |
 | The show text, `scripts/show_text.py` (hook on `MessageDisplay`) | The new lines on the screen, `.temper/show.txt`, `.temper/lock`, `.temper/ask.json` | On your screen only: the text of Temper in place of a line `[temper show]`, and during a run, other text of the model in italics after `Claude:`. Changes no file, denies nothing |
 | The commit gate, a git `pre-commit` hook in `.git/temper-hooks/` | `.temper/state.json`, `.temper/gates.json` | One answer, "refuse": a commit on the branch of a run while a check failed that you did not accept. The commits of the CLI go through (`TEMPER_COMMIT`) |
@@ -25,7 +25,11 @@ Each hook says nothing on an error, with no active run, and in each other case.
 - `git`: to find the root and the branch, to make the branch and the commits. Only `git fetch origin` (after your
   approval with a new branch) and `git push -u origin <branch>` (after "Finish and push") use the network. The
   push asks the server to open the request as a draft (`-o merge_request.create -o merge_request.draft ...`); a
-  server that does not support push options gets the same push with none.
+  server that does not support push options gets the same push with none. With stacked parts, the CLI first
+  builds each part alone in a temporary `git worktree`, and puts each repair into the part of its group.
+- `gh` (a GitHub origin) or `glab` (any other origin with `glab` logged in), only when installed and logged in:
+  after the push, to open the draft or to write its description from `merge-request.md`. Else Temper prints the
+  text to copy.
 - The test command of your project: `check.commands.test`, else the first that fits the root (`npm test`,
   `mvn -q test`, `./gradlew test` or `gradle test`, `python3 -m pytest -q`, `make test`). It runs one time at
   the start (the baseline, in the background), for each test of a task, and at Check. With it, the other commands
@@ -33,7 +37,7 @@ Each hook says nothing on an error, with no active run, and in each other case.
 
 **The agents.** Each agent file names its model, and the CLI reads it from there: `agents/intent.md`
 (`sonnet`), `agents/plan.md` (`opus`), `agents/acceptance.md` (`sonnet`), `agents/build.md` (`sonnet`),
-`agents/review.md` (`sonnet`), `agents/rca.md` (`opus`) and `agents/fix.md` (`sonnet`).
+`agents/review.md` (`opus`), `agents/rca.md` (`opus`) and `agents/fix.md` (`sonnet`).
 
 - Before your approval: intent writes only `intent.md`, plan only `plan.md`, rca only `rca.md`.
 - After it: acceptance writes new test files from the intent only; build and fix write the test and the code of
@@ -45,7 +49,8 @@ each repair or change (`fix(<slug>): ...`). With a ticket key in the request, th
 of the slug. No file of `.temper/` is committed: git ignores the whole folder. Your own git hooks run on each one.
 
 **The skills and the packs.** `skills/grill-me` and `skills/teach-me` are talks with you behind "More"; they
-change no file. `packs/*.md` are rules that the agents read: `tdd` and `security` (on by default), `quality`,
+change no file. `packs/*.md` are rules that the agents read: `tdd`, `security` and `architecture` (on by default; `architecture` makes
+the agents read the decision records of the project), `quality`,
 `git`, `api-design`, `performance` and `architecture`.
 
 **Limits.** Temper is not a sandbox. A shell command can still write a file. A model can set `TEMPER_COMMIT`.

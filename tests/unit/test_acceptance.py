@@ -99,8 +99,33 @@ class Form(unittest.TestCase):
 
     def test_each_criterion_with_a_test_validation_is_named_by_a_file(self):
         only = [dict(TESTS[0])]
-        self.assertEqual(self.problems(only, self.recorded(only)),
-                         ["AC-02 (integration test) has no acceptance test in the manifest"])
+        self.assertIn("AC-02 (integration test) has no acceptance test in the manifest",
+                      self.problems(only, self.recorded(only)))
+
+    def test_a_new_file_that_no_test_names_is_refused(self):
+        """A real run (2026-12-08): a shared test base that was in no list went into no commit, so part 1 of the
+        push did not build."""
+        self.p.write("tests/acceptance/Base.sh", "true\n")
+        self.assertIn("you made files that are in no test of the manifest: tests/acceptance/Base.sh. Name each "
+                      "helper file in the list support of the test that needs it, or remove it: a file that no list "
+                      "names goes into no commit, and the commit of the group does not build without it",
+                      self.problems())
+
+    def test_a_support_file_in_the_manifest_is_taken(self):
+        self.p.write("tests/acceptance/Base.sh", "true\n")
+        tests = [dict(TESTS[0], support=["tests/acceptance/Base.sh"]), TESTS[1]]
+        recorded = [dict(r, support_digests={"tests/acceptance/Base.sh": acceptance.digest(
+            self.p.file("tests/acceptance/Base.sh"))} if r["path"] == TESTS[0]["path"] else {})
+            for r in self.recorded(tests)]
+        self.assertEqual(self.problems(tests, recorded), [])
+        self.p.write("tests/acceptance/Base.sh", "false\n")
+        self.assertIn("the support file tests/acceptance/Base.sh changed after the recorded run of "
+                      "tests/acceptance/ac01.sh: run acceptance record", self.problems(tests, recorded))
+
+    def test_a_support_file_must_be_new(self):
+        tests = [dict(TESTS[0], support=["README.md"]), TESTS[1]]
+        self.assertIn("the support file README.md was there before you started: write new files only",
+                      self.problems(tests, self.recorded(tests)))
 
     def test_each_file_is_new(self):
         tests = TESTS + [{"path": "README.md", "criteria": ["AC-01"], "command": "true"}]
@@ -135,6 +160,25 @@ class Places(unittest.TestCase):
         self.assertEqual(self.entry["where"], "project")
         with open(self.p.file(TESTS[0]["path"])) as f:
             self.assertEqual(f.read(), "exit 1\n")
+
+    def test_a_support_file_moves_with_its_test_and_keeps_its_digest(self):
+        self.p.write("tests/acceptance/Base.sh", "true\n")
+        entry = dict(self.entry, support=["tests/acceptance/Base.sh"],
+                     support_digests={"tests/acceptance/Base.sh": acceptance.digest(self.p.file("tests/acceptance/Base.sh"))})
+        acceptance.hide(self.p.path, entry)
+        self.assertFalse(os.path.exists(self.p.file("tests/acceptance/Base.sh")))
+        self.assertTrue(acceptance.unchanged(self.p.path, entry))
+        acceptance.bring_back(self.p.path, entry)
+        self.assertTrue(os.path.exists(self.p.file("tests/acceptance/Base.sh")))
+        self.p.write("tests/acceptance/Base.sh", "false\n")
+        self.assertFalse(acceptance.unchanged(self.p.path, entry))
+
+    def test_a_manifest_with_support(self):
+        self.p.write(acceptance.MANIFEST, json.dumps({"tests": [dict(TESTS[0], support=["t/Base.sh", "../x"])]}))
+        tests, reasons = acceptance.read_manifest(self.p.path)
+        self.assertEqual(tests, [])
+        self.assertEqual(reasons, ["the support file '../x' of test 1 is not a path inside the project, outside "
+                                   ".temper/"])
 
     def test_a_changed_file_is_not_unchanged(self):
         self.p.write(TESTS[0]["path"], "exit 0\n")

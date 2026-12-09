@@ -143,7 +143,7 @@ class Fix(object):
         self.assertIn(" Stage 2 of 5      agent: fix (sonnet)", fix)
         self.assertIn("[pass] each task has a red run then a green run", fix)
         self.assertIn(" Test      test -s cart/fixed.txt: failed before the fix, then passed", fix)
-        self.assertIn(" Stage 3 of 5      agent: review (sonnet)", self.box(t, "Review"))
+        self.assertIn(" Stage 3 of 5      agent: review (opus)", self.box(t, "Review"))
         self.assertIn(" Stage 4 of 5      the CLI, no model", self.box(t, "Check"))
         self.assertIn(" Stage 5 of 5      the CLI, no model", self.box(t, "Finish"))
         self.assertEqual(git_log(self.path), ["fix(%s): %s" % (SLUG, TITLE)] + self.log)
