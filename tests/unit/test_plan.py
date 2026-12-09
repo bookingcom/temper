@@ -84,13 +84,22 @@ class Parse(unittest.TestCase):
         no_scenarios = PLAN.split("## Scenarios")[0]
         self.assertIn("plan.md has no section: Scenarios", plan.form_problems(no_scenarios))
 
-    def test_missing_sources(self):
-        self.assertEqual(plan.missing(PLAN), [])
-        text = PLAN + ("- missing: the ticket CART-12 (no access) - needed for: the error text that support "
-                       "wants\n")
-        self.assertEqual(plan.missing(text), ["the ticket CART-12 (no access) (needed for: the error text that "
-                                              "support wants)"])
-        self.assertEqual(plan.missing(PLAN + "- missing: the spec of codes\n"), ["the spec of codes"])
+    def test_a_source_that_is_not_confirmed_is_refused(self):
+        """A real run (2026-12-08): the plan listed a field of an outside API as missing, and the code used a guess."""
+        found = plan.parse(PLAN)
+        self.assertEqual(plan.text_problems(PLAN, found, [], ["docs/decisions"]), [])
+        text = PLAN + "- missing: the shape of the rates field - needed for: the cap\n"
+        self.assertEqual([r for r, _ in plan.text_problems(text, found, [], ["docs/decisions"])], [plan.ROW_SOURCES])
+        self.assertEqual(plan.text_rows(plan.text_problems(text, found, [], ["docs/decisions"])),
+                         [("fail", plan.ROW_SOURCES), ("pass", plan.ROW_RECORDS)])
+
+    def test_a_new_decision_record_needs_a_file_in_a_decision_folder(self):
+        found = plan.parse(PLAN)
+        problems = plan.text_problems(PLAN, found, ["Base the credit on the the payment service amount"], ["docs/decisions"])
+        self.assertEqual([r for r, _ in problems], [plan.ROW_RECORDS])
+        found["groups"][0]["files"].append("docs/decisions/0020-base-the-credit.md")
+        self.assertEqual(plan.text_problems(PLAN, found, ["Base the credit on the the payment service amount"],
+                                            ["docs/decisions"]), [])
 
 
 class PlanChecks(unittest.TestCase):

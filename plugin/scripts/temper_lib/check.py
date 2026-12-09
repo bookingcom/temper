@@ -3,14 +3,20 @@
 Each command of check.commands that is set runs one time. The command `test` is the test command of the run
 . A failed command is a finding with the source `check`: the question findings asks about it.
 """
-from temper_lib import baseline, config, gates, ledger, repo, review, store, terminal
+import os
+import time
+
+from temper_lib import baseline, build, config, detect, gates, ledger, plan, repo, review, store, terminal, testguard
 
 NAMES = ("test", "coverage", "lint", "security")
+GUARDS = ("committed", "tests")  # the CLI judges them, with no command of the project
 ROW = {"test": "the tests of your project pass (test)",
        "coverage": "coverage is not below the baseline (coverage)",
        "lint": "the lint command passes (lint)",
-       "security": "the security command passes (security)"}
-ROWS = tuple(ROW[n] for n in NAMES)
+       "security": "the security command passes (security)",
+       "committed": "each file that the run changed is in a commit",
+       "tests": "no test of the project was deleted or lost a test"}
+ROWS = tuple(ROW[n] for n in NAMES + GUARDS)
 
 
 def commands(root, state):
@@ -19,8 +25,9 @@ def commands(root, state):
     return [(n, state.get("test_command") if n == "test" else found.get(n)) for n in NAMES]
 
 
-def judge(name, command, code, output, record):
-    """(result, detail) of one command. record: the baseline. A failed command has its claim as the detail."""
+def judge(name, command, code, output, record, number=None):
+    """(result, detail) of one command. record: the baseline. A failed command has its claim as the detail.
+    number: the coverage that a report file of the coverage command gives, when its output has none."""
     if not command:
         return "not measured", "not set"
     if name == "test" and baseline.counts_as_none(record):
@@ -38,7 +45,8 @@ def judge(name, command, code, output, record):
         return "fail", failed
     if name != "coverage":
         return "pass", "exit 0"
-    number, base = baseline.coverage_number(output), (record or {}).get("coverage")
+    number = baseline.coverage_number(output) if baseline.coverage_number(output) is not None else number
+    base = (record or {}).get("coverage")
     if number is None or base is None:
         return "not measured", "no coverage number" if number is None else "the baseline has no coverage number"
     if number < base:
@@ -52,22 +60,63 @@ def _add(state, name, claim):
                               "status": "open", "reason": None, "source": "check", "check": name, "row": ROW[name]})
 
 
+def left_over(root, state):
+    """The paths that the run changed or made and that no commit holds: a test that passes with them in the work
+    tree does not prove the commits. A path that was changed before the run started is not counted."""
+    before = state.get("start_dirty") or {}
+    return sorted(p for p, d in repo.dirty(root).items()
+                  if (p not in before or before[p] != d) and not repo.is_output(p))
+
+
+def removes(root, state):
+    """The files that the plan removes on purpose (its lines `- Removes:`)."""
+    text = build._read(os.path.join(store.spec_dir(root, state["slug"]), "plan.md"))
+    return plan.removed(plan.parse(text)) if text and state.get("route") == "full" else []
+
+
+def guards(root, state):
+    """The rows that the CLI judges with git only: the commits hold the change, and no test was lost. A state
+    with no record of the work tree at its start (a run of an earlier version) has no row committed."""
+    out = []
+    if "start_dirty" in state:
+        left = left_over(root, state)
+        out.append({"name": "committed", "command": None, "guard": True, "exit": None, "seconds": None,
+                    "reused": None, "result": "fail" if left else "pass",
+                    "detail": ("the run changed these files and no commit holds them: %s. Each part of the push "
+                               "holds only its commits, so it does not build without them. Commit them in the "
+                               "group that needs them, or remove them" % ", ".join(left)) if left else
+                    "the work tree has no change of the run that is not in a commit"})
+    if state.get("base"):
+        lost = testguard.lost(root, state["base"], "HEAD", removes(root, state))
+        out.append({"name": "tests", "command": None, "guard": True, "exit": None, "seconds": None, "reused": None,
+                    "result": "fail" if lost else "pass",
+                    "detail": ("a test of the project is gone: %s. A test can pin a decision record; put it back, "
+                               "or change only its expected value when the behaviour changes on purpose"
+                               % "; ".join(lost)) if lost else "each test file of the project has its tests"})
+    return out
+
+
 def run(root, state, record):
     """Run each command, record the rows, and keep a finding for each failed command."""
     results, green = [], state.get("green_test")
     head = repo.head_commit(root) if green else None
+    clean = "start_dirty" not in state or not left_over(root, state)  # a pass on a work tree with files that no commit holds proves nothing
     for name, command in commands(root, state):
-        code, seconds, output, reused = None, None, "", None
-        if name == "test" and command and green and green["commit"] == head:  # passed on this commit
+        code, seconds, output, reused, number = None, None, "", None, None
+        if name == "test" and command and green and green["commit"] == head and clean:  # passed on this commit
             code, seconds, reused = green["exit"], green["seconds"], green["after"]
         elif command and not (name == "test" and baseline.counts_as_none(record)):
+            since = time.time()
             done, output = ledger.run(root, "check", name, command)
             code, seconds = done["exit"], done["seconds"]
-        result, detail = judge(name, command, code, output, record)
+            if name == "coverage":
+                number = detect.report_coverage(root, since)
+        result, detail = judge(name, command, code, output, record, number)
         if reused:
             result, detail = "pass", "exit 0" if code == 0 else "each failing line was a failing line of the baseline"
         results.append({"name": name, "command": command, "exit": code, "seconds": seconds, "result": result,
                         "detail": detail, "reused": reused})
+    results += guards(root, state)
     state["check_results"] = results
     mine = [f for f in state["findings"] if f["source"] == "check"]
     for r in results:
@@ -86,6 +135,11 @@ def run(root, state, record):
         if f["source"] == "check" and f["status"] == "accepted":
             gates.accept(root, "check", f["row"])
     return results
+
+
+def unset_names(state):
+    """The names of the commands that did not run because the config does not set them."""
+    return [r["name"] for r in state.get("check_results") or [] if not r["command"] and not r.get("guard")]
 
 
 def open_findings(state):
@@ -110,6 +164,9 @@ def summary(root, state):
     accepted = set(r["check"] for r in gates.rows(root) if r["stage"] == "check" and r["accepted"])
     rows, ran = [], []
     for r in results:
+        if r.get("guard"):
+            rows.append((r["result"], ROW[r["name"]] + (" (accepted by you)" if ROW[r["name"]] in accepted else "")))
+            continue
         if not r["command"]:
             continue
         note = "" if r["result"] != "not measured" else ": " + r["detail"]
@@ -119,11 +176,14 @@ def summary(root, state):
             again = " (after %s, on this commit: not run again)" % r["reused"] if r.get("reused") else ""
             ran.append("%s: %s, exit %s, %s%s%s" % (r["name"], r["command"], r["exit"],
                                                     terminal.duration(r["seconds"]), extra, again))
-    unset = [r["name"] for r in results if not r["command"]]
+    unset = unset_names(state)
     if unset:
-        rows.append(("not measured", "%s: not set in .claude/temper.config.yaml (check.commands)" % ", ".join(unset)))
+        rows.append(("not measured", "%s: not run, because .claude/temper.config.yaml has no such command "
+                     "(check.commands)" % ", ".join(unset)))
     made = [p for line in ran for p in terminal.wrap(line, 2)] or ["no command ran"]
     details = []
+    if unset:
+        details.append(("To set", [p for line in detect.how_to_set(root, unset) for p in terminal.wrap(line, 2)]))
     found = [f for f in state["findings"] if f["source"] == "check"]
     if found:
         details.append(("Findings", [p for f in found for p in terminal.wrap("#%d [check] %s: %s" % (

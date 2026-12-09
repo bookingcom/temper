@@ -1,0 +1,56 @@
+"""The limits of each loop of a run. A change that raises one fails here, on purpose.
+
+- An agent whose document fails a check starts one more time with the reasons; then the person gets agent-failed.
+- A failed task or group gets one repair by rule; then the person gets build-failed.
+- A repair whose tests fail gets one more start by rule; then the findings question.
+- A finding that 2 repairs left open is not offered for Repair again; nor one whose repair went back and forth.
+- A move back to an earlier stage (Change the plan, Change at approval 3) comes only from an answer of the person.
+"""
+import os
+import sys
+import unittest
+
+from clihelp import ROOT
+
+sys.path.insert(0, os.path.join(ROOT, "plugin", "scripts"))
+from temper_lib import flow, review  # noqa: E402
+
+
+class Limits(unittest.TestCase):
+    def test_an_agent_starts_at_most_two_times_before_a_question(self):
+        state = {"stage": "plan", "step": "plan-checks"}
+        flow._failed(state, ["a source is not confirmed"])
+        self.assertEqual(state["step"], "plan-agent")
+        flow._failed(state, ["a source is not confirmed"])
+        self.assertEqual(state["step"], "agent-failed")
+        self.assertEqual(state["loops"], {"plan": 2})
+
+    def test_a_finding_gets_at_most_two_repairs(self):
+        self.assertEqual(review.TRIES, 2)
+        state = {"findings": [], "review_repairs": [{"n": 1, "for": [1]}, {"n": 2, "for": [1]}]}
+        f = {"number": 1, "status": "open", "source": "review", "file": "a.py", "level": "high"}
+        state["findings"].append(f)
+        self.assertEqual(review.repairable(state, [f]), [])
+        self.assertEqual(review.repairable(dict(state, review_repairs=[{"n": 1, "for": [1]}]), [dict(f, stuck=True)]),
+                         [])
+
+    def test_only_an_answer_moves_a_run_back_to_an_earlier_stage(self):
+        """Each assignment of an earlier stage in the code is in a function that handles an answer."""
+        import ast
+        allowed = {"replan", "change", "_choose", "_answer_interrupt", "begin", "choose", "make_plan"}
+        for name in ("build.py", "review.py", "finish.py", "check.py", "flow.py", "lite.py", "fix.py"):
+            path = os.path.join(ROOT, "plugin", "scripts", "temper_lib", name)
+            with open(path, encoding="utf-8") as f:
+                tree = ast.parse(f.read())
+            for fn in [n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef)]:
+                for node in ast.walk(fn):
+                    if isinstance(node, ast.Dict) and any(isinstance(k, ast.Constant) and k.value == "stage"
+                                                          for k in node.keys):
+                        value = node.values[[getattr(k, "value", None) for k in node.keys].index("stage")]
+                        if isinstance(value, ast.Constant) and value.value in ("intent", "plan"):
+                            self.assertIn(fn.name, allowed, "%s: %s moves the run back to %s" % (
+                                name, fn.name, value.value))
+
+
+if __name__ == "__main__":
+    unittest.main()

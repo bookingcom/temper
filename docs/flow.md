@@ -27,26 +27,42 @@ change. A hook denies each other write. This approval "lifts the hold".
 - **Intent.** The intent agent reads the code and writes `intent.md`: a summary for a reader who is not in the
   run (what, who, why, how, done when), the problem, the users, the entry points (the functions or commands
   that a caller uses; the plan and the acceptance tests use them), the acceptance criteria (`AC-01` ...), the
-  scope, the outcome after the release, and the sources. An open question is blocking or deferred. The blocking
+  scope, the constraints (network access, config, performance, log fields, rollout), the decision records
+  that touch the change, the outcome after the release, and the sources. An outside contract with no source is
+  a blocking question. An open question is blocking or deferred. The blocking
   questions (at most four) come together, as tabs of one question `intent-question`; a deferred one stays in the
   document, with when it is needed. Then the agent makes the document follow your answers. The CLI writes the
-  author and the date, and sets the status `accepted` at your approval.
+  author and the date, and sets the status `accepted` at your approval. The answer "Not known yet" to a
+  blocking question shows as a failed check that you accepted, and the report and the request list it to confirm
+  before the merge.
 - **Plan.** The plan agent writes `plan.md`: groups of tasks, each group with its files and its check
-  command, each task with its test command, and a scenario for each criterion. The CLI draws the flow of the
-  plan in the summary.
+  command, each task with its test command, and a scenario for each criterion. Each existing test that the
+  change breaks is a file of a group. Each new decision of the intent gets a task that writes a decision record.
+  The CLI refuses a source marked missing or unconfirmed. The CLI draws the flow of the plan in the summary.
 - **Build.** The acceptance agent writes the acceptance tests from the intent only, in new files. Then the
   build agent starts one time for each task: it writes the test (`task red`: it must fail), then the code
   (`task green`: it must pass). At the end of each group, the CLI runs the check of the group and the due
-  acceptance tests, then makes one commit.
-- **Review.** A different agent reads the change, against the intent and the plan, and against defects. Its
-  findings have a level: `critical`, `high`, `medium` or `low`.
+  acceptance tests, then makes one commit. Each new helper file of the acceptance tests is in the manifest, and
+  goes into the commit with its test. A file that the run made and that is in no group asks `file-no-group`.
+- **Review.** A different agent reads each changed file whole, its callers, and the decision records that the
+  intent names, against the intent, the plan and defects. Its findings have a level: `critical`, `high`,
+  `medium` or `low`.
 - **Check.** The CLI runs each command of `check.commands`: `test`, `coverage`, `lint`, `security`. A command
-  passes when it exits 0. Coverage passes when it is not below the baseline.
+  passes when it exits 0. Coverage passes when it is not below the baseline. Two more rows: each file that the
+  run made is in a commit, and no test of the project was deleted, lost a test, skips more tests or has fewer
+  assertions (a task with `Removes:` can delete one). git and a count decide these rows, with no model. A command that is not set is not measured: the summary and `report.md` say that it did not run,
+  and give the line to add to `.claude/temper.config.yaml`.
 - **Finish.** The CLI writes `report.md`: each criterion, each check, each finding, each repair, each answer
-  of yours, the commits and the times. Finish makes no commit: the documents of the run stay in `.temper/`, which git
+  of yours, the commits, the times, and the loops: each start of an agent again after a failed check, each
+  repair and each move back to an earlier stage. Finish makes no commit: the documents of the run stay in `.temper/`, which git
   ignores.
   "Finish and push" pushes the branch and asks the server to open the request as a draft. A server that
   supports push options for requests opens it; with any other server, open it yourself as a draft from the link.
+  When `gh` (a GitHub origin) or `glab` is installed and logged in, Temper opens the draft or writes its
+  description from `merge-request.md`: the criteria, the items to confirm, the open findings and the checks that
+  did not run. Then Temper reads the description back, and the summary says "description verified" only when
+  it is the text of the file. With no program, or an origin that is a folder, it prints the text to copy. With "One branch for each group", Temper first rebuilds the
+  parts so that each repair goes into the part of its group, and builds each part alone before the push.
 
 ## The lite route
 
@@ -93,8 +109,9 @@ counts as "Change", and text that starts with "Share it" shares the document.
 - **The file rule.** A builder changes only the files of its group. A file of a different group is put back,
   and the task runs one more time. A file that is in no group asks `file-no-group`.
 - **A finding that blocks** (a level of `review.block-on`) asks `findings` first. A repair is one start of the
-  build agent, then one commit `fix(<slug>): repair <n>: <the first finding>`. Then the checks of Build, Review
-  and Check run again.
+  build agent, then one commit `fix(<slug>): <the first finding>`. Then the checks of Build, Review and Check
+  run again. When a repair puts a file back as it was before an earlier repair, the repairs go back and forth:
+  Temper stops the repairs of that finding and asks you.
 - **Stop** saves the run. `/temper:temper` with no text continues at the same question.
 
 ## The files of a run

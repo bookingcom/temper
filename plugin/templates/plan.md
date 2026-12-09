@@ -48,4 +48,3 @@
 
 ## Sources
 - <a folder, a document or a ticket that you used>: <what you used it for>
-- missing: <a source that the plan needs and that you could not find or read> - needed for: <why>

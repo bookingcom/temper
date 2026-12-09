@@ -9,6 +9,9 @@ ROW_CRITERIA = "each criterion has a scenario and a group"
 ROW_FILES = "each file is in one group"
 ROW_CHECK = "each group has a check command"
 ROWS = (ROW_TASKS, ROW_CRITERIA, ROW_FILES, ROW_CHECK)
+ROW_SOURCES = "each source of the plan is confirmed"
+ROW_RECORDS = "each new decision record of the intent has a task"
+UNCONFIRMED = re.compile(r"\b(missing|unconfirmed|not confirmed)\b", re.I)
 SECTIONS = ("Request", "Groups", "Scenarios")
 OPTIONAL = ("Design", "Other repositories", "Sources")
 BY_HAND = "by hand"
@@ -192,14 +195,26 @@ def rows(found, criteria, entries=()):
     return [("fail" if row in failed else "pass", row) for row in ROWS]
 
 
-def missing(text):
-    """The lines `- missing: <what> - needed for: <why>` of Sources, as `<what> (needed for: <why>)`."""
+def text_problems(text, found, new_records, folders):
+    """The failed rows of the text of the plan: a source that is not confirmed (code built on a guess about a
+    contract), and a new decision record of the intent with no task that writes it in a decision folder."""
     out = []
     for line in section(text or "", "Sources") or []:
-        match = re.match(r"^-\s+missing:\s*(.*?)(?:\s+-\s+needed for:\s*(.*))?$", line.strip(), re.I)
-        if match:
-            out.append(match.group(1).strip() + (" (needed for: %s)" % match.group(2).strip() if match.group(2) else ""))
+        if line.strip() and UNCONFIRMED.search(line):
+            out.append((ROW_SOURCES, "Sources has a source that is not confirmed: \"%s\". Code may not rest on a "
+                        "guess about a contract: give its source (a file, a link, a sample), or take it out of the plan "
+                        "and ask the person to answer it in the intent" % line.strip().lstrip("-* ")))
+    places = [f for f in files(found) if any(f.startswith(d + "/") for d in folders)]
+    if len(places) < len(new_records):
+        out.append((ROW_RECORDS, "the intent asks for %d new decision record(s) (%s), and the groups have %d file(s) "
+                    "in a decision folder (%s)" % (len(new_records), "; ".join(new_records), len(places),
+                                                  ", ".join(folders))))
     return out
+
+
+def text_rows(problems_found):
+    failed = {row for row, _ in problems_found}
+    return [("fail" if row in failed else "pass", row) for row in (ROW_SOURCES, ROW_RECORDS)]
 
 
 def completes(found):

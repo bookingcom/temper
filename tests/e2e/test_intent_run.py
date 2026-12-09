@@ -1,6 +1,7 @@
 """Scenarios of the Intent stage, in each of the three samples."""
 import json
 import os
+import subprocess
 import unittest
 
 from conversation import SAMPLES, file_in_prompt, make_sample, play, remove
@@ -97,6 +98,9 @@ class Intent(object):
             state = json.load(f)
         self.assertEqual(state["confirm"], [{"question": "Who is a customer who comes back often?",
                                              "took": "A customer with 3 orders or more"}])
+        with open(os.path.join(self.path, ".temper", "gates.json"), encoding="utf-8") as f:
+            rows = [r for r in json.load(f)["rows"] if r["check"] == "no blocking question is left"]
+        self.assertEqual([(r["result"], r["accepted"]) for r in rows], [("fail", True)])  # a guess, not a pass
 
     def test_a_typed_answer_in_a_tab_is_the_answer(self):
         fixtures, _ = series(with_questions, keep)
@@ -150,6 +154,24 @@ class Intent(object):
         self.assertEqual([e for e in t if e[0] == "agent" and e[1] == "intent"], [("agent", "intent"), ("agent", "intent")])
         self.assertIn("AC-02 has no validation tag after [required] or [optional]", prompts[1])
         self.assertEqual(t[-1], ("done",))
+
+    def test_a_missing_section_decision_records_asks_after_two_starts(self):
+        """The loop is bounded: an intent with no section Decision records, in a project with records, starts the
+        agent one more time with the reason, then the person gets agent-failed. No third start."""
+        os.makedirs(os.path.join(self.path, "docs", "decisions"))
+        with open(os.path.join(self.path, "docs", "decisions", "0001-read-the-fee-from-the-order.md"), "w") as f:
+            f.write("# 1. Read the fee from the order\n")
+        subprocess.run(["git", "-C", self.path, "add", "-A"], check=True)
+        subprocess.run(["git", "-C", self.path, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit",
+                        "-q", "-m", "a decision record"], check=True)
+        fixtures, prompts = series(good, good)
+        t = play(self.path, fixtures, [("agent-failed", 2)], request=REQUEST)
+        self.assertEqual(len(prompts), 2)
+        self.assertIn("The decision records of the project: docs/decisions/0001-read-the-fee-from-the-order.md.",
+                      prompts[0])
+        self.assertIn("Constraints, Decision records, Assumptions", prompts[0])
+        self.assertIn("so intent.md needs the section Decision records", prompts[1])
+        self.assertIn(("ask", "agent-failed", ["Try again", "Stop"]), t)
 
     def test_no_approval_for_a_failing_document(self):
         fixtures, _ = series(no_validation, no_validation)

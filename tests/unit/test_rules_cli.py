@@ -66,7 +66,11 @@ class Rules(unittest.TestCase):
         self.assertEqual(callers(trees["temper_lib/finish.py"], "push"), {"_push_draft"})  # only from _push
         named = lambda tree, name: {n.name for n in ast.walk(tree) if isinstance(n, ast.FunctionDef) and any(  # noqa
             isinstance(c, ast.Call) and getattr(c.func, "id", None) == name for c in ast.walk(n))}
-        self.assertEqual(named(trees["temper_lib/finish.py"], "_push"), {"finish_step", "push_step"})
+        self.assertEqual(named(trees["temper_lib/finish.py"], "_push"), {"push_now"})  # the step push-now
+        self.assertEqual(named(trees["temper_lib/finish.py"], "_prepare"), {"finish_step", "push_step"})
+        steps = {n.name for n in ast.walk(trees["temper_lib/finish.py"]) if isinstance(n, ast.FunctionDef)
+                 and any(isinstance(c, ast.Constant) and c.value == "push-now" for c in ast.walk(n))}
+        self.assertEqual(steps, {"_prepare", "part_build_step"})  # both start only from _prepare
         self.assertEqual(callers(trees["temper_lib/flow.py"], "new_branch"), {"_approve_plan"})
         self.assertEqual(callers(trees["temper_lib/flow.py"], "_approve_plan"), set())
         chooser = [n for n in ast.walk(trees["temper_lib/flow.py"])

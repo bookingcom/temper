@@ -1,0 +1,130 @@
+"""host.py: the draft request gets its text as its description, with gh or glab when the person has them."""
+import os
+import stat
+import subprocess
+import sys
+import tempfile
+import unittest
+
+from clihelp import ROOT, Project
+
+sys.path.insert(0, os.path.join(ROOT, "plugin", "scripts"))
+from temper_lib import host  # noqa: E402
+
+FAKE = """#!/usr/bin/env python3
+import json, sys
+args = sys.argv[1:]
+with open(%(log)r, "a") as f:
+    f.write(" ".join(args) + "\\n")
+store = %(log)r + ".body"
+def keep(flag):
+    if flag in args:
+        with open(store, "w") as f:
+            f.write(%(change)s(args[args.index(flag) + 1]))
+if args[:2] == ["pr", "view"] and "body" in args:
+    print(open(store).read())
+elif args[:2] == ["pr", "view"]:
+    %(view)s
+elif args[:2] == ["mr", "view"]:
+    print(json.dumps({"description": open(store).read()}))
+elif args[:2] in (["pr", "create"], ["pr", "edit"]):
+    keep("--body")
+    if args[1] == "create":
+        print("https://github.example/o/r/pull/7")
+elif args[:2] in (["mr", "create"], ["mr", "update"]):
+    keep("--description")
+    if args[1] == "create":
+        print("https://host.example/o/r/-/merge_requests/9")
+"""
+
+
+class Describe(unittest.TestCase):
+    def setUp(self):
+        self.p = Project()
+        self.bin = tempfile.mkdtemp(prefix="temper-bin-")
+        self.log = os.path.join(self.bin, "log")
+        self.path = os.environ["PATH"]
+        os.environ["PATH"] = os.pathsep.join([self.bin, os.path.dirname(sys.executable), "/usr/bin", "/bin"])
+
+    def tearDown(self):
+        os.environ["PATH"] = self.path
+        self.p.remove()
+        subprocess.run(["rm", "-rf", self.bin])
+
+    def origin(self, url):
+        subprocess.run(["git", "-C", self.p.path, "remote", "add", "origin", url], check=True)
+
+    def tool(self, name, view="sys.exit(1)", change="str"):
+        path = os.path.join(self.bin, name)
+        with open(path, "w") as f:
+            f.write(FAKE % {"log": self.log, "view": view, "change": change})
+        os.chmod(path, os.stat(path).st_mode | stat.S_IEXEC)
+
+    def calls(self):
+        with open(self.log) as f:
+            return f.read().splitlines()
+
+    def test_the_program_follows_the_host_of_origin(self):
+        self.origin("git@github.com:o/r.git")
+        self.assertEqual(host.kind(self.p.path), "gh")
+        subprocess.run(["git", "-C", self.p.path, "remote", "set-url", "origin", "https://code.example.com/o/r.git"])
+        self.assertEqual(host.kind(self.p.path), "glab")
+        subprocess.run(["git", "-C", self.p.path, "remote", "set-url", "origin", "/tmp/bare.git"])
+        self.assertEqual(host.kind(self.p.path), "folder")
+        self.tool("glab")
+        self.assertEqual(host.describe(self.p.path, "b", None, "t", "x", False)[0],
+                         "no description set: the origin is a folder on this computer. Copy the text of the file")
+        self.assertFalse(os.path.exists(self.log))
+
+    def test_github_opens_the_draft_with_its_body(self):
+        """A real run (2026-12-08): the requests had only the template of the repository, not the text of Temper."""
+        self.origin("https://github.com/o/r.git")
+        self.tool("gh")
+        line, link = host.describe(self.p.path, "b-part-2", "b-part-1", "S: title (part 2 of 2)", "# The text", False)
+        self.assertEqual((line, link), ("description verified: gh reads back the text of the file",
+                                        "https://github.example/o/r/pull/7"))
+        self.assertEqual(self.calls()[-1], "pr view b-part-2 --json body -q .body")
+        self.assertEqual(self.calls()[-2], "pr create --draft --head b-part-2 --title S: title (part 2 of 2) --body "
+                                           "# The text --base b-part-1")
+
+    def test_github_edits_the_body_of_a_request_that_exists(self):
+        self.origin("https://github.com/o/r.git")
+        self.tool("gh", view="print('https://github.example/o/r/pull/3')")
+        line, _ = host.describe(self.p.path, "b", None, "S: title", "text", False)
+        self.assertEqual(line, "description verified: gh reads back the text of the file")
+        self.assertEqual(self.calls()[-2], "pr edit b --body text")
+
+    def test_a_description_that_the_host_changed_is_not_verified(self):
+        """The check is deterministic: the text that the host gives back is compared with the file."""
+        self.origin("https://github.com/o/r.git")
+        self.tool("gh", change="str.upper")
+        line, _ = host.describe(self.p.path, "b", None, "t", "the text", False)
+        self.assertEqual(line, "draft pull request opened with gh, with its description, but the description "
+                               "that gh reads back is not the text of the file")
+
+    def test_other_hosts_set_the_description_with_glab(self):
+        self.origin("https://code.example.com/o/r.git")
+        self.tool("glab")
+        self.assertEqual(host.describe(self.p.path, "b", None, "S: t", "text", True)[0],
+                         "description verified: glab reads back the text of the file")
+        self.assertEqual(self.calls()[-2], "mr update b --description text")
+        line, link = host.describe(self.p.path, "c", "main", "S: t", "text", False)
+        self.assertEqual(link, "https://host.example/o/r/-/merge_requests/9")
+        self.assertEqual(self.calls()[-2], "mr create --draft --yes --source-branch c --title S: t --description text "
+                                           "--target-branch main")
+
+    def test_no_program_leaves_the_text_to_copy(self):
+        """The PATH holds only git: a gh of the computer (a CI runner has one in /usr/bin) is not found."""
+        import shutil
+        self.origin("https://github.com/o/r.git")
+        only_git = os.path.join(self.bin, "only-git")
+        os.makedirs(only_git)
+        os.symlink(shutil.which("git", path=self.path), os.path.join(only_git, "git"))
+        os.environ["PATH"] = only_git
+        self.assertIsNone(shutil.which("gh"))
+        self.assertEqual(host.describe(self.p.path, "b", None, "t", "x", False),
+                         ("no description set: gh is not installed. Copy the text of the file", None))
+
+
+if __name__ == "__main__":
+    unittest.main()

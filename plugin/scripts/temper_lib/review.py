@@ -50,9 +50,47 @@ def _is_bool(value):
     return isinstance(value, bool)
 
 
-def form_problems(data, later, needed, scope=False):
+DECISIONS = '"decisions": [{"file": "<the path of a decision record>", "obeyed": true, "reason": "<why>"}]'
+
+
+def decision_problems(data, records):
+    """The reasons that the list decisions of the first review is not in the correct form. records: the paths of
+    the decision records that the intent names. A record that the change does not obey needs a finding at the
+    level high or critical that names it."""
+    items = data.get("decisions")
+    if not isinstance(items, list):
+        return ["review.json has no list decisions: one entry for each decision record of the intent (%s)"
+                % ", ".join(records)]
+    out, given = [], {}
+    for n, d in enumerate(items):
+        if not (isinstance(d, dict) and isinstance(d.get("file"), str) and _is_bool(d.get("obeyed"))
+                and isinstance(d.get("reason"), str) and d["reason"].strip()):
+            out.append("entry %d of decisions in review.json needs file, obeyed (true or false) and reason" % (n + 1))
+        else:
+            given[d["file"]] = d["obeyed"]
+    out += ["decisions in review.json has no entry for %s" % r for r in records if r not in given]
+    findings = [f for f in data.get("findings") or [] if isinstance(f, dict) and f.get("level") in ("critical", "high")]
+    for path, obeyed in given.items():
+        name = os.path.basename(path)
+        if not obeyed and not any(name in "%s %s" % (f.get("file") or "", f.get("claim") or "") for f in findings):
+            out.append("decisions says that the change does not obey %s: write a finding at the level high or "
+                       "critical that names %s" % (path, name))
+    return out
+
+
+def named_records(root, state):
+    """The decision records of the project that the intent names (the section Decision records)."""
+    if state.get("route") == "bug":
+        return []
+    text = build._read(os.path.join(store.spec_dir(root, state["slug"]), "intent.md")) or ""
+    known = set(repo.decision_records(root))
+    return [p for p in intent.named_records(text) if p in known]
+
+
+def form_problems(data, later, needed, scope=False, records=()):
     """The reasons that review.json is not in the correct form. needed: the numbers that need an answer; scope:
-    the intent has a line In scope, so the first review has a list scope."""
+    the intent has a line In scope, so the first review has a list scope; records: the decision records that the
+    intent names, so the first review has a list decisions."""
     if not isinstance(data, dict):
         return ["review.json is not a JSON object"]
     names = ["files_read"] + ([] if later else ["criteria"]) + (["scope"] if scope and not later else []) \
@@ -92,6 +130,8 @@ def form_problems(data, later, needed, scope=False):
                                "did not do)" % (n + 1))
         given = set(a.get("number") for a in answers if isinstance(a, dict))
         reasons += ["answers in review.json has no entry for #%d" % k for k in needed if k not in given]
+    elif records:
+        reasons += decision_problems(data, list(records))
     return reasons
 
 
@@ -377,15 +417,24 @@ def review_prompt(root, state, head, tail):
     if last is None and scope:
         lines.append("In scope, from the intent: %s. Write one entry in the list scope for each item of it: is it "
                      "done in the change?" % scope.rstrip("."))
+    records = named_records(root, state)
+    if last is None and records:
+        lines.append("The decision records that the intent names: %s. Read each one whole. Write one entry in the "
+                     "list decisions for each: does the change obey it? In this form: %s. A record that the change "
+                     "does not obey needs a finding at the level high or critical that names it."
+                     % (", ".join(records), DECISIONS))
     if last is None:
         lines += ["The change: git diff %s HEAD" % state["base"],
+                  "Read each changed file whole, not only its changed lines, and the callers of each changed "
+                  "public class or function: each entry point that reaches the change.",
                   "Write the file %s." % _path(root, state), "In this form: %s" % FORM]
         return "\n".join(lines + tail)
     kept = [f for f in state["findings"] if f["source"] == "review"]
-    lines += ["This is the review after %s %d. Read only the changed lines of the %s (%s) and the kept "
-              "findings. Judge only the changed lines and the kept findings." % (
+    lines += ["This is the review after %s %d. Read the changed lines of the %s (%s), the whole file around "
+              "each of them, and the kept findings. Judge the changed lines and the kept findings. When the %s "
+              "undoes a change of an earlier repair, write a finding that says so." % (
                   kind, last["n"], kind, "git diff %s %s" % (last["from"], last["commit"]) if last.get("commit")
-                  else "it changed no file"),
+                  else "it changed no file", kind),
               "The kept findings of earlier runs of Review:"]
     lines += ["  %s (%s)" % (finding_line(f), f["status"]) for f in kept]
     lines += ["Answer each of these kept findings: %s." % (", ".join("#%d" % n for n in answers_needed(state))
@@ -506,7 +555,8 @@ def agent_done(root, state, name):
         return [], "Temper: the CLI commits the %s and runs the checks again." % last_fix(state)[0]
     data, reasons = _load(root, state)
     if not reasons:
-        reasons = form_problems(data, state["review_runs"] > 0, answers_needed(state), bool(in_scope(root, state)))
+        reasons = form_problems(data, state["review_runs"] > 0, answers_needed(state), bool(in_scope(root, state)),
+                                named_records(root, state))
     if reasons:
         return reasons, None
     store.stamp(state, "review-done")
@@ -554,6 +604,7 @@ def run_checks(root, state):
     link(root, state)
     if not later:
         state["criteria_row"], state["review_criteria"] = rows[-1][0], data["criteria"]
+        state["review_decisions"] = [d for d in data.get("decisions") or [] if isinstance(d, dict)]
     state["review_runs"] += 1
     state["files_read"] = len(data["files_read"])
     state["attempts"], state["agent_note"] = 0, None
@@ -568,9 +619,10 @@ def run_checks(root, state):
 # A repair
 
 def repair_message(slug, n, findings):
-    """The title of the first finding with a file, at the highest level (else its claim), then `(+ <n> more)`,
-    cut at a word to 72 characters, and a body with each finding of the repair, whole."""
-    head = "fix(%s): repair %d: " % (slug, n)
+    """The subject says what the repair fixed: the title of the first finding with a file, at the highest level
+    (else its claim), then `(+ <n> more)`, cut at a word to 72 characters. The body names each finding in one
+    line: its number, level, place and title. The words of Temper (repair <n>) stay out of the history."""
+    head = "fix(%s): " % slug
     order = ("critical", "high", "medium", "low")
     with_file = sorted((f for f in findings if f.get("file")),
                        key=lambda f: order.index(f["level"]) if f.get("level") in order else len(order))
@@ -580,19 +632,18 @@ def repair_message(slug, n, findings):
              else "%d finding%s" % (len(findings), "" if len(findings) == 1 else "s"))
     if len(head) + len(claim) + len(more) > 72:  # the title first: the body lists each finding
         more = ""
-    if first and first.get("title") and len(head) + len(claim) > 72:  # the body names the repair
-        head = "fix(%s): " % slug
     if len(head) + len(claim) > 72:
         cut = claim[:72 - len(head)]
         claim = (cut.rsplit(" ", 1)[0] if " " in cut else cut).rstrip(" ,;:.") + "\u2026"
     claim += more
-    lines = ["Repair %d of the findings of Review:" % n]
+    lines = ["The findings of the review that this commit repairs:"]
     for f in findings:
         place = _place(f)
-        text = "- #%d [%s] %s" % (f["number"], _tag(f),
-                                  " ".join(((place + " ") if place else "") .split() + f["claim"].split()))
+        words = f.get("title") or short_title(f["claim"])
+        text = "- #%d [%s] %s%s" % (f["number"], _tag(f), (place + ": ") if place else "", " ".join(words.split()))
         lines += textwrap.wrap(text, 72, subsequent_indent="  ", break_long_words=False, break_on_hyphens=False)
     return (head + claim).rstrip(": ") + "\n\n" + "\n".join(lines)
+
 
 def _tail_lines(output, count=15):
     return ["  " + line for line in output.rstrip().splitlines()[-count:]]
@@ -635,18 +686,35 @@ def repair_after(root, state):
             state["show_next"] = [review_summary(root, state)]
         return
     problems, notes = [], []
+    if kind == "repair" and last.get("retried") and last.get("commit"):
+        flips = [p for p in last.get("first_paths") or []
+                 if repo.work_blob(root, p) == repo.blob(root, last["from"], p)]
+        if flips:  # the second attempt put back what the first attempt changed: the finding fights a test
+            last["flipped"] = flips
+            for k in last["for"]:
+                _find(state, k)["stuck"] = True
     if paths:
+        first = not last.get("commit")
         last.setdefault("from", repo.head_commit(root))
         message = repair_message(repo.scope(state), last["n"], [_find(state, k) for k in last["for"]]) \
             if kind == "repair" else "fix(%s): change %d" % (repo.scope(state), last["n"])
-        sha, output = repo.commit(root, paths, message)
+        sha, output = repo.commit(root, paths, message) if first else repo.amend(root, paths)
         if sha is None:
             words = ([line.strip() for line in output.splitlines() if line.strip()] or ["no output"])[-1]
             problems.append((None, "the commit of %s %d failed: %s" % (kind, last["n"], words)))
             notes += _tail_lines(output)
+        elif sha == "":  # the second attempt undid the first: no commit is left of this repair
+            state["commits"] = [c for c in state.get("commits", []) if c["commit"] != last["commit"]]
+            last["commit"], last["files"] = None, 0
         else:
+            if first:
+                last["first_paths"] = paths
+                store.record_commit(state, sha, message)
+            else:  # the same commit, amended: its line in the list of commits gets the new id
+                done = [c for c in state.get("commits", []) if c["commit"] == last["commit"]]
+                if done:
+                    done[-1]["commit"] = sha
             last["commit"], last["files"] = sha, last.get("files", 0) + len(paths)
-            store.record_commit(state, sha, message)
     entries = state.get("acceptance", [])
     problems += [(p, "the acceptance test changed after Build") for p in build.changed_tests(root, entries)]
     for e in entries:
@@ -736,6 +804,11 @@ def _findings_ask(root, state):
             "#%d" % k for k in still) if still else ""))
         lines += ["Review: #%d is still open: %s" % (k, _find(state, k)["still"]) for k in still
                   if _find(state, k).get("still")]
+    if repairs and last_fix(state)[0] == "repair" and repairs[-1].get("flipped"):
+        lines.append("Repair %d went back and forth: its second attempt put back %s as it was before the repair. "
+                     "The finding and a test ask for opposite things: Repair is not offered for %s again. Accept "
+                     "it, or write the test again." % (repairs[-1]["n"], ", ".join(repairs[-1]["flipped"]),
+                                                       ", ".join("#%d" % k for k in repairs[-1]["for"])))
     if repairs and last_fix(state)[0] == "repair":
         lines += ["The agent: %s" % line for line in (repairs[-1].get("stopped") or "").splitlines()]
     lines += protected_lines(state)

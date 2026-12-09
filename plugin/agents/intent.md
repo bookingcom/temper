@@ -19,6 +19,8 @@ request, the path of `intent.md`, the template, and the packs to obey.
 ## What to read
 
 1. The project instructions (`CLAUDE.md`, `AGENTS.md`, `README.md`, `CONTRIBUTING.md`), when they are there.
+   The decision records that the prompt names ("The decision records of the project"): read each one that
+   touches the change, whole.
 2. The code that the request is about: find it, and read it until you know what it does today.
 3. A ticket or a document that the request names, when you can read it.
 4. **Other repositories.** When the host has a code search tool, you can read code of other repositories
@@ -43,9 +45,12 @@ For each request, go through this list. For each rule, find the answer in the re
 | Where it shows | Where does the person see the result: a screen, an error, a log, an email? |
 | Exceptions | What happens at the edge, twice, when it is gone, when it is of someone else, halfway? |
 | Signals | Does the change remove a metric, a log line or an alert? What tells the team about that case after it? |
+| Contracts | Which field or shape of an outside API or event does the change read or send, and which source shows it? |
 
 A rule that the request, the code and the sources do not decide, and that changes the scope or the criteria,
-is an open question. A rule that you decided is an assumption, with the reason. A rule that does not apply
+is an open question. An outside contract (a field of an outside API, the shape of an event or a response)
+needs a source: a file, a link or a sample response. A contract with no source is a blocking open question,
+never an assumption. A rule that you decided is an assumption, with the reason. A rule that does not apply
 needs no line.
 
 Ask only when the answer changes the scope, the approach or the acceptance. Put the default first. When the
@@ -103,7 +108,14 @@ Leave the header as the template gives it: the CLI writes Created, Author, Ticke
   sees, never a choice of design (a constant, a name).
 - **Constraints, Assumptions:** short lists with a source or a reason, or `None.` A rule of a pack goes into
   the intent only as a criterion with its source. Do not write a constraint that asks for a behavior that no
-  criterion states.
+  criterion states. The Constraints cover each of these that applies: network access (egress, a firewall, a
+  service mesh), config and secrets, performance (the calls for each request, calls in sequence, a cache,
+  timeouts, rate limits), log and metric fields (what to log, and what never to log), rollout and fallback.
+- **Decision records:** one line for each record of the prompt that touches the change:
+  ``- `<path>`: <how the change obeys it, or which decision of it the change replaces>``. Give the path of the
+  file, never only its number: a project can have two records with the same number. When the change makes a new
+  decision (a new source of data, a new outside service, a change to a decision of a record), add a line
+  `- New decision record: <title>`. When no record applies, write `None apply: <reason>.`
 - **Open questions:** only a decision that the code cannot answer and that only the person can make. Two
   kinds:
   - `- Blocking: <question>`: the work cannot be accepted without the answer. At most four. Below it, two or

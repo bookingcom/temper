@@ -26,6 +26,12 @@ class Ledger(unittest.TestCase):
         self.assertIn("hello", output)
         self.assertEqual(ledger.records(self.p.path), [record])
 
+    def test_a_run_names_its_run(self):
+        """A real run (2026-12-08): the ledger held the rows of two runs, with nothing to tell them apart."""
+        self.assertIsNone(ledger.run(self.p.path, "check", "test", "true")[0]["run"])
+        store.write_file(store.state_path(self.p.path), '{"slug": "cart-limit", "step": "check"}')
+        self.assertEqual(ledger.run(self.p.path, "check", "test", "true")[0]["run"], "cart-limit")
+
     def test_a_run_has_the_variables_of_check_env(self):
         store.write_file(os.path.join(self.p.path, ".claude", "temper.config.yaml"),
                          "check.env:\n  TEMPER_SAMPLE_VAR: from-the-config\n")

@@ -9,6 +9,9 @@ stages: [build, review, fix]
 - Write the test first. Run it and see it fail (red). Then write the code that makes it pass (green).
 - A test that passes before the code exists is a broken test. Find out why. Do not go on.
 - The name of a test says the case that it proves.
+- Never delete an existing test or remove a case of it, unless the plan names the file in `Removes:`.
+- A test double replaces only what is outside the project (the network, the clock, a database). A fake of a
+  class of the project in a shared test base hides the behavior under test.
 - An assertion on each item of a list first checks its size, or that it is not empty: an empty list passes
   such an assertion, so the test proves nothing.
 

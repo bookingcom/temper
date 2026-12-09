@@ -8,7 +8,7 @@ import os
 import re
 import time
 
-from temper_lib import gates, intent, ledger, plan, repo, review, store, terminal, words
+from temper_lib import check, detect, gates, host, intent, ledger, plan, repo, review, stack, store, terminal, words
 
 QUESTIONS = ("approval-3", "approval-3-more", "approval-3-change", "approval-3-push", "push-failed")
 FINISH, PUSH, CHANGE, MORE, TEACH = "Finish", "Finish and push", "Change", "More", "Teach me"
@@ -117,6 +117,22 @@ def _commits(root, state):
                     % os.path.relpath(store.spec_dir(root, state["slug"]), root)]
 
 
+def loop_lines(state):
+    """Each loop of the run, counted from the state, with no model: each start of an agent again after a failed
+    check (at most 2 starts, then a question), each repair, and each move back to an earlier stage."""
+    lines = ["%s: %s again after a failed check" % (agent, _plural(n, "start"))
+             for agent, n in sorted((state.get("loops") or {}).items())]
+    if state.get("repairs"):
+        lines.append("Build: %s" % _plural(len(state["repairs"]), "repair"))
+    if state.get("review_repairs"):
+        lines.append("Review: %s" % _plural(len(state["review_repairs"]), "repair"))
+    if state.get("replans"):
+        lines.append("back to Plan: %s (your answer)" % _plural(state["replans"], "time"))
+    if state.get("changes"):
+        lines.append("back to Build at approval 3: %s (your answer)" % _plural(len(state["changes"]), "change"))
+    return lines
+
+
 def confirm_lines(state):
     """Each intent question that the person answered Not known yet: to confirm before the merge."""
     return ["%s (the run took: %s)" % (c["question"], c["took"]) for c in state.get("confirm") or []]
@@ -212,9 +228,13 @@ def report(root, state, status):
     criteria = _criteria(root, state) if state.get("route") != "bug" else [
         "The bug run has no criteria: Review judged the fix against %s." % os.path.relpath(
             os.path.join(store.spec_dir(root, state["slug"]), "rca.md"), root)]
-    for title, body in (("Flow", flow_lines), ("Criteria", criteria), ("Checks", _checks(root)),
+    unset = check.unset_names(state)
+    measured = (["", "Not measured: " + " ".join(detect.how_to_set(root, unset)[:1])] +
+                ["", "How to measure it:", ""] + ["    " + line for line in detect.how_to_set(root, unset)[1:]]
+                if unset else [])
+    for title, body in (("Flow", flow_lines), ("Criteria", criteria), ("Checks", _checks(root) + measured),
                         ("Findings", _findings(root, state)), ("Repairs", _repairs(state)),
-                        ("Files that you allowed", allowed), ("Tasks", _tasks(state, ledger.records(root))),
+                        ("Loops", ["- " + line for line in loop_lines(state)]), ("Files that you allowed", allowed), ("Tasks", _tasks(state, ledger.records(root))),
                         ("Answers of the person", answers), ("Commits", _commits(root, state))):
         lines += ["", "## " + title, ""] + (body or ["None."])
         if title == "Flow" and status == "finished":
@@ -271,9 +291,12 @@ def current_ask(root, state):
     if state["step"] == "push-failed":
         output = state["push_output"].splitlines()[-OUTPUT_LINES:] or ["no output"]
         where = "The commits of the run are on the branch %s." % branch
-        return _ask("approval-3", "\n".join(["git push -u origin %s failed. %s The output of git:" % (branch, where)]
-                                             + ["  " + line for line in output]), [
-            (AGAIN, "Run git push -u origin %s one more time." % branch),
+        what = state.get("push_what") or "git push"
+        head = ("git push -u origin %s failed. %s The output of git:" % (branch, where) if what == "git push"
+                else "The push of %s stopped at %s. %s" % (branch, what, where))
+        return _ask("approval-3", "\n".join([head] + ["  " + line for line in output]), [
+            (AGAIN, "Make the parts and their builds again, then run git push -u origin %s." % branch
+             if state.get("stacked") else "Run git push -u origin %s one more time." % branch),
             (NO_PUSH, "The run ends. No new commit: the commits stay on %s." % branch), stop])
     lines = ["Approve the result of %s?" % state["slug"], "The report: %s" % os.path.relpath(path(root, state), root),
              "Nothing is pushed without your click."]  # short lines: a dialog cuts a long one
@@ -336,9 +359,58 @@ def finish_step(root, state):
     the documents of the run stay in .temper/, which git ignores."""
     store.write_file(path(root, state), report(root, state, "finished"))
     if state.get("push"):
-        _push(root, state)
+        _prepare(root, state)
     else:
         _end(root, state)
+
+
+def _failed_push(state, what, lines):
+    state["push_output"], state["push_what"], state["step"] = "\n".join(lines), what, "push-failed"
+
+
+def _prepare(root, state):
+    """Before the push: the text of each request, then for stacked requests the parts (made again when a repair
+    changed a file of an earlier group), and one build of each part alone, one part at each step."""
+    state.pop("push_parts", None)
+    store.write_file(os.path.join(store.spec_dir(root, state["slug"]), TEXT), merge_text(root, state))
+    found = parts(root, state) if state.get("stacked") else []
+    if found and stack.needed(root, state, found):
+        found, reason = stack.rebuild(root, state, found)
+        if found is None:
+            _failed_push(state, "the parts", ["Temper could not make one part for each group: %s." % reason,
+                                              "Choose Push again after a repair, or Finish with no push."])
+            return
+        state["parts_rebuilt"] = True
+    for p in found:
+        p["of"] = len(found)
+        store.write_file(_part_text(root, state, p), merge_text(root, state, p))
+    state["push_parts"], state["part_queue"] = found, [p["n"] for p in found[:-1]]
+    state["part_lines"] = []
+    state["step"] = "part-build" if state["part_queue"] else "push-now"
+
+
+def _part_text(root, state, p):
+    return os.path.join(store.spec_dir(root, state["slug"]), "merge-request-part-%d.md" % p["n"])
+
+
+def part_build_step(root, state):
+    """Build the next part alone in a clean worktree. The text of the step, for the person."""
+    n = state["part_queue"].pop(0)
+    p = [x for x in state["push_parts"] if x["n"] == n][0]
+    ok, lines = stack.build(root, state, p)
+    if not ok:
+        _failed_push(state, "the build of part %d" % n, lines + [
+            "Nothing is pushed. A file that the part needs is in a later part, or in no commit. Repair it on the "
+            "branch, then choose Push again; or choose Finish with no push."])
+        return "Temper · Finish · " + lines[0]
+    state["part_lines"] = state.get("part_lines", []) + lines
+    if not state["part_queue"]:
+        state["step"] = "push-now"
+    return "Temper · Finish · " + lines[0]
+
+
+def push_now(root, state):
+    _push(root, state)
 
 
 def draft_options(title, target):
@@ -362,9 +434,9 @@ def _push_draft(root, branch, title, target):
 
 
 def _push(root, state):
-    """git push of the branch; with stacked, first each part at the commit that ended its group. Each
-    request is a draft by default."""
-    found = parts(root, state) if state.get("stacked") else []
+    """git push of the branch; with stacked, first each part at its commit. Each request is a draft by default,
+    and gets its text as its description when the program of the host is there (host.py)."""
+    found = state.get("push_parts") or []
     title = "%s: %s" % (repo.scope(state), _title(root, state))
     results = []
     for p in found[:-1]:
@@ -373,22 +445,47 @@ def _push(root, state):
                                            p["base"] if p["n"] > 1 else None)
                                if made.returncode == 0 else (False, made.stderr.strip(), False))
         if not ok:
-            state["push_output"], state["step"] = output, "push-failed"
+            _failed_push(state, "git push", output.splitlines())
             return
         results.append((p, output, drafted))
     last = found[-1] if found else None
     ok, output, drafted = _push_draft(root, state["branch"], "%s (part %d of %d)" % (title, last["n"], len(found))
                                       if last else title, last["base"] if last else None)
     if not ok:
-        state["push_output"], state["step"] = output, "push-failed"
+        _failed_push(state, "git push", output.splitlines())
         return
     if not found:
-        state["push_result"] = pushed_lines(state["branch"], output, drafted)
+        line, link = _describe(root, state, state["branch"], None, title, TEXT, output, drafted)
+        state["push_result"] = "\n".join([pushed_lines(state["branch"], output, drafted)] + _with(line, link, output))
     else:
         results.append((last, output, drafted))
-        state["push_result"] = "\n".join("part %d of %d, base %s: %s" % (
-            p["n"], len(found), p["base"], pushed_lines(p["branch"], out, d)) for p, out, d in results)
+        out = []
+        for p, text, d in results:
+            line, link = _describe(root, state, p["branch"], p["base"] if p["n"] > 1 else None,
+                                   "%s (part %d of %d)" % (title, p["n"], len(found)),
+                                   os.path.basename(_part_text(root, state, p)), text, d)
+            out.append("part %d of %d, base %s: %s" % (p["n"], len(found), p["base"],
+                                                         "\n".join([pushed_lines(p["branch"], text, d)]
+                                                                   + _with(line, link, text))))
+        state["push_result"] = "\n".join(out)
     _end(root, state)
+
+
+def _with(line, link, output):
+    """The line of the description, and the link that the program gave when the push gave none."""
+    extra = ["description: %s" % line]
+    if link and link not in output:
+        extra.append("draft: %s" % link)
+    return extra
+
+
+def _describe(root, state, branch, base, title, name, output, drafted):
+    """Give the request of branch its text, with the program of the host. (the line, the link or None)."""
+    text = _read(os.path.join(store.spec_dir(root, state["slug"]), name)) or ""
+    opened = drafted and re.search(r"/(merge_requests|pull|pull-requests)/\d+", output) is not None
+    line, link = host.describe(root, branch, base, title, text, opened)
+    state.setdefault("described", []).append({"branch": branch, "line": line})
+    return line, link
 
 
 def parts(root, state):
@@ -442,8 +539,8 @@ def merge_link(state):
 
 
 def push_step(root, state):
-    """Push again, after a push that failed."""
-    _push(root, state)
+    """Push again, after a push that failed: the parts and their builds again, then the push."""
+    _prepare(root, state)
 
 
 def _end(root, state):
@@ -463,8 +560,9 @@ def _title(root, state):
     return state["slug"]
 
 
-def merge_text(root, state):
-    """The text of the merge request: written from the documents of the run, for the person to copy."""
+def merge_text(root, state, part=None):
+    """The text of the merge request, written from the documents of the run before the push: the description of
+    the draft request (host.py), or a text to copy. part: one part of stacked requests."""
     spec = store.spec_dir(root, state["slug"])
     doc = _read(os.path.join(spec, "intent.md" if state.get("route") != "bug" else "rca.md")) or ""
     if state.get("route") == "bug":
@@ -478,7 +576,10 @@ def merge_text(root, state):
              "- Branch: %s" % state.get("branch"),
              "- The record of the run: %s (%s)" % (os.path.relpath(spec, root), record), "",
              "## Summary", ""] + (summary_lines or ["None."])
-    found = parts(root, state) if state.get("stacked") else []
+    if part is not None:
+        lines[1:1] = ["", "Part %d of %d: %s %s. It targets %s. Merge the parts in their order." % (
+            part["n"], part.get("of", 0), part["group"], part["title"], part["base"])]
+    found = state.get("push_parts") or (parts(root, state) if state.get("stacked") else [])
     if found:
         lines += ["", "## Parts", "", "Open one merge request for each part, in this order. Each one targets the part "
                   "before it.", ""]
@@ -494,8 +595,18 @@ def merge_text(root, state):
     lines += ["", "## Open points", ""] + (["- #%d [%s] %s: %s" % (
         f["number"], f["level"], f["claim"], "accepted: %s" % f["reason"] if f["status"] == "accepted"
         else "left open") for f in left] or ["None."])
+    records = state.get("review_decisions") or []
+    if records:
+        lines += ["", "## Decision records", ""] + ["- %s: %s, %s" % (d.get("file"), "obeyed" if d.get("obeyed")
+                                                                     else "NOT obeyed", d.get("reason"))
+                                                     for d in records]
     lines += ["", "## Tests", ""] + ([l for l in _checks(root) if l.startswith("- [") and "] Check: " in l]
                                      or ["None."])
+    unset = check.unset_names(state)
+    if unset:
+        lines += ["", "Not measured: %s. The config of Temper in this repository has no command for %s, so Temper "
+                  "did not run %s." % (", ".join(unset), "it" if len(unset) == 1 else "them",
+                                       "it" if len(unset) == 1 else "them")]
     return "\n".join(lines) + "\n"
 
 
@@ -514,6 +625,9 @@ def summary(root, state):
                                  for p in ([line] if "://" in line else terminal.wrap(line, 2))]))
     if confirm_lines(state):
         details.append(("Confirm", [p for c in confirm_lines(state) for p in terminal.wrap(c, 0)]))
+    unset = check.unset_names(state)
+    if unset:
+        details.append(("Not run", [p for line in detect.how_to_set(root, unset) for p in terminal.wrap(line, 2)]))
     details.append(("Report", terminal.wrap(os.path.relpath(path(root, state), root), 0)))
     spec = os.path.relpath(store.spec_dir(root, state["slug"]), root)
     made = "no commit: the record of the run stays in %s/, not committed" % spec
@@ -530,6 +644,10 @@ def summary(root, state):
         after = "Open the merge request as a draft:\n%s\nIts text: %s" % (merge_link(state), text)
     else:
         after = "Open a merge request as a draft, with the text in %s" % text
+    described = state.get("described") or []
+    if described and all(d["line"].startswith("description verified") for d in described):
+        after = after.split(" Their text:")[0].split(" Its text:")[0] + \
+            " The description of each request is set from %s." % text
     if confirm_lines(state):
         after = "Confirm the answers above before the merge.\n" + after
     return terminal.summary("Finish", *(terminal.stage_number(state, "finish") + (None, None)), _seconds(state), made, [], details,

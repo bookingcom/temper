@@ -575,7 +575,7 @@ class PlanRun(unittest.TestCase):
         self.assertIn(" Proves    1 scenario for 1 criterion, 0 by hand\n", summary)
         self.assertIn(" After     Build: 1 test writer, then 1 builder start, one for each\n"
                       "             task (sonnet)\n"
-                      "           Review: 1 reviewer (sonnet)\n"
+                      "           Review: 1 reviewer (opus)\n"
                       "           Check: the CLI runs your commands, no model\n"
                       "           Finish: your approval of the result\n", summary)
         self.assertIn(" Baseline  no test command was found in your project", summary)

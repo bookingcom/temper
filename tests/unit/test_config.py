@@ -8,7 +8,7 @@ from clihelp import ROOT, Project
 sys.path.insert(0, os.path.join(ROOT, "plugin", "scripts"))
 from temper_lib import config, store  # noqa: E402
 
-DEFAULTS = {"packs": ["tdd", "security"], "review.block-on": ["critical", "high"],
+DEFAULTS = {"packs": ["tdd", "security", "architecture"], "review.block-on": ["critical", "high"],
             "autonomy.park-on-touch": [], "check.commands": {}, "check.env": {}}
 
 FULL = """# Temper

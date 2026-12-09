@@ -318,5 +318,26 @@ class InScope(unittest.TestCase):
         self.assertIsNone(intent.in_scope("## Problem\nx\n"))
 
 
+class DecisionRecords(unittest.TestCase):
+    """A real run (2026-12-08): no agent read docs/decisions, and the change broke two decisions of a record."""
+
+    def test_the_section_is_needed_when_the_project_has_records(self):
+        records = ["docs/decisions/0003-a-failed-read-fails-the-request.md"]
+        self.assertEqual(intent.record_problems("# Intent\n", []), [])
+        self.assertEqual([r for r, _ in intent.record_problems("# Intent\n", records)], [intent.ROW_SECTIONS])
+        good = ("# Intent\n\n## Decision records\n- `docs/decisions/0003-a-failed-read-fails-the-request.md`: an "
+                "outage of the payment service fails the request\n- New decision record: base the credit on the payment service\n")
+        self.assertEqual(intent.record_problems(good, records), [])
+        self.assertEqual(intent.named_records(good), records)
+        self.assertEqual(intent.new_records(good), ["base the credit on the payment service"])
+
+    def test_a_record_that_the_project_does_not_have(self):
+        text = "# Intent\n\n## Decision records\n- `docs/decisions/0013.md`: obeyed\n"
+        self.assertIn("names docs/decisions/0013.md, which is not a decision record of the project",
+                      intent.record_problems(text, ["docs/decisions/0013-a.md", "docs/decisions/0013-b.md"])[0][1])
+        none = "# Intent\n\n## Decision records\nNone apply: the change is a text fix.\n"
+        self.assertEqual(intent.record_problems(none, ["docs/decisions/0013-a.md"]), [])
+
+
 if __name__ == "__main__":
     unittest.main()

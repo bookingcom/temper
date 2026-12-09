@@ -86,6 +86,12 @@ class Output(unittest.TestCase):
         self.assertEqual(baseline.compare_form("FAIL test_a (0.12 s) line 42"),
                          baseline.compare_form("FAIL test_a (3.40 s) line 7"))
 
+    def test_a_run_that_passed_has_no_failing_lines(self):
+        """A real run (2026-12-08): the ERROR log lines of a passing suite were kept as its failing lines."""
+        text = "12:00 ERROR c.b.Skipper : skip reason=UNREADABLE\nTests run: 9, Failures: 0\n"
+        self.assertEqual(baseline.lines_of_failure(0, text), [])
+        self.assertEqual(baseline.lines_of_failure(1, text), ["12:00 ERROR c.b.Skipper : skip reason=UNREADABLE"])
+
     def test_coverage_number(self):
         self.assertEqual(baseline.coverage_number("lines 50%\nTOTAL 71.5 %\n"), 71.5)
         self.assertEqual(baseline.coverage_number("TOTAL 80%"), 80.0)

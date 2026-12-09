@@ -103,14 +103,26 @@ class Plan(object):
         t = play(self.path, FIXTURES, TO_PLAN + [("approval-2", 2)], request=REQUEST)
         self.assertNotIn(" Missing ", self.summary(t))
         self.assertNotIn("cart/: the cart and its tests", self.summary(t))
+        self.assertIn("[pass] each source of the plan is confirmed", self.summary(t))
+
+    def test_a_source_that_is_not_confirmed_goes_back_to_the_plan_agent(self):
+        """A real run (2026-12-08): the plan listed a field of an outside API as missing, and the code used a guess."""
         gap = PLAN + "- missing: the ticket CART-12 (no access) - needed for: the error text that support wants\n"
-        fixtures, _ = plans(gap)
-        cli(self.path, "start", "--stdin", stdin="abandon")
-        cli(self.path, "answer", "abandon", "1")
-        cli(self.path, "next")
+        fixtures, prompts = plans(gap, PLAN)
         t = play(self.path, fixtures, TO_PLAN + [("approval-2", 2)], request=REQUEST)
-        self.assertIn(" Missing the ticket CART-12 (no access) (needed for: the error text that support wants) ",
-                      " ".join(self.summary(t).split()) + " ")
+        self.assertEqual(len(prompts), 2)
+        self.assertIn("Sources has a source that is not confirmed: \"missing: the ticket CART-12 (no access)",
+                      prompts[1])
+        self.assertIn("[pass] each source of the plan is confirmed", self.summary(t))
+
+    def test_a_source_that_stays_unconfirmed_asks_after_two_starts(self):
+        """The loop is bounded: two starts of the plan agent, then the question agent-failed."""
+        gap = PLAN + "- unconfirmed: the shape of the rates field - needed for: the cap\n"
+        fixtures, prompts = plans(gap)
+        t = play(self.path, fixtures, TO_PLAN + [("agent-failed", 2)], request=REQUEST)
+        self.assertEqual(len(prompts), 2)
+        self.assertIn(("ask", "agent-failed", ["Try again", "Stop"]), t)
+        self.assertNotIn("approval-2", [e[1] for e in t if e[0] == "ask"])
 
     def test_the_overview_in_plan_md(self):
         play(self.path, FIXTURES, TO_PLAN + [("approval-2", 2)], request=REQUEST)

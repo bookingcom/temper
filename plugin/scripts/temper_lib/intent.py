@@ -10,7 +10,8 @@ ROW_USERS = "each user has a chain"
 ROW_QUESTIONS = "no blocking question is left"
 ROWS = (ROW_SECTIONS, ROW_CRITERIA, ROW_WHY, ROW_USERS, ROW_QUESTIONS)
 CRITERION = re.compile(r"^- (AC-\d+)\b")
-OPTIONAL = ("Other repositories", "Business Outcome", "Source Traceability")
+OPTIONAL = ("Other repositories", "Business Outcome", "Source Traceability", "Decision records")
+NEW_RECORD = re.compile(r"^[-*]\s+New decision record:\s*(\S.*)$", re.I)
 SUMMARY = ("What:", "Who:", "Why:", "How:", "Done when:")
 SOURCE = re.compile(r"https?://|(?<![A-Za-z0-9])(?:[A-Z][A-Z0-9]*-[0-9]+|#[0-9]+)(?![A-Za-z0-9])")
 DEFERRED_LINES = ("Why the work can go on:", "Needed by:")
@@ -196,6 +197,39 @@ def problems(text):
             out.append((ROW_QUESTIONS, "the open question \"%s\" has %d ready answers, not two or three"
                         % (q["question"], len(q["answers"]))))
     return out
+
+
+def named_records(text):
+    """The paths in backticks of the section Decision records, in order, one time."""
+    out = []
+    for line in section(text, "Decision records") or []:
+        for path in re.findall(r"`([^`]+)`", line):
+            if path not in out and not NEW_RECORD.match(line.strip()):
+                out.append(path)
+    return out
+
+
+def new_records(text):
+    """The titles of the lines `- New decision record: <title>` of the section Decision records."""
+    return [m.group(1).strip() for m in (NEW_RECORD.match(line.strip()) for line in section(text, "Decision records")
+                                        or []) if m]
+
+
+def record_problems(text, records):
+    """The failed rows about the decision records of the project: the section is there when the project has
+    records, and each path that it names is a record of the project."""
+    if not records:
+        return []
+    if section(text, "Decision records") is None:
+        return [(ROW_SECTIONS, "the project has decision records (%s ...), so intent.md needs the section Decision "
+                               "records: each record that touches the change, by its path, or `None apply: "
+                               "<reason>.`" % records[0])]
+    body = " ".join(section(text, "Decision records") or []).strip()
+    if not body:
+        return [(ROW_SECTIONS, "the section Decision records is empty: name each record that touches the change, "
+                               "or write `None apply: <reason>.`")]
+    return [(ROW_SECTIONS, "the section Decision records names %s, which is not a decision record of the project"
+             % p) for p in named_records(text) if p not in records]
 
 
 def rows(text):

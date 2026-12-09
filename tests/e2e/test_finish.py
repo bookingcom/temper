@@ -188,6 +188,34 @@ class Finish(object):
                       box)
         self.assertIn("Mark it ready for review when you want a reviewer", " ".join(box.split()))
 
+    def test_the_draft_gets_the_text_of_the_run_and_temper_reads_it_back(self):
+        """A real run (2026-12-08): the requests opened with only the template of the repository. Here the origin is
+        on GitHub (its push url is a local folder) and gh is a fake that keeps the body: the body of the request is
+        the text of merge-request.md, byte for byte, and Temper says so only after it read it back."""
+        import sys
+        import tempfile
+        self.origin()
+        bare = os.path.join(self.base, "origin.git")
+        git(self.path, "remote", "set-url", "origin", "https://github.com/o/r.git")
+        git(self.path, "remote", "set-url", "--push", "origin", bare)
+        folder = tempfile.mkdtemp(prefix="temper-gh-")
+        body = os.path.join(folder, "body")
+        write(folder, "gh", "#!%s\nimport sys\nargs = sys.argv[1:]\nif args[:2] == ['pr', 'view'] and 'body' in args:\n"
+                            "    print(open(%r).read())\nelif args[:2] == ['pr', 'view']:\n    sys.exit(1)\n"
+                            "elif args[:2] == ['pr', 'create']:\n    open(%r, 'w').write(args[args.index('--body') + 1])\n"
+                            "    print('https://github.example/o/r/pull/7')\n" % (sys.executable, body, body))
+        os.chmod(os.path.join(folder, "gh"), 0o755)
+        path = os.environ["PATH"]
+        os.environ["PATH"] = folder + os.pathsep + path
+        try:
+            t = self.play([("approval-3", 2), ("approval-3", 1)])
+        finally:
+            os.environ["PATH"] = path
+        self.assertEqual(self.read(body), self.read(self.spec("merge-request.md")))
+        box = " ".join(self.shows(t)[-1].split())
+        self.assertIn("description: description verified: gh reads back the text of the file", box)
+        self.assertIn("draft: https://github.example/o/r/pull/7", box)
+
     def test_stacked_drafts_target_the_part_before(self):
         got = self.drafting_origin()
         t = self.play([("approval-3", 2), ("approval-3", 2)])
@@ -222,8 +250,13 @@ class Finish(object):
                                 capture_output=True, text=True)
         self.assertEqual(remote.stdout.strip(), g1)
         box = self.shows(t)[-1]
-        self.assertIn(" Push      part 1 of 2, base main: pushed to origin/main-part-1\n"
-                      "           part 2 of 2, base main-part-1: pushed to origin/main\n", box)
+        self.assertIn(" Push      part 1 of 2, base main: pushed to origin/main-part-1\n", box)
+        self.assertIn("           part 2 of 2, base main-part-1: pushed to origin/main\n", box)
+        self.assertIn("           description: no description set: the origin is a folder on\n", box)
+        part = self.read(self.spec("merge-request-part-1.md"))
+        self.assertIn("Part 1 of 2: G1 ", part)
+        self.assertTrue([s for s in self.shows(t) if s.startswith("Temper · Finish · part 1 (main-part-1) builds "
+                                                                  "alone: ")], self.shows(t))
         self.assertTrue(all(len(line) <= 74 for line in box.splitlines()), box)
         text = self.read(self.spec("merge-request.md"))
         self.assertIn("## Parts\n\nOpen one merge request for each part, in this order. Each one targets the part "
