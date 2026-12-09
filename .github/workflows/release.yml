@@ -1,5 +1,6 @@
 # The release of a version: on a tag v<version>. The tag must be the version of plugin.json, and CHANGELOG.md
-# must have a section for it. Users get a new version only from a tag.
+# must have a section for it. A release that exists for the tag (made in the page of the host) gets the title
+# and the notes; else the job makes it. Users get a new version only from a tag.
 name: release
 
 on:
@@ -46,4 +47,10 @@ jobs:
       - name: The release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "${GITHUB_REF_NAME}" --title "Temper ${GITHUB_REF_NAME#v}" --notes-file notes.md
+        run: |
+          title="Temper ${GITHUB_REF_NAME#v}"
+          if gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1; then
+            gh release edit "${GITHUB_REF_NAME}" --title "$title" --notes-file notes.md
+          else
+            gh release create "${GITHUB_REF_NAME}" --title "$title" --notes-file notes.md
+          fi

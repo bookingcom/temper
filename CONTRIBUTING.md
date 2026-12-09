@@ -4,6 +4,23 @@ Only people of Booking.com contribute code to this repository. Other people can 
 
 - Write the test first. Then write the code.
 - `python3 tests/run.py` must pass before each commit. `python3 tests/run.py --quick` leaves out the end-to-end
-  tests of the Maven and Gradle samples: a pull request runs it, and the full suite runs each week.
+  tests of the Maven and Gradle samples: a pull request runs it. The full suite runs each week (when the
+  repository is public), when a release is made, and by hand (Actions > quality > Run workflow).
 - The CLI uses the Python standard library only, and runs on Python 3.9 or later.
 - A pull request that is not a release adds one line under "Unreleased" in `CHANGELOG.md`.
+
+## Release
+
+1. Actions > release-bump > Run workflow, with the new version (`0.y.z`). It sets the version in
+   `plugin/.claude-plugin/plugin.json`, turns the lines under "Unreleased" in `CHANGELOG.md` into the section of
+   the version, and pushes the branch `release/<version>`.
+2. Open a pull request from `release/<version>`, and merge it when `quality` passes.
+3. Make the tag `v<version>` on the merged `main`, in one of two ways:
+   - With git: `git checkout main && git pull`, then `git tag v<version> && git push origin v<version>`.
+   - In the page of the repository: Releases > Draft a new release, a new tag `v<version>` on `main`, then
+     Publish.
+4. The tag starts the job `release`: it runs the full suite (about one hour), checks that the tag is the version
+   of `plugin.json`, and makes the release "Temper <version>" with the section of `CHANGELOG.md` as its notes.
+   When the release exists already (made in the page), the job gives it that title and those notes.
+
+The tag has a `v`; the version in `plugin.json` and in `CHANGELOG.md` has none. A tag with no `v` starts no job.

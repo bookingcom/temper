@@ -84,6 +84,13 @@ class Workflows(unittest.TestCase):
         version = json.load(open(os.path.join(ROOT, "plugin", ".claude-plugin", "plugin.json")))["version"]
         self.assertRegex(version, r"^0\.\d+\.\d+$")
 
+    def test_release_updates_a_release_that_exists(self):
+        # A release made first in the page of the host has the same tag: the job updates it, and does not fail.
+        text = read("release.yml")
+        self.assertIn('if gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1; then', text)
+        self.assertIn('gh release edit "${GITHUB_REF_NAME}" --title "$title" --notes-file notes.md', text)
+        self.assertIn('gh release create "${GITHUB_REF_NAME}" --title "$title" --notes-file notes.md', text)
+
     def test_release_bump_is_started_by_hand_and_pushes_a_branch(self):
         text = read("release-bump.yml")
         self.assertIn("workflow_dispatch:", text)
