@@ -114,7 +114,14 @@ class Describe(unittest.TestCase):
                                            "--target-branch main")
 
     def test_no_program_leaves_the_text_to_copy(self):
+        """The PATH holds only git: a gh of the computer (a CI runner has one in /usr/bin) is not found."""
+        import shutil
         self.origin("https://github.com/o/r.git")
+        only_git = os.path.join(self.bin, "only-git")
+        os.makedirs(only_git)
+        os.symlink(shutil.which("git", path=self.path), os.path.join(only_git, "git"))
+        os.environ["PATH"] = only_git
+        self.assertIsNone(shutil.which("gh"))
         self.assertEqual(host.describe(self.p.path, "b", None, "t", "x", False),
                          ("no description set: gh is not installed. Copy the text of the file", None))
 
