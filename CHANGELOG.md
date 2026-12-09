@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The release job updates a release that exists for the tag, in the place of a failure.
+
 ## 0.1.0 (2026-12-08)
 
 The first release of Temper, a plugin for Claude Code. Agents write the intent, the plan, the tests and the
