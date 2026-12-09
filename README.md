@@ -53,10 +53,11 @@ https://github.com/user-attachments/assets/6bfd92b3-6ccc-445a-86d0-16daae1defcd
 ━━ Temper · Review · done ━━            a second agent read the change: 0 findings
 ━━ Temper · Check · done ━━             the script ran your test command: passed
   Approve the result?   > Finish   Finish and push   Change   More
-━━ Temper · Finish · done ━━            report.md; .temper/ is never committed
+━━ Temper · Finish · done ━━            report.md; a draft request with its description; .temper/ is never committed
 ```
 
-A finding of Review, a failed check or a file outside the plan stops the run with a question to you first.
+A finding of Review, a failed check or a file outside the plan stops the run with a question to you first. Each
+check has a limit on its loops: an agent starts at most two times for one failed check, then you decide.
 
 | Type | The route |
 |---|---|

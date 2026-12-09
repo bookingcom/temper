@@ -52,7 +52,10 @@ Then: `/temper:temper "<what you want>"`, `/temper:temper lite "<a small change>
   fails, then passes.
 - **Nothing changes before your approval.** A hook holds each write to a project file until you approve the
   plan. A git hook refuses a commit while a check failed.
-- **Git only.** Local commits on a branch. Nothing is pushed without your click.
+- **Each commit holds the change.** Each file of the run is in a commit, and each stacked part builds alone
+  before the push. A run that deletes or weakens a test of your project fails a check.
+- **Git first.** Local commits on a branch. Nothing is pushed without your click. After the push, `gh` or
+  `glab`, when installed, gives the draft request its description, and Temper reads it back.
 
 ## Read more
 

@@ -30,7 +30,8 @@ Claude Code again, so that it loads the hooks of the plugin.
    asks you first.
 7. At approval 3, read the summary and `report.md`. Choose "Finish" or "Finish and push". With "Finish and
    push", each request is a draft. When `gh` (GitHub) or `glab` is installed and logged in, Temper writes the
-   description of the draft from `merge-request.md`. Else it prints the text for you to copy.
+   description of the draft from `merge-request.md`, then reads it back to verify it. Else it prints the text
+   for you to copy.
 
 A small change: `/temper:temper lite "<what you want>"` (no plan). A bug: `/temper:fix "<the bug>"`.
 

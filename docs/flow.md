@@ -49,17 +49,19 @@ change. A hook denies each other write. This approval "lifts the hold".
   `medium` or `low`.
 - **Check.** The CLI runs each command of `check.commands`: `test`, `coverage`, `lint`, `security`. A command
   passes when it exits 0. Coverage passes when it is not below the baseline. Two more rows: each file that the
-  run made is in a commit, and no test of the project was deleted or lost a test (a task with `Removes:` can
-  delete one). A command that is not set is not measured: the summary and `report.md` say that it did not run,
+  run made is in a commit, and no test of the project was deleted, lost a test, skips more tests or has fewer
+  assertions (a task with `Removes:` can delete one). git and a count decide these rows, with no model. A command that is not set is not measured: the summary and `report.md` say that it did not run,
   and give the line to add to `.claude/temper.config.yaml`.
 - **Finish.** The CLI writes `report.md`: each criterion, each check, each finding, each repair, each answer
-  of yours, the commits and the times. Finish makes no commit: the documents of the run stay in `.temper/`, which git
+  of yours, the commits, the times, and the loops: each start of an agent again after a failed check, each
+  repair and each move back to an earlier stage. Finish makes no commit: the documents of the run stay in `.temper/`, which git
   ignores.
   "Finish and push" pushes the branch and asks the server to open the request as a draft. A server that
   supports push options for requests opens it; with any other server, open it yourself as a draft from the link.
   When `gh` (a GitHub origin) or `glab` is installed and logged in, Temper opens the draft or writes its
   description from `merge-request.md`: the criteria, the items to confirm, the open findings and the checks that
-  did not run. Else it prints the text to copy. With "One branch for each group", Temper first rebuilds the
+  did not run. Then Temper reads the description back, and the summary says "description verified" only when
+  it is the text of the file. With no program, or an origin that is a folder, it prints the text to copy. With "One branch for each group", Temper first rebuilds the
   parts so that each repair goes into the part of its group, and builds each part alone before the push.
 
 ## The lite route
