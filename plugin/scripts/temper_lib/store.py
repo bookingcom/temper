@@ -2,6 +2,7 @@
 import hashlib
 import json
 import os
+import re
 import time
 
 GITIGNORE = "*\n"  # git ignores all of .temper/, this file too: no file of Temper goes into a commit
@@ -34,6 +35,19 @@ def lock_path(root):
 
 def spec_dir(root, slug):
     return os.path.join(temper_dir(root), "specs", slug)
+
+
+def title(root, state):
+    """The title of the run: the level 1 heading of intent.md (with no `Intent:`) or of rca.md, else the slug."""
+    spec = spec_dir(root, state["slug"])
+    for name in ("intent.md", "rca.md"):
+        path = os.path.join(spec, name)
+        if os.path.isfile(path):
+            with open(path, encoding="utf-8") as f:
+                for line in f.read().splitlines():
+                    if line.startswith("# "):
+                        return re.sub(r"^Intent:\s*", "", line[2:].strip())
+    return state["slug"]
 
 
 def write_file(path, text):

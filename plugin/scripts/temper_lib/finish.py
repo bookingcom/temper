@@ -551,13 +551,7 @@ def _end(root, state):
 
 
 def _title(root, state):
-    """The title of the run: the level 1 heading of intent.md (with no `Intent:`) or of rca.md."""
-    spec = store.spec_dir(root, state["slug"])
-    for name in ("intent.md", "rca.md"):
-        for line in (_read(os.path.join(spec, name)) or "").splitlines():
-            if line.startswith("# "):
-                return re.sub(r"^Intent:\s*", "", line[2:].strip())
-    return state["slug"]
+    return store.title(root, state)
 
 
 def merge_text(root, state, part=None):

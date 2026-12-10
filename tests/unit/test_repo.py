@@ -4,6 +4,7 @@ import os
 import subprocess
 import sys
 import unittest
+from unittest import mock
 
 from clihelp import ROOT, Project
 
@@ -230,6 +231,58 @@ class DefaultBranch(unittest.TestCase):
             self.assertTrue(repo.current_branch(p.path))
         finally:
             p.remove()
+
+
+class Commits(unittest.TestCase):
+    """A real run (2026-12-10): an agent ran `git rm`, and each commit of the CLI then failed."""
+
+    def setUp(self):
+        self.p = Project()
+        for name in ("a.txt", "b.txt"):
+            with open(os.path.join(self.p.path, name), "w") as f:
+                f.write(name)
+        git(self.p.path, "add", ".")
+        git(self.p.path, "commit", "-qm", "start")
+        self.env = mock.patch.dict(os.environ, {"GIT_AUTHOR_NAME": "T", "GIT_AUTHOR_EMAIL": "t@example.invalid",
+                                                "GIT_COMMITTER_NAME": "T", "GIT_COMMITTER_EMAIL": "t@example.invalid"})
+        self.env.start()
+
+    def tearDown(self):
+        self.env.stop()
+        self.p.remove()
+
+    def files(self):
+        out = subprocess.run(["git", "-C", self.p.path, "show", "--name-status", "--format=", "HEAD"],
+                             capture_output=True, text=True).stdout
+        return sorted(out.split())
+
+    def test_a_delete_that_git_rm_staged(self):
+        git(self.p.path, "rm", "-q", "b.txt")
+        with open(os.path.join(self.p.path, "a.txt"), "a") as f:
+            f.write("more")
+        sha, output = repo.commit(self.p.path, ["a.txt", "b.txt"], "a change")
+        self.assertTrue(sha, output)
+        self.assertEqual(self.files(), ["D", "M", "a.txt", "b.txt"])
+
+    def test_a_delete_with_no_other_path(self):
+        git(self.p.path, "rm", "-q", "b.txt")
+        with open(os.path.join(self.p.path, "c.txt"), "w") as f:
+            f.write("not of the run")
+        sha, output = repo.commit(self.p.path, ["b.txt"], "remove b")
+        self.assertTrue(sha, output)
+        self.assertEqual(self.files(), ["D", "b.txt"])  # git add -A with no path would take c.txt too
+
+    def test_the_changes_of_the_run_leave_out_the_files_from_before_it(self):
+        with open(os.path.join(self.p.path, "probe.sh"), "w") as f:
+            f.write("the person's own file")
+        before = repo.dirty(self.p.path)
+        with open(os.path.join(self.p.path, "a.txt"), "a") as f:
+            f.write("the run")
+        self.assertEqual(repo.run_changes(self.p.path, before), ["a.txt"])
+        with open(os.path.join(self.p.path, "probe.sh"), "a") as f:
+            f.write(", changed by the run")
+        self.assertEqual(repo.run_changes(self.p.path, before), ["a.txt", "probe.sh"])
+        self.assertEqual(repo.run_changes(self.p.path, None), ["a.txt", "probe.sh"])
 
 
 if __name__ == "__main__":

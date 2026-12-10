@@ -443,7 +443,7 @@ class Review(object):
                 os.remove(os.path.join(path, "cart/broken.txt"))
         t = self.play(reviewer([LIMIT]), [("findings", 1)], build=build)
         self.assertEqual(len(prompts), 2)
-        self.assertIn("The CLI ran the tests after your work, and they failed.", prompts[1])
+        self.assertIn("The CLI committed your work and ran the tests, and a step failed.", prompts[1])
         self.assertIn("Temper · Review · repair 1 · again: the tests failed after it · agent: build (sonnet) · "
                       "started", self.shows(t))
         self.assertIn("- the test command of the run failed (test ! -f cart/broken.txt)", prompts[1])
@@ -503,7 +503,7 @@ class Review(object):
                       "#2 [build check] tests/acceptance/ac01.sh the acceptance test changed after Build "
                       "#3 [build check] tests/acceptance/ac01.sh the acceptance test failed (sh "
                       "tests/acceptance/ac01.sh, exit 1) ", " ".join(question.split()))
-        self.assertIn("The CLI ran the tests after your work, and they failed.", build.prompts[-1])
+        self.assertIn("The CLI committed your work and ran the tests, and a step failed.", build.prompts[-1])
 
     def test_park_on_touch_named_after_repair(self):
         write(self.path, ".claude/temper.config.yaml", 'autonomy.park-on-touch: ["cart/**"]\n')

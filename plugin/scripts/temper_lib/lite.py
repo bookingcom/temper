@@ -45,7 +45,7 @@ def _command(state):
 def _changed(root, state):
     """The paths that the run changed, outside .temper/, with no acceptance test file."""
     tests = [e["path"] for e in state.get("acceptance") or []]
-    return sorted(p for p in repo.dirty(root) if p not in tests)
+    return [p for p in repo.run_changes(root, state.get("start_dirty")) if p not in tests]
 
 
 # The start of Build
@@ -156,6 +156,12 @@ def over(root, state):
     return lines
 
 
+def commit_title(root, state):
+    """feat(<scope>): the first line of the request; the title of intent.md when that line is only a URL."""
+    first = state["request"].strip().splitlines()[0]
+    return "feat(%s): %s" % (repo.scope(state), store.title(root, state) if repo.only_url(first) else first)
+
+
 def end_step(root, state):
     t = state["tasks"][0]
     t["status"], state["failure"] = "done", None
@@ -165,8 +171,8 @@ def end_step(root, state):
         state["lite_over"], state["step"] = above, "lite-limit"
         gates.record(root, "build", [("fail", ROW_LIMITS)])
         return
-    paths = sorted(repo.dirty(root))
-    message = "feat(%s): %s" % (repo.scope(state), state["request"].strip().splitlines()[0])
+    paths = repo.run_changes(root, state.get("start_dirty"))
+    message = commit_title(root, state)
     sha, output = repo.commit(root, paths, message)
     if sha is None:
         t["status"] = "open"

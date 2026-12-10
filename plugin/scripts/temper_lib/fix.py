@@ -211,7 +211,7 @@ def after_step(root, state):
 
 
 def _commit(root, state):
-    paths = sorted(repo.dirty(root))
+    paths = repo.run_changes(root, state.get("start_dirty"))
     if not paths:
         fail(root, state, "the fix changed no file")
         return

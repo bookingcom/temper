@@ -669,7 +669,7 @@ def repair_after(root, state):
     """Commit the repair (or the change of approval 3) with each changed path, then the acceptance tests and the
     test command of the run, with one more start of the build agent by rule when they fail; then Review."""
     kind, last = last_fix(state)
-    paths = sorted(repo.dirty(root))
+    paths = repo.run_changes(root, state.get("start_dirty"))
     last["protected"] = sorted(set(last.get("protected") or []) | set(build._protected(root, paths)))
     if kind == "repair" and state.get("stopped"):
         last["stopped"], state["stopped"] = state["stopped"], None
@@ -726,8 +726,8 @@ def repair_after(root, state):
     if problems and not last.get("retried"):  # one more start of the build agent by rule, with no question
         last["retried"] = True
         state["agent_note"] = "\n".join(
-            ["The CLI ran the tests after your work, and they failed. Repair this. Do not change an acceptance "
-             "test, and do not make a test weaker:"] + ["- " + claim for _, claim in problems] + notes)
+            ["The CLI committed your work and ran the tests, and a step failed. Repair this. Do not change an "
+             "acceptance test, and do not make a test weaker:"] + ["- " + claim for _, claim in problems] + notes)
         step = "change-agent" if kind == "change" else "rewrite-agent" if last.get("rewrite") else "review-repair-agent"
         state.update({"step": step, "agent_started": False, "show_next": []})
         return

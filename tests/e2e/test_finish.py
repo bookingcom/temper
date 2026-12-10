@@ -330,7 +330,7 @@ class Finish(object):
         self.assertTrue(all(len(line) <= 74 for line in question.splitlines()), question)
         self.assertNotIn("Tried:", question)
         self.assertEqual(len(build.prompts), 2)  # one more start by rule, with the failing output
-        self.assertIn("The CLI ran the tests after your work, and they failed.", build.prompts[1])
+        self.assertIn("The CLI committed your work and ran the tests, and a step failed.", build.prompts[1])
 
     def test_teach_me_and_stop(self):
         t = self.play([("approval-3", 3), ("approval-3", 1), ("approval-3", 3), ("approval-3", 2)])
