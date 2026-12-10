@@ -19,6 +19,14 @@ later and `git`, on macOS or Linux. Start: `/temper:temper "<feature>"`, `/tempe
 
 Each hook says nothing on an error, with no active run, and in each other case.
 
+**What Temper adds to your commits and requests.** Each commit of the CLI ends with two git trailers:
+`Made-with: Temper <version>` and `Temper-Run: <run id>`. The run id is random and holds nothing of your request.
+`merge-request.md` ends with a rule, the line "Made with Temper <version>", and an HTML comment with the facts of
+the run: the route, the times, the counts of criteria, commits, findings and repairs, the result of Check, and
+the runs of this repository that ended before Finish (their stage and how they ended, from
+`.temper/runs.jsonl`). It holds no name, no email, no text of yours and no code. Temper sends it nowhere: it is
+only in git and in the request. Delete the lines if you do not want them.
+
 **Programs that the CLI starts:**
 
 - `python3` (the CLI and the hooks, standard library only).
@@ -42,6 +50,7 @@ Each hook says nothing on an error, with no active run, and in each other case.
 - Before your approval: intent writes only `intent.md`, plan only `plan.md`, rca only `rca.md`.
 - After it: acceptance writes new test files from the intent only; build and fix write the test and the code of
   one task; review writes only `review.json`.
+- Before your approval of the plan, review also reads `plan.md` and writes only `plan-review.json`.
 - They can read other repositories with a code search tool of your session. They write only in this one.
 
 **The commits** (none is pushed without your click): one for each group (`feat(<slug>): G1 <title>`), and one for

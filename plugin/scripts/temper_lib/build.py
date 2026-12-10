@@ -856,7 +856,7 @@ def group_end(root, state):
         fail(root, state, "the group %s changed no file of the group" % g["id"])
         return
     message = "feat(%s): %s %s%s" % (repo.scope(state), g["id"], g["title"], " (changed)" if again else "")
-    sha, output = repo.commit(root, paths, message)
+    sha, output = repo.commit(root, paths, repo.signed(message, state))
     if sha is not None:
         store.record_commit(state, sha, message)
     if sha is None:

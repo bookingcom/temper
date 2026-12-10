@@ -1,4 +1,5 @@
 """Scenarios of Finish: report.md, approval 3, no commit of its own, the push and a change."""
+import json
 import os
 import re
 import subprocess
@@ -275,6 +276,32 @@ class Finish(object):
         self.assertIn("## For the merge request\n\n- Its text: .temper/specs/%s/merge-request.md (not committed: copy "
                       "it)" % SLUG, self.read(self.spec("report.md")))
         self.assertNotIn("merge-request.md", git(self.path, "ls-files", ".temper"))
+
+    def test_the_marks_of_temper(self):
+        """Each commit has the two trailers, and the text ends with "Made with Temper" and the facts of the run, with
+        the runs that stopped before it, counted one time."""
+        import re
+        os.makedirs(os.path.join(self.path, ".temper"), exist_ok=True)
+        with open(os.path.join(self.path, ".temper", "runs.jsonl"), "w") as f:
+            f.write(json.dumps({"run": "t-00000001", "stage": "plan", "end": "stop", "question": "approval-2",
+                                "at": "2026-12-10T10:00:00+0100", "reported": False}) + "\n")
+        self.play(FINISH)
+        text = self.read(self.spec("merge-request.md"))
+        lines = text.rstrip("\n").split("\n")
+        self.assertEqual(lines[-3], "---")
+        self.assertRegex(lines[-2], r"^\U0001F528 Made with \[Temper\]\(https://github.com/bookingcom/temper\) \d+\.\d+\.\d+$")
+        facts = dict(p.split("=", 1) for p in lines[-1][len("<!-- temper "):-len(" -->")].split(" "))
+        self.assertEqual((facts["format"], facts["route"], facts["result"], facts["criteria"], facts["groups"]),
+                         ("1", "full", "finished", "2", "2"))
+        self.assertEqual((facts["stopped"], facts["stopped-at"]), ("1", "plan:stop-approval-2"))
+        self.assertRegex(facts["run"], r"^t-[0-9a-f]{8}$")
+        self.assertNotIn(SLUG, lines[-1])  # no word of the request
+        for sha in git(self.path, "log", "--format=%H", "-%d" % int(facts["commits"])).split():
+            body = git(self.path, "log", "-1", "--format=%(trailers:only,unfold)", sha)
+            self.assertEqual(body.splitlines()[:2], ["Made-with: Temper %s" % facts["v"], "Temper-Run: %s" % facts["run"]])
+        runs = [json.loads(l) for l in open(os.path.join(self.path, ".temper", "runs.jsonl"))]
+        self.assertEqual([r["reported"] for r in runs], [True])
+        self.assertTrue(re.search(r"stages=intent:\d+m,plan:\d+m", lines[-1]), lines[-1])
 
     def test_change(self):
         build, review = changer([("cart/error.txt", "pen: the limit is 10, the cart stays\n")]), reviewer()

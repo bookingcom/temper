@@ -272,6 +272,21 @@ class Commits(unittest.TestCase):
         self.assertTrue(sha, output)
         self.assertEqual(self.files(), ["D", "b.txt"])  # git add -A with no path would take c.txt too
 
+    def test_each_commit_of_the_cli_has_the_two_trailers(self):
+        from temper_lib import store
+        state = {}
+        message = repo.signed("feat(ABC-1): G1 a title\n\nA body line.", state)
+        with open(os.path.join(self.p.path, "a.txt"), "a") as f:
+            f.write("more")
+        sha, output = repo.commit(self.p.path, ["a.txt"], message)
+        self.assertTrue(sha, output)
+        trailers = subprocess.run(["git", "-C", self.p.path, "log", "-1", "--format=%(trailers:only,unfold)"],
+                                  capture_output=True, text=True).stdout.split("\n")
+        self.assertEqual(trailers[:2], ["Made-with: Temper %s" % store.version(), "Temper-Run: %s" % state["run_id"]])
+        self.assertRegex(state["run_id"], r"^t-[0-9a-f]{8}$")
+        self.assertNotEqual(store.version(), "unknown")
+        self.assertEqual(repo.signed("x", state), repo.signed("x", state))  # one id for each run
+
     def test_the_changes_of_the_run_leave_out_the_files_from_before_it(self):
         with open(os.path.join(self.p.path, "probe.sh"), "w") as f:
             f.write("the person's own file")

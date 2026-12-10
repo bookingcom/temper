@@ -698,7 +698,7 @@ def repair_after(root, state):
         last.setdefault("from", repo.head_commit(root))
         message = repair_message(repo.scope(state), last["n"], [_find(state, k) for k in last["for"]]) \
             if kind == "repair" else "fix(%s): change %d" % (repo.scope(state), last["n"])
-        sha, output = repo.commit(root, paths, message) if first else repo.amend(root, paths)
+        sha, output = repo.commit(root, paths, repo.signed(message, state)) if first else repo.amend(root, paths)
         if sha is None:
             words = ([line.strip() for line in output.splitlines() if line.strip()] or ["no output"])[-1]
             problems.append((None, "the commit of %s %d failed: %s" % (kind, last["n"], words)))

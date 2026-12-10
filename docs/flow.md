@@ -39,6 +39,10 @@ change. A hook denies each other write. This approval "lifts the hold".
   command, each task with its test command, and a scenario for each criterion. Each existing test that the
   change breaks is a file of a group. Each new decision of the intent gets a task that writes a decision record.
   The CLI refuses a source marked missing or unconfirmed. The CLI draws the flow of the plan in the summary.
+- **The review of the plan.** Before your approval, the review agent reads `plan.md` against the intent: a
+  criterion with no task, an item of the scope, a decision record or an operational need that the plan leaves
+  out. A finding at a level of `review.block-on` gives the plan agent one more start, then a second review.
+  The summary of Plan shows each finding of the last review. You decide at the approval.
 - **Build.** The acceptance agent writes the acceptance tests from the intent only, in new files. Then the
   build agent starts one time for each task: it writes the test (`task red`: it must fail), then the code
   (`task green`: it must pass). At the end of each group, the CLI runs the check of the group and the due
@@ -55,7 +59,8 @@ change. A hook denies each other write. This approval "lifts the hold".
 - **Finish.** The CLI writes `report.md`: each criterion, each check, each finding, each repair, each answer
   of yours, the commits, the times, and the loops: each start of an agent again after a failed check, each
   repair and each move back to an earlier stage. Finish makes no commit: the documents of the run stay in `.temper/`, which git
-  ignores.
+  ignores. Each commit of the run has the trailers `Made-with` and `Temper-Run`, and `merge-request.md` ends with
+  "Made with Temper" and the facts of the run in an HTML comment: counts and times, no text of yours.
   "Finish and push" pushes the branch and asks the server to open the request as a draft. A server that
   supports push options for requests opens it; with any other server, open it yourself as a draft from the link.
   When `gh` (a GitHub origin) or `glab` is installed and logged in, Temper opens the draft or writes its

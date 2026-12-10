@@ -3,7 +3,7 @@ import os
 import re
 import subprocess
 
-from temper_lib.store import Stop, digest
+from temper_lib.store import Stop, digest, run_id, version
 
 OLD_TEMPER = ("build-state.json", "groups.json", "evidence/", ".lock", "pending-stage.json", "view.json")
 
@@ -184,6 +184,11 @@ def _add(root, paths):
     if not left:  # git add -A with no path adds each change of the work tree
         return subprocess.CompletedProcess([], 0, "", "")
     return git(root, "add", "-A", "--", *left)
+
+
+def signed(message, state):
+    """The message with the two trailers of Temper: the version, and the random id of the run."""
+    return "%s\n\nMade-with: Temper %s\nTemper-Run: %s" % (message.rstrip(), version(), run_id(state))
 
 
 def commit(root, paths, message):

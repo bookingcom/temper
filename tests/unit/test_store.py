@@ -74,5 +74,41 @@ class State(unittest.TestCase):
         self.assertEqual(os.listdir(os.path.dirname(path)), ["y.txt"])
 
 
+class StoppedRuns(unittest.TestCase):
+    """The runs that end before Finish: the next finished run counts each one, one time (measurement, Part D)."""
+
+    def setUp(self):
+        self.p = Project()
+        os.makedirs(os.path.join(self.p.path, ".temper"), exist_ok=True)
+
+    def tearDown(self):
+        self.p.remove()
+
+    def test_how_a_run_ended(self):
+        stop = {"stage": "plan", "step": "approval-2", "times": [{"event": "asked approval-2"},
+                                                                 {"event": "stopped approval-2"},
+                                                                 {"event": "asked second-start"},
+                                                                 {"event": "answer second-start"}]}
+        self.assertEqual(store.how_it_ended(stop), ("stop", "approval-2"))
+        self.assertEqual(store.how_it_ended({"stage": "intent", "step": "agent-failed", "times": []}),
+                         ("agent-failure", None))
+        self.assertEqual(store.how_it_ended({"stage": "check", "step": "findings", "times": []}), ("check-failed", None))
+        self.assertEqual(store.how_it_ended({"stage": "build", "step": "task-agent", "times": []}), ("left", None))
+
+    def test_each_stopped_run_counts_one_time(self):
+        store.record_end(self.p.path, {"stage": "plan", "step": "approval-2", "run_id": "t-00000001",
+                                       "times": [{"event": "stopped approval-2"}]})
+        store.record_end(self.p.path, {"stage": "build", "step": "task-agent", "times": []})
+        runs = store.stopped_runs(self.p.path)
+        self.assertEqual([(r["stage"], r["end"], r["question"]) for r in runs],
+                         [("plan", "stop", "approval-2"), ("build", "left", None)])
+        self.assertEqual(runs[0]["run"], "t-00000001")
+        self.assertEqual(set(runs[0]), {"run", "stage", "end", "question", "at", "reported"})  # no text of the person
+        store.mark_reported(self.p.path)
+        self.assertEqual(store.stopped_runs(self.p.path), [])
+        store.record_end(self.p.path, {"stage": "intent", "step": "agent-failed", "times": []})
+        self.assertEqual([r["end"] for r in store.stopped_runs(self.p.path)], ["agent-failure"])
+
+
 if __name__ == "__main__":
     unittest.main()

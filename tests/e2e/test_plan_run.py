@@ -74,6 +74,32 @@ class Plan(object):
         self.assertEqual(git_log(self.path), self.log)
         self.assertEqual([p for p in changed_paths(self.path) if not p.startswith(".temper/")], [])
 
+    def test_the_review_of_the_plan(self):
+        """A finding that blocks starts the plan agent one more time; the second review goes to the person."""
+        fixtures, prompts = plans(PLAN, PLAN)
+        reviews = []
+
+        def review(path, prompt):
+            reviews.append(prompt)
+            first = {"level": "high", "section": "G1", "title": "no metric for a refusal",
+                     "claim": "G1 must count each refused 11th unit"}
+            later = {"level": "low", "section": "Sources", "title": "the docs folder is not named",
+                     "claim": "name the folder docs/"}
+            conversation.plan_review_fixture(path, prompt, [first] if len(reviews) == 1 else [later])
+        fixtures["plan-review"] = review
+        t = play(self.path, fixtures, TO_PLAN + [("approval-2", 2)], request=REQUEST)
+        agents = [e[1] for e in t if e[0] == "agent"]
+        self.assertEqual(agents[agents.index("plan"):], ["plan", "plan-review", "plan", "plan-review", "acceptance"])
+        self.assertIn(("show", "Temper · Plan · review of the plan · agent: review (opus) · started"), t)
+        self.assertIn("route: plan", reviews[0])
+        self.assertIn("G1 must count each refused 11th unit", prompts[1])
+        self.assertIn("This is the review after the plan agent changed the plan", reviews[1])
+        box = self.summary(t)
+        self.assertIn("The first review found 1", box)
+        self.assertIn("[low] Sources: the docs folder is not named", box)
+        self.assertNotIn("no metric for a refusal", box)
+
+
     def test_summary_and_approval_2(self):
         t = play(self.path, FIXTURES, TO_PLAN + [("approval-2", 2)], request=REQUEST)
         self.assertIn(("show", PLAN_LINE), t)
@@ -296,8 +322,8 @@ class Plan(object):
             f.write(text)
 
     def test_waits_for_the_baseline(self):
-        # The CLI writes the section Overview just before it waits: the baseline ends only after that.
-        slow = "until grep -qs '^## Overview' .temper/specs/*/plan.md; do sleep 0.1; done; sleep 0.5"
+        # The baseline runs during the review of the plan: it ends only after plan-review.json exists.
+        slow = "until ls .temper/specs/*/plan-review.json >/dev/null 2>&1; do sleep 0.1; done; sleep 0.5"
         self.config("check.commands:\n  test: %s\n" % slow)
         t = play(self.path, FIXTURES, TO_PLAN + [("approval-2", 2)], request=REQUEST)
         shows = [e[1] for e in t if e[0] == "show" and "━━ Temper · Plan " in e[1]]

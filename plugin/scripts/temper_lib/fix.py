@@ -216,7 +216,7 @@ def _commit(root, state):
         fail(root, state, "the fix changed no file")
         return
     message = "fix(%s): %s" % (repo.scope(state), title(_read(path(root, state))))
-    sha, output = repo.commit(root, paths, message)
+    sha, output = repo.commit(root, paths, repo.signed(message, state))
     if sha is None:
         last = ([line.strip() for line in output.splitlines() if line.strip()] or ["no output"])[-1]
         fail(root, state, "the commit of the fix failed: %s\n%s" % (last, "\n".join(build._tail(output))))

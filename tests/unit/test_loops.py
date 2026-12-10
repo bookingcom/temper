@@ -4,6 +4,7 @@
 - A failed task or group gets one repair by rule; then the person gets build-failed.
 - A repair whose tests fail gets one more start by rule; then the findings question.
 - A finding that 2 repairs left open is not offered for Repair again; nor one whose repair went back and forth.
+- The review of the plan gives the plan agent at most one more start for its findings; then the person decides.
 - A move back to an earlier stage (Change the plan, Change at approval 3) comes only from an answer of the person.
 """
 import os
@@ -13,7 +14,7 @@ import unittest
 from clihelp import ROOT
 
 sys.path.insert(0, os.path.join(ROOT, "plugin", "scripts"))
-from temper_lib import flow, review  # noqa: E402
+from temper_lib import flow, planreview, review  # noqa: E402
 
 
 class Limits(unittest.TestCase):
@@ -33,6 +34,23 @@ class Limits(unittest.TestCase):
         self.assertEqual(review.repairable(state, [f]), [])
         self.assertEqual(review.repairable(dict(state, review_repairs=[{"n": 1, "for": [1]}]), [dict(f, stuck=True)]),
                          [])
+
+    def test_the_review_of_the_plan_starts_the_plan_agent_at_most_one_time(self):
+        import shutil
+        import tempfile
+        self.assertEqual(planreview.ROUNDS, 2)
+        root = tempfile.mkdtemp()
+        try:
+            high = {"findings": [{"level": "high", "section": "G1", "title": "no metric", "claim": "add the metric"}]}
+            state = {"slug": "run", "plan_round": 1}
+            self.assertFalse(planreview.done(root, state, high))
+            self.assertEqual(state["step"], "plan-agent")
+            self.assertIn("add the metric", state["agent_note"])
+            state["plan_round"] = 2
+            self.assertTrue(planreview.done(root, state, high))  # the second review goes to the person
+            self.assertEqual([r["round"] for r in state["plan_reviews"]], [1, 2])
+        finally:
+            shutil.rmtree(root)
 
     def test_only_an_answer_moves_a_run_back_to_an_earlier_stage(self):
         """Each assignment of an earlier stage in the code is in a function that handles an answer."""

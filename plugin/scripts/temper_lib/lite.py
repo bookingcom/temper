@@ -173,7 +173,7 @@ def end_step(root, state):
         return
     paths = repo.run_changes(root, state.get("start_dirty"))
     message = commit_title(root, state)
-    sha, output = repo.commit(root, paths, message)
+    sha, output = repo.commit(root, paths, repo.signed(message, state))
     if sha is None:
         t["status"] = "open"
         last = ([line.strip() for line in output.splitlines() if line.strip()] or ["no output"])[-1]

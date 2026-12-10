@@ -2,6 +2,24 @@
 
 ## Unreleased
 
+## 0.1.1 (2026-12-10)
+
+Lessons of a second real run, a passive measure of use, and a review of the plan before you approve it.
+
+- The review of the plan: before your approval of the plan, the review agent reads `plan.md` against the
+  intent. A finding that blocks gives the plan agent one more start, then a second review. The summary of
+  Plan shows each finding of the last review; you decide at the approval.
+- Each commit of Temper ends with two trailers: `Made-with: Temper <version>` and `Temper-Run: <run id>`. The
+  run id is random and holds nothing of the request.
+- `merge-request.md` ends with the line "Made with Temper <version>" and an HTML comment with the facts of the
+  run: counts and times only, with no name, no text of the person and no code.
+- A run that you abandon leaves one line in `.temper/runs.jsonl`: its stage and how it ended (a Stop at a named
+  question, an agent that failed, a failed Check, or left). The next run that finishes counts them in its
+  facts, one time.
+- A commit that takes each changed path (lite, the bug run, a repair, a change) leaves out a file that was
+  changed before the run and that the run did not touch.
+- A commit after an agent ran `git rm` no longer fails.
+- In lite, a request that is only a URL gives a commit title from the title of the intent, not the URL.
 - Intent: a code name in backticks in the section Decision records (for example `isOpen()`) no longer fails the
   check "each section exists". Only a text in backticks that ends with `.md` is the path of a record.
 

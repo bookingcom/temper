@@ -10,6 +10,14 @@ from conversation import (SAMPLES, clean_review, cli, file_in_prompt, git_log, m
 from test_build_run import PLAN, TITLES, WORK, acceptance_fixture
 from test_start_run import FIXTURES, REQUEST, SLUG
 
+VERSION = json.load(open(os.path.join(os.path.dirname(__file__), "..", "..", "plugin", ".claude-plugin",
+                                      "plugin.json")))["version"]
+
+
+def run_id(message):
+    """The id of the run in the Temper-Run trailer of a commit message."""
+    return re.search(r"Temper-Run: (t-[0-9a-f]{8})$", message).group(1)
+
 TO_REVIEW = [("approval-1", 1), ("approval-2", 2)]
 OPTIONS = ["Repair these findings", "Accept a finding", "Stop"]
 WRITE = "Write the test again"
@@ -202,7 +210,8 @@ class Review(object):
         self.assertEqual(self.log(), [title] + TITLES)
         self.assertEqual(git(self.path, "log", "-1", "--format=%B", "HEAD"),
                          title + "\n\nThe findings of the review that this commit repairs:\n"
-                         "- #1 [high] cart/limit.txt:1: the limit is not checked for admin users")
+                         "- #1 [high] cart/limit.txt:1: the limit is not checked for admin users\n\n"
+                         "Made-with: Temper " + VERSION + "\nTemper-Run: " + run_id(git(self.path, "log", "-1", "--format=%B", "HEAD")))
         self.assertEqual(git(self.path, "show", "--name-only", "--format=", "HEAD"), "cart/limit.txt")
         repair = build.prompts[-1]
         self.assertIn("#1 [high]  cart/limit.txt:1   the limit is not checked for admin users", repair)

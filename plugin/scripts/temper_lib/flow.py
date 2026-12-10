@@ -11,7 +11,7 @@ import tempfile
 import time
 
 from temper_lib import (acceptance, baseline, build, catalog, check, config, finish, fix, gates, install, intent,
-                        lite, packs, plan, repo, review, store, terminal)
+                        lite, packs, plan, planreview, repo, review, store, terminal)
 
 APPROVAL_IDS = ("approval-1", "approval-2", "approval-3")
 STOP = {"label": "Stop", "description": "Save the run and stop. Nothing is removed."}
@@ -107,6 +107,7 @@ def _answer_interrupt(state, number):
 def _abandon(root, state):
     baseline.stop(root)
     acceptance.put_back_all(root, state.get("acceptance") or [])
+    store.record_end(root, state)
     store.abandon(root)
     text = "The run %s is abandoned. Its commits, its branch and its files stay." % state["slug"]
     if not state.get("new_request"):
@@ -220,6 +221,8 @@ def agent_done(root, state, name):
             raise store.Stop("Temper: %s." % "; ".join(reasons))
         store.save_state(root, state)
         return text
+    if state["step"] == "plan-review-agent" and name == "review":
+        return _plan_review_done(root, state)
     if state["step"] != stage + "-agent" or name != stage:
         raise store.Stop("No agent %s is running now." % name, 2)
     text = _read(doc_path(root, state))
@@ -245,6 +248,21 @@ def agent_done(root, state, name):
     if stage in ("intent", "rca"):
         return "Temper: %s has each section." % DOCS[stage]
     return "Temper: the CLI can read the groups, tasks and scenarios of plan.md."
+
+
+def _plan_review_done(root, state):
+    data, reasons = planreview.load(root, state)
+    if reasons:
+        _failed(state, reasons, "plan-review", planreview.FILE)
+        store.save_state(root, state)
+        raise store.Stop("Temper: %s." % "; ".join(reasons))
+    store.stamp(state, "plan-done")  # the time of the review is a part of the time of Plan
+    state["agent_started"] = False
+    if planreview.done(root, state, data):
+        state["plan_round"] = 0
+        _passed(state, "plan-ready")
+    store.save_state(root, state)
+    return "Temper: %s has its findings in the correct form." % planreview.FILE
 
 
 def _failed(state, reasons, agent=None, what=None):
@@ -319,7 +337,9 @@ def _run_plan_checks(root, state):
         _failed(state, [reason for _, reason in bad])
         return
     store.write_file(path, plan.with_overview(text, found))
-    _passed(state, "plan-ready")
+    state["attempts"], state["agent_note"] = 0, None
+    state["plan_round"] = state.get("plan_round", 0) + 1
+    state["step"], state["agent_started"] = "plan-review-agent", False
 
 
 def _run_rca_checks(root, state):
@@ -534,7 +554,7 @@ def current_ask(root, state):
         return review.current_ask(root, state)
     if step == "agent-failed":
         reasons, agent = state.get("failed_reasons") or [], state.get("failed_agent") or stage
-        agent = {"rewrite": "acceptance"}.get(agent, agent)
+        agent = {"rewrite": "acceptance", "plan-review": "review"}.get(agent, agent)
         return _ask("agent-failed", "The %s agent failed two times:\n%s"
                     % (agent, "\n".join("  " + r for r in reasons)), [
                         ("Try again", "Start the %s agent one more time, with the reason." % agent),
@@ -622,6 +642,8 @@ def plan_summary(root, state):
     if parked:
         details.append(("Protected", terminal.wrap("%s: %s of autonomy.park-on-touch" % (
             ", ".join(parked), "a path" if len(parked) == 1 else "paths"), 0)))
+    if any(r["findings"] for r in state.get("plan_reviews") or []):
+        details.append(("Review", planreview.summary_rows(state)))
     details.append(("Baseline", terminal.wrap(baseline.line(baseline.load(root)), 0)))
     next_text = ("Your answer about the tests of your project, then your approval of the plan"
                  if state["step"] == "baseline-question" else "Your approval of the plan")
@@ -723,6 +745,16 @@ def _next_action(root, state):
                                    _tail(root, state, "review" if step == "review-agent" else "build"))
     if step == "review-done":
         return review.done_action(root, state)
+    if step == "plan-review-agent":
+        if not state.get("agent_started"):
+            store.stamp(state, "plan-start")
+            if os.path.exists(planreview.path(root, state)):
+                os.remove(planreview.path(root, state))  # an older review never counts for this plan
+            state["agent_started"] = True
+            store.save_state(root, state)
+        return {"show": terminal.start_line("Plan · review of the plan", "review", terminal.model("review")),
+                "action": "agent", "agent": {"name": "review", "prompt": planreview.prompt(
+                    root, state, _head(root, state, "plan"), _tail(root, state, "plan"))}}
     if step == stage + "-agent":
         if not state.get("agent_started"):
             store.stamp(state, "%s-start" % stage)
@@ -784,6 +816,8 @@ def waits(root, state):
         return "the agent acceptance, for repair %d of the findings" % state["review_repairs"][-1]["n"]
     if state["step"] == "review-repair-agent":
         return "the agent build, for repair %d of the findings" % state["review_repairs"][-1]["n"]
+    if state["step"] == "plan-review-agent":
+        return "the agent review, for the review of the plan"
     if state["step"] == state["stage"] + "-agent":
         return "the agent %s" % state["stage"]
     if state["step"] == "stopped":

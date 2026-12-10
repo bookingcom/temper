@@ -264,3 +264,11 @@ is `built`.
 | B258 | Each loop has a limit: two starts of an agent, then agent-failed; two repairs of a finding; a move back to an earlier stage only from an answer | unit/test_loops.py::Limits.test_only_an_answer_moves_a_run_back_to_an_earlier_stage | built |
 | B259 | A new check that keeps failing (Decision records, an unconfirmed source) asks the person after two starts of the agent | e2e/test_intent_run.py::Intent.test_a_missing_section_decision_records_asks_after_two_starts | built |
 | B260 | report.md has a section Loops: each start again after a failed check, each repair, and each move back, counted from the state | unit/test_finish_flow.py::Push.test_the_loops_of_a_run | built |
+| B261 | A code name in backticks in the section "Decision records" of `intent.md` is not a record path; only a `.md` path is | unit/test_intent.py::DecisionRecords.test_a_code_name_in_backticks_is_not_a_record | built |
+| B262 | The commits of a run leave out each file that was dirty before the run and did not change | unit/test_repo.py::Commits.test_the_changes_of_the_run_leave_out_the_files_from_before_it | built |
+| B263 | A commit succeeds after the agent staged a delete with git rm | unit/test_repo.py::Commits.test_a_delete_that_git_rm_staged | built |
+| B264 | The commit title of a lite run is the title of the intent when the request is only a URL | unit/test_lite.py::CommitTitle.test_a_request_that_is_only_a_url | built |
+| B265 | Each commit of a run has the trailers Made-with and Temper-Run, and the request text ends with the attribution and one facts line | e2e/test_finish.py::Finish.test_the_marks_of_temper | built |
+| B266 | A run that ends with no Finish adds one line to `.temper/runs.jsonl`; the next Finish counts each such run one time | unit/test_store.py::StoppedRuns.test_each_stopped_run_counts_one_time | built |
+| B267 | A fresh review agent reads the plan after the plan checks pass; a blocking finding starts the plan agent again, at most one time | e2e/test_plan_run.py::Plan.test_the_review_of_the_plan | built |
+| B268 | The review of the plan starts the plan agent again at most one time, then the plan goes to the person with the findings | unit/test_loops.py::Limits.test_the_review_of_the_plan_starts_the_plan_agent_at_most_one_time | built |

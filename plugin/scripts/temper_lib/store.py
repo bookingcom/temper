@@ -112,6 +112,31 @@ def run_active(root):
     return os.path.exists(state_path(root)) or os.path.exists(lock_path(root))
 
 
+PLUGIN_JSON = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
+                           ".claude-plugin", "plugin.json")
+
+
+def version():
+    """The version of Temper, from plugin.json."""
+    try:
+        with open(PLUGIN_JSON, encoding="utf-8") as f:
+            return json.load(f).get("version") or "unknown"
+    except (OSError, ValueError):
+        return "unknown"
+
+
+def new_run_id():
+    """A random id of a run. It holds nothing of the request, so it can go into a commit and a merge request."""
+    return "t-" + os.urandom(4).hex()
+
+
+def run_id(state):
+    """The id of the run; a run of an earlier version gets one the first time it is needed."""
+    if not state.get("run_id"):
+        state["run_id"] = new_run_id()
+    return state["run_id"]
+
+
 def begin_run(root, request, slug, facts, route="full"):
     """facts: branch, base, default_branch, test_command. route: full, lite or bug."""
     if run_active(root):
@@ -124,7 +149,7 @@ def begin_run(root, request, slug, facts, route="full"):
     write_file(lock_path(root), "%d %s\n" % (os.getpid(), now()))
     first = "rca" if route == "bug" else "intent"
     state = {"slug": slug, "request": request, "route": route, "stage": first, "step": first + "-agent",
-             "waiting": None, "hold": True, "attempts": 0, "times": [], "answers": []}
+             "waiting": None, "hold": True, "attempts": 0, "times": [], "answers": [], "run_id": new_run_id()}
     state.update(facts)
     state.update({"groups": [], "tasks": [], "allowed": [], "findings": []})
     stamp(state, "start")
@@ -144,6 +169,53 @@ def abandon(root):
             shutil.rmtree(path)
         elif os.path.lexists(path):
             os.remove(path)
+
+
+RUNS = "runs.jsonl"  # one line for each run that ended before Finish: its stage and how it ended, nothing more
+
+
+def how_it_ended(state):
+    """How a run that did not reach Finish ended: stop (at a named question), agent-failure, check-failed, or
+    left (the person went away at a question or an agent)."""
+    events = [t.get("event", "") for t in state.get("times") or []]
+    last = next((e for e in reversed(events) if not e.endswith((" abandon", " second-start"))), "")
+    if last.startswith("stopped "):
+        return "stop", last.split(" ", 1)[1]
+    if "agent-failed" in (state.get("step"), state.get("waiting"), state.get("resume")):
+        return "agent-failure", None
+    if state.get("stage") == "check" and "findings" in (state.get("step"), state.get("waiting")):
+        return "check-failed", None
+    return "left", None
+
+
+def record_end(root, state):
+    """At abandon: one line in .temper/runs.jsonl, so that the next run that finishes counts this one."""
+    end, question = how_it_ended(state)
+    line = {"run": run_id(state), "stage": state.get("stage"), "end": end, "question": question,
+            "at": now(), "reported": False}
+    with open(os.path.join(temper_dir(root), RUNS), "a", encoding="utf-8") as f:
+        f.write(json.dumps(line, sort_keys=True) + "\n")
+
+
+def _runs(root):
+    try:
+        with open(os.path.join(temper_dir(root), RUNS), encoding="utf-8") as f:
+            return [json.loads(l) for l in f if l.strip()]
+    except (OSError, ValueError):
+        return []
+
+
+def stopped_runs(root):
+    """The runs that ended before Finish and that no merge request counted yet."""
+    return [r for r in _runs(root) if not r.get("reported")]
+
+
+def mark_reported(root):
+    """At the end of a finished run: the stopped runs are counted, so the next merge request does not count them."""
+    runs = _runs(root)
+    if any(not r.get("reported") for r in runs):
+        write_file(os.path.join(temper_dir(root), RUNS),
+                   "".join(json.dumps(dict(r, reported=True), sort_keys=True) + "\n" for r in runs))
 
 
 def ask_path(root):

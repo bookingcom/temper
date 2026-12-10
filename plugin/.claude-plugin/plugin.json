@@ -1,7 +1,7 @@
 {
   "name": "temper",
   "displayName": "Temper",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Temper makes AI-written code earn its merge: tests that fail first, an independent review, and checks that a script judges from recorded evidence, with your approval of the intent, the plan and the result.",
   "author": {
     "name": "Booking.com",

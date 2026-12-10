@@ -8,7 +8,7 @@ import os
 import re
 import time
 
-from temper_lib import check, detect, gates, host, intent, ledger, plan, repo, review, stack, store, terminal, words
+from temper_lib import check, detect, gates, host, intent, ledger, plan, planreview, repo, review, stack, store, terminal, words
 
 QUESTIONS = ("approval-3", "approval-3-more", "approval-3-change", "approval-3-push", "push-failed")
 FINISH, PUSH, CHANGE, MORE, TEACH = "Finish", "Finish and push", "Change", "More", "Teach me"
@@ -126,11 +126,23 @@ def loop_lines(state):
         lines.append("Build: %s" % _plural(len(state["repairs"]), "repair"))
     if state.get("review_repairs"):
         lines.append("Review: %s" % _plural(len(state["review_repairs"]), "repair"))
+    again = len([r for r in state.get("plan_reviews") or [] if r.get("round", 1) > 1])
+    if again:
+        lines.append("Plan: %s again after the review of the plan" % _plural(again, "start"))
     if state.get("replans"):
         lines.append("back to Plan: %s (your answer)" % _plural(state["replans"], "time"))
     if state.get("changes"):
         lines.append("back to Build at approval 3: %s (your answer)" % _plural(len(state["changes"]), "change"))
     return lines
+
+
+def _plan_reviews(state):
+    """Each review of the plan, with each of its findings whole: the person read them at the approval of the plan."""
+    out = []
+    for r in state.get("plan_reviews") or []:
+        out.append("- Review %d of the plan: %s" % (r["n"], _plural(len(r["findings"]), "finding")))
+        out += ["  - %s: %s" % (planreview.line(f), f["claim"]) for f in r["findings"]]
+    return out
 
 
 def confirm_lines(state):
@@ -233,6 +245,7 @@ def report(root, state, status):
                 ["", "How to measure it:", ""] + ["    " + line for line in detect.how_to_set(root, unset)[1:]]
                 if unset else [])
     for title, body in (("Flow", flow_lines), ("Criteria", criteria), ("Checks", _checks(root) + measured),
+                        ("Review of the plan", _plan_reviews(state)),
                         ("Findings", _findings(root, state)), ("Repairs", _repairs(state)),
                         ("Loops", ["- " + line for line in loop_lines(state)]), ("Files that you allowed", allowed), ("Tasks", _tasks(state, ledger.records(root))),
                         ("Answers of the person", answers), ("Commits", _commits(root, state))):
@@ -547,6 +560,7 @@ def _end(root, state):
     """The summary of Finish, with the flow and the path of report.md."""
     store.stamp(state, "finish-done")
     store.write_file(os.path.join(store.spec_dir(root, state["slug"]), TEXT), merge_text(root, state))
+    store.mark_reported(root)  # the stopped runs are in this text: the next one does not count them again
     state["end_text"], state["step"] = summary(root, state), "end"
 
 
@@ -601,7 +615,58 @@ def merge_text(root, state, part=None):
         lines += ["", "Not measured: %s. The config of Temper in this repository has no command for %s, so Temper "
                   "did not run %s." % (", ".join(unset), "it" if len(unset) == 1 else "them",
                                        "it" if len(unset) == 1 else "them")]
-    return "\n".join(lines) + "\n"
+    return "\n".join(lines + [""] + attribution(root, state, part)) + "\n"
+
+
+HOMEPAGE = "https://github.com/bookingcom/temper"
+LEVELS = ("critical", "high", "medium", "low")
+
+
+def _minutes(seconds):
+    return "%dm" % int(round((seconds or 0) / 60.0))
+
+
+def facts(root, state, part=None):
+    """The facts of the run for the line of facts: counts and times only. No name, no text of the person, no code,
+    no path. A new format only adds fields."""
+    spec = store.spec_dir(root, state["slug"])
+    found = [f for f in state.get("findings") or [] if f.get("source") != "check"]
+    results = state.get("check_results") or []
+    worked, waited = words.seconds(state)
+    stages = ",".join("%s:%s" % (stage.lower().replace(" ", "-"), _minutes(sec))
+                      for stage, _, sec in flow(root, state) if sec is not None)
+    stopped = store.stopped_runs(root)
+    out = [("format", "1"), ("v", store.version()), ("run", store.run_id(state)), ("route", state.get("route")),
+           ("complexity", (intent.complexity(_read(os.path.join(spec, "intent.md")) or "")[0] or "unknown")
+            .replace(" ", "-") if state.get("route") != "bug" else "bug"),
+           ("result", "finished"), ("worked", _minutes(worked)), ("waited", _minutes(waited)), ("stages", stages),
+           ("criteria", len(intent.criteria(_read(os.path.join(spec, "intent.md")) or ""))),
+           ("acceptance", len(state.get("acceptance") or [])),
+           ("groups", len(plan.parse(_read(os.path.join(spec, "plan.md")) or "")["groups"]))]
+    if part is not None:
+        out.append(("part", "%d/%d" % (part["n"], part.get("of", 0))))
+    out += [("commits", len(state.get("commits") or [])),
+            ("findings", ",".join("%s%d" % (l[0], len([f for f in found if f.get("level") == l])) for l in LEVELS)),
+            ("accepted", len([f for f in found if f.get("status") == "accepted"])),
+            ("repaired", len([f for f in found if f.get("status") == "repaired"])),
+            ("repairs", len(state.get("review_repairs") or [])), ("changes", len(state.get("changes") or [])),
+            ("plan-review", len(state.get("plan_reviews") or [])),
+            ("loops", sum((state.get("loops") or {}).values())),
+            ("agent-failures", len([t for t in state.get("times") or [] if t.get("event") == "asked agent-failed"])),
+            ("check", "failed" if any(r["result"] == "fail" for r in results) else
+             "passed" if any(r["exit"] is not None for r in results) else "not-measured"),
+            ("stopped", len(stopped))]
+    if stopped:
+        out.append(("stopped-at", ",".join("%s:%s" % (r.get("stage"), r.get("end") + ("-" + r["question"] if r.get(
+            "question") else "")) for r in stopped)))
+    return out
+
+
+def attribution(root, state, part=None):
+    """The end of the text of a merge request: a rule, the line "Made with Temper", and the facts of the run in an
+    HTML comment, so that a person who reads the request sees one line."""
+    return ["---", "\U0001F528 Made with [Temper](%s) %s" % (HOMEPAGE, store.version()),
+            "<!-- temper %s -->" % " ".join("%s=%s" % (k, v) for k, v in facts(root, state, part))]
 
 
 def _seconds(state):
