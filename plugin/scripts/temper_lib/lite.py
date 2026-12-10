@@ -69,8 +69,8 @@ def start_step(root, state):
         return
     state["step"] = "lite-task"
     if entries and not any(e["result"] == acceptance.RED for e in entries):
-        fail(root, state, "the acceptance tests failed the same way as the baseline, so they are not a red: the "
-                          "project may not build here")
+        fail(root, state, "the acceptance tests failed the same way as the baseline or ran no test, so they are not "
+                          "a red: the project may not build here")
 
 
 def task_step(root, state):

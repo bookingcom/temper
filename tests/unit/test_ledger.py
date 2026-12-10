@@ -75,3 +75,34 @@ class Ledger(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class NoTest(unittest.TestCase):
+    """A run that exits 0 with each test skipped proves nothing: it is never a pass (a real run, 2026-12-10)."""
+
+    def setUp(self):
+        self.p = Project()
+
+    def tearDown(self):
+        self.p.remove()
+
+    def test_the_summary_lines(self):
+        maven = ("[WARNING] Tests run: 4, Failures: 0, Errors: 0, Skipped: 4, Time elapsed: 0.1 s - in a.ClaimIT\n"
+                 "[WARNING] Tests run: 107, Failures: 0, Errors: 0, Skipped: 107\n[INFO] BUILD SUCCESS\n")
+        self.assertTrue(ledger.ran_no_test(maven))
+        self.assertFalse(ledger.ran_no_test(maven.replace("Skipped: 107", "Skipped: 3")))
+        self.assertFalse(ledger.ran_no_test("[INFO] Tests run: 0, Failures: 0, Errors: 0, Skipped: 0\n"))
+        self.assertTrue(ledger.ran_no_test("===== 3 skipped in 0.12s =====\n"))
+        self.assertFalse(ledger.ran_no_test("===== 2 passed, 3 skipped in 0.12s =====\n"))
+        self.assertTrue(ledger.ran_no_test("Tests:       2 skipped, 2 total\n"))
+        self.assertFalse(ledger.ran_no_test("Tests:       1 passed, 2 skipped, 3 total\n"))
+        self.assertFalse(ledger.ran_no_test("ok\n"))
+
+    def test_each_test_skipped_is_not_a_pass(self):
+        record, output = ledger.run(self.p.path, "task-green", "T1",
+                                    "echo 'Tests run: 5, Failures: 0, Errors: 0, Skipped: 5'")
+        self.assertEqual((record["exit"], record["no_test"]), (1, True))
+        self.assertIn("Temper: No test ran", output)
+        record, _ = ledger.run(self.p.path, "task-green", "T1", "echo '===== 1 passed in 0.1s ====='")
+        self.assertEqual(record["exit"], 0)
+        self.assertNotIn("no_test", record)

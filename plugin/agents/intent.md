@@ -131,7 +131,7 @@ Leave the header as the template gives it: the CLI writes Created, Author, Ticke
   line that is there, and do not ask that question again. A criterion keeps its id when its words change. Do
   not renumber. When a criterion goes, write it in Decisions with the reason.
 - **Complexity:** two list items. `- Level: simple` only when the change touches at most 10 files that are not
-  test files, with no new rule that needs a design, so it needs no plan; else `- Level: not simple`. Count
+  test files, with no new rule that needs a design (no `New decision record:` line) and at most 8 criteria, so it needs no plan; else `- Level: not simple`. Count
   those files first: with 11 or more, write `- Level: not simple`. Then `- Why: <the facts>`: the files that the
   change touches, the number of criteria, and a rule or a risk that needs a plan. The person reads it in the
   summary, so write facts, not the words simple or complex again.

@@ -1,5 +1,6 @@
 """intent.md: its sections, its checks and its open questions."""
 import os
+import re
 import sys
 import unittest
 
@@ -173,6 +174,17 @@ class IntentChecks(unittest.TestCase):
     def test_size(self):
         self.assertEqual(intent.complexity(GOOD), ("simple", "one file and two criteria."))
         self.assertEqual(intent.complexity(GOOD.replace("\nsimple\n", "\nnot simple\n"))[0], "not simple")
+
+    def test_lite_is_not_offered_for_a_new_record_or_many_criteria(self):
+        self.assertEqual(intent.lite_blockers(GOOD), [])
+        crit = "".join("- AC-%02d [required] [unit test]: rule %d (source: the request). Why: x\n" % (n, n)
+                       for n in range(1, 10))
+        many = re.sub(r"(## Acceptance criteria\n)(.*?)(\n## )", lambda m: m.group(1) + crit + m.group(3), GOOD,
+                      flags=re.S)
+        self.assertEqual(intent.lite_blockers(many), ["it has 9 criteria, more than 8"])
+        record = GOOD.replace("## Decisions\nNone.\n", "## Decisions\nNone.\n\n## Decision records\n"
+                              "- New decision record: mixed orders wait\n")
+        self.assertEqual(intent.lite_blockers(record), ["the intent adds a decision record"])
 
     def test_complexity_as_two_list_items(self):
         text = GOOD.replace("## Complexity\nsimple\nWhy: one file and two criteria.\n",

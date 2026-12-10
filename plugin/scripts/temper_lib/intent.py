@@ -211,6 +211,22 @@ def named_records(text):
     return out
 
 
+LITE_CRITERIA = 8  # more criteria than this is too much work for one build agent with no plan
+
+
+def lite_blockers(text):
+    """Why Temper does not offer lite for a simple intent: a new decision record is a new rule that needs a design,
+    and many criteria are too much for one agent with no plan (a real run, 2026-12-10: 11 criteria and a new
+    record in lite gave 6 findings in the first review)."""
+    out = []
+    if new_records(text):
+        out.append("the intent adds a decision record")
+    count = len([c for c in criteria(text) if c[0]])
+    if count > LITE_CRITERIA:
+        out.append("it has %d criteria, more than %d" % (count, LITE_CRITERIA))
+    return out
+
+
 def new_records(text):
     """The titles of the lines `- New decision record: <title>` of the section Decision records."""
     return [m.group(1).strip() for m in (NEW_RECORD.match(line.strip()) for line in section(text, "Decision records")

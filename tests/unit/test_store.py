@@ -74,6 +74,25 @@ class State(unittest.TestCase):
         self.assertEqual(os.listdir(os.path.dirname(path)), ["y.txt"])
 
 
+class NewRun(unittest.TestCase):
+    """A new run starts with no check and no acceptance test of the last run."""
+
+    def setUp(self):
+        self.p = Project()
+
+    def tearDown(self):
+        self.p.remove()
+
+    def test_a_new_run_has_no_check_of_the_last_run(self):
+        from temper_lib import gates
+        gates.record(self.p.path, "plan", [("fail", "each group has a check command")])
+        store.write_file(os.path.join(self.p.path, ".temper", "acceptance", "manifest.json"), '{"tests": []}')
+        store.begin_run(self.p.path, "a request", "a-request", {"branch": "main"})
+        self.assertEqual(gates.rows(self.p.path), [])
+        self.assertEqual(gates.blocking(self.p.path), [])
+        self.assertFalse(os.path.exists(os.path.join(self.p.path, ".temper", "acceptance")))
+
+
 class StoppedRuns(unittest.TestCase):
     """The runs that end before Finish: the next finished run counts each one, one time (measurement, Part D)."""
 

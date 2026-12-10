@@ -147,6 +147,7 @@ def begin_run(root, request, slug, facts, route="full"):
         raise Stop("A run is active in this checkout: %s." % state["slug"])
     write_file(os.path.join(temper_dir(root), ".gitignore"), GITIGNORE)
     write_file(lock_path(root), "%d %s\n" % (os.getpid(), now()))
+    _clear_last_run(root)
     first = "rca" if route == "bug" else "intent"
     state = {"slug": slug, "request": request, "route": route, "stage": first, "step": first + "-agent",
              "waiting": None, "hold": True, "attempts": 0, "times": [], "answers": [], "run_id": new_run_id()}
@@ -155,6 +156,20 @@ def begin_run(root, request, slug, facts, route="full"):
     stamp(state, "start")
     save_state(root, state)
     return state
+
+
+LAST_RUN_FILES = ("gates.json", "acceptance")  # a finished run keeps them for its report; a new run starts clean
+
+
+def _clear_last_run(root):
+    """The checks and the acceptance tests of the last run: they are not the checks of this run."""
+    import shutil
+    for name in LAST_RUN_FILES:
+        path = os.path.join(temper_dir(root), name)
+        if os.path.isdir(path):
+            shutil.rmtree(path)
+        elif os.path.exists(path):
+            os.remove(path)
 
 
 RUN_FILES = ("state.json", "ledger.jsonl", "gates.json", "baseline.json", "ask.json", "saved", "acceptance", "lock")

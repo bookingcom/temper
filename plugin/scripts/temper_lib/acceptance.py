@@ -11,7 +11,7 @@ from temper_lib import baseline, ledger, repo, store
 
 MANIFEST = os.path.join(".temper", "acceptance", "manifest.json")
 FORM = '{"tests": [{"path": "<path>", "criteria": ["AC-01"], "command": "<the command that runs it>"}]}'
-RED, ALREADY, SAME = "red", "already true", "fails as the baseline"
+RED, ALREADY, SAME, NO_TEST = "red", "already true", "fails as the baseline", "ran no test"
 
 
 digest = store.digest
@@ -85,7 +85,8 @@ def record(root, tests):
             lines.append("%s: the file does not exist, so it did not run." % t["path"])
             continue
         result, output = ledger.run(root, "acceptance", t["path"], t["command"], judge=baseline.judge(root))
-        state = SAME if result.get("same_as_baseline") else RED if result["exit"] != 0 else ALREADY
+        state = (NO_TEST if result.get("no_test") else SAME if result.get("same_as_baseline")
+                 else RED if result["exit"] != 0 else ALREADY)
         entries.append(dict(t, result=state, digest=digest(os.path.join(root, t["path"])), where="project",
                             support_digests=dict((p, digest(os.path.join(root, p))) for p in t.get("support") or [])))
         lines.append("%s: exit %s, %s (%s)." % (t["path"], result["exit"], state, t["command"]))
@@ -112,6 +113,9 @@ def problems(root, tests, recorded, needed, before):
         elif runs[t["path"]]["result"] == SAME:
             out.append("%s fails the same way as the baseline, so it is not a red: the project may not build "
                        "here. Repair the cause, then run acceptance record" % t["path"])
+        elif runs[t["path"]]["result"] == NO_TEST:
+            out.append("%s ran no test: each of its tests was skipped, so it is not a red. Make it run here, then "
+                       "run acceptance record" % t["path"])
         if t["path"] in before or repo.tracked(root, t["path"]):
             out.append("%s is a file that was there before you started: write new files only" % t["path"])
     named = set(c for t in tests for c in t["criteria"])

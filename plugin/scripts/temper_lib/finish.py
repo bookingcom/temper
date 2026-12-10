@@ -56,6 +56,9 @@ def _criteria(root, state):
             test = "acceptance test " + ", ".join(tests) if tests else "no acceptance test"
         c = entries.get(ident)
         seen = words_of.get((c["implemented"], c["test_proves_it"]), "not implemented") if c else "no entry"
+        fixed = c and not (c["implemented"] and c["test_proves_it"]) and review.criterion_repair(state, ident)
+        if fixed:
+            seen = "implemented, and the test proves it, after %s" % fixed
         key = "%s. Review: %s." % (test, seen)
         same = [p for p in proofs if p[0] == key]
         if same:

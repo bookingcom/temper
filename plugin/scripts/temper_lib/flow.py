@@ -511,7 +511,8 @@ def current_ask(root, state):
         return state["frozen"]["ask"]
     if step == "approval-1":
         options = [("Approve the intent", "Then the plan agent writes the plan.")]
-        if intent.complexity(_read(intent_path(root, state)) or "")[0] == "simple":
+        text = _read(intent_path(root, state)) or ""
+        if intent.complexity(text)[0] == "simple" and not intent.lite_blockers(text):
             options.append((LITE, "Approve, and build with no plan (lite): the acceptance tests, then one build "
                                   "agent for the whole change. Then you choose the branch."))
         return _ask("approval-1", "Approve the intent of %s?" % slug, options + [
@@ -582,6 +583,9 @@ def _complexity(state, text):
     if state.get("route") == "lite":
         meaning = ("Lite: no plan. Above a limit of lite, Temper asks you to make a plan." if word == "simple" else
                    "You chose lite: above a limit of lite, Temper asks you to make a plan.")
+    elif word == "simple" and intent.lite_blockers(text):
+        meaning = "Temper does not offer lite, because %s. A plan splits the work, and you approve it before any " \
+                  "code." % " and ".join(intent.lite_blockers(text))
     else:
         meaning = ("A plan splits the work, and you approve it before any code." if word == "not simple"
                    else "You can build it with no plan (lite): the second option.")

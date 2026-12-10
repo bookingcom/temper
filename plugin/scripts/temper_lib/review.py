@@ -244,6 +244,17 @@ def merge(state, data, later, by_hand=()):
         _add(state, f["level"], f["file"] or None, f.get("line"), f["claim"].strip(), title=f.get("title"))
 
 
+def criterion_repair(state, ident):
+    """The repair that fixed the finding of a criterion of the first review ("repair 2", "change 1"), or None. A
+    later review gives no criteria: the repaired finding is the newer verdict."""
+    for f in state["findings"]:
+        if f["status"] == "repaired" and f["source"] == "review" and f["claim"].endswith(
+                ("(%s: implemented: no)" % ident, "(%s: the test proves it: no)" % ident)):
+            by = f.get("repaired_by")
+            return by if isinstance(by, str) else "repair %s" % by if by is not None else "a repair"
+    return None
+
+
 def blocking(state, levels):
     """The open findings that block: a level of review.block-on, a failed check of Build, or a failed command of
     Check. A failed command of Check blocks only at the Check stage: before it, Check runs again."""
@@ -974,6 +985,8 @@ def review_summary(root, state):
     by_hand = state.get("by_hand") or {}
     for c in state.get("review_criteria", []):
         word = words[(c["implemented"], c["test_proves_it"])]
+        if not (c["implemented"] and c["test_proves_it"]) and criterion_repair(state, c["id"]):
+            word = "implemented, and the test proves it, after a repair"
         if c["id"] in by_hand and c["implemented"]:
             word = "implemented; by hand, so no test proves it"
         if not [g for g in groups if g[0] == word]:

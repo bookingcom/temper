@@ -71,7 +71,8 @@ change. A hook denies each other write. This approval "lifts the hold".
 
 ## The lite route
 
-`/temper:temper lite "<feature>"`, or option 2 of approval 1 when the intent is simple. There is no plan:
+`/temper:temper lite "<feature>"`, or option 2 of approval 1 when the intent is simple. Approval 1 has no option 2 when the intent
+adds a decision record or has more than 8 criteria. There is no plan:
 baseline, Intent, approval 1 (with the branch), the acceptance tests, Build as one task, Review, Check,
 approval 3. Before the commit the CLI checks the limits: at most 10 changed files that are not test files, and
 no path of `autonomy.park-on-touch`. Above a limit, the question `lite-limit` offers "Make a plan".

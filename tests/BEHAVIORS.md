@@ -272,3 +272,8 @@ is `built`.
 | B266 | A run that ends with no Finish adds one line to `.temper/runs.jsonl`; the next Finish counts each such run one time | unit/test_store.py::StoppedRuns.test_each_stopped_run_counts_one_time | built |
 | B267 | A fresh review agent reads the plan after the plan checks pass; a blocking finding starts the plan agent again, at most one time | e2e/test_plan_run.py::Plan.test_the_review_of_the_plan | built |
 | B268 | The review of the plan starts the plan agent again at most one time, then the plan goes to the person with the findings | unit/test_loops.py::Limits.test_the_review_of_the_plan_starts_the_plan_agent_at_most_one_time | built |
+| B269 | A new run starts with no check row and no acceptance test of the last run | unit/test_store.py::NewRun.test_a_new_run_has_no_check_of_the_last_run | built |
+| B270 | A repaired finding of a criterion is its newer verdict in report.md and merge-request.md | unit/test_review.py::ReviewChecks.test_a_repaired_criterion_has_the_newer_verdict | built |
+| B271 | A test command that exits 0 with each test skipped is never a pass | unit/test_ledger.py::NoTest.test_each_test_skipped_is_not_a_pass | built |
+| B272 | An acceptance test that skips each case is not a red, and agent-done acceptance refuses it | unit/test_acceptance.py::Form.test_a_test_that_skips_each_case_is_not_a_red | built |
+| B273 | Temper does not offer lite when the intent adds a decision record or has more than 8 criteria | unit/test_intent.py::IntentChecks.test_lite_is_not_offered_for_a_new_record_or_many_criteria | built |

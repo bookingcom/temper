@@ -20,6 +20,15 @@ Lessons of a second real run, a passive measure of use, and a review of the plan
   changed before the run and that the run did not touch.
 - A commit after an agent ran `git rm` no longer fails.
 - In lite, a request that is only a URL gives a commit title from the title of the intent, not the URL.
+- A test command that exits 0 with each test skipped (for example Testcontainers with no Docker) is never a pass,
+  a red or "already true". Temper reads the summary line of Maven, pytest, Jest and Vitest, and says that no test
+  ran.
+- Temper does not offer lite when the intent adds a decision record or has more than 8 criteria, even when the
+  intent agent wrote `simple`. The summary of Intent says why.
+- A new run starts with no check and no acceptance test of the last run. Before, `report.md` listed the checks of
+  an earlier run, and a failed check of that run could block a commit.
+- When a repair fixes the finding of a criterion, `report.md` and `merge-request.md` say "implemented, and the
+  test proves it, after repair N", not the verdict of the first review.
 - Intent: a code name in backticks in the section Decision records (for example `isOpen()`) no longer fails the
   check "each section exists". Only a text in backticks that ends with `.md` is the path of a record.
 

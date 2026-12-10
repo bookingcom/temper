@@ -274,8 +274,8 @@ def _valid_red(records, ident):
 
 
 def _failed(record):
-    """A run that failed, and not the same way as the baseline."""
-    return record["exit"] not in (0, None) and not record.get("same_as_baseline")
+    """A run that failed, and not the same way as the baseline, and not because each test was skipped."""
+    return record["exit"] not in (0, None) and not record.get("same_as_baseline") and not record.get("no_test")
 
 
 def task_start(root, state):
@@ -625,10 +625,10 @@ def cmd_record(root, state):
     state["acceptance"] = entries
     store.save_state(root, state)
     red = sum(1 for e in entries if e["result"] == acceptance.RED)
-    same = sum(1 for e in entries if e["result"] == acceptance.SAME)
+    same = sum(1 for e in entries if e["result"] in (acceptance.SAME, acceptance.NO_TEST))
     return "\n".join(["Temper recorded %s: %d red, %d already true%s." % (
         _plural(len(entries), "acceptance test"), red, len(entries) - red - same,
-        ", %d that fail%s the same way as the baseline (not a red)" % (same, "s" if same == 1 else "")
+        ", %d that fail%s the same way as the baseline or ran no test (not a red)" % (same, "s" if same == 1 else "")
         if same else "")] + lines)
 
 
@@ -653,7 +653,9 @@ def cmd_task(root, state, phase, ident):
     judge = baseline.judge(root) if phase == "red" else None
     record, output = ledger.run(root, "task-" + phase, ident, t["test"], judge=judge)
     code = record["exit"]
-    if phase == "red" and record.get("same_as_baseline"):
+    if phase == "red" and record.get("no_test"):
+        good, text = False, ledger.NO_TEST_TEXT
+    elif phase == "red" and record.get("same_as_baseline"):
         good, text = False, baseline.SAME_TEXT
     elif phase == "red" and code == 0 and state.get("lite_paths"):
         good, text = True, ("The test passes: the code of the lite route was there before the plan, so the task is "
@@ -759,6 +761,8 @@ def task_evidence(records, ident, guard=False):
         return ("the test of %s failed at task red the same way as the baseline, so it is not a red: the project "
                 "may not build here" % ident)
     if not failed:
+        if any(runs[n].get("no_test") for n in reds):
+            return "the test of %s ran no test at task red: each test was skipped" % ident
         return "the test of %s passed at task red, before the code" % ident
     reds = failed
     if not greens:

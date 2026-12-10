@@ -1,6 +1,7 @@
 """ledger.jsonl: one line for each test run that counts. Only the CLI writes it, by running the command."""
 import json
 import os
+import re
 import signal
 import subprocess
 import time
@@ -29,12 +30,41 @@ def run(root, kind, ident, command, limit=None, judge=None, cwd=None):
     record = {"at": store.now(), "run": _run_slug(root), "kind": kind, "id": ident, "command": command,
               "exit": code, "seconds": round(time.time() - begin, 1)}
     text = output.decode("utf-8", "replace")
+    if code == 0 and ran_no_test(text):  # a skipped test proves nothing: never a pass (a real run, 2026-12-10)
+        record.update(exit=1, no_test=True)
+        text = text.rstrip() + "\nTemper: " + NO_TEST_TEXT + "\n"
     if judge is not None:
         record.update(judge(code, text))
     os.makedirs(store.temper_dir(root), exist_ok=True)
     with open(path(root), "a", encoding="utf-8") as f:
         f.write(json.dumps(record, ensure_ascii=False) + "\n")
     return record, text
+
+
+NO_TEST_TEXT = ("No test ran: the command exited 0, but each of its tests was skipped, so the run proves nothing. "
+                "Make the tests run here (a test that needs Docker skips when Docker is not reachable), then run it "
+                "again.")
+# The summary lines of a test run: Maven (Surefire and Failsafe), pytest, Jest and Vitest.
+_MAVEN = re.compile(r"Tests run: (\d+), Failures: \d+, Errors: \d+, Skipped: (\d+)")
+_PYTEST = re.compile(r"^=+ (.*) in [\d.]+s(?: \([^)]*\))? =+$", re.M)
+_JEST = re.compile(r"^Tests:\s+(.*\d+ total)$", re.M)
+
+
+def ran_no_test(text):
+    """True when the output of a test command says that its tests ran, and each one was skipped."""
+    maven = _MAVEN.findall(text)
+    if maven:
+        run, skipped = (int(n) for n in maven[-1])  # the last line is the total of the module
+        return run > 0 and run == skipped
+    pytest = _PYTEST.findall(text)
+    if pytest:
+        last = pytest[-1]
+        return "skipped" in last and not re.search(r"\d+ (passed|failed|error|xpassed|xfailed)", last)
+    jest = _JEST.findall(text)
+    if jest:
+        last = jest[-1]
+        return "skipped" in last and not re.search(r"\d+ (passed|failed)", last)
+    return False
 
 
 def _run_slug(root):

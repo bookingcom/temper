@@ -85,6 +85,21 @@ class ReviewChecks(unittest.TestCase):
                                (2, "high", "no code for admins (AC-02: implemented: no)"),
                                (3, "low", "the name is not clear")])
 
+    def test_a_repaired_criterion_has_the_newer_verdict(self):
+        """A later review gives no criteria: the repaired finding of a criterion is its newer verdict."""
+        state = {"findings": []}
+        data = dict(GOOD, findings=[], criteria=[
+            {"id": "AC-01", "implemented": True, "test_proves_it": False, "reason": "the test mocks the rule"},
+            {"id": "AC-02", "implemented": False, "test_proves_it": False, "reason": "no code for admins"}])
+        review.merge(state, data, later=False)
+        self.assertIsNone(review.criterion_repair(state, "AC-01"))
+        state["findings"][0].update(status="repaired", repaired_by=2)
+        self.assertEqual(review.criterion_repair(state, "AC-01"), "repair 2")
+        self.assertIsNone(review.criterion_repair(state, "AC-02"))
+        state["findings"][1].update(status="repaired", repaired_by="change 1")
+        self.assertEqual(review.criterion_repair(state, "AC-02"), "change 1")
+        self.assertIsNone(review.criterion_repair(state, "AC-1"))
+
     def test_by_hand_is_not_a_finding(self):
         """No test can prove a [by hand] criterion by design."""
         state = {"findings": []}
