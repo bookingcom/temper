@@ -277,3 +277,7 @@ is `built`.
 | B271 | A test command that exits 0 with each test skipped is never a pass | unit/test_ledger.py::NoTest.test_each_test_skipped_is_not_a_pass | built |
 | B272 | An acceptance test that skips each case is not a red, and agent-done acceptance refuses it | unit/test_acceptance.py::Form.test_a_test_that_skips_each_case_is_not_a_red | built |
 | B273 | Temper does not offer lite when the intent adds a decision record or has more than 8 criteria | unit/test_intent.py::IntentChecks.test_lite_is_not_offered_for_a_new_record_or_many_criteria | built |
+| B274 | The intent agent runs check intent before it ends: the checks of agent-done intent, with no write and no change of step | unit/test_cli.py::IntentSelfCheck.test_the_intent_agent_checks_its_file | built |
+| B275 | acceptance record prints the checks of agent-done acceptance, so the agent repairs them before it ends | e2e/test_build_run.py::Build.test_acceptance_that_fails_two_times_asks_agent_failed | built |
+| B276 | An abandon at agent-failed records the end agent-failure in runs.jsonl: the step before abandon decides | unit/test_abandon.py::HowItEnded.test_an_abandon_at_agent_failed_is_an_agent_failure | built |
+| B277 | A review of the plan of the wrong form two times offers Go on with no review: the review only advises | e2e/test_plan_run.py::Plan.test_a_review_of_the_plan_that_fails_two_times_can_go_on | built |

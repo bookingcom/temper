@@ -49,6 +49,10 @@ class Limits(unittest.TestCase):
             state["plan_round"] = 2
             self.assertTrue(planreview.done(root, state, high))  # the second review goes to the person
             self.assertEqual([r["round"] for r in state["plan_reviews"]], [1, 2])
+            again = "This is the review after the plan agent changed the plan"
+            self.assertIn(again, planreview.prompt(root, state, [], []))
+            state["plan_round"] = 1  # a new plan (approval 2 Change, a replan): its first review has no old findings
+            self.assertNotIn(again, planreview.prompt(root, state, [], []))
         finally:
             shutil.rmtree(root)
 

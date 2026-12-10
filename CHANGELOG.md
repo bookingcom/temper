@@ -8,7 +8,8 @@ Lessons of a second real run, a passive measure of use, and a review of the plan
 
 - The review of the plan: before your approval of the plan, the review agent reads `plan.md` against the
   intent. A finding that blocks gives the plan agent one more start, then a second review. The summary of
-  Plan shows each finding of the last review; you decide at the approval.
+  Plan shows each finding of the last review; you decide at the approval. When the review agent fails two
+  times, `agent-failed` also offers Go on with no review.
 - Each commit of Temper ends with two trailers: `Made-with: Temper <version>` and `Temper-Run: <run id>`. The
   run id is random and holds nothing of the request.
 - `merge-request.md` ends with the line "Made with Temper <version>" and an HTML comment with the facts of the
@@ -21,10 +22,15 @@ Lessons of a second real run, a passive measure of use, and a review of the plan
 - A commit after an agent ran `git rm` no longer fails.
 - In lite, a request that is only a URL gives a commit title from the title of the intent, not the URL.
 - A test command that exits 0 with each test skipped (for example Testcontainers with no Docker) is never a pass,
-  a red or "already true". Temper reads the summary line of Maven, pytest, Jest and Vitest, and says that no test
-  ran.
+  a red or "already true". Temper reads each summary line of Maven, pytest, Jest and Vitest, and says that no test
+  ran only when each one says so.
 - Temper does not offer lite when the intent adds a decision record or has more than 8 criteria, even when the
   intent agent wrote `simple`. The summary of Intent says why.
+- The intent agent runs `temper.py check intent` before it ends: the checks of the CLI, with no write. In a real
+  run, 3 of 5 starts of the intent agent only repaired the form. `acceptance record` also prints the checks of
+  `agent-done acceptance`, so the acceptance agent repairs them before it ends.
+- When an answer or the scope leaves a criterion of the ticket unmet, the intent agent writes it in Not in scope
+  and names the ticket that owns it only after it read that ticket.
 - A new run starts with no check and no acceptance test of the last run. Before, `report.md` listed the checks of
   an earlier run, and a failed check of that run could block a commit.
 - When a repair fixes the finding of a criterion, `report.md` and `merge-request.md` say "implemented, and the

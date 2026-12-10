@@ -124,3 +124,36 @@ class SecondStart(Base):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class HowItEnded(unittest.TestCase):
+    """runs.jsonl after an abandon of a real run: the step before abandon decides how it ended."""
+
+    def setUp(self):
+        self.p = Project()
+        out(self.p.run("start", "--stdin", stdin="hello"))
+
+    def tearDown(self):
+        self.p.remove()
+
+    def runs(self):
+        with open(self.p.file(".temper/runs.jsonl")) as f:
+            return [json.loads(line) for line in f]
+
+    def test_an_abandon_at_agent_failed_is_an_agent_failure(self):
+        self.p.next()
+        self.p.run("agent-done", "intent")
+        self.p.next()
+        self.p.run("agent-done", "intent")
+        self.assertEqual(self.p.next()["ask"]["id"], "agent-failed")
+        out(self.p.run("start", "--stdin", stdin="abandon"))
+        self.assertEqual(self.p.run("answer", "abandon", "1").returncode, 0)
+        self.assertEqual(self.p.next()["action"], "done")
+        self.assertEqual([(r["stage"], r["end"]) for r in self.runs()], [("intent", "agent-failure")])
+
+    def test_an_abandon_at_an_agent_is_left(self):
+        self.p.next()
+        out(self.p.run("start", "--stdin", stdin="abandon"))
+        self.assertEqual(self.p.run("answer", "abandon", "1").returncode, 0)
+        self.p.next()
+        self.assertEqual([(r["stage"], r["end"]) for r in self.runs()], [("intent", "left")])

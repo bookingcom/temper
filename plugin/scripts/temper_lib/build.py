@@ -624,6 +624,11 @@ def cmd_record(root, state):
     state = store.load_state(root)  # the runs took time: keep each change of the state since then
     state["acceptance"] = entries
     store.save_state(root, state)
+    needed = [(i, v) for i, v, _ in _intent(root, state)[1] if i and v]
+    form = acceptance.problems(root, tests, entries, needed, state["acceptance_before"]) \
+        + acceptance.names_removed(root, tests, _removed(root, state))  # the checks of agent-done acceptance
+    lines += (["The checks of agent-done acceptance fail now. Repair each one, then run this command again:"]
+              + ["- " + r for r in form]) if form else ["The checks of agent-done acceptance pass."]
     red = sum(1 for e in entries if e["result"] == acceptance.RED)
     same = sum(1 for e in entries if e["result"] in (acceptance.SAME, acceptance.NO_TEST))
     return "\n".join(["Temper recorded %s: %d red, %d already true%s." % (

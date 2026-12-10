@@ -36,7 +36,7 @@ def prompt(root, state, head, tail):
         "Use the level high or critical only for a fault that makes the change wrong or not complete. An empty "
         "list is a good answer.",
         "Write only the file %s, in this form: %s" % (path(root, state), FORM)]
-    if state.get("plan_reviews"):
+    if state.get("plan_round", 1) > 1 and state.get("plan_reviews"):  # the second review of this plan
         lines.append("This is the review after the plan agent changed the plan for the findings of the first "
                      "review: %s. Write each finding that is still true, and each new one."
                      % "; ".join(line(f) for f in state["plan_reviews"][-1]["findings"]))

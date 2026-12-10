@@ -196,9 +196,12 @@ def how_it_ended(state):
     last = next((e for e in reversed(events) if not e.endswith((" abandon", " second-start"))), "")
     if last.startswith("stopped "):
         return "stop", last.split(" ", 1)[1]
-    if "agent-failed" in (state.get("step"), state.get("waiting"), state.get("resume")):
+    asked = next((e.split(" ", 1)[1] for e in reversed(events) if e.startswith("asked ")
+                  and not e.endswith((" abandon", " second-start"))), None)
+    seen = (state.get("ended_at"), state.get("step"), state.get("waiting"), state.get("resume"), asked)
+    if "agent-failed" in seen:
         return "agent-failure", None
-    if state.get("stage") == "check" and "findings" in (state.get("step"), state.get("waiting")):
+    if state.get("stage") == "check" and "findings" in seen:
         return "check-failed", None
     return "left", None
 

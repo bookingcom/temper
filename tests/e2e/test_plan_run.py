@@ -100,6 +100,18 @@ class Plan(object):
         self.assertNotIn("no metric for a refusal", box)
 
 
+    def test_a_review_of_the_plan_that_fails_two_times_can_go_on(self):
+        """The review of the plan only advises: after two starts of the wrong form, the person can go on."""
+        def review(path, prompt):
+            target = conversation.plan_review_path(prompt)
+            os.makedirs(os.path.dirname(target), exist_ok=True)
+            with open(target, "w", encoding="utf-8") as f:
+                f.write('{"findings": "none"}')
+        fixtures = dict(FIXTURES, **{"plan-review": review})
+        t = play(self.path, fixtures, TO_PLAN + [("agent-failed", 2), ("approval-2", 2)], request=REQUEST)
+        self.assertIn(("ask", "agent-failed", ["Try again", "Go on with no review", "Stop"]), t)
+        self.assertIn(("ask", "approval-2", [NEW, CURRENT, "Share it", "More"]), t)
+
     def test_summary_and_approval_2(self):
         t = play(self.path, FIXTURES, TO_PLAN + [("approval-2", 2)], request=REQUEST)
         self.assertIn(("show", PLAN_LINE), t)

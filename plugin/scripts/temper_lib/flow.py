@@ -24,6 +24,7 @@ NEW_BRANCH = "Approve: new branch"
 AGAIN = "Approve the changed plan"
 CURRENT_BRANCH = "Approve: current branch"
 LITE = "Approve: no plan (lite)"
+NO_PLAN_REVIEW = "Go on with no review"
 BRANCH_NEW, BRANCH_CURRENT = "Build: new branch", "Build: current branch"
 
 
@@ -94,6 +95,8 @@ def _answer_interrupt(state, number):
     request = state["interrupt"]["request"]
     state["interrupt_route"] = state["interrupt"].get("route")
     state["interrupt"] = None
+    if (qid == "abandon" and number == 1) or (qid != "abandon" and number == 2):
+        state["ended_at"] = state["step"]  # how the run ended, for runs.jsonl: the step before abandon
     if qid == "abandon":
         if number == 1:
             state["step"] = "abandon"
@@ -153,7 +156,27 @@ def intent_prompt(root, state):
         "Use the form of the template %s: a title, the request, the date, the status, then these sections, "
         "each as a level 2 heading (## ...), in this order: %s." % (
             _template("intent.md"), _sections(names, optional)),
+        "The command that checks the file, with the checks of the CLI (it changes no file): %s" % build._command(
+            "check", "intent"),
     ] + _tail(root, state, "intent"))
+
+
+def intent_self_check(root, state):
+    """`temper check intent`: the checks of agent-done intent, for the intent agent before it ends. No write."""
+    if state["step"] != "intent-agent":
+        raise store.Stop("No intent agent is running now.", 2)
+    text = _read(intent_path(root, state)) or ""
+    if not text:
+        return "Temper: %s does not exist." % intent_path(root, state)
+    text = intent.set_header(text, _author(root), time.strftime("%Y-%m-%d"), state["request"])
+    found = [r for _, r in intent.problems(text) + intent.record_problems(text, repo.decision_records(root))]
+    if not found and intent.open_questions(text) and state.get("updating"):
+        found = ["the update after the answers wrote a new blocking question; Open questions may hold only "
+                 "deferred questions"]
+    if not found:
+        return "Temper: the checks of intent.md pass."
+    return "\n".join(["Temper: repair each failed check, then run this command again:"]
+                     + ["- " + reason for reason in found])
 
 
 def plan_prompt(root, state):
@@ -555,10 +578,12 @@ def current_ask(root, state):
         return review.current_ask(root, state)
     if step == "agent-failed":
         reasons, agent = state.get("failed_reasons") or [], state.get("failed_agent") or stage
+        skip = [(NO_PLAN_REVIEW, "Go to your approval of the plan. The review of the plan only advises.")] \
+            if agent == "plan-review" else []
         agent = {"rewrite": "acceptance", "plan-review": "review"}.get(agent, agent)
         return _ask("agent-failed", "The %s agent failed two times:\n%s"
                     % (agent, "\n".join("  " + r for r in reasons)), [
-                        ("Try again", "Start the %s agent one more time, with the reason." % agent),
+                        ("Try again", "Start the %s agent one more time, with the reason." % agent)] + skip + [
                         (STOP["label"], STOP["description"])])
     return None
 
@@ -1143,6 +1168,10 @@ def _choose(root, state, label, frozen):
     elif step in ("approval-1-more", "approval-2-more"):
         base = step[:-len("-more")]
         state["step"] = {"Grill me": "grill-me", "Teach me": "teach-me"}.get(label, base + "-change")
+    elif step == "agent-failed" and label == NO_PLAN_REVIEW:  # the review of the plan only advises
+        store.stamp(state, "plan-done")
+        state["plan_round"], state["agent_note"] = 0, None
+        _passed(state, "plan-ready")
     elif step == "agent-failed":
         state["attempts"], state["agent_started"] = 1, False
         state["step"] = (state.get("failed_agent") or state["stage"]) + "-agent"

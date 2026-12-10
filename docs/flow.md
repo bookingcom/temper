@@ -31,7 +31,8 @@ change. A hook denies each other write. This approval "lifts the hold".
   that touch the change, the outcome after the release, and the sources. An outside contract with no source is
   a blocking question. An open question is blocking or deferred. The blocking
   questions (at most four) come together, as tabs of one question `intent-question`; a deferred one stays in the
-  document, with when it is needed. Then the agent makes the document follow your answers. The CLI writes the
+  document, with when it is needed. Before it ends, the agent runs `check intent`: the checks of the CLI,
+  with no write. Then the agent makes the document follow your answers. The CLI writes the
   author and the date, and sets the status `accepted` at your approval. The answer "Not known yet" to a
   blocking question shows as a failed check that you accepted, and the report and the request list it to confirm
   before the merge.
@@ -104,7 +105,7 @@ counts as "Change", and text that starts with "Share it" shares the document.
 | `findings` | Review or Check found a fault | Repair these findings / Accept a finding / Stop (and Write the test again, or Go on) |
 | `lite-limit` | Lite went above a limit | Make a plan / Stop |
 | `approval-3` | Check is done | Finish / Finish and push / Change / More: Teach me, Stop |
-| `agent-failed` | An agent left work of the wrong form two times | Try again / Stop |
+| `agent-failed` | An agent left work of the wrong form two times | Try again / Stop; for the review of the plan also Go on with no review |
 | `second-start` | A start while a run is active | Continue the run / Abandon it and start the new one / Stop |
 | `abandon` | `/temper:temper abandon` | Yes / No |
 

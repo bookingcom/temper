@@ -48,22 +48,20 @@ NO_TEST_TEXT = ("No test ran: the command exited 0, but each of its tests was sk
 _MAVEN = re.compile(r"Tests run: (\d+), Failures: \d+, Errors: \d+, Skipped: (\d+)")
 _PYTEST = re.compile(r"^=+ (.*) in [\d.]+s(?: \([^)]*\))? =+$", re.M)
 _JEST = re.compile(r"^Tests:\s+(.*\d+ total)$", re.M)
+_VITEST = re.compile(r"^\s*Tests\s+(.*)\(\d+\)\s*$", re.M)
 
 
 def ran_no_test(text):
     """True when the output of a test command says that its tests ran, and each one was skipped."""
-    maven = _MAVEN.findall(text)
-    if maven:
-        run, skipped = (int(n) for n in maven[-1])  # the last line is the total of the module
+    totals = [m for line in text.splitlines() if "Time elapsed" not in line for m in _MAVEN.findall(line)]
+    if totals:  # a line with no time is the total of one module: add the modules (Surefire and Failsafe)
+        run, skipped = sum(int(m[0]) for m in totals), sum(int(m[1]) for m in totals)
         return run > 0 and run == skipped
-    pytest = _PYTEST.findall(text)
-    if pytest:
-        last = pytest[-1]
-        return "skipped" in last and not re.search(r"\d+ (passed|failed|error|xpassed|xfailed)", last)
-    jest = _JEST.findall(text)
-    if jest:
-        last = jest[-1]
-        return "skipped" in last and not re.search(r"\d+ (passed|failed)", last)
+    for pattern, ran in ((_PYTEST, r"\d+ (passed|failed|errors?|xpassed|xfailed)"), (_JEST, r"\d+ (passed|failed)"),
+                         (_VITEST, r"\d+ (passed|failed)")):
+        found = pattern.findall(text)
+        if found:  # a command can print more than one summary: no test ran only when each one says so
+            return all("skipped" in s and not re.search(ran, s) for s in found)
     return False
 
 

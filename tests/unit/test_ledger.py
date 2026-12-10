@@ -92,11 +92,18 @@ class NoTest(unittest.TestCase):
         self.assertTrue(ledger.ran_no_test(maven))
         self.assertFalse(ledger.ran_no_test(maven.replace("Skipped: 107", "Skipped: 3")))
         self.assertFalse(ledger.ran_no_test("[INFO] Tests run: 0, Failures: 0, Errors: 0, Skipped: 0\n"))
+        modules = ("[INFO] Tests run: 178, Failures: 0, Errors: 0, Skipped: 0\n[INFO] BUILD SUCCESS api\n"
+                   "[WARNING] Tests run: 107, Failures: 0, Errors: 0, Skipped: 107\n")
+        self.assertFalse(ledger.ran_no_test(modules))  # one module ran its tests
         self.assertTrue(ledger.ran_no_test("===== 3 skipped in 0.12s =====\n"))
         self.assertFalse(ledger.ran_no_test("===== 2 passed, 3 skipped in 0.12s =====\n"))
         self.assertTrue(ledger.ran_no_test("Tests:       2 skipped, 2 total\n"))
         self.assertFalse(ledger.ran_no_test("Tests:       1 passed, 2 skipped, 3 total\n"))
         self.assertFalse(ledger.ran_no_test("ok\n"))
+        self.assertFalse(ledger.ran_no_test("===== 5 passed in 1.0s =====\n===== 3 skipped in 0.1s =====\n"))
+        self.assertTrue(ledger.ran_no_test("===== 2 skipped in 1.0s =====\n===== 3 skipped in 0.1s =====\n"))
+        self.assertTrue(ledger.ran_no_test("      Tests  3 skipped (3)\n"))
+        self.assertFalse(ledger.ran_no_test("      Tests  2 passed | 1 skipped (3)\n"))
 
     def test_each_test_skipped_is_not_a_pass(self):
         record, output = ledger.run(self.p.path, "task-green", "T1",

@@ -539,6 +539,34 @@ hello
 """
 
 
+class IntentSelfCheck(unittest.TestCase):
+    """The intent agent runs the checks of agent-done intent before it ends: 3 of 5 starts in a real run only
+    repaired the form (2026-12-10)."""
+
+    def setUp(self):
+        self.p = Project()
+        self.p.run("start", "--stdin", stdin="hello")
+
+    def tearDown(self):
+        self.p.remove()
+
+    def test_the_intent_agent_checks_its_file(self):
+        prompt = self.p.next()["agent"]["prompt"]
+        self.assertIn("The command that checks the file, with the checks of the CLI (it changes no file): ", prompt)
+        self.assertIn(" check intent", prompt)
+        self.assertTrue(self.p.run("check", "intent").stdout.strip().endswith(
+            "/.temper/specs/hello/intent.md does not exist."))
+        self.p.write(".temper/specs/hello/intent.md", INTENT.split("## Acceptance criteria")[0])
+        out = self.p.run("check", "intent").stdout
+        self.assertTrue(out.startswith("Temper: repair each failed check, then run this command again:\n- "), out)
+        self.assertEqual(self.p.next()["agent"]["name"], "intent")  # the check changed no step
+        self.p.write(".temper/specs/hello/intent.md", INTENT)
+        self.assertEqual(self.p.run("check", "intent").stdout.strip(), "Temper: the checks of intent.md pass.")
+        self.p.run("agent-done", "intent")
+        result = self.p.run("check", "intent")
+        self.assertEqual((result.returncode, result.stdout.strip()), (2, "No intent agent is running now."))
+
+
 class PlanRun(unittest.TestCase):
     """The Plan stage in a project with no test command."""
 
