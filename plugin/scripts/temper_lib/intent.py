@@ -200,10 +200,12 @@ def problems(text):
 
 
 def named_records(text):
-    """The paths in backticks of the section Decision records, in order, one time."""
+    """The paths in backticks of the section Decision records, in order, one time. A record is a Markdown file, so
+    only a text in backticks that ends with .md is a path: a code name such as `isOpen()` is not (a real run,
+    2026-12-10)."""
     out = []
     for line in section(text, "Decision records") or []:
-        for path in re.findall(r"`([^`]+)`", line):
+        for path in re.findall(r"`([^`]+\.md)`", line):
             if path not in out and not NEW_RECORD.match(line.strip()):
                 out.append(path)
     return out

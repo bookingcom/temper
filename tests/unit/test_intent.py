@@ -338,6 +338,22 @@ class DecisionRecords(unittest.TestCase):
         none = "# Intent\n\n## Decision records\nNone apply: the change is a text fix.\n"
         self.assertEqual(intent.record_problems(none, ["docs/decisions/0013-a.md"]), [])
 
+    def test_a_code_name_in_backticks_is_not_a_record(self):
+        """A real run (2026-12-10): the intent named `isOpen()` on the line of a record, and the check failed it."""
+        records = ["docs/decisions/0018-one-gate-for-each-order.md"]
+        text = ("# Intent\n\n## Decision records\n- `docs/decisions/0018-one-gate-for-each-order.md`: the change "
+                "replaces the gate `isOpen()` and keeps `NOT_FOUND`\n")
+        self.assertEqual(intent.record_problems(text, records), [])
+        self.assertEqual(intent.named_records(text), records)
+        bad = "# Intent\n\n## Decision records\n- `docs/decisions/0099-gone.md`: the gate `isOpen()`\n"
+        self.assertEqual([m for _, m in intent.record_problems(bad, records)],
+                         ["the section Decision records names docs/decisions/0099-gone.md, which is not a decision "
+                          "record of the project"])
+
+    def test_none_apply(self):
+        none = "# Intent\n\n## Decision records\nNone apply: the change is a text fix.\n"
+        self.assertEqual(intent.record_problems(none, ["docs/decisions/0013-a.md"]), [])
+
 
 if __name__ == "__main__":
     unittest.main()

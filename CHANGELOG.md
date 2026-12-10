@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Intent: a code name in backticks in the section Decision records (for example `isOpen()`) no longer fails the
+  check "each section exists". Only a text in backticks that ends with `.md` is the path of a record.
+
 ## 0.1.0 (2026-12-09)
 
 The first release of Temper, a plugin for Claude Code. Agents write the intent, the plan, the tests and the
