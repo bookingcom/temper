@@ -59,7 +59,8 @@ https://github.com/user-attachments/assets/63a9329b-1d50-42ba-bf0c-442e604e615f
 ━━ Temper · Finish · done ━━            report.md; a draft request, marked "Made with Temper"; .temper/ is never committed
 ```
 
-A finding of Review, a failed check or a file outside the plan stops the run with a question to you first. Each
+When each finding of Review can be repaired, Temper repairs them one time with no question. Another finding, a
+failed check or a file outside the plan stops the run with a question to you first. Each
 check has a limit on its loops: an agent starts at most two times for one failed check, then you decide. A test
 run where each test was skipped never counts as a pass.
 
