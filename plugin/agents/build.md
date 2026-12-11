@@ -59,6 +59,8 @@ test must pass on the code as it is.
   `task green`.
 - The prompt gives the failure of your last attempt: read it, repair the code, and run the command again. Do
   not make a test weaker, and do not change an acceptance test.
+- The prompt says that you ran no task red: keep the test, undo your code for a moment, run `task red` (it must
+  fail), restore your code, then run `task green`. Temper fails a task with no red run.
 - The prompt says "Your repair: G<n>": the end of the group failed (its check, an acceptance test or the
   commit). Repair the files of the group. Do not run `task red` or `task green`. Reply `G<n>: done` or
   `G<n>: stopped: <why>`.

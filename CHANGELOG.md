@@ -30,6 +30,9 @@ Lessons of a second real run, a passive measure of use, and a review of the plan
 - A commit that takes each changed path (lite, the bug run, a repair, a change) leaves out a file that was
   changed before the run and that the run did not touch.
 - A commit after an agent ran `git rm` no longer fails.
+- A task with no `task red` run gets a repair note that asks for the red run (keep the test, undo the code for a
+  moment, run `task red`, restore the code), not "Repair the code". The note has no output of the test run, and
+  the output in each note leaves out the banners of code generators and the JVM warnings about `sun.misc.Unsafe`.
 - When the coverage command is the test command (for example `mvn verify` with JaCoCo), the baseline and Check run
   it one time, not two times, and read the coverage from that run.
 - In lite, a request that is only a URL gives a commit title from the title of the intent, not the URL.

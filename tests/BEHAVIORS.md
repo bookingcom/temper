@@ -293,3 +293,5 @@ is `built`.
 | B287 | The Plan summary marks a task of more than 12 files as large, and shows it also after the first four tasks of its group | unit/test_plan.py::Flow.test_a_large_task_shows_also_after_the_first_four | built |
 | B288 | plan.review auto runs the review for a plan of one task with more than 12 files | unit/test_loops.py::Limits.test_plan_review_auto_runs_for_one_large_task | built |
 | B289 | report.md says why the review of the plan did not run and marks a review that the person started; the facts tell how it started, its findings by level and the large tasks | unit/test_loops.py::Limits.test_the_report_and_the_facts_tell_how_the_review_of_the_plan_ran | built |
+| B290 | A task with no task red run gets a note that asks for the red run, not a repair of the code | unit/test_build.py::RepairNote.test_no_red_run_asks_for_a_red_run_not_a_repair_of_the_code | built |
+| B291 | The output in a repair note has no banner of a code generator and no JVM warning about its internals | unit/test_build.py::RepairNote.test_the_tail_has_no_banner_and_no_warning_of_the_jvm | built |

@@ -364,7 +364,7 @@ def unit_after(root, state):
         reason = "%s removes %s, and %s still there: delete %s, as the plan says" % (
             unit, ", ".join(left), "it is" if len(left) == 1 else "they are", "it" if len(left) == 1 else "them")
     if reason:
-        fail(root, state, "\n".join([reason] + _tail(output)))
+        fail(root, state, "\n".join([reason] + ([] if NO_RED.search(reason) else _tail(output))))
         return
     _task_done(state, t, "guard" if guard else "red-green")
     _advance(state, found)
@@ -419,6 +419,21 @@ def fail(root, state, reason):
         state["step"] = "build-failed"
 
 
+NO_RED = re.compile(r"has no task red run$")
+
+
+def repair_note(reason):
+    """The note for the repair by rule. A task with no red run needs a red run, not a repair of the code."""
+    if NO_RED.search(reason.splitlines()[0]):
+        return ("Your last attempt failed: %s\nYou ran no task red, so Temper has no proof that your test failed "
+                "before your code. Keep your test. Undo the code of your task for a moment (for example "
+                "git stash push -- <the files of your code, not the test>), run task red: the test must fail on "
+                "its assertion. Then restore your code (git stash pop) and run task green. Do not make a test "
+                "weaker, and do not change an acceptance test." % reason.splitlines()[0])
+    return ("Your last attempt failed: %s\nRepair the code. Do not make a test weaker, and do not change an "
+            "acceptance test." % reason)
+
+
 def _repair(root, state, why):
     f, gid = state["failure"], state["group"]
     f["repairs"] += 1
@@ -426,8 +441,7 @@ def _repair(root, state, why):
     state.setdefault("repairs", []).append({"unit": f["unit"], "group": gid, "why": why, "reason": first})
     state["show_next"].append("Temper · Build · %s · %s failed: %s · %s" % (
         gid, f["unit"], first, "one repair by rule" if why == "by rule" else "repair %d (your answer)" % f["repairs"]))
-    state["agent_note"] = ("Your last attempt failed: %s\nRepair the code. Do not make a test weaker, and do not "
-                           "change an acceptance test." % f["reason"])
+    state["agent_note"] = repair_note(f["reason"])
     state["named"] = []
     if f["unit"].startswith("G"):
         filerule.snapshot(root)
@@ -810,7 +824,10 @@ def group_start(root, state):
 
 NOISE = re.compile(r"^\s*(\[ERROR\]\s*)?(To see the full stack trace|Re-run Maven using|For more information about "
                    r"the errors|\[Help \d+\]|-> \[Help \d+\]|Please refer to|\* Try:|> Run with --(stacktrace|info|"
-                   r"debug|scan)|> Get more help at|Get more help at)|^\s*\[ERROR\]\s*$")
+                   r"debug|scan)|> Get more help at|Get more help at)|^\s*\[ERROR\]\s*$"
+                   # banners of code generators and warnings of the JVM about its own internals
+                   r"|^\s*#{10,}\s*$|^\s*#.*#\s*$|^WARNING: (A terminally deprecated method|sun\.misc\.Unsafe::|"
+                   r"Please consider reporting this|sun\.misc\.Unsafe::\w+ will be removed)")
 
 
 def _tail(output, count=15):

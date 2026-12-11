@@ -145,3 +145,27 @@ class Stray(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class RepairNote(unittest.TestCase):
+    def test_no_red_run_asks_for_a_red_run_not_a_repair_of_the_code(self):
+        note = build.repair_note("T2 has no task red run")
+        self.assertIn("You ran no task red", note)
+        self.assertIn("run task red: the test must fail on its assertion", note)
+        self.assertNotIn("Repair the code", note)
+        self.assertIn("Repair the code", build.repair_note("the test of T2 failed at task green (exit 1)\n  x"))
+
+    def test_the_tail_has_no_banner_and_no_warning_of_the_jvm(self):
+        output = "\n".join([
+            "  " + "#" * 92,
+            "  # Thanks for using OpenAPI Generator.                                  #",
+            "  " + "#" * 92,
+            "WARNING: A terminally deprecated method in sun.misc.Unsafe has been called",
+            "WARNING: sun.misc.Unsafe::objectFieldOffset has been called by lombok.permit.Permit",
+            "WARNING: Please consider reporting this to the maintainers of class lombok.permit.Permit",
+            "WARNING: sun.misc.Unsafe::objectFieldOffset will be removed in a future release",
+            "[ERROR] Tests run: 3, Failures: 1",
+            "[ERROR]   NewClaimTest.keepsTheProductType:41 expected: <FLIGHT> but was: <null>"])
+        self.assertEqual(build._tail(output), ["  [ERROR] Tests run: 3, Failures: 1",
+                                               "  [ERROR]   NewClaimTest.keepsTheProductType:41 expected: <FLIGHT> "
+                                               "but was: <null>"])
