@@ -242,14 +242,18 @@ class Flow(unittest.TestCase):
         self.assertEqual(plan.parse(once), found)
 
 
+def parked(found, patterns):
+    return [f for f in plan.files(found) if plan.matches(f, patterns)]
+
+
 class ParkOnTouch(unittest.TestCase):
     def test_paths_of_the_plan_that_match(self):
         text = PLAN.replace("cart/cart.py", "src/auth/cart.py")
-        self.assertEqual(plan.parked(plan.parse(text), ["**/auth/**"]), ["src/auth/cart.py"])
-        self.assertEqual(plan.parked(plan.parse(PLAN), ["**/auth/**"]), [])
-        self.assertEqual(plan.parked(plan.parse(PLAN.replace("cart/cart.py", "auth/cart.py")), ["**/auth/**"]),
+        self.assertEqual(parked(plan.parse(text), ["**/auth/**"]), ["src/auth/cart.py"])
+        self.assertEqual(parked(plan.parse(PLAN), ["**/auth/**"]), [])
+        self.assertEqual(parked(plan.parse(PLAN.replace("cart/cart.py", "auth/cart.py")), ["**/auth/**"]),
                          ["auth/cart.py"])
-        self.assertEqual(plan.parked(plan.parse(PLAN), ["cart/*.py"]), ["cart/limit.py", "cart/cart.py"])
+        self.assertEqual(parked(plan.parse(PLAN), ["cart/*.py"]), ["cart/limit.py", "cart/cart.py"])
 
 
 

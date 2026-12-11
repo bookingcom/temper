@@ -244,7 +244,7 @@ class Fix(object):
         def needer(path, prompt):
             out = cli(path, "task", "need", "T1", "cart/cart.py", stdin="the cause is there")
             self.assertEqual(out.returncode, 2)
-            self.assertIn("The bug run has no groups", out.stdout)
+            self.assertIn("This route has no groups", out.stdout)
             fixer()(path, prompt)
         self.play([("approval-1", 2), ("approval-3", 1)], fix=needer)
 

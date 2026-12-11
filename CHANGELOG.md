@@ -40,6 +40,25 @@ Lessons of a second real run, a passive measure of use, and a review of the plan
   files, in its Files. The group end records its new form, and the report, the text of the merge request and
   the facts (`acceptance-changes`) list it. Before, the plan checks allowed such a task and the group end then
   failed on "an acceptance test changed", which no repair could fix.
+- A changed acceptance test gets a repair note that says to undo the change, or to stop with the reason. Its
+  `build-failed` question names the exit: Change the plan, with the test in the Files of a task.
+- One rule says what a red run is (`ledger.not_red`): `task red`, the evidence of a task, the acceptance tests
+  and lite use it. Before, `task red` called a compile error "fails, as it must" and the evidence of the task
+  then refused the same run.
+- One failure path for the three routes (`failure.py`): full, lite and the bug run share the repair by rule, the
+  repair note and the `build-failed` question. Each route gives only its own options. Before, each route had its
+  own copy, and the fixes of a real run reached only the full route.
+- One function for each check that two places ran: park-on-touch, the checks of intent.md and the checks of the
+  acceptance tests.
+- The build agent reads one list of what the CLI checks, also the checks that no prompt stated (a hidden
+  acceptance test still builds, coverage, skips and asserts), and runs tests through the `task` commands: the
+  shell of an agent can differ from the shell of Temper. The other prompts say each rule one time, shorter.
+- The facts add `choices`: how often the person chose each option, by question, with no typed text or path.
+- `task green` refuses a task with no red run at once, with the steps to make the red run. Before, the missing
+  red run cost one repair round.
+- A test that passes at `task red` before the code asks the person at once, with "Accept the task as done"
+  first. Before, a repair by rule started the agent again with "Repair the code", which could not help.
+- The options of `build-failed` keep one order. Before, the same failure moved "Change the plan" first.
 - The repair note of an agent that ran `task stop` gives its reason first, and says to stop again when it is
   still true.
 - A task with no `task red` run gets a repair note that asks for the red run (keep the test, undo the code for a

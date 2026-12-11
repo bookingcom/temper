@@ -356,7 +356,7 @@ class Build(object):
         careless = build_fixture(work=dict(WORK, T1=[("cart/limit.txt", "10\n"), (AC01[0], "true\n")]))
         t = play(self.path, fixtures(builder=careless), TO_BUILD + [("file-no-group", 1), ("build-failed", 3)],
                  request=REQUEST)
-        self.assertIn(("ask", "build-failed", ["Change the plan", "Repair again", "Stop"]), t)
+        self.assertIn(("ask", "build-failed", ["Repair again", "Change the plan", "Stop"]), t)
         with open(os.path.join(self.path, ".temper", "gates.json"), encoding="utf-8") as f:
             rows = [(r["check"], r["result"]) for r in json.load(f)["rows"] if r["stage"] == "build G1"]
         self.assertEqual(rows, [("each task has a red run then a green run", "pass"),

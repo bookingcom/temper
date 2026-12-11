@@ -10,7 +10,7 @@ import os
 import re
 import textwrap
 
-from temper_lib import build, config, gates, intent, ledger, repo, store, terminal
+from temper_lib import acceptance, build, config, gates, intent, ledger, plan, repo, store, terminal
 
 LEVELS = ("critical", "high", "medium", "low")
 ROW_READ = "Review read each changed file"
@@ -579,7 +579,7 @@ def _rewrite_done(root, state):
     """Each file of Write the test again changed, and no other path. Then its new digest, and the commit."""
     files = state["review_repairs"][-1]["rewrite"]
     entries = [e for e in state.get("acceptance", []) if e["path"] in files]
-    reasons = ["%s did not change" % e["path"] for e in entries if acceptance_unchanged(root, e)]
+    reasons = ["%s did not change" % e["path"] for e in entries if acceptance.unchanged(root, e)]
     others = sorted(p for p in repo.dirty(root) if p not in files and p not in (state.get("rewrite_tree") or {}))
     if others:
         reasons.append("only the acceptance tests may change; these changed too: %s" % ", ".join(others))
@@ -589,11 +589,6 @@ def _rewrite_done(root, state):
         e["digest"] = store.digest(os.path.join(root, e["path"]))
     state.update({"step": "repair-after", "attempts": 0})
     return [], "Temper: the CLI commits the acceptance test and runs the checks again."
-
-
-def acceptance_unchanged(root, entry):
-    from temper_lib import acceptance  # the acceptance module reads build
-    return acceptance.unchanged(root, entry)
 
 
 def run_checks(root, state):
@@ -681,7 +676,7 @@ def repair_after(root, state):
     test command of the run, with one more start of the build agent by rule when they fail; then Review."""
     kind, last = last_fix(state)
     paths = repo.run_changes(root, state.get("start_dirty"))
-    last["protected"] = sorted(set(last.get("protected") or []) | set(build._protected(root, paths)))
+    last["protected"] = sorted(set(last.get("protected") or []) | set(plan.protected(root, paths)))
     if kind == "repair" and state.get("stopped"):
         last["stopped"], state["stopped"] = state["stopped"], None
     if kind == "repair" and not paths and not last.get("commit"):  # nothing changed: no Review again

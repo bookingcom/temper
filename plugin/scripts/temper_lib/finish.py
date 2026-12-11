@@ -151,6 +151,19 @@ def _plan_reviews(state):
     return out
 
 
+def choices(state):
+    """How often the person chose each option, by question: the label up to its first colon. A typed text, a path,
+    a finding and the answer of an intent question do not leave the report."""
+    counts = {}
+    for a in state.get("answers") or []:
+        label = a["answer"]
+        choice = ("typed" if label.startswith("typed text: ") else "answered" if a["id"] == "intent-question"
+                  else "finding" if label.startswith("#") else re.sub(r"[^a-z0-9]+", "-", label.split(":")[0].lower()))
+        key = "%s/%s" % (a["id"], choice.strip("-"))
+        counts[key] = counts.get(key, 0) + 1
+    return ",".join("%s:%d" % (k, n) for k, n in sorted(counts.items())) or "none"
+
+
 def tests_changed(state):
     """Each acceptance test that changed after its red run: a task of the approved plan named it in its Files."""
     return ["- %s: the acceptance test changed in %s (%s), as the plan that you approved says"
@@ -405,7 +418,6 @@ def _prepare(root, state):
             _failed_push(state, "the parts", ["Temper could not make one part for each group: %s." % reason,
                                               "Choose Push again after a repair, or Finish with no push."])
             return
-        state["parts_rebuilt"] = True
     for p in found:
         p["of"] = len(found)
         store.write_file(_part_text(root, state, p), merge_text(root, state, p))
@@ -671,6 +683,7 @@ def facts(root, state, part=None):
             ("large-tasks", len([t for t in plan.tasks(plan.parse(_read(os.path.join(spec, "plan.md")) or ""))
                                  if plan.large(t)])),
             ("acceptance-changes", len(state.get("acceptance_changes") or [])),
+            ("choices", choices(state)),
             ("loops", sum((state.get("loops") or {}).values())),
             ("agent-failures", len([t for t in state.get("times") or [] if t.get("event") == "asked agent-failed"])),
             ("check", "failed" if any(r["result"] == "fail" for r in results) else

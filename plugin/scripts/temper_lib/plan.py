@@ -335,9 +335,10 @@ def matches(path, patterns):
     return any(_glob(p).match(path) for p in patterns)
 
 
-def parked(found, patterns):
-    """The files of the plan that match a path of autonomy.park-on-touch."""
-    return [f for f in files(found) if matches(f, patterns)]
+def protected(root, paths):
+    """The one rule of autonomy.park-on-touch: the paths that match one of its patterns."""
+    from temper_lib import config
+    return [p for p in paths if matches(p, config.load(root)["autonomy.park-on-touch"])]
 
 
 def set_status(text, status):

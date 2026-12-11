@@ -72,7 +72,7 @@ change. A hook denies each other write. This approval "lifts the hold".
   of yours, the commits, the times, and the loops: each start of an agent again after a failed check, each
   repair and each move back to an earlier stage. Finish makes no commit: the documents of the run stay in `.temper/`, which git
   ignores. Each commit of the run has the trailers `Made-with` and `Temper-Run`, and `merge-request.md` ends with
-  "Made with Temper" and the facts of the run in an HTML comment: counts and times, no text of yours.
+  "Made with Temper" and the facts of the run in an HTML comment: counts, times and how often you chose each option, no text of yours.
   "Finish and push" pushes the branch and asks the server to open the request as a draft. A server that
   supports push options for requests opens it; with any other server, open it yourself as a draft from the link.
   When `gh` (a GitHub origin) or `glab` is installed and logged in, Temper opens the draft or writes its

@@ -9,7 +9,7 @@ question lite-limit: Make a plan / Stop. "Make a plan" sets the route to full, w
 import os
 import shutil
 
-from temper_lib import acceptance, baseline, build, config, gates, intent, ledger, plan, repo, store, terminal
+from temper_lib import acceptance, baseline, build, config, failure, gates, intent, ledger, plan, repo, store, terminal
 
 LIMIT = 10
 ROW_LIMITS = "the change is inside the limits of lite"
@@ -18,8 +18,7 @@ ROWS = (ROW_LIMITS, ROW_PATHS)
 QUESTIONS = ("lite-limit",)
 MAKE_PLAN = ("Make a plan", "The plan agent splits the work into groups, with each path that is changed already. "
                             "Then you approve the plan, and Build goes on with each rule of the full route.")
-REPAIR = ("Repair again", "One more start of the build agent with the failing output.")
-STOP = ("Stop", "Save the run and stop. Nothing is removed.")
+REPAIR, STOP = failure.REPAIR, failure.STOP
 
 
 def _intent_path(root, state):
@@ -68,9 +67,6 @@ def start_step(root, state):
         t["how"], state["step"] = "already-true", "lite-end"
         return
     state["step"] = "lite-task"
-    if entries and not any(e["result"] == acceptance.RED for e in entries):
-        fail(root, state, "the acceptance tests failed the same way as the baseline or ran no test, so they are not "
-                          "a red: the project may not build here")
 
 
 def task_step(root, state):
@@ -128,7 +124,7 @@ def after_step(root, state):
     runs = [r for r in ledger.records(root)[t["mark"]:] if r["id"] == "T1" and r["kind"] == "task-green"]
     changed = build.changed_tests(root, state["acceptance"])
     if changed:
-        reason = "an acceptance test changed: %s" % ", ".join(changed)
+        reason = "%s: %s" % (failure.CHANGED, ", ".join(changed))
     elif not runs:
         reason = "T1 has no task green run"
     elif runs[-1]["exit"] != 0:
@@ -147,7 +143,7 @@ def over(root, state):
     """The lines that say how the change goes above a limit of lite; empty inside the limits."""
     paths = _changed(root, state)
     plain = [p for p in paths if not is_test(p, state["acceptance"])]
-    protected = [p for p in paths if plan.matches(p, config.load(root)["autonomy.park-on-touch"])]
+    protected = plan.protected(root, paths)
     lines = []
     if len(plain) > LIMIT:
         lines.append("%d changed files that are not test files (at most %d): %s"
@@ -189,26 +185,14 @@ def end_step(root, state):
 # A failed step: one repair by rule, then build-failed: Repair again / Make a plan / Stop
 
 def fail(root, state, reason):
-    f = state.get("failure") or {"unit": "T1", "repairs": 0}
-    same = f["repairs"] > 0 and build._form(f.get("reason")) == build._form(reason)
-    stopped, idle = state.get("stopped"), repo.dirty(root) == (state.get("attempt_tree") or {})
-    f.update({"reason": reason, "same": same, "stopped": stopped})
-    state["failure"], state["stopped"] = f, None
-    if f["repairs"] == 0 and not (stopped and idle):
+    if failure.record(root, state, "T1", reason):
         _repair(state, "by rule")
     else:
         state["step"] = "build-failed"
 
 
 def _repair(state, why):
-    f = state["failure"]
-    f["repairs"] += 1
-    first = f["reason"].splitlines()[0]
-    state.setdefault("repairs", []).append({"unit": "T1", "group": None, "why": why, "reason": first})
-    state["show_next"].append("Temper · Build · T1 failed: %s · %s" % (
-        first, "one repair by rule" if why == "by rule" else "repair %d (your answer)" % f["repairs"]))
-    state["agent_note"] = ("Your last attempt failed: %s\nRepair the code. Do not make a test weaker, and do not "
-                           "change an acceptance test." % f["reason"])
+    failure.repair(state, why, "Build")
     state["step"] = "lite-task"
 
 
@@ -218,22 +202,10 @@ def current_ask(root, state):
                  "test files, and no path of autonomy.park-on-touch:" % (state["slug"], LIMIT)]
         lines += ["  " + line for line in state["lite_over"]]
         lines.append("Nothing is committed. The work stays in the files.")
-        return _ask("lite-limit", lines, [MAKE_PLAN, STOP])
+        return {"id": "lite-limit", "header": "Temper", "question": "\n".join(lines), "free_text": False,
+                "options": [{"label": l, "description": d} for l, d in (MAKE_PLAN, STOP)]}
     f = state["failure"]
-    if f["repairs"] == 0:
-        head = "Build (T1) failed. The agent stopped and changed no file, so there is no repair by rule:"
-    else:
-        head = "Build (T1) failed again after %s%s:" % (
-            "one repair" if f["repairs"] == 1 else "%d repairs" % f["repairs"],
-            ", with the same failure as before the last repair" if f.get("same") else "")
-    agent = ["The agent: %s" % line for line in (f.get("stopped") or "").splitlines() if line.strip()]
-    options = [MAKE_PLAN, REPAIR] if f.get("same") else [REPAIR, MAKE_PLAN]
-    return _ask("build-failed", [head] + ["  " + line for line in f["reason"].splitlines() + agent], options + [STOP])
-
-
-def _ask(qid, lines, options):
-    return {"id": qid, "header": "Temper", "question": "\n".join(lines),
-            "options": [{"label": l, "description": d} for l, d in options], "free_text": False}
+    return failure.ask(f, failure.head(f, "Build (T1)"), [REPAIR, MAKE_PLAN, STOP], MAKE_PLAN[0])
 
 
 def choose(root, state, label):

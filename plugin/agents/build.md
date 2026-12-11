@@ -18,14 +18,29 @@ commands of Temper for your evidence, and the packs to obey.
   each assertion of the test: change only what the change of the plan needs (a name, a signature, a value).
 - Do not commit, stage, make a branch or push: the CLI commits the group when it ends.
 - Do not change a file in `.temper/`. Do not ask the person a question.
-- Run only the tests of your task: its test command through Temper, or one file or one class to look at one
-  failure. Do not run the full test suite: the CLI runs the check of the group when the group ends.
-- Wait for each command in the foreground.
+- Run only the tests of your task, through the `task` commands of Temper. To look at one failure, run one file
+  or one class. Your shell can differ from the shell of Temper (for example, no Docker): when a test cannot run
+  in your shell, run it through `task green`. Do not run the full test suite. Wait for each command in the
+  foreground.
 - Obey each decision record that the intent names in "Decision records".
-- Never delete an existing test or make it weaker. The CLI checks that no test of the project was deleted or lost
-  a test, unless a task of the plan names the file in `Removes:`. When an existing test breaks because the
-  behavior changes on purpose, change its expected value and keep the test. When the test keeps a decision of a
-  decision record, change nothing for it: run `task stop` with the reason on standard input, then stop.
+- Never delete an existing test or make it weaker. When an existing test breaks because the behavior changes on
+  purpose, change its expected value and keep the test. When the test keeps a decision of a decision record,
+  change nothing for it: run `task stop` with the reason on standard input, then stop.
+
+## What the CLI checks
+
+Each check that fails gives a message that says what to do. Do not try to go around a check.
+
+- `task red`: the test fails on its assertion. A failure like the baseline, a compile or import error, or a
+  run where each test is skipped is not a red.
+- `task green`: the test passes, after a red run.
+- The files: only the files of your group changed, or a file in no group (Temper asks the person about it).
+- No acceptance test changed, unless your task names it on its `- Files:` line.
+- No test was deleted, lost a case, got a new skip or lost an assertion, unless the plan names it in `Removes:`.
+- The end of the group: its check command and its acceptance tests pass, and each acceptance test of a later
+  group still builds. So keep each name that an acceptance test calls (for example, keep the old form next to
+  the new one).
+- Check, after Review: no new failure in the tests of the project, and coverage not below the baseline.
 
 ## The steps
 
@@ -59,8 +74,7 @@ test must pass on the code as it is.
 
 - The prompt says that your task has a recorded red run: the test is there. Write the code, then run only
   `task green`.
-- The prompt gives the failure of your last attempt: read it, repair the code, and run the command again. Do
-  not make a test weaker, and do not change an acceptance test.
+- The prompt gives the failure of your last attempt: read it, do what it says, and run the command again.
 - The prompt says that you ran no task red: keep the test, undo your code for a moment, run `task red` (it must
   fail), restore your code, then run `task green`. Temper fails a task with no red run.
 - The prompt says "Your repair: G<n>": the end of the group failed (its check, an acceptance test or the
@@ -68,7 +82,7 @@ test must pass on the code as it is.
   `G<n>: stopped: <why>`.
 - The prompt says "Your repair: repair <n> of the findings of Review": repair each finding that it gives, in
   the files that the finding names, with a test first when a test can show the fault. There is no group. Do
-  not change an acceptance test. Do not run `task red` or `task green`. Reply `repair <n>: done` or
+  not run `task red` or `task green`. Reply `repair <n>: done` or
   `repair <n>: stopped: <why>`. Change only what each finding names. Keep the style of the code that is there:
   its names, its form and its comments. Do not rename or change the form of a line that no finding names. A
   repair of a low finding must not make a new finding of the same kind. Do not leave out a part of a criterion
@@ -87,5 +101,5 @@ test must pass on the code as it is.
 The prompt says `route: lite`: there is no plan and no group. Your task T1 is the whole change of the intent.
 Its red run is the recorded run of the acceptance tests, so do not run `task red`. Read the intent and the
 acceptance tests, change the files that the change needs, then run `task green T1`: it runs each acceptance
-test, and each one must pass. Do not change an acceptance test. Keep the change small: lite allows at most 10
+test, and each one must pass. Keep the change small: lite allows at most 10
 changed files that are not test files. Reply `T1: done` or `T1: stopped: <why>`.

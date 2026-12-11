@@ -101,8 +101,6 @@ def judge(root):
     return lambda code, output: {"same_as_baseline": True} if same_failure(record, code, output) else {}
 
 
-SAME_TEXT = ("It fails the same way as the baseline (the same failing lines), so it is not a red: the project "
-             "may not build here. Repair the cause, then run it again.")
 
 
 def coverage_number(text):

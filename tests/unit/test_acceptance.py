@@ -103,7 +103,7 @@ class Form(unittest.TestCase):
         entries, lines = acceptance.record(self.p.path, tests)
         self.assertEqual(entries[0]["result"], acceptance.NO_TEST)
         self.assertIn("Temper: No test ran", "\n".join(lines))
-        self.assertIn("tests/acceptance/ac01.sh ran no test: each of its tests was skipped, so it is not a red. "
+        self.assertIn("tests/acceptance/ac01.sh is not a red: each test was skipped, so no test ran. "
                       "Make it run here, then run acceptance record", self.problems(tests, entries))
 
     def test_each_criterion_with_a_test_validation_is_named_by_a_file(self):

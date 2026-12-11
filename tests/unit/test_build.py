@@ -6,7 +6,7 @@ import unittest
 from clihelp import ROOT, Project
 
 sys.path.insert(0, os.path.join(ROOT, "plugin", "scripts"))
-from temper_lib import acceptance, build  # noqa: E402
+from temper_lib import acceptance, build, failure  # noqa: E402
 
 
 def run(kind, ident, code):
@@ -27,7 +27,7 @@ class BuildChecks(unittest.TestCase):
     def test_a_red_run_that_did_not_build_is_not_a_red(self):
         red = dict(run("task-red", "T1", 1), no_build=True)
         reason = build.task_evidence([red, run("task-green", "T1", 0)], "T1")
-        self.assertTrue(reason.startswith("the test of T1 did not build at task red, so no test ran"), reason)
+        self.assertTrue(reason.startswith("the test of T1 is not a red at task red: it did not build, so no test ran"), reason)
         self.assertIsNone(build.task_evidence([red, run("task-red", "T1", 1), run("task-green", "T1", 0)], "T1"))
 
     def test_no_green_run_fails(self):
@@ -155,14 +155,24 @@ if __name__ == "__main__":
 
 class RepairNote(unittest.TestCase):
     def test_no_red_run_asks_for_a_red_run_not_a_repair_of_the_code(self):
-        note = build.repair_note("T2 has no task red run")
+        note = failure.note("T2 has no task red run")
         self.assertIn("You ran no task red", note)
         self.assertIn("run task red: the test must fail on its assertion", note)
         self.assertNotIn("Repair the code", note)
-        self.assertIn("Repair the code", build.repair_note("the test of T2 failed at task green (exit 1)\n  x"))
+        self.assertIn("Repair the code", failure.note("the test of T2 failed at task green (exit 1)\n  x"))
+
+    def test_a_changed_acceptance_test_gets_a_note_to_undo_it_and_the_question_names_the_exit(self):
+        reason = "an acceptance test changed: tests/test_accept.py. Only a test that a task of G2 names may change."
+        note = failure.note(reason)
+        self.assertIn("Undo your change to it", note)
+        self.assertIn("run task stop with the reason", note)
+        state = {"unit": "G2", "group": "G2", "failure": {"unit": "G2", "repairs": 1, "reason": reason,
+                                                          "red_passed": False, "protected": [], "same": False}}
+        self.assertIn("  To change an acceptance test, choose Change the plan and name the test in the "
+                      "Files of a task", build._failed_ask(state)["question"])
 
     def test_an_agent_that_stopped_gets_its_reason_not_the_note_for_no_red_run(self):
-        note = build.repair_note("T8 has no task red run", "The api test module does not compile.\nIt calls a removed read.")
+        note = failure.note("T8 has no task red run", "The api test module does not compile.\nIt calls a removed read.")
         self.assertTrue(note.startswith("Your last attempt stopped: The api test module does not compile. It calls"))
         self.assertIn("run task stop again with it", note)
         self.assertNotIn("git stash", note)
@@ -236,6 +246,23 @@ class ApprovedChanges(unittest.TestCase):
             "- tests/test_accept.py: the acceptance test changed in G2 (tests/test_accept.py), as the plan that you "
             "approved says"])
         self.assertEqual(finish.tests_changed({}), [])
+
+
+class Choices(unittest.TestCase):
+    def test_the_facts_count_each_option_that_the_person_chose_with_no_typed_text_or_path(self):
+        from temper_lib import finish
+        state = {"answers": [{"id": "build-failed", "answer": "Repair again"},
+                             {"id": "build-failed", "answer": "Repair again"},
+                             {"id": "build-failed", "answer": "Change the plan"},
+                             {"id": "build-change", "answer": "typed text: make the tests compile"},
+                             {"id": "file-no-group", "answer": "Allow: add src/secret.py to group G1"},
+                             {"id": "findings", "answer": "#2 The token leaks into the log"},
+                             {"id": "baseline", "answer": "Go on"},
+                             {"id": "intent-question", "answer": "Q1: the card is shown"}]}
+        self.assertEqual(finish.choices(state), "baseline/go-on:1,build-change/typed:1,"
+                                                "build-failed/change-the-plan:1,build-failed/repair-again:2,"
+                                                "file-no-group/allow:1,findings/finding:1,intent-question/answered:1")
+        self.assertEqual(finish.choices({}), "none")
 
 
 class StillBuild(unittest.TestCase):

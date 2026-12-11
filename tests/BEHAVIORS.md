@@ -113,7 +113,7 @@ is `built`.
 | B083 | On a park-on-touch path there is no repair by rule | e2e/test_build_wrong.py::BuildWrong.test_park_on_touch_no_repair | built |
 | B084 | A failure never removes code that is done | e2e/test_build_wrong.py::BuildWrong.test_failure_keeps_code | built |
 | B085 | A later start that passes on earlier work makes the task done | e2e/test_build_wrong.py::BuildWrong.test_later_start_passes | built |
-| B086 | A first start that passes at task red: "Accept the task as done" comes first after the repair | e2e/test_build_wrong.py::BuildWrong.test_first_start_passes | built |
+| B086 | A first start that passes at task red gets no repair by rule: build-failed comes at once, with "Accept the task as done" first | e2e/test_build_wrong.py::BuildWrong.test_first_start_passes | built |
 | B087 | Change the plan after Build: finished groups stay; a same task keeps its red run | e2e/test_build_wrong.py::BuildWrong.test_change_plan_keeps_done | built |
 | B088 | The CLI reads the run state from `state.json` only, never from the git log | e2e/test_cases.py::Cases.test_case_2_after_a_loop_back_to_plan | built |
 | B089 | Case 1 of section 16: a task that changed a file of a different group goes on; a typed "allow" counts | e2e/test_cases.py::Cases.test_case_1_a_file_of_a_different_task | built |
@@ -179,7 +179,7 @@ is `built`.
 | B134 | A check command of a group is a part of the plan check, and a failed one is a failed step with one repair | e2e/test_build_wrong.py::BuildWrong.test_group_check_fails | built |
 | B173 | An agent names a file of another group with task need: question A comes at once, with its reason | e2e/test_build_smooth.py::BuildSmooth.test_need_asks_question_a_at_once | built |
 | B174 | An agent that stops gives its reason with task stop; build-failed shows it; with no changed file there is no repair by rule | e2e/test_build_smooth.py::BuildSmooth.test_stop_with_no_change_asks_at_once | built |
-| B175 | A repair that fails with the same reason: the question says so, and Change the plan comes before Repair again | e2e/test_build_smooth.py::BuildSmooth.test_the_same_failure_puts_change_the_plan_first | built |
+| B175 | A repair that fails with the same reason: the question says so, and the options keep their order | e2e/test_build_smooth.py::BuildSmooth.test_the_same_failure_says_so | built |
 | B176 | A guard task of the plan has one task guard run that must pass, and no red run | e2e/test_build_smooth.py::BuildSmooth.test_a_guard_task | built |
 | B177 | A red run that fails the same way as a failed baseline is not a red | e2e/test_build_smooth.py::BuildSmooth.test_a_red_that_fails_as_the_baseline | built |
 | B178 | The variables of check.env reach each test run of the CLI | e2e/test_build_smooth.py::Env.test_check_env_reaches_the_task_runs | built |
@@ -307,3 +307,8 @@ is `built`.
 | B301 | An acceptance test that a task of the group names in its Files may change, and the group end records its new digest | unit/test_build.py::ApprovedChanges.test_a_test_that_a_task_names_may_change_and_its_new_digest_is_recorded | built |
 | B302 | A changed helper file of an acceptance test that no task names keeps the test from a change | unit/test_build.py::ApprovedChanges.test_a_changed_helper_that_no_task_names_keeps_the_test_closed | built |
 | B303 | The report and the text of the merge request list each acceptance test that changed | unit/test_build.py::ApprovedChanges.test_the_report_and_the_text_of_the_merge_request_list_each_changed_test | built |
+| B304 | A changed acceptance test gets a repair note to undo the change, and the build-failed question names Change the plan as the exit | unit/test_build.py::RepairNote.test_a_changed_acceptance_test_gets_a_note_to_undo_it_and_the_question_names_the_exit | built |
+| B305 | One rule says what a red run is: a failure that built, ran a test and differs from the baseline | unit/test_ledger.py::NotRed.test_only_a_failure_that_built_ran_a_test_and_differs_from_the_baseline_is_a_red | built |
+| B306 | A compile error is a red only for an acceptance test, which is written before the code | unit/test_ledger.py::NotRed.test_a_compile_error_is_a_red_only_for_an_acceptance_test | built |
+| B307 | The facts count each option that the person chose, by question, with no typed text, path or text of a finding | unit/test_build.py::Choices.test_the_facts_count_each_option_that_the_person_chose_with_no_typed_text_or_path | built |
+| B308 | task green refuses a task with no red run at once, with the steps to make the red run, so no repair round is lost | e2e/test_build_smooth.py::BuildSmooth.test_task_green_with_no_red_run_refuses_at_once | built |

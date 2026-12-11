@@ -94,8 +94,7 @@ def _interrupt_ask(state):
 def _answer_interrupt(state, number):
     qid = state["interrupt"]["id"]
     request = state["interrupt"]["request"]
-    state["interrupt_route"] = state["interrupt"].get("route")
-    state["interrupt"] = None
+    route, state["interrupt"] = state["interrupt"].get("route"), None
     if (qid == "abandon" and number == 1) or (qid != "abandon" and number == 2):
         state["ended_at"] = state["step"]  # how the run ended, for runs.jsonl: the step before abandon
     if qid == "abandon":
@@ -103,7 +102,7 @@ def _answer_interrupt(state, number):
             state["step"] = "abandon"
     elif number == 2:
         state["step"], state["new_request"] = "abandon", request
-        state["new_route"] = state.get("interrupt_route") or "full"
+        state["new_route"] = route or "full"
     elif number == 3:
         _stop(state, state["step"])
 
@@ -162,6 +161,15 @@ def intent_prompt(root, state):
     ] + _tail(root, state, "intent"))
 
 
+def intent_problems(root, state, text):
+    """The one list of the intent checks: [(row, reason)], for the self-check and for the checks after the agent."""
+    found = intent.problems(text) + intent.record_problems(text, repo.decision_records(root))
+    if not found and intent.open_questions(text) and state.get("updating"):
+        found = [(intent.ROW_QUESTIONS, "the update after the answers wrote a new blocking question; Open questions "
+                                        "may hold only deferred questions")]
+    return found
+
+
 def intent_self_check(root, state):
     """`temper check intent`: the checks of agent-done intent, for the intent agent before it ends. No write."""
     if state["step"] != "intent-agent":
@@ -170,10 +178,7 @@ def intent_self_check(root, state):
     if not text:
         return "Temper: %s does not exist." % intent_path(root, state)
     text = intent.set_header(text, _author(root), time.strftime("%Y-%m-%d"), state["request"])
-    found = [r for _, r in intent.problems(text) + intent.record_problems(text, repo.decision_records(root))]
-    if not found and intent.open_questions(text) and state.get("updating"):
-        found = ["the update after the answers wrote a new blocking question; Open questions may hold only "
-                 "deferred questions"]
+    found = [r for _, r in intent_problems(root, state, text)]
     if not found:
         return "Temper: the checks of intent.md pass."
     return "\n".join(["Temper: repair each failed check, then run this command again:"]
@@ -319,16 +324,11 @@ def _run_checks(root, state):
     if text:
         text = intent.set_header(text, _author(root), time.strftime("%Y-%m-%d"), state["request"])
         store.write_file(intent_path(root, state), text)
-    found = intent.problems(text) + intent.record_problems(text, repo.decision_records(root))
+    found = intent_problems(root, state, text)
     if found:
         failed = {row for row, _ in found}
         gates.record(root, "intent", [("fail" if r in failed else "pass", r) for r in intent.ROWS])
         _failed(state, [reason for _, reason in found])
-        return
-    if intent.open_questions(text) and state.get("updating"):
-        gates.record(root, "intent", intent.rows(text))
-        _failed(state, ["the update after the answers wrote a new blocking question; Open questions may hold only "
-                        "deferred questions"])
         return
     if intent.open_questions(text):
         state["step"] = "intent-question"
@@ -363,7 +363,7 @@ def _run_plan_checks(root, state):
     store.write_file(path, plan.with_overview(text, found))
     state["attempts"], state["agent_note"] = 0, None
     skipped = None if state.get("plan_round") else planreview.skip_reason(  # a second review of a cycle runs
-        root, state, found, plan.parked(found, config.load(root)["autonomy.park-on-touch"]))
+        root, state, found, plan.protected(root, plan.files(found)))
     state["plan_review_skipped"], state["plan_ready_once"] = skipped, True
     if skipped:
         store.stamp(state, "plan-done")
@@ -486,7 +486,7 @@ def _approval_2(root, state):
         parked = []  # no plan names the files: the limits of lite come after Build
     else:
         found = plan.parse(_read(doc_path(root, state, "plan")) or "")
-        parked = plan.parked(found, config.load(root)["autonomy.park-on-touch"])
+        parked = plan.protected(root, plan.files(found))
     what, verb, doc = (("the root cause and the fix", "Fix", "fix") if bug else
                        ("the intent", "Build", "intent") if route == "lite" else ("the plan", "Build", "plan"))
     if state.get("replan"):  # the plan again: no branch options, the hold stays off
@@ -697,7 +697,7 @@ def plan_summary(root, state):
               "Review: 1 reviewer%s" % terminal.paren("review"), "Check: the CLI runs your commands, no model",
               "Finish: your approval of the result"]
     details.append(("After", [line for stage in stages for line in terminal.wrap(stage, 2)]))
-    parked = plan.parked(found, config.load(root)["autonomy.park-on-touch"])
+    parked = plan.protected(root, plan.files(found))
     if parked:
         details.append(("Protected", terminal.wrap("%s: %s of autonomy.park-on-touch" % (
             ", ".join(parked), "a path" if len(parked) == 1 else "paths"), 0)))

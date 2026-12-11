@@ -43,6 +43,27 @@ def run(root, kind, ident, command, limit=None, judge=None, cwd=None):
     return record, text
 
 
+def not_red(record, compile_error_is_red=False):
+    """The one rule of a red run: why the run is not a red, or None. A run where each test was skipped, a failure
+    like the baseline, a compile or import error, and a pass are not a red. The acceptance tests are written before
+    the code, so for them a compile error is a red (compile_error_is_red)."""
+    if record.get("no_test"):
+        return "no-test"
+    if record.get("same_as_baseline"):
+        return "same"
+    if record.get("no_build") and not compile_error_is_red:
+        return "no-build"
+    return "passed" if record["exit"] in (0, None) else None
+
+
+WHY_NOT_RED = {
+    "no-test": "each test was skipped, so no test ran",
+    "same": "it failed the same way as the baseline, so the project may not build here",
+    "no-build": "it did not build, so no test ran: a compile or import error is not a red. Write the signature of "
+                "the code first (an empty function or class), so that the test fails on its assertion",
+    "passed": "it passed before the code"}
+
+
 NO_TEST_TEXT = ("No test ran: the command exited 0, but each of its tests was skipped, so the run proves nothing. "
                 "Make the tests run here (a test that needs Docker skips when Docker is not reachable), then run it "
                 "again.")

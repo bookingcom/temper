@@ -117,6 +117,23 @@ class NoTest(unittest.TestCase):
         self.assertNotIn("no_test", record)
 
 
+class NotRed(unittest.TestCase):
+    """One rule says what a red run is, for task red, the evidence of a task, the acceptance tests and lite."""
+
+    def test_only_a_failure_that_built_ran_a_test_and_differs_from_the_baseline_is_a_red(self):
+        self.assertIsNone(ledger.not_red({"exit": 1}))
+        self.assertEqual(ledger.not_red({"exit": 0}), "passed")
+        self.assertEqual(ledger.not_red({"exit": None}), "passed")
+        self.assertEqual(ledger.not_red({"exit": 1, "no_test": True}), "no-test")
+        self.assertEqual(ledger.not_red({"exit": 1, "same_as_baseline": True}), "same")
+        self.assertEqual(ledger.not_red({"exit": 1, "no_build": True}), "no-build")
+
+    def test_a_compile_error_is_a_red_only_for_an_acceptance_test(self):
+        self.assertIsNone(ledger.not_red({"exit": 1, "no_build": True}, compile_error_is_red=True))
+        self.assertEqual(ledger.not_red({"exit": 1, "no_build": True, "same_as_baseline": True},
+                                        compile_error_is_red=True), "same")
+
+
 class NoBuild(unittest.TestCase):
     def test_a_compile_or_import_error_is_a_run_that_did_not_build(self):
         for text in ("[ERROR] COMPILATION ERROR :\n[ERROR] /a/B.java:[54,14] method find cannot be applied\n",

@@ -193,13 +193,13 @@ class BuildWrong(object):
         bad = ["red", ("cart/limit.txt", "11\n"), "green"]
         build = builder({"T1": [bad, [("cart/limit.txt", "12\n")]]})
         t = play(self.path, fixtures(build), TO_BUILD + [("build-failed", 3)], request=REQUEST)
-        self.assertEqual(self.asks(t)[2], ("build-failed", ["Change the plan", "Repair again", "Stop"]))
+        self.assertEqual(self.asks(t)[2], ("build-failed", ["Repair again", "Change the plan", "Stop"]))
         self.assertEqual(self.units(build), ["T1", "T1"])
         self.assertIn("Temper · Build · G1 · T1 failed: the test of T1 failed at task green (exit 1) · one "
                       "repair by rule", "\n".join(e[1] for e in t if e[0] == "show"))
         self.assertIn("Your last attempt failed: the test of T1 failed at task green (exit 1)", build.starts[1][1])
         self.assertIn("Temper stopped.", t[-2][1])
-        again = play(self.path, fixtures(build), [("build-failed", 2)])
+        again = play(self.path, fixtures(build), [("build-failed", 1)])
         self.assertEqual(again[-1], ("done",))
         self.assertEqual(self.units(build), ["T1", "T1", "T1", "T2", "T3"])
         g1 = self.box(again, "━━ Temper · Build · G1")
@@ -292,7 +292,7 @@ class BuildWrong(object):
         questions = []
         t = play(self.path, fixtures(build), TO_BUILD + [("build-failed", 1)], request=REQUEST, questions=questions)
         self.assertEqual(self.asks(t)[2][1][0], "Accept the task as done")
-        self.assertIn("Its files had changes from an earlier attempt before it started (cart/error.txt)", questions[2])
+        self.assertIn("Its test passed before the code (its files had changes of an earlier attempt: cart/error.txt)", questions[2])
         self.assertEqual(self.units(build), ["T1", "T2", "T3"])
         self.assertEqual(t[-1], ("done",))
 
@@ -300,8 +300,8 @@ class BuildWrong(object):
         passes = PLAN.replace("- Test: `grep -q limit cart/error.txt`", "- Test: `grep -q 10 cart/limit.txt`")
         build = builder({"T2": [["red"], ["red"]]})
         t = play(self.path, fixtures(build, passes), TO_BUILD + [("build-failed", 1)], request=REQUEST)
-        self.assertEqual(self.asks(t)[2], ("build-failed", ["Accept the task as done", "Change the plan",
-                                                            "Repair again", "Stop"]))
+        self.assertEqual(self.asks(t)[2], ("build-failed", ["Accept the task as done", "Repair again",
+                                                            "Change the plan", "Stop"]))
         self.assertEqual(t[-1], ("done",))
         g2 = " ".join(self.box(t, "━━ Temper · Build · G2").split())
         self.assertIn("T2 the error names the limit: accepted as done by you (an earlier task built it)", g2)
@@ -347,7 +347,7 @@ class BuildWrong(object):
         def plan(path, prompt):
             prompts.append(prompt)
             plan_fixture(path, prompt, plans[min(len(prompts), 2) - 1])
-        answers = TO_BUILD + [("build-failed", 1), ("build-failed", TYPED)] + after
+        answers = TO_BUILD + [("build-failed", 2), ("build-failed", TYPED)] + after
         t = play(self.path, dict(fixtures(build), plan=plan), answers, request=REQUEST)
         return t, build, prompts
 

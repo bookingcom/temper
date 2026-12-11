@@ -50,6 +50,9 @@ def read_manifest(root):
         if os.path.isabs(rel) or rel.split(os.sep)[0] in ("..", ".temper"):
             reasons.append("%s is not a path inside the project, outside .temper/" % item["path"])
             continue
+        if not isinstance(item.get("support", []), list):
+            reasons.append("support of test %d of the manifest must be a list of paths" % n)
+            continue
         support, bad = [], False
         for path in item.get("support") or []:
             one = os.path.normpath(path.strip()) if isinstance(path, str) and path.strip() else ""
@@ -59,9 +62,6 @@ def read_manifest(root):
                 bad = True
             elif one not in support:
                 support.append(one)
-        if not isinstance(item.get("support", []), list):
-            reasons.append("support of test %d of the manifest must be a list of paths" % n)
-            continue
         if bad:
             continue
         test = {"path": rel, "criteria": [c.strip() for c in item["criteria"]], "command": item["command"].strip()}
@@ -85,14 +85,14 @@ def record(root, tests):
             lines.append("%s: the file does not exist, so it did not run." % t["path"])
             continue
         result, output = ledger.run(root, "acceptance", t["path"], t["command"], judge=baseline.judge(root))
-        state = (NO_TEST if result.get("no_test") else SAME if result.get("same_as_baseline")
-                 else RED if result["exit"] != 0 else ALREADY)
+        state = {None: RED, "no-test": NO_TEST, "same": SAME, "passed": ALREADY}[
+            ledger.not_red(result, compile_error_is_red=True)]
         entries.append(dict(t, result=state, digest=digest(os.path.join(root, t["path"])), where="project",
                             built=not result.get("no_build"),
                             support_digests=dict((p, digest(os.path.join(root, p))) for p in t.get("support") or [])))
         lines.append("%s: exit %s, %s (%s)." % (t["path"], result["exit"], state, t["command"]))
         if state == SAME:
-            lines.append("  " + baseline.SAME_TEXT)
+            lines.append("  It is not a red: %s. Repair the cause, then run it again." % ledger.WHY_NOT_RED["same"])
         if state != ALREADY:
             lines += ["  " + line for line in output.rstrip().splitlines()[-15:]]
     return entries, lines
@@ -111,12 +111,9 @@ def problems(root, tests, recorded, needed, before):
             out.append("%s has no recorded run: run acceptance record" % t["path"])
         elif runs[t["path"]]["digest"] != digest(path):
             out.append("%s changed after its recorded run: run acceptance record" % t["path"])
-        elif runs[t["path"]]["result"] == SAME:
-            out.append("%s fails the same way as the baseline, so it is not a red: the project may not build "
-                       "here. Repair the cause, then run acceptance record" % t["path"])
-        elif runs[t["path"]]["result"] == NO_TEST:
-            out.append("%s ran no test: each of its tests was skipped, so it is not a red. Make it run here, then "
-                       "run acceptance record" % t["path"])
+        elif runs[t["path"]]["result"] in (SAME, NO_TEST):
+            out.append("%s is not a red: %s. Make it run here, then run acceptance record" % (
+                t["path"], ledger.WHY_NOT_RED["same" if runs[t["path"]]["result"] == SAME else "no-test"]))
         if t["path"] in before or repo.tracked(root, t["path"]):
             out.append("%s is a file that was there before you started: write new files only" % t["path"])
     named = set(c for t in tests for c in t["criteria"])
