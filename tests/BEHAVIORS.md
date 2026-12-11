@@ -288,3 +288,8 @@ is `built`.
 | B282 | When no review ran, More > Review the plan starts the review agent, then approval 2 comes again with its findings | e2e/test_plan_run.py::Plan.test_review_the_plan_from_more | built |
 | B283 | In the More menu with Review the plan, Grill me or Teach me opens Grill me / Teach me | e2e/test_plan_run.py::Plan.test_grill_me_or_teach_me | built |
 | B284 | A changed plan is not reviewed again by itself, also with plan.review always | e2e/test_plan_run.py::Plan.test_a_changed_plan_is_not_reviewed_again | built |
+| B285 | When the coverage command is the test command, Check runs it one time and reads the coverage from that run | unit/test_check.py::Rows.test_a_coverage_command_that_is_the_test_command_runs_one_time | built |
+| B286 | When the coverage command is the test command, the baseline runs it one time and reads the coverage from that run | unit/test_baseline.py::Baseline.test_a_coverage_command_that_is_the_test_command_runs_one_time | built |
+| B287 | The Plan summary marks a task of more than 12 files as large, and shows it also after the first four tasks of its group | unit/test_plan.py::Flow.test_a_large_task_shows_also_after_the_first_four | built |
+| B288 | plan.review auto runs the review for a plan of one task with more than 12 files | unit/test_loops.py::Limits.test_plan_review_auto_runs_for_one_large_task | built |
+| B289 | report.md says why the review of the plan did not run and marks a review that the person started; the facts tell how it started, its findings by level and the large tasks | unit/test_loops.py::Limits.test_the_report_and_the_facts_tell_how_the_review_of_the_plan_ran | built |

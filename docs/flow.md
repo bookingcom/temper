@@ -43,7 +43,7 @@ change. A hook denies each other write. This approval "lifts the hold".
 - **The review of the plan.** Before your approval, the review agent reads `plan.md` against the intent: a
   criterion with no task, an item of the scope, a decision record or an operational need that the plan leaves
   out. `plan.review` of the config says when it runs by itself: `auto` (the default) for a large plan only (3
-  tasks or more, 2 groups or more, or a file of `autonomy.park-on-touch`), `always` for the first plan of each
+  tasks or more, 2 groups or more, a task of more than 12 files, or a file of `autonomy.park-on-touch`), `always` for the first plan of each
   run, or `never`. A changed plan is not reviewed again by itself. A finding at a level of `review.block-on`
   gives the plan agent one more start, then a second review. The Review row of the Plan summary shows each
   finding of the last review, "no finding", or why the review did not run. When it did not run, More > Review

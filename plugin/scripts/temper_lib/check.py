@@ -101,17 +101,25 @@ def run(root, state, record):
     results, green = [], state.get("green_test")
     head = repo.head_commit(root) if green else None
     clean = "start_dirty" not in state or not left_over(root, state)  # a pass on a work tree with files that no commit holds proves nothing
+    test_run = None  # (command, exit, output, start) of a test command that ran in this Check
     for name, command in commands(root, state):
-        code, seconds, output, reused, number = None, None, "", None, None
+        code, seconds, output, reused, number, shared = None, None, "", None, None, False
         if name == "test" and command and green and green["commit"] == head and clean:  # passed on this commit
             code, seconds, reused = green["exit"], green["seconds"], green["after"]
+        elif name == "coverage" and command and test_run and test_run[0] == command:  # one run gives the two
+            code, seconds, output, shared = test_run[1], 0, test_run[2], True
+            number = detect.report_coverage(root, test_run[3])
         elif command and not (name == "test" and baseline.counts_as_none(record)):
             since = time.time()
             done, output = ledger.run(root, "check", name, command)
             code, seconds = done["exit"], done["seconds"]
+            if name == "test":
+                test_run = (command, code, output, since)
             if name == "coverage":
                 number = detect.report_coverage(root, since)
         result, detail = judge(name, command, code, output, record, number)
+        if shared:
+            detail += "; from the test run, the same command"
         if reused:
             result, detail = "pass", "exit 0" if code == 0 else "each failing line was a failing line of the baseline"
         results.append({"name": name, "command": command, "exit": code, "seconds": seconds, "result": result,

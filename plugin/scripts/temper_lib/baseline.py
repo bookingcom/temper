@@ -200,11 +200,14 @@ def run_here(root):
         record = json.load(f)
     record["pid"] = os.getpid()
     _save(root, record)
+    start_test = time.time()
     result, output = ledger.run(root, "baseline", "test", record["command"])
     record.update({"exit": result["exit"], "seconds": result["seconds"],
                    "failing_lines": lines_of_failure(result["exit"], output),
                    "status": "passed" if result["exit"] == 0 else "failed"})
-    if record.get("coverage_command"):
+    if same_command(record):  # one run gives the two: the coverage is in the output or the report of the test run
+        record["coverage"] = coverage_of(root, output, start_test)
+    elif record.get("coverage_command"):
         since = time.time()
         _, cov_output = ledger.run(root, "baseline", "coverage", record["coverage_command"])
         record["coverage"] = coverage_of(root, cov_output, since)
@@ -229,10 +232,17 @@ def wait(root, limit=WAIT_LIMIT, poll=0.2):
         time.sleep(poll)
 
 
-def run_now(root, command, limit=WAIT_LIMIT):
+def same_command(record):
+    """True when the coverage command is the test command: Temper runs it one time, not two."""
+    return bool(record.get("coverage_command")) and record.get("coverage_command") == record.get("command")
+
+
+def run_now(root, command, limit=WAIT_LIMIT, output_box=None):
     """The baseline again, in the foreground, with a command that the person typed."""
     record = load(root) or _blank(None, None, None, "none")
     result, output = ledger.run(root, "baseline", "test", command, limit)
+    if output_box is not None:
+        output_box.append(output)
     record.update({"pid": None, "command": command, "exit": result["exit"], "seconds": result["seconds"],
                    "failing_lines": lines_of_failure(result["exit"], output),
                    "status": "died" if result["exit"] is None else "passed" if result["exit"] == 0 else "failed"})
@@ -243,9 +253,12 @@ def run_now(root, command, limit=WAIT_LIMIT):
 def again(root, command, commit, limit=WAIT_LIMIT):
     """The baseline again, in the foreground, on the commit where the branch starts. It only replaces
     the record."""
-    record = run_now(root, command, limit)
+    start_test, box = time.time(), []
+    record = run_now(root, command, limit, box)
     record["commit"] = commit
-    if record.get("coverage_command") and record["status"] != "died":
+    if same_command(record) and record["status"] != "died":
+        record["coverage"] = coverage_of(root, box[0], start_test)
+    elif record.get("coverage_command") and record["status"] != "died":
         since = time.time()
         _, output = ledger.run(root, "baseline", "coverage", record["coverage_command"], limit)
         record["coverage"] = coverage_of(root, output, since)

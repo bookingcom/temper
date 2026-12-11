@@ -179,6 +179,16 @@ class Baseline(unittest.TestCase):
             self.assertIn(key, record)
         self.assertEqual(record["coverage"], 64.0)
 
+    def test_a_coverage_command_that_is_the_test_command_runs_one_time(self):
+        command = "echo run >> runs.txt; echo 'TOTAL 64%'"
+        baseline.start(self.p.path, command, command, "abc")
+        record = wait_for(self.p)
+        self.assertEqual(record["coverage"], 64.0)
+        with open(self.p.file("runs.txt"), encoding="utf-8") as f:
+            self.assertEqual(f.read(), "run\n")
+        with open(self.p.file(".temper/ledger.jsonl"), encoding="utf-8") as f:
+            self.assertEqual([json.loads(l)["id"] for l in f], ["test"])
+
     def test_the_run_is_a_line_of_the_ledger(self):
         baseline.start(self.p.path, "true", None, "abc")
         wait_for(self.p)

@@ -192,6 +192,16 @@ class Flow(unittest.TestCase):
                             "#### T3: the cart stays as it was")
         self.assertIn("   and 1 more task", plan.flow(plan.parse(many)))
 
+    def test_a_large_task_shows_also_after_the_first_four(self):
+        big = ", ".join("`cart/f%d.py`" % i for i in range(13))
+        many = PLAN.replace("#### T3: the cart stays as it was", "#### T4: a\n- Files: `cart/cart.py`\n\n"
+                            "#### T5: b\n- Files: `cart/cart.py`\n\n#### T6: c\n- Files: %s\n\n"
+                            "#### T3: the cart stays as it was" % big)
+        lines = plan.flow(plan.parse(many))
+        self.assertIn("   T6 c (13 files, large)", lines)
+        self.assertIn("   and 1 more task", lines)
+        self.assertEqual(plan.LARGE_TASK_FILES, 12)
+
     def test_proves(self):
         self.assertEqual(plan.proves(plan.parse(PLAN)), "2 scenarios for 2 criteria, 0 by hand")
 

@@ -143,8 +143,11 @@ def _plan_reviews(state):
     """Each review of the plan, with each of its findings whole: the person read them at the approval of the plan."""
     out = []
     for r in state.get("plan_reviews") or []:
-        out.append("- Review %d of the plan: %s" % (r["n"], _plural(len(r["findings"]), "finding")))
+        out.append("- Review %d of the plan%s: %s" % (r["n"], " (you asked for it at the approval of the plan)"
+                                                     if r.get("asked") else "", _plural(len(r["findings"]), "finding")))
         out += ["  - %s: %s" % (planreview.line(f), f["claim"]) for f in r["findings"]]
+    if state.get("plan_review_skipped"):
+        out.append("- The review of the plan did %s." % state["plan_review_skipped"])
     return out
 
 
@@ -653,7 +656,12 @@ def facts(root, state, part=None):
             ("accepted", len([f for f in found if f.get("status") == "accepted"])),
             ("repaired", len([f for f in found if f.get("status") == "repaired"])),
             ("repairs", len(state.get("review_repairs") or [])), ("changes", len(state.get("changes") or [])),
-            ("plan-review", len(state.get("plan_reviews") or [])),
+            ("plan-review", len(state.get("plan_reviews") or [])), ("plan-review-start", planreview.start(state)),
+            ("plan-findings", ",".join("%s%d" % (l[0], len([f for r in state.get("plan_reviews") or []
+                                                             for f in r["findings"] if f.get("level") == l]))
+                                       for l in LEVELS)),
+            ("large-tasks", len([t for t in plan.tasks(plan.parse(_read(os.path.join(spec, "plan.md")) or ""))
+                                 if plan.large(t)])),
             ("loops", sum((state.get("loops") or {}).values())),
             ("agent-failures", len([t for t in state.get("times") or [] if t.get("event") == "asked agent-failed"])),
             ("check", "failed" if any(r["result"] == "fail" for r in results) else

@@ -61,6 +61,9 @@ Rules for the files:
 
 - Use the entry points of the intent, with their names and their files. Do not design a different interface.
   The file of a new entry point is a file of a group.
+- A task has at most 12 files: one build agent starts for each task. A task that changes a name and each file
+  that uses it can have more; then it has only that change and the tests that must change with it, and a new
+  test class goes into a task after it. The summary of Plan marks a task with more than 12 files as large.
 - Each file is in one group only. A file that two groups need goes into the first group that needs it.
 - A task that removes or renames a name (a function, a field, a constant, a type, a value of an enum) has each
   file that uses that name. Search the code for each use, the tests too.

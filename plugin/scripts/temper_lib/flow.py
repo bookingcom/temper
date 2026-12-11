@@ -1197,7 +1197,7 @@ def _choose(root, state, label, frozen):
     elif step == "share-question":
         state["step"] = "share-where" if label == "Publish it" else "share"
     elif step == "approval-2-more" and label == planreview.ASK:  # the person asks for the review of the plan
-        state["plan_review_skipped"], state["plan_round"] = None, 1
+        state["plan_review_skipped"], state["plan_round"], state["plan_review_asked"] = None, 1, True
         state["step"], state["agent_started"], state["summary_pending"] = "plan-review-agent", False, False
     elif step == "approval-2-more" and label == LEARN:
         state["step"] = "approval-2-learn"

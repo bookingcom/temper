@@ -56,6 +56,47 @@ class Limits(unittest.TestCase):
         finally:
             shutil.rmtree(root)
 
+    def test_plan_review_auto_runs_for_one_large_task(self):
+        import shutil
+        import tempfile
+        root = tempfile.mkdtemp()
+        try:
+            one = {"groups": [{"tasks": [{"files": ["f%d" % i for i in range(12)]}]}]}
+            self.assertIn("a small plan", planreview.skip_reason(root, {}, one, []))
+            one["groups"][0]["tasks"][0]["files"].append("f12")  # 13 files: a large task
+            self.assertIsNone(planreview.skip_reason(root, {}, one, []))
+        finally:
+            shutil.rmtree(root)
+
+    def test_the_report_and_the_facts_tell_how_the_review_of_the_plan_ran(self):
+        from temper_lib import finish
+        self.assertEqual(planreview.start({}), "none")
+        small = {"plan_review_skipped": "not run: a small plan (1 task, 1 group; plan.review auto)"}
+        self.assertEqual(planreview.start(small), "small")
+        self.assertEqual(finish._plan_reviews(small),
+                         ["- The review of the plan did not run: a small plan (1 task, 1 group; plan.review auto)."])
+        self.assertEqual(planreview.start({"plan_review_skipped": "not run: plan.review is never"}), "never")
+        import shutil
+        import tempfile
+        root = tempfile.mkdtemp()
+        try:
+            state = {"slug": "run", "plan_round": 1, "plan_review_asked": True}  # More > Review the plan
+            high = {"findings": [{"level": "high", "section": "T6", "title": "too large", "claim": "split T6"}]}
+            planreview.done(root, state, high)
+            state["plan_round"] = 2
+            planreview.done(root, state, {"findings": []})
+            self.assertEqual(planreview.start(state), "asked")
+            lines = finish._plan_reviews(state)
+            self.assertEqual(lines[0], "- Review 1 of the plan (you asked for it at the approval of the plan): "
+                                       "1 finding")
+            self.assertIn("- Review 2 of the plan: 0 findings", lines)
+            self.assertIn("Plan: 1 start again after the review of the plan", finish.loop_lines(state))
+            state["plan_review_asked"] = False
+            del state["plan_reviews"][0]["asked"]
+            self.assertEqual(planreview.start(state), "auto")
+        finally:
+            shutil.rmtree(root)
+
     def test_only_an_answer_moves_a_run_back_to_an_earlier_stage(self):
         """Each assignment of an earlier stage in the code is in a function that handles an answer."""
         import ast

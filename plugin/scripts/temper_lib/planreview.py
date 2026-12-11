@@ -9,7 +9,7 @@ The person decides at approval 2: a model never passes a plan, it can only point
 import json
 import os
 
-from temper_lib import config, store, terminal
+from temper_lib import config, plan, store, terminal
 
 FILE = "plan-review.json"
 LEVELS = ("critical", "high", "medium", "low")
@@ -27,12 +27,26 @@ def skip_reason(root, state, found, parked):
         return "not run again for the changed plan"
     mode = config.load(root)["plan.review"]
     tasks, groups = sum(len(g["tasks"]) for g in found["groups"]), len(found["groups"])
-    if mode == "always" or (mode == "auto" and (tasks >= LARGE_TASKS or groups >= LARGE_GROUPS or parked)):
+    big = any(plan.large(t) for g in found["groups"] for t in g["tasks"])
+    if mode == "always" or (mode == "auto" and (tasks >= LARGE_TASKS or groups >= LARGE_GROUPS or parked or big)):
         return None
     if mode == "never":
         return "not run: plan.review is never"
     return "not run: a small plan (%d %s, %d %s; plan.review auto)" % (
         tasks, "task" if tasks == 1 else "tasks", groups, "group" if groups == 1 else "groups")
+
+
+def start(state):
+    """For the facts of the run: how the review of the plan started, or why it did not run."""
+    if any(r.get("asked") for r in state.get("plan_reviews") or []):
+        return "asked"
+    if state.get("plan_reviews"):
+        return "auto"
+    skipped = state.get("plan_review_skipped") or ""
+    for word, code in (("small plan", "small"), ("is never", "never"), ("failed", "failed"), ("changed", "changed")):
+        if word in skipped:
+            return code
+    return "none"
 
 
 def path(root, state):
@@ -105,6 +119,8 @@ def done(root, state, data):
                  "claim": " ".join(str(f["claim"]).split())} for f in data["findings"]]
     reviews = state.setdefault("plan_reviews", [])
     reviews.append({"n": len(reviews) + 1, "round": state.get("plan_round", 1), "findings": findings})
+    if state.get("plan_review_asked") and reviews[-1]["round"] == 1:  # the person started it at approval 2
+        reviews[-1]["asked"] = True
     state["attempts"] = 0
     if blocking(root, findings) and state.get("plan_round", 1) < ROUNDS:
         state["agent_note"] = ("The review agent read your plan and found these faults. Change plan.md for each "

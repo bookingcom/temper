@@ -103,7 +103,7 @@ that is too big. It writes findings only. It never passes or blocks the plan: yo
 
 | `plan.review` | When the review runs by itself |
 |---|---|
-| `auto` (default) | For a large plan only: 3 tasks or more, 2 groups or more, or a file of `autonomy.park-on-touch` |
+| `auto` (default) | For a large plan only: 3 tasks or more, 2 groups or more, a task of more than 12 files, or a file of `autonomy.park-on-touch` |
 | `always` | For the first plan of each run |
 | `never` | Never. You can still start it from More |
 

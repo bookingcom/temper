@@ -22,6 +22,8 @@ CRITERION = re.compile(r"^###\s+(AC-\d+)\b(.*)$")
 SCENARIO = re.compile(r"^-\s+(S\d+)\s*[:.]?\s*(.*)$")
 FIELD = re.compile(r"^\s*-\s+(Files|Check|Test|Then|Guard|Removes)\s*:\s*(.*)$", re.I)
 
+LARGE_TASK_FILES = 12  # a task with more files is large: the summary marks it, and plan.review auto runs
+
 
 def _command(text):
     text = text.strip()
@@ -235,19 +237,26 @@ def _wrap(text, width, first, rest):
                          break_on_hyphens=False) or [first.rstrip()]
 
 
+def large(task):
+    """True for a task with more files than one build start does well; the summary of Plan always shows it."""
+    return len(task["files"]) > LARGE_TASK_FILES
+
+
 def flow(found, width=60, most=4):
     """The groups in sequence with arrows; below each, its tasks (title and number of files), its check command
-    and the criteria that it completes."""
+    and the criteria that it completes. A large task shows also after the first `most` tasks."""
     done, lines = completes(found), []
     groups = found["groups"]
     for n, g in enumerate(groups):
         bar = "   " if n == len(groups) - 1 else "\u2502  "
         lines += _wrap("%s %s" % (g["id"], g["title"]), width, "", "   ")
-        for t in g["tasks"][:most]:
-            lines += _wrap("%s %s (%s%s)" % (t["id"], t["title"], _plural(len(t["files"]), "file"),
-                                             ", guard" if t.get("guard") else ""), width, bar, bar + "   ")
-        if len(g["tasks"]) > most:
-            lines.append(bar + "and %s" % _plural(len(g["tasks"]) - most, "more task"))
+        shown = [t for i, t in enumerate(g["tasks"]) if i < most or large(t)]
+        for t in shown:
+            lines += _wrap("%s %s (%s%s%s)" % (t["id"], t["title"], _plural(len(t["files"]), "file"),
+                                               ", guard" if t.get("guard") else "",
+                                               ", large" if large(t) else ""), width, bar, bar + "   ")
+        if len(g["tasks"]) > len(shown):
+            lines.append(bar + "and %s" % _plural(len(g["tasks"]) - len(shown), "more task"))
         if g["check"]:
             lines += _wrap("check: %s" % g["check"], width, bar, bar + "   ")
         if done[g["id"]]:

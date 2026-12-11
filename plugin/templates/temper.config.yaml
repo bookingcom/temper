@@ -6,11 +6,11 @@ packs: [tdd, security, architecture]
 review.block-on: [critical, high]
 # Paths where Temper asks before a repair, for example ["**/auth/**", "**/payment/**"].
 autonomy.park-on-touch: []
-# When the review agent reads the plan before your approval of the plan. Each review is one more Opus start;
-# a finding that blocks adds a start of the plan agent and a second review. auto: only for a large plan
-# (3 tasks or more, 2 groups or more, or a path of autonomy.park-on-touch). always: for the first plan of
-# each run. never: no review by itself. A changed plan is not reviewed again by itself. When no review ran,
-# More > Review the plan at the approval of the plan starts one.
+# When the review agent reads the plan before your approval of the plan. Each review is one more Opus start; a
+# finding that blocks adds a start of the plan agent and a second review. auto: only for a large plan (3 tasks
+# or more, 2 groups or more, a task of more than 12 files, or a path of autonomy.park-on-touch). always: for
+# the first plan of each run. never: no review by itself. A changed plan is not reviewed again by itself. When
+# no review ran, More > Review the plan at the approval of the plan starts one.
 plan.review: auto
 # The commands of your project, one indented "name: command" line each (test, coverage, lint, security).
 # `/temper:temper init` writes the commands that it finds in the project. With no test command, Temper finds

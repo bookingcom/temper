@@ -12,9 +12,14 @@ Lessons of a second real run, a passive measure of use, and a review of the plan
   decide at the approval. When the review agent fails two times, `agent-failed` also offers Go on with no
   review.
 - The new config key `plan.review` (`auto`, `always`, `never`; default `auto`) limits the cost of the review of
-  the plan. With `auto`, the review runs by itself for a large plan only: 3 tasks or more, 2 groups or more, or
-  a file of `autonomy.park-on-touch`. A changed plan is not reviewed again by itself. When the review did not
+  the plan. With `auto`, the review runs by itself for a large plan only: 3 tasks or more, 2 groups or more, a task
+  of more than 12 files, or a file of `autonomy.park-on-touch`. A changed plan is not reviewed again by itself. When the review did not
   run, More > Review the plan at approval 2 starts it; in that menu, Grill me and Teach me are one option.
+- The plan agent gives a task at most 12 files, except for a change of a name and its callers. The Plan summary
+  marks a task with more files as large, and shows it also after the first four tasks of its group.
+- `report.md` says why the review of the plan did not run, and marks a review that you started from More. The facts
+  of the run add `plan-review-start` (auto, asked, small, never, failed, changed or none), `plan-findings` (by
+  level, over each review of the plan) and `large-tasks`.
 - Each commit of Temper ends with two trailers: `Made-with: Temper <version>` and `Temper-Run: <run id>`. The
   run id is random and holds nothing of the request.
 - `merge-request.md` ends with the line "Made with Temper <version>" and an HTML comment with the facts of the
@@ -25,6 +30,8 @@ Lessons of a second real run, a passive measure of use, and a review of the plan
 - A commit that takes each changed path (lite, the bug run, a repair, a change) leaves out a file that was
   changed before the run and that the run did not touch.
 - A commit after an agent ran `git rm` no longer fails.
+- When the coverage command is the test command (for example `mvn verify` with JaCoCo), the baseline and Check run
+  it one time, not two times, and read the coverage from that run.
 - In lite, a request that is only a URL gives a commit title from the title of the intent, not the URL.
 - A test command that exits 0 with each test skipped (for example Testcontainers with no Docker) is never a pass,
   a red or "already true". Temper reads each summary line of Maven, pytest, Jest and Vitest, and says that no test
