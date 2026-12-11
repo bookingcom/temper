@@ -41,7 +41,9 @@ only in git and in the request. Delete the lines if you do not want them.
 - The test command of your project: `check.commands.test`, else the first that fits the root (`npm test`,
   `mvn -q test`, `./gradlew test` or `gradle test`, `python3 -m pytest -q`, `make test`). It runs one time at
   the start (the baseline, in the background), for each test of a task, and at Check. With it, the other commands
-  of `check.commands` that you set. Each runs with your environment and the variables of `check.env`.
+  of `check.commands` that you set. A coverage, lint or security command that Temper finds in the build files
+  runs at the baseline too: when it passes there, Check runs it; when it fails, the report names it and how to
+  set another. Your config always wins. Each runs with your environment and the variables of `check.env`.
 
 **The agents.** Each agent file names its model, and the CLI reads it from there: `agents/intent.md`
 (`sonnet`), `agents/plan.md` (`opus`), `agents/acceptance.md` (`sonnet`), `agents/build.md` (`sonnet`),
