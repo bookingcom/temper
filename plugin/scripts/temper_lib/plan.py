@@ -282,7 +282,7 @@ def design(text, most=2):
             items.append(line[2:].strip())
             takes = items[-1].endswith(":")
         elif takes and line.strip().startswith("- "):
-            items[-1] += ("" if items[-1].endswith(":") else ";") + " " + line.strip()[2:]
+            items[-1] += ("" if items[-1].endswith((":", ".", ";")) else ";") + " " + line.strip()[2:]
     items = [i.rstrip(":") for i in items]
     if not items:
         items = [line.strip() for line in section(text or "", "Design") or [] if line.strip()][:1]

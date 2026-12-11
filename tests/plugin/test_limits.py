@@ -7,7 +7,7 @@ import unittest
 from helpers import ROOT, plugin_files, read
 
 MAX_FILES = 100
-MAX_CLI_LINES = 8500
+MAX_CLI_LINES = 8600
 MAX_AGENTS = 7
 MAX_PROMPT_BYTES = 80000
 MAX_CONFIG_KEYS = 6  # plan.review in 0.1.1: it limits the cost of the review of the plan

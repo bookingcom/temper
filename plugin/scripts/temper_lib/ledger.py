@@ -33,6 +33,8 @@ def run(root, kind, ident, command, limit=None, judge=None, cwd=None):
     if code == 0 and ran_no_test(text):  # a skipped test proves nothing: never a pass (a real run, 2026-12-10)
         record.update(exit=1, no_test=True)
         text = text.rstrip() + "\nTemper: " + NO_TEST_TEXT + "\n"
+    if code not in (0, None) and did_not_build(text):  # a compile error is not a red: no test ran
+        record["no_build"] = True
     if judge is not None:
         record.update(judge(code, text))
     os.makedirs(store.temper_dir(root), exist_ok=True)
@@ -49,6 +51,25 @@ _MAVEN = re.compile(r"Tests run: (\d+), Failures: \d+, Errors: \d+, Skipped: (\d
 _PYTEST = re.compile(r"^=+ (.*) in [\d.]+s(?: \([^)]*\))? =+$", re.M)
 _JEST = re.compile(r"^Tests:\s+(.*\d+ total)$", re.M)
 _VITEST = re.compile(r"^\s*Tests\s+(.*)\(\d+\)\s*$", re.M)
+
+
+# The lines of a build that stopped before a test ran: Maven, Gradle (Java and Kotlin), the TypeScript compiler,
+# Python (a test file that cannot import or parse) and Go.
+_NO_BUILD = re.compile(r"COMPILATION ERROR|Compilation failure|Compilation failed|Execution failed for task '[^']*:"
+                       r"compile\w*'|^e: file:|error TS\d+:|^E\s+(ImportError|ModuleNotFoundError|SyntaxError)\b|"
+                       r"^(ImportError|ModuleNotFoundError|SyntaxError): |ERROR collecting |\[build failed\]|"
+                       r"^FAIL\s+\S+\s+\[setup failed\]", re.M)
+
+
+def did_not_build(text):
+    """True when the output says that the build or the import of a test stopped before any test ran."""
+    return bool(_NO_BUILD.search(text))
+
+
+def build_lines(text, most=12):
+    """The lines of the output that name a compile or import error, for a reason."""
+    hits = [l.rstrip() for l in text.splitlines() if re.search(r"ERROR|[Ee]rror|error TS|^e: ", l)]
+    return hits[:most]
 
 
 def ran_no_test(text):

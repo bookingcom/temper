@@ -205,6 +205,10 @@ class Flow(unittest.TestCase):
     def test_proves(self):
         self.assertEqual(plan.proves(plan.parse(PLAN)), "2 scenarios for 2 criteria, 0 by hand")
 
+    def test_nested_design_items_that_end_with_a_period_get_no_semicolon(self):
+        text = PLAN + "\n## Design\n- G1 changes:\n  - `find` takes the type.\n  - `Row` gets the type.\n"
+        self.assertEqual(plan.design(text), ["G1 changes: `find` takes the type. `Row` gets the type."])
+
     def test_design_lines(self):
         self.assertEqual(plan.design(PLAN), [])
         text = PLAN + "\n## Design\n- One constant `MAX = 10`.\n- The checks come first.\n- A third.\n"

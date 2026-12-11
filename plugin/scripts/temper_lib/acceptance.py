@@ -88,6 +88,7 @@ def record(root, tests):
         state = (NO_TEST if result.get("no_test") else SAME if result.get("same_as_baseline")
                  else RED if result["exit"] != 0 else ALREADY)
         entries.append(dict(t, result=state, digest=digest(os.path.join(root, t["path"])), where="project",
+                            built=not result.get("no_build"),
                             support_digests=dict((p, digest(os.path.join(root, p))) for p in t.get("support") or [])))
         lines.append("%s: exit %s, %s (%s)." % (t["path"], result["exit"], state, t["command"]))
         if state == SAME:
@@ -187,9 +188,10 @@ def _move(source, target):
         os.replace(source, target)
 
 
-def hide(root, entry):
-    """The test and its support files go into .temper/acceptance/files/ (a support file of two tests moves once)."""
-    for rel in [entry["path"]] + list(entry.get("support") or []):
+def hide(root, entry, keep=()):
+    """The test and its support files go into .temper/acceptance/files/ (a support file of two tests moves once).
+    A path in keep stays: a support file that a test in the project also needs."""
+    for rel in [p for p in [entry["path"]] + list(entry.get("support") or []) if p not in keep]:
         _move(os.path.join(root, rel), hidden(root, rel))
     entry["where"] = "hidden"
 

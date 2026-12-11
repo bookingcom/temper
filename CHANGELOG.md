@@ -30,6 +30,14 @@ Lessons of a second real run, a passive measure of use, and a review of the plan
 - A commit that takes each changed path (lite, the bug run, a repair, a change) leaves out a file that was
   changed before the run and that the run did not touch.
 - A commit after an agent ran `git rm` no longer fails.
+- A `task red` that stops on a compile or import error (Maven, Gradle, Kotlin, TypeScript, Python, Go) is not a
+  red: the agent writes the signature of the code first, so that the test fails on its assertion.
+- At the end of each group, each acceptance test that a later group needs, and that built at its red run, comes
+  back for one run of its command. When it no longer builds, the group fails there, with the compile lines: its
+  repair keeps the name that the test calls. Before, a group could change such a name unseen, and the break
+  showed only in the last group, where no agent may change the acceptance test or the finished group.
+- The repair note of an agent that ran `task stop` gives its reason first, and says to stop again when it is
+  still true.
 - A task with no `task red` run gets a repair note that asks for the red run (keep the test, undo the code for a
   moment, run `task red`, restore the code), not "Repair the code". The note has no output of the test run, and
   the output in each note leaves out the banners of code generators and the JVM warnings about `sun.misc.Unsafe`.

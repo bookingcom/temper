@@ -1,6 +1,8 @@
 """ledger.jsonl: one line for each test run that counts; only the CLI writes it."""
 import os
 import sys
+import shutil
+import tempfile
 import unittest
 
 from clihelp import ROOT, Project
@@ -113,3 +115,32 @@ class NoTest(unittest.TestCase):
         record, _ = ledger.run(self.p.path, "task-green", "T1", "echo '===== 1 passed in 0.1s ====='")
         self.assertEqual(record["exit"], 0)
         self.assertNotIn("no_test", record)
+
+
+class NoBuild(unittest.TestCase):
+    def test_a_compile_or_import_error_is_a_run_that_did_not_build(self):
+        for text in ("[ERROR] COMPILATION ERROR :\n[ERROR] /a/B.java:[54,14] method find cannot be applied\n",
+                     "[ERROR] Failed to execute goal ...: Compilation failure\n",
+                     "> Task :app:compileTestJava FAILED\nExecution failed for task ':app:compileTestJava'.\n",
+                     "e: file:///a/B.kt:3:5 Unresolved reference: find\n",
+                     "src/a.test.ts(3,1): error TS2554: Expected 2 arguments, but got 1.\n",
+                     "ERROR collecting tests/test_cart.py\nE   ImportError: cannot import name 'limit'\n",
+                     "FAIL\tshop/cart [build failed]\n"):
+            self.assertTrue(ledger.did_not_build(text), text)
+
+    def test_an_assertion_failure_built(self):
+        for text in ("[ERROR] Tests run: 3, Failures: 1, Errors: 0, Skipped: 0\n[ERROR]   CartTest.limit:41 expected: <10> "
+                     "but was: <11>\n",
+                     "E       AssertionError: assert 11 == 10\n===== 1 failed in 0.1s =====\n"):
+            self.assertFalse(ledger.did_not_build(text), text)
+
+    def test_the_record_of_a_failed_run_that_did_not_build_says_so(self):
+        root = tempfile.mkdtemp()
+        try:
+            record, _ = ledger.run(root, "task-red", "T1", "echo 'COMPILATION ERROR'; exit 1")
+            self.assertTrue(record["no_build"])
+            record, _ = ledger.run(root, "task-red", "T1", "echo 'expected 10 but was 11'; exit 1")
+            self.assertNotIn("no_build", record)
+        finally:
+            shutil.rmtree(root)
+

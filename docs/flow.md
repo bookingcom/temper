@@ -54,7 +54,10 @@ change. A hook denies each other write. This approval "lifts the hold".
   acceptance tests, then makes one commit. Each new helper file of the acceptance tests is in the manifest, and
   goes into the commit with its test. A file that the run made and that is in no group asks `file-no-group`.
   A test run that exits 0 with each test skipped (for example, a test that needs Docker when Docker is not
-  reachable) is never a pass, a red or "already true": the CLI says that no test ran.
+  reachable) is never a pass, a red or "already true": the CLI says that no test ran. A `task red` that stops
+  on a compile or import error is not a red either. Until its group, an acceptance test is out of the project;
+  at the end of each earlier group, the CLI puts it back for one run and checks that it still builds. A group
+  that changed a name that the test calls fails there, and its repair keeps the name.
 - **Review.** A different agent reads each changed file whole, its callers, and the decision records that the
   intent names, against the intent, the plan and defects. Its findings have a level: `critical`, `high`,
   `medium` or `low`.

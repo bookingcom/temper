@@ -275,7 +275,8 @@ def _valid_red(records, ident):
 
 def _failed(record):
     """A run that failed, and not the same way as the baseline, and not because each test was skipped."""
-    return record["exit"] not in (0, None) and not record.get("same_as_baseline") and not record.get("no_test")
+    return (record["exit"] not in (0, None) and not record.get("same_as_baseline") and not record.get("no_test")
+            and not record.get("no_build"))
 
 
 def task_start(root, state):
@@ -422,8 +423,14 @@ def fail(root, state, reason):
 NO_RED = re.compile(r"has no task red run$")
 
 
-def repair_note(reason):
-    """The note for the repair by rule. A task with no red run needs a red run, not a repair of the code."""
+def repair_note(reason, stopped=None):
+    """The note for the repair by rule. A task with no red run needs a red run, not a repair of the code. An agent
+    that stopped gets its own reason back first: the missing red run is then only a result of the stop."""
+    if stopped:
+        return ("Your last attempt stopped: %s\nTemper found: %s\nIf you can go on within your files, do it: run "
+                "task red, then task green. If the reason is still true, run task stop again with it, and stop: "
+                "Temper asks the person. Do not make a test weaker, and do not change an acceptance test."
+                % (" ".join(stopped.split()), reason.splitlines()[0]))
     if NO_RED.search(reason.splitlines()[0]):
         return ("Your last attempt failed: %s\nYou ran no task red, so Temper has no proof that your test failed "
                 "before your code. Keep your test. Undo the code of your task for a moment (for example "
@@ -441,7 +448,7 @@ def _repair(root, state, why):
     state.setdefault("repairs", []).append({"unit": f["unit"], "group": gid, "why": why, "reason": first})
     state["show_next"].append("Temper · Build · %s · %s failed: %s · %s" % (
         gid, f["unit"], first, "one repair by rule" if why == "by rule" else "repair %d (your answer)" % f["repairs"]))
-    state["agent_note"] = repair_note(f["reason"])
+    state["agent_note"] = repair_note(f["reason"], f.get("stopped"))
     state["named"] = []
     if f["unit"].startswith("G"):
         filerule.snapshot(root)
@@ -782,6 +789,10 @@ def task_evidence(records, ident, guard=False):
     if not failed:
         if any(runs[n].get("no_test") for n in reds):
             return "the test of %s ran no test at task red: each test was skipped" % ident
+        if any(runs[n].get("no_build") for n in reds):
+            return ("the test of %s did not build at task red, so no test ran: a compile or import error is not a "
+                    "red. Write the signature of the code first (an empty function or class), so that the test "
+                    "fails on its assertion" % ident)
         return "the test of %s passed at task red, before the code" % ident
     reds = failed
     if not greens:
@@ -836,6 +847,29 @@ def _tail(output, count=15):
     return ["  " + line for line in [l for l in output.rstrip().splitlines() if not NOISE.search(l)][-count:]]
 
 
+def still_build(root, state, found, g):
+    """Each hidden acceptance test that built at its red run, and that a later group needs: back at its path for
+    one run of its command, then hidden again. A group that changed a name that it calls fails here, at the end of
+    that group, where its repair can keep the name. A test that is red on its assertion is right."""
+    problems = []
+    keep = set(acceptance.support_of([e for e in state["acceptance"] if e.get("where") == "project"]))
+    for entry in state["acceptance"]:
+        if entry.get("where") != "hidden" or not entry.get("built") or acceptance.due_group(entry, found) == g["id"]:
+            continue
+        acceptance.bring_back(root, entry)
+        try:
+            run, output = ledger.run(root, "acceptance-builds", entry["path"], entry["command"])
+        finally:
+            acceptance.hide(root, entry, keep)
+        if run.get("no_build"):
+            problems += ["the acceptance test %s (%s) built at its red run and does not build after %s: a name "
+                         "that it calls changed in this group. Keep that name (for example the old form next to "
+                         "the new one), or make the change in a way that the test still builds. The test stays as "
+                         "it is." % (entry["path"], terminal.id_list(entry["criteria"]), g["id"])] + \
+                ["  " + line for line in ledger.build_lines(output)]
+    return problems
+
+
 def group_end(root, state):
     """The check command of the group, the acceptance tests that are due, then one commit."""
     _, found = _plan(root, state)
@@ -854,6 +888,7 @@ def group_end(root, state):
         if run["exit"] != 0:
             problems += ["the acceptance test %s (%s) failed (%s, exit %s)" % (
                 entry["path"], terminal.id_list(entry["criteria"]), entry["command"], run["exit"])] + _tail(output)
+    problems += still_build(root, state, found, g)
     rows = [("pass", ROW_RED_GREEN), ("fail" if check["exit"] != 0 else "pass", ROW_GROUP_CHECK),
             ("fail" if changed or any(p.startswith("the acceptance test") for p in problems) else "pass",
              ROW_ACCEPTANCE), ("pass", ROW_FILES)]

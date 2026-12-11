@@ -24,6 +24,12 @@ class BuildChecks(unittest.TestCase):
     def test_no_red_run_fails(self):
         self.assertEqual(build.task_evidence([run("task-green", "T1", 0)], "T1"), "T1 has no task red run")
 
+    def test_a_red_run_that_did_not_build_is_not_a_red(self):
+        red = dict(run("task-red", "T1", 1), no_build=True)
+        reason = build.task_evidence([red, run("task-green", "T1", 0)], "T1")
+        self.assertTrue(reason.startswith("the test of T1 did not build at task red, so no test ran"), reason)
+        self.assertIsNone(build.task_evidence([red, run("task-red", "T1", 1), run("task-green", "T1", 0)], "T1"))
+
     def test_no_green_run_fails(self):
         self.assertEqual(build.task_evidence([run("task-red", "T1", 1)], "T1"), "T1 has no task green run")
 
@@ -155,6 +161,12 @@ class RepairNote(unittest.TestCase):
         self.assertNotIn("Repair the code", note)
         self.assertIn("Repair the code", build.repair_note("the test of T2 failed at task green (exit 1)\n  x"))
 
+    def test_an_agent_that_stopped_gets_its_reason_not_the_note_for_no_red_run(self):
+        note = build.repair_note("T8 has no task red run", "The api test module does not compile.\nIt calls a removed read.")
+        self.assertTrue(note.startswith("Your last attempt stopped: The api test module does not compile. It calls"))
+        self.assertIn("run task stop again with it", note)
+        self.assertNotIn("git stash", note)
+
     def test_the_tail_has_no_banner_and_no_warning_of_the_jvm(self):
         output = "\n".join([
             "  " + "#" * 92,
@@ -169,3 +181,44 @@ class RepairNote(unittest.TestCase):
         self.assertEqual(build._tail(output), ["  [ERROR] Tests run: 3, Failures: 1",
                                                "  [ERROR]   NewClaimTest.keepsTheProductType:41 expected: <FLIGHT> "
                                                "but was: <null>"])
+
+
+class StillBuild(unittest.TestCase):
+    """A hidden acceptance test that a later group needs must still build at the end of each group."""
+
+    def setUp(self):
+        self.p = Project()
+        self.root = self.p.path
+        self.found = {"groups": [{"id": "G1"}, {"id": "G2"}], "criteria": {"AC-01": {"group": "G2"}}}
+
+    def tearDown(self):
+        self.p.remove()
+
+    def entry(self, command, built=True):
+        rel = "tests/test_accept.py"
+        os.makedirs(os.path.join(self.root, "tests"), exist_ok=True)
+        with open(os.path.join(self.root, rel), "w") as f:
+            f.write("x\n")
+        e = {"path": rel, "criteria": ["AC-01"], "command": command, "where": "project", "built": built}
+        acceptance.hide(self.root, e)
+        return e
+
+    def test_a_test_that_does_not_build_after_the_group_fails_the_group(self):
+        e = self.entry("test -f tests/test_accept.py && echo 'E   ImportError: cannot import name find' && exit 1")
+        problems = build.still_build(self.root, {"acceptance": [e]}, self.found, {"id": "G1"})
+        self.assertTrue(problems[0].startswith("the acceptance test tests/test_accept.py (AC-01) built at its red run "
+                                               "and does not build after G1"), problems)
+        self.assertIn("  E   ImportError: cannot import name find", problems)
+        self.assertEqual(e["where"], "hidden")
+        self.assertFalse(os.path.exists(os.path.join(self.root, e["path"])))
+
+    def test_a_test_that_is_red_on_its_assertion_is_right(self):
+        e = self.entry("echo 'E   AssertionError: assert 11 == 10'; exit 1")
+        self.assertEqual(build.still_build(self.root, {"acceptance": [e]}, self.found, {"id": "G1"}), [])
+
+    def test_no_check_for_a_test_that_did_not_build_at_its_red_run_or_that_is_due_now(self):
+        e = self.entry("echo 'COMPILATION ERROR'; exit 1", built=False)
+        self.assertEqual(build.still_build(self.root, {"acceptance": [e]}, self.found, {"id": "G1"}), [])
+        e["built"] = True
+        self.assertEqual(build.still_build(self.root, {"acceptance": [e]}, self.found, {"id": "G2"}), [])
+
