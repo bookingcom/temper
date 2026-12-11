@@ -11,7 +11,7 @@ the plan and the result.
 
    BASELINE   the CLI, in the background: the tests of your project, one time, on the code as it is
 1. INTENT     agent intent: intent.md                         >> APPROVAL 1: the intent
-2. PLAN       agent plan: plan.md                             >> APPROVAL 2: the plan and the branch
+2. PLAN       agent plan: plan.md, then agent review of the plan >> APPROVAL 2: the plan and the branch
 3. BUILD      agent acceptance, then agent build, group after group
 4. REVIEW     agent review: review.json
 5. CHECK      the CLI, no model: your check commands
@@ -49,6 +49,8 @@ change. A hook denies each other write. This approval "lifts the hold".
   (`task green`: it must pass). At the end of each group, the CLI runs the check of the group and the due
   acceptance tests, then makes one commit. Each new helper file of the acceptance tests is in the manifest, and
   goes into the commit with its test. A file that the run made and that is in no group asks `file-no-group`.
+  A test run that exits 0 with each test skipped (for example, a test that needs Docker when Docker is not
+  reachable) is never a pass, a red or "already true": the CLI says that no test ran.
 - **Review.** A different agent reads each changed file whole, its callers, and the decision records that the
   intent names, against the intent, the plan and defects. Its findings have a level: `critical`, `high`,
   `medium` or `low`.
@@ -129,6 +131,7 @@ counts as "Change", and text that starts with "Share it" shares the document.
 | `.temper/specs/<slug>/plan.md` | agent plan | No |
 | `.temper/specs/<slug>/rca.md` | agent rca | No |
 | `.temper/specs/<slug>/report.md` | the CLI | No |
-| `.temper/specs/<slug>/review.json` | agent review | No |
-| `.temper/state.json`, `ledger.jsonl`, `gates.json`, `baseline.json`, `lock` | the CLI | No |
+| `.temper/specs/<slug>/review.json`, `plan-review.json` | agent review | No |
+| `.temper/specs/<slug>/merge-request.md` | the CLI | No |
+| `.temper/state.json`, `ledger.jsonl`, `gates.json`, `baseline.json`, `lock`, `runs.jsonl` | the CLI | No |
 | The acceptance tests | agent acceptance | Yes, in the test folders of your project |

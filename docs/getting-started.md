@@ -4,7 +4,7 @@
 
 - Claude Code.
 - `python3` 3.9 or later, and `git`.
-- macOS or Linux. Windows is not supported in 0.1.0.
+- macOS or Linux. Windows is not supported in 0.1.1.
 - A git repository with a test command (`npm test`, `mvn -q test`, `./gradlew test`, `python3 -m pytest -q`,
   `make test`, or a command that you set).
 
@@ -24,16 +24,19 @@ Claude Code again, so that it loads the hooks of the plugin.
    logins"`.
 4. Temper runs the tests of your project in the background, and the intent agent writes `intent.md`. Answer
    its open questions, then read the summary and approve the intent.
-5. The plan agent writes `plan.md`. Read the flow in the summary. Approve it on a new branch or on the current
+5. The plan agent writes `plan.md`, and a second agent reviews it. A finding that blocks gives the plan agent
+   one more start. Read the flow and the findings in the summary. Approve it on a new branch or on the current
    branch. From here, Temper writes project files and makes local commits. Nothing is pushed.
 6. Temper builds the change group after group, then reviews it and runs your checks. A finding that blocks
    asks you first.
 7. At approval 3, read the summary and `report.md`. Choose "Finish" or "Finish and push". With "Finish and
    push", each request is a draft. When `gh` (GitHub) or `glab` is installed and logged in, Temper writes the
    description of the draft from `merge-request.md`, then reads it back to verify it. Else it prints the text
-   for you to copy.
+   for you to copy. The text ends with "Made with Temper" and a hidden line of counts and times, and each
+   commit has the trailers `Made-with` and `Temper-Run`. They hold no name, no text of yours and no code.
 
-A small change: `/temper:temper lite "<what you want>"` (no plan). A bug: `/temper:fix "<the bug>"`.
+A small change: `/temper:temper lite "<what you want>"` (no plan; at most 10 files that are not tests and 8
+criteria, and no new decision record). A bug: `/temper:fix "<the bug>"`.
 
 ## The words
 
@@ -73,7 +76,8 @@ check.env:
   agents read the decision records of the project (for example `docs/decisions/` or `docs/adr/`), and the intent
   names each record that touches the change.
 - `review.block-on`: the levels of a finding of Review that stop the run until you repair or accept it. The
-  default is `[critical, high]`.
+  default is `[critical, high]`. In the review of the plan, a finding at these levels gives the plan agent one
+  more start.
 - `autonomy.park-on-touch`: paths where Temper does no repair by rule and asks you first. The default is empty.
 - `check.commands`: the commands that Check runs. When `test` is not set, Temper finds it from the root of the
   project. Set it when the build file is not in the root. The other three are not measured when they are not

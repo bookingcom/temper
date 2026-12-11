@@ -12,7 +12,7 @@ test, records it, and decides each check and each next step. No project file cha
 
 ## Watch
 
-### How Temper works (90 s)
+### How Temper works (92 s)
 
 Each stage and each approval, explained with narration.
 
@@ -41,7 +41,7 @@ https://github.com/user-attachments/assets/6bfd92b3-6ccc-445a-86d0-16daae1defcd
 ━━━━━━
   Approve the intent?   > Approve the intent   Share it   More
 
-━━ Temper · Plan · done ━━              the plan agent wrote groups and tasks
+━━ Temper · Plan · done ━━              the plan agent wrote groups and tasks; a second agent reviewed the plan
  Flow      G1 the limit
            │  T1 refuse an add above 10 (2 files)
  Next      Your approval of the plan
@@ -53,16 +53,17 @@ https://github.com/user-attachments/assets/6bfd92b3-6ccc-445a-86d0-16daae1defcd
 ━━ Temper · Review · done ━━            a second agent read the change: 0 findings
 ━━ Temper · Check · done ━━             the script ran your test command: passed
   Approve the result?   > Finish   Finish and push   Change   More
-━━ Temper · Finish · done ━━            report.md; a draft request with its description; .temper/ is never committed
+━━ Temper · Finish · done ━━            report.md; a draft request, marked "Made with Temper"; .temper/ is never committed
 ```
 
 A finding of Review, a failed check or a file outside the plan stops the run with a question to you first. Each
-check has a limit on its loops: an agent starts at most two times for one failed check, then you decide.
+check has a limit on its loops: an agent starts at most two times for one failed check, then you decide. A test
+run where each test was skipped never counts as a pass.
 
 | Type | The route |
 |---|---|
 | `/temper:temper "<feature>"` | Intent, plan, build, review, check, finish: three approvals |
-| `/temper:temper lite "<feature>"` | No plan: for a small change, at most 10 files that are not tests |
+| `/temper:temper lite "<feature>"` | No plan: for a small change, at most 10 files that are not tests, at most 8 criteria and no new decision record |
 | `/temper:fix "<bug>"` | Root cause, then a test that fails because of the bug, then the fix |
 
 ## Install

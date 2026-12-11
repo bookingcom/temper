@@ -35,6 +35,8 @@ Lessons of a second real run, a passive measure of use, and a review of the plan
   an earlier run, and a failed check of that run could block a commit.
 - When a repair fixes the finding of a criterion, `report.md` and `merge-request.md` say "implemented, and the
   test proves it, after repair N", not the verdict of the first review.
+- The READMEs, the page, `docs/flow.md`, `docs/getting-started.md`, the flow diagram and the two videos show the
+  review of the plan, the limits of lite, skipped tests and the marks of Temper.
 - Intent: a code name in backticks in the section Decision records (for example `isOpen()`) no longer fails the
   check "each section exists". Only a text in backticks that ends with `.md` is the path of a record.
 
