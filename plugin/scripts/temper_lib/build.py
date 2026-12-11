@@ -689,7 +689,8 @@ def cmd_task(root, state, phase, ident):
     elif phase == "red":
         good = code != 0
         text = ("The test fails, as it must before the code." if good else
-                "The test passes before the code: it must fail. Make the test check the new behavior.")
+                "The test passes before the code: it must fail. When it does not check the new behavior, change it so "
+                "that it does. When the behavior is already there, write no code and say so in your reply.")
     elif phase == "guard":
         good = code == 0
         text = ("The test passes on the code as it is, as a guard test must." if good else
@@ -804,6 +805,20 @@ def task_evidence(records, ident, guard=False):
     return None
 
 
+def approved_changes(root, state, g):
+    """The changed acceptance tests: (paths that may not change, [(entry, files)] that the plan approved). A
+    change is approved when each changed file of the test is in the Files of a task of the group."""
+    named = set(f for t in g["tasks"] for f in t["files"])
+    changed, approved = [], []
+    for entry in state["acceptance"]:
+        files = acceptance.changed_files(root, entry)
+        if files and set(files) <= named:
+            approved.append((entry, files))
+        elif files:
+            changed.append(entry["path"])
+    return changed, approved
+
+
 def changed_tests(root, entries):
     return [e["path"] for e in entries if not acceptance.unchanged(root, e)]
 
@@ -879,9 +894,10 @@ def group_end(root, state):
     if check["exit"] != 0:
         problems += ["the check command of %s failed (%s, exit %s)" % (g["id"], g["check"], check["exit"])] + \
             _tail(output)
-    changed = changed_tests(root, state["acceptance"])
+    changed, approved = approved_changes(root, state, g)
     if changed:
-        problems.append("an acceptance test changed: %s" % ", ".join(changed))
+        problems.append("an acceptance test changed: %s. Only a test that a task of %s names in its Files may "
+                        "change: the person approves that change with the plan." % (", ".join(changed), g["id"]))
     due = [e for e in state["acceptance"] if e["where"] == "project" and acceptance.due_group(e, found) == g["id"]]
     for entry in due:
         run, output = ledger.run(root, "acceptance", entry["path"], entry["command"])
@@ -896,6 +912,9 @@ def group_end(root, state):
     if problems:
         fail(root, state, "\n".join(problems))
         return
+    for entry, files in approved:
+        acceptance.record_digests(root, entry)
+        state.setdefault("acceptance_changes", []).append({"group": g["id"], "path": entry["path"], "files": files})
     mine = set(g["files"]) | set(a["path"] for a in state.get("allowed", []) if a["group"] == g["id"])
     support = [p for p in acceptance.support_of(due) if os.path.isfile(os.path.join(root, p))]
     paths = [p for p in repo.dirty(root) if p in mine] + [e["path"] for e in due] + \

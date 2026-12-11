@@ -54,6 +54,10 @@ small result with its own test. Each task has:
 - `- Removes:` only for a task that deletes files: each file that it deletes, also a file of tests. Each one is
   also on its `- Files:` line. The acceptance tests may not name these files, and `task green` fails while one
   is still there.
+- An acceptance test changes only when a change of the intent makes it wrong (for example, a name that it calls
+  changes). Then put the test, and each helper file of it that changes, on the `- Files:` line of the task
+  that makes the change. The person approves this with the plan, and the report lists it. Do not name an
+  acceptance test to make it weaker.
 - No test of a task reads the state of git (status, log, diff) or runs the test suite of the project: the CLI
   checks that the tests still pass and that no other file changed.
 
@@ -70,7 +74,7 @@ Rules for the files:
 - A file that a new file must be registered in (an index, a list of tests, a list of modules, a route table)
   is a file of the group that needs it first. Read the project instructions to find such files.
 - Name each file by its path from the project root. Name each file that a task changes: a task that changes a
-  file that is in no group stops the run.
+  file that is in no group makes the run stop and ask the person.
 - Use the test command of the project, made smaller: one test file, one test class.
 - Each existing test that the change breaks (a caller of a changed method, a test of a changed behavior) is a
   file of the group that breaks it. Its task changes the expected value and keeps the test.

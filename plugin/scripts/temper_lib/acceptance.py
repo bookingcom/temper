@@ -210,16 +210,30 @@ def put_back_all(root, entries):
             bring_back(root, entry)
 
 
+def _place(root, entry, rel):
+    if rel == entry["path"]:
+        return hidden(root, rel) if entry.get("where") == "hidden" else os.path.join(root, rel)
+    here = os.path.join(root, rel)
+    return here if os.path.isfile(here) else hidden(root, rel)
+
+
+def changed_files(root, entry):
+    """The test and the support files of the entry that do not have their recorded digests."""
+    known = dict(entry.get("support_digests") or {}, **{entry["path"]: entry["digest"]})
+    return [rel for rel in [entry["path"]] + sorted(known.keys() - {entry["path"]})
+            if digest(_place(root, entry, rel)) != known[rel]]
+
+
 def unchanged(root, entry):
     """The test and each of its support files have their recorded digests, in the project or in .temper/."""
-    place = hidden(root, entry["path"]) if entry.get("where") == "hidden" else os.path.join(root, entry["path"])
-    if digest(place) != entry["digest"]:
-        return False
-    for rel, known in (entry.get("support_digests") or {}).items():
-        here = os.path.join(root, rel)
-        if digest(here if os.path.isfile(here) else hidden(root, rel)) != known:
-            return False
-    return True
+    return not changed_files(root, entry)
+
+
+def record_digests(root, entry):
+    """The digests of now become the recorded digests: the person approved the change in the plan."""
+    entry["digest"] = digest(_place(root, entry, entry["path"]))
+    entry["support_digests"] = dict((rel, digest(_place(root, entry, rel)))
+                                    for rel in entry.get("support_digests") or {})
 
 
 def due_group(entry, found):

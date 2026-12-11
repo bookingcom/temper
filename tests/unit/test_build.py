@@ -183,6 +183,61 @@ class RepairNote(unittest.TestCase):
                                                "but was: <null>"])
 
 
+class ApprovedChanges(unittest.TestCase):
+    """An acceptance test changes only when a task of the group names it, and each changed helper, in its Files."""
+
+    def setUp(self):
+        self.p = Project()
+        self.root = self.p.path
+        for rel in ("tests/test_accept.py", "tests/fixtures.py"):
+            os.makedirs(os.path.dirname(os.path.join(self.root, rel)), exist_ok=True)
+            with open(os.path.join(self.root, rel), "w") as f:
+                f.write("x\n")
+        self.e = {"path": "tests/test_accept.py", "where": "project", "criteria": ["AC-01"],
+                  "digest": acceptance.digest(os.path.join(self.root, "tests/test_accept.py")),
+                  "support_digests": {"tests/fixtures.py": acceptance.digest(
+                      os.path.join(self.root, "tests/fixtures.py"))}}
+
+    def tearDown(self):
+        self.p.remove()
+
+    def change(self, rel):
+        with open(os.path.join(self.root, rel), "a") as f:
+            f.write("y\n")
+
+    def group(self, *files):
+        return {"id": "G2", "tasks": [{"id": "T8", "files": ["src/a.py"] + list(files)}]}
+
+    def test_a_test_that_no_task_names_may_not_change(self):
+        self.change("tests/test_accept.py")
+        self.assertEqual(build.approved_changes(self.root, {"acceptance": [self.e]}, self.group()),
+                         (["tests/test_accept.py"], []))
+
+    def test_a_test_that_a_task_names_may_change_and_its_new_digest_is_recorded(self):
+        self.change("tests/test_accept.py")
+        changed, approved = build.approved_changes(self.root, {"acceptance": [self.e]},
+                                                   self.group("tests/test_accept.py"))
+        self.assertEqual((changed, approved), ([], [(self.e, ["tests/test_accept.py"])]))
+        acceptance.record_digests(self.root, self.e)
+        self.assertTrue(acceptance.unchanged(self.root, self.e))
+
+    def test_a_changed_helper_that_no_task_names_keeps_the_test_closed(self):
+        self.change("tests/test_accept.py")
+        self.change("tests/fixtures.py")
+        changed, _ = build.approved_changes(self.root, {"acceptance": [self.e]}, self.group("tests/test_accept.py"))
+        self.assertEqual(changed, ["tests/test_accept.py"])
+        self.assertEqual(acceptance.changed_files(self.root, self.e), ["tests/test_accept.py", "tests/fixtures.py"])
+
+    def test_the_report_and_the_text_of_the_merge_request_list_each_changed_test(self):
+        from temper_lib import finish
+        state = {"acceptance_changes": [{"group": "G2", "path": "tests/test_accept.py",
+                                         "files": ["tests/test_accept.py"]}]}
+        self.assertEqual(finish.tests_changed(state), [
+            "- tests/test_accept.py: the acceptance test changed in G2 (tests/test_accept.py), as the plan that you "
+            "approved says"])
+        self.assertEqual(finish.tests_changed({}), [])
+
+
 class StillBuild(unittest.TestCase):
     """A hidden acceptance test that a later group needs must still build at the end of each group."""
 

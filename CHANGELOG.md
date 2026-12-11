@@ -36,6 +36,10 @@ Lessons of a second real run, a passive measure of use, and a review of the plan
   back for one run of its command. When it no longer builds, the group fails there, with the compile lines: its
   repair keeps the name that the test calls. Before, a group could change such a name unseen, and the break
   showed only in the last group, where no agent may change the acceptance test or the finished group.
+- An acceptance test can change only when a task of the approved plan names it, and each of its changed helper
+  files, in its Files. The group end records its new form, and the report, the text of the merge request and
+  the facts (`acceptance-changes`) list it. Before, the plan checks allowed such a task and the group end then
+  failed on "an acceptance test changed", which no repair could fix.
 - The repair note of an agent that ran `task stop` gives its reason first, and says to stop again when it is
   still true.
 - A task with no `task red` run gets a repair note that asks for the red run (keep the test, undo the code for a

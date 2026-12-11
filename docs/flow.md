@@ -57,7 +57,9 @@ change. A hook denies each other write. This approval "lifts the hold".
   reachable) is never a pass, a red or "already true": the CLI says that no test ran. A `task red` that stops
   on a compile or import error is not a red either. Until its group, an acceptance test is out of the project;
   at the end of each earlier group, the CLI puts it back for one run and checks that it still builds. A group
-  that changed a name that the test calls fails there, and its repair keeps the name.
+  that changed a name that the test calls fails there, and its repair keeps the name. An acceptance test
+  changes only when a task of the approved plan names it (and each of its changed helper files) in its Files:
+  the group end records the new form, and the report and the text of the merge request list the change.
 - **Review.** A different agent reads each changed file whole, its callers, and the decision records that the
   intent names, against the intent, the plan and defects. Its findings have a level: `critical`, `high`,
   `medium` or `low`.
@@ -110,7 +112,7 @@ counts as "Change", and text that starts with "Share it" shares the document.
 | `share` | "Share it" | Publish it (then where) / Keep the file |
 | `file-other-group` | A task needs a file of a different group | Allow / Change the plan / Stop |
 | `file-no-group` | A task changed a file that is in no group | Allow / Remove the change and go on / Change the plan / Stop |
-| `build-failed` | A step failed after its one repair | Repair again / Change the plan / Stop |
+| `build-failed` | A step failed after its one repair | Repair again / Change the plan / Stop (and Accept the task as done, when its red run passed) |
 | `findings` | Review or Check found a fault | Repair these findings / Accept a finding / Stop (and Write the test again, or Go on) |
 | `lite-limit` | Lite went above a limit | Make a plan / Stop |
 | `approval-3` | Check is done | Finish / Finish and push / Change / More: Teach me, Stop |

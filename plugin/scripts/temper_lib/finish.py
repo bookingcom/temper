@@ -151,6 +151,12 @@ def _plan_reviews(state):
     return out
 
 
+def tests_changed(state):
+    """Each acceptance test that changed after its red run: a task of the approved plan named it in its Files."""
+    return ["- %s: the acceptance test changed in %s (%s), as the plan that you approved says"
+            % (c["path"], c["group"], ", ".join(c["files"])) for c in state.get("acceptance_changes") or []]
+
+
 def confirm_lines(state):
     """Each intent question that the person answered Not known yet: to confirm before the merge."""
     return ["%s (the run took: %s)" % (c["question"], c["took"]) for c in state.get("confirm") or []]
@@ -239,7 +245,7 @@ def report(root, state, status):
              "- Time worked: %d min. Time waited: %d min." % (worked, waited)]
     allowed = ["- %s: %s in %s (your answer)" % (d["path"], "allowed" if d["answer"] == "allowed"
                                                  else "the change was removed", d["group"])
-               for d in state.get("decisions") or []]
+               for d in state.get("decisions") or []] + tests_changed(state)
     answers = ["- %s %s: %s" % (a["at"], a["id"], a["answer"]) for a in state.get("answers") or []]
     rows = flow(root, state)
     flow_lines = ["- " + line for line in _flow_lines(rows)]
@@ -605,6 +611,8 @@ def merge_text(root, state, part=None):
     lines += ["", "## How it is proved", ""] + criteria
     if confirm_lines(state):
         lines += ["", "## To confirm before the merge", ""] + ["- " + c for c in confirm_lines(state)]
+    if tests_changed(state):  # a reviewer checks that each criterion is still tested
+        lines += ["", "## Acceptance tests that changed", ""] + tests_changed(state)
     left = [f for f in state.get("findings") or [] if f["status"] in ("open", "accepted")]
     lines += ["", "## Open points", ""] + (["- #%d [%s] %s: %s" % (
         f["number"], f["level"], f["claim"], "accepted: %s" % f["reason"] if f["status"] == "accepted"
@@ -662,6 +670,7 @@ def facts(root, state, part=None):
                                        for l in LEVELS)),
             ("large-tasks", len([t for t in plan.tasks(plan.parse(_read(os.path.join(spec, "plan.md")) or ""))
                                  if plan.large(t)])),
+            ("acceptance-changes", len(state.get("acceptance_changes") or [])),
             ("loops", sum((state.get("loops") or {}).values())),
             ("agent-failures", len([t for t in state.get("times") or [] if t.get("event") == "asked agent-failed"])),
             ("check", "failed" if any(r["result"] == "fail" for r in results) else

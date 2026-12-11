@@ -303,3 +303,7 @@ is `built`.
 | B297 | A hidden acceptance test that is red on its assertion at the end of an earlier group is right | unit/test_build.py::StillBuild.test_a_test_that_is_red_on_its_assertion_is_right | built |
 | B298 | No build check for an acceptance test that did not build at its red run, or that is due in this group | unit/test_build.py::StillBuild.test_no_check_for_a_test_that_did_not_build_at_its_red_run_or_that_is_due_now | built |
 | B299 | The Design row joins nested items that end with a period with no semicolon | unit/test_plan.py::Flow.test_nested_design_items_that_end_with_a_period_get_no_semicolon | built |
+| B300 | An acceptance test that no task of the group names in its Files may not change | unit/test_build.py::ApprovedChanges.test_a_test_that_no_task_names_may_not_change | built |
+| B301 | An acceptance test that a task of the group names in its Files may change, and the group end records its new digest | unit/test_build.py::ApprovedChanges.test_a_test_that_a_task_names_may_change_and_its_new_digest_is_recorded | built |
+| B302 | A changed helper file of an acceptance test that no task names keeps the test from a change | unit/test_build.py::ApprovedChanges.test_a_changed_helper_that_no_task_names_keeps_the_test_closed | built |
+| B303 | The report and the text of the merge request list each acceptance test that changed | unit/test_build.py::ApprovedChanges.test_the_report_and_the_text_of_the_merge_request_list_each_changed_test | built |
