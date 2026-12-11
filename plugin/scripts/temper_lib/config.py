@@ -1,8 +1,8 @@
-"""The config, .claude/temper.config.yaml: five keys, in a small part of YAML.
+"""The config, .claude/temper.config.yaml: six keys, in a small part of YAML.
 
 The CLI uses the standard library only, so it reads only this form: a key with an inline list, a key with
-"- item" lines, check.commands with one indented "name: command" line for each command, and check.env with
-one indented "NAME: value" line for each variable.
+"- item" lines, a key with one word (plan.review), check.commands with one indented "name: command" line for
+each command, and check.env with one indented "NAME: value" line for each variable.
 """
 import os
 import re
@@ -14,12 +14,13 @@ PACKS = ("tdd", "security", "quality", "git", "api-design", "performance", "arch
 LISTS = ("packs", "review.block-on", "autonomy.park-on-touch")
 COMMANDS = ("test", "coverage", "lint", "security")
 MAPS = ("check.commands", "check.env")
+WORDS = {"plan.review": ("auto", "always", "never")}  # a key with one word of a fixed set
 VARIABLE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 
 
 def defaults():
     return {"packs": ["tdd", "security", "architecture"], "review.block-on": ["critical", "high"],
-            "autonomy.park-on-touch": [], "check.commands": {}, "check.env": {}}
+            "autonomy.park-on-touch": [], "plan.review": "auto", "check.commands": {}, "check.env": {}}
 
 
 def _bad(number, text):
@@ -97,7 +98,12 @@ def parse(text):
         if key in seen:
             raise _bad(number, "the key %s is there two times." % key)
         seen.add(key)
-        if key in MAPS:
+        if key in WORDS:
+            block = None
+            if _scalar(value) not in WORDS[key]:
+                raise _bad(number, "the value of %s must be one of: %s." % (key, ", ".join(WORDS[key])))
+            result[key] = _scalar(value)
+        elif key in MAPS:
             if value:
                 raise _bad(number, "%s needs one indented line for each %s." % (
                     key, "command, as name: command" if key == "check.commands" else "variable, as NAME: value"))

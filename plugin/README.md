@@ -50,7 +50,8 @@ only in git and in the request. Delete the lines if you do not want them.
 - Before your approval: intent writes only `intent.md`, plan only `plan.md`, rca only `rca.md`.
 - After it: acceptance writes new test files from the intent only; build and fix write the test and the code of
   one task; review writes only `review.json`.
-- Before your approval of the plan, review also reads `plan.md` and writes only `plan-review.json`.
+- Before your approval of the plan, review also reads `plan.md` and writes only `plan-review.json`. It runs
+  by itself for a large plan only (`plan.review` of the config), or when you choose More > Review the plan.
 - They can read other repositories with a code search tool of your session. They write only in this one.
 
 **The commits** (none is pushed without your click): one for each group (`feat(<slug>): G1 <title>`), and one for

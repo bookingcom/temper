@@ -7,9 +7,14 @@
 Lessons of a second real run, a passive measure of use, and a review of the plan before you approve it.
 
 - The review of the plan: before your approval of the plan, the review agent reads `plan.md` against the
-  intent. A finding that blocks gives the plan agent one more start, then a second review. The summary of
-  Plan shows each finding of the last review; you decide at the approval. When the review agent fails two
-  times, `agent-failed` also offers Go on with no review.
+  intent. A finding that blocks gives the plan agent one more start, then a second review. The Review row of
+  the Plan summary shows each finding of the last review, "no finding", or why the review did not run; you
+  decide at the approval. When the review agent fails two times, `agent-failed` also offers Go on with no
+  review.
+- The new config key `plan.review` (`auto`, `always`, `never`; default `auto`) limits the cost of the review of
+  the plan. With `auto`, the review runs by itself for a large plan only: 3 tasks or more, 2 groups or more, or
+  a file of `autonomy.park-on-touch`. A changed plan is not reviewed again by itself. When the review did not
+  run, More > Review the plan at approval 2 starts it; in that menu, Grill me and Teach me are one option.
 - Each commit of Temper ends with two trailers: `Made-with: Temper <version>` and `Temper-Run: <run id>`. The
   run id is random and holds nothing of the request.
 - `merge-request.md` ends with the line "Made with Temper <version>" and an HTML comment with the facts of the

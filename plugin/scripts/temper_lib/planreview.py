@@ -1,5 +1,8 @@
 """The fresh review of the plan: the review agent reads plan.md against the intent before approval 2.
 
+plan.review of the config says when it runs by itself: auto (only for a large plan), always, or never. It runs
+for the first plan of a run only, not after a change of the plan. More > Review the plan at approval 2 starts it.
+
 A finding at a level of review.block-on gives the plan agent one more start with the findings; then the review
 agent reads the plan one more time. The findings of the last review go to the person in the summary of Plan.
 The person decides at approval 2: a model never passes a plan, it can only point at a fault."""
@@ -14,6 +17,22 @@ TITLE = 50
 FORM = ('{"findings": [{"level": "critical|high|medium|low", "section": "<a group, a task or a section of '
         'plan.md>", "title": "<at most 50 characters>", "claim": "<the fault, and what the plan must change>"}]}')
 ROUNDS = 2  # the reviews of one plan: the first, and one after the start again of the plan agent
+LARGE_TASKS, LARGE_GROUPS = 3, 2  # plan.review auto: a plan with this many tasks or groups is large
+ASK = "Review the plan"
+
+
+def skip_reason(root, state, found, parked):
+    """None when the review runs by itself for this plan; else why it does not run, for the summary of Plan."""
+    if state.get("replan") or state.get("plan_ready_once"):
+        return "not run again for the changed plan"
+    mode = config.load(root)["plan.review"]
+    tasks, groups = sum(len(g["tasks"]) for g in found["groups"]), len(found["groups"])
+    if mode == "always" or (mode == "auto" and (tasks >= LARGE_TASKS or groups >= LARGE_GROUPS or parked)):
+        return None
+    if mode == "never":
+        return "not run: plan.review is never"
+    return "not run: a small plan (%d %s, %d %s; plan.review auto)" % (
+        tasks, "task" if tasks == 1 else "tasks", groups, "group" if groups == 1 else "groups")
 
 
 def path(root, state):
@@ -99,6 +118,8 @@ def done(root, state, data):
 def summary_rows(state):
     """The rows of the review of the plan in the summary of Plan."""
     reviews = [r for r in state.get("plan_reviews") or []]
+    if state.get("plan_review_skipped"):
+        return terminal.wrap("%s. To start it: More > %s." % (state["plan_review_skipped"], ASK), 0)
     if not reviews:
         return []
     last = reviews[-1]
@@ -107,5 +128,5 @@ def summary_rows(state):
         out += terminal.wrap("The first review found %d; the plan agent changed the plan; the second review found "
                              "%d:" % (len(reviews[-2]["findings"]), len(last["findings"])), 0)
     if not last["findings"]:
-        return out + ["no finding"]
+        return out + ["the review agent read the plan: no finding"]
     return out + [p for f in last["findings"] for p in terminal.wrap(line(f), 2)]

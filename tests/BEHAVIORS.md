@@ -25,7 +25,7 @@ is `built`.
 | B017 | A project command runs with the environment of the person, with only the variables of check.env added | unit/test_ledger.py::Ledger.test_the_command_runs_in_the_root_with_the_environment_unchanged | built |
 | B018 | `gates.json` holds each check row with pass, fail or not measured | unit/test_gates.py::Gates.test_rows_are_recorded_with_pass_fail_or_not_measured | built |
 | B019 | Only a fail that the person did not accept blocks; a row that did not run is not a fail | unit/test_gates.py::Gates.test_only_a_fail_that_is_not_accepted_blocks | built |
-| B020 | The config has five keys, in the form of section 8, with the defaults of section 8 | unit/test_config.py::Parse.test_each_form_of_the_five_keys | built |
+| B020 | The config has six keys, in the form of section 8, with the defaults of section 8 | unit/test_config.py::Parse.test_each_form_of_the_five_keys | built |
 | B021 | An unknown key or a value of the wrong form stops the CLI with one clear line | unit/test_config.py::Parse.test_an_unknown_key | built |
 | B022 | `check.commands.test` of the config is the test command of the run | unit/test_config.py::Load.test_start_keeps_the_test_command_of_the_config | built |
 | B023 | The CLI finds a word only when it is the first word and nothing follows it | unit/test_words.py::StartOutput.test_a_word_with_text_after_it_is_a_request | built |
@@ -281,3 +281,10 @@ is `built`.
 | B275 | acceptance record prints the checks of agent-done acceptance, so the agent repairs them before it ends | e2e/test_build_run.py::Build.test_acceptance_that_fails_two_times_asks_agent_failed | built |
 | B276 | An abandon at agent-failed records the end agent-failure in runs.jsonl: the step before abandon decides | unit/test_abandon.py::HowItEnded.test_an_abandon_at_agent_failed_is_an_agent_failure | built |
 | B277 | A review of the plan of the wrong form two times offers Go on with no review: the review only advises | e2e/test_plan_run.py::Plan.test_a_review_of_the_plan_that_fails_two_times_can_go_on | built |
+| B278 | plan.review is one word of auto, always, never (default auto); another value stops Temper with one line | unit/test_config.py::Parse.test_plan_review_is_one_word_of_three | built |
+| B279 | plan.review auto: a small plan goes to approval 2 with no review, and the Review row says why | e2e/test_plan_run.py::Plan.test_a_small_plan_has_no_review_by_itself | built |
+| B280 | plan.review auto: a plan with a path of autonomy.park-on-touch (or 3 tasks, or 2 groups) has a review by itself | e2e/test_plan_run.py::Plan.test_a_plan_with_a_protected_path_has_a_review_by_itself | built |
+| B281 | plan.review never: no review by itself, and the Review row says so | e2e/test_plan_run.py::Plan.test_plan_review_never | built |
+| B282 | When no review ran, More > Review the plan starts the review agent, then approval 2 comes again with its findings | e2e/test_plan_run.py::Plan.test_review_the_plan_from_more | built |
+| B283 | In the More menu with Review the plan, Grill me or Teach me opens Grill me / Teach me | e2e/test_plan_run.py::Plan.test_grill_me_or_teach_me | built |
+| B284 | A changed plan is not reviewed again by itself, also with plan.review always | e2e/test_plan_run.py::Plan.test_a_changed_plan_is_not_reviewed_again | built |

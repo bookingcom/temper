@@ -11,7 +11,7 @@ the plan and the result.
 
    BASELINE   the CLI, in the background: the tests of your project, one time, on the code as it is
 1. INTENT     agent intent: intent.md                         >> APPROVAL 1: the intent
-2. PLAN       agent plan: plan.md, then agent review of the plan >> APPROVAL 2: the plan and the branch
+2. PLAN       agent plan: plan.md; agent review of a large plan  >> APPROVAL 2: the plan and the branch
 3. BUILD      agent acceptance, then agent build, group after group
 4. REVIEW     agent review: review.json
 5. CHECK      the CLI, no model: your check commands
@@ -42,8 +42,12 @@ change. A hook denies each other write. This approval "lifts the hold".
   The CLI refuses a source marked missing or unconfirmed. The CLI draws the flow of the plan in the summary.
 - **The review of the plan.** Before your approval, the review agent reads `plan.md` against the intent: a
   criterion with no task, an item of the scope, a decision record or an operational need that the plan leaves
-  out. A finding at a level of `review.block-on` gives the plan agent one more start, then a second review.
-  The summary of Plan shows each finding of the last review. You decide at the approval.
+  out. `plan.review` of the config says when it runs by itself: `auto` (the default) for a large plan only (3
+  tasks or more, 2 groups or more, or a file of `autonomy.park-on-touch`), `always` for the first plan of each
+  run, or `never`. A changed plan is not reviewed again by itself. A finding at a level of `review.block-on`
+  gives the plan agent one more start, then a second review. The Review row of the Plan summary shows each
+  finding of the last review, "no finding", or why the review did not run. When it did not run, More > Review
+  the plan at approval 2 starts it. You decide at the approval.
 - **Build.** The acceptance agent writes the acceptance tests from the intent only, in new files. Then the
   build agent starts one time for each task: it writes the test (`task red`: it must fail), then the code
   (`task green`: it must pass). At the end of each group, the CLI runs the check of the group and the due
@@ -99,7 +103,7 @@ counts as "Change", and text that starts with "Share it" shares the document.
 | `baseline` | The baseline is red, or there is no test command | Go on / Give a command / Stop |
 | `approval-1` | The intent passed its checks | Approve the intent / Approve: no plan (lite) / Share it / More: Change, Grill me, Teach me, Stop |
 | `branch` | Lite, after approval 1 | Approve: new branch / Approve: current branch |
-| `approval-2` | The plan passed its checks | Approve: new branch / Approve: current branch / Share it / More: Change the plan, Grill me, Teach me, Stop |
+| `approval-2` | The plan passed its checks | Approve: new branch / Approve: current branch / Share it / More: Change the plan, Grill me, Teach me, Stop. When the review of the plan did not run, More is: Change the plan, Review the plan, Grill me or Teach me, Stop |
 | `share` | "Share it" | Publish it (then where) / Keep the file |
 | `file-other-group` | A task needs a file of a different group | Allow / Change the plan / Stop |
 | `file-no-group` | A task changed a file that is in no group | Allow / Remove the change and go on / Change the plan / Stop |

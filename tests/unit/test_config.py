@@ -1,4 +1,4 @@
-"""The config, .claude/temper.config.yaml, with five keys."""
+"""The config, .claude/temper.config.yaml, with six keys."""
 import os
 import sys
 import unittest
@@ -9,7 +9,7 @@ sys.path.insert(0, os.path.join(ROOT, "plugin", "scripts"))
 from temper_lib import config, store  # noqa: E402
 
 DEFAULTS = {"packs": ["tdd", "security", "architecture"], "review.block-on": ["critical", "high"],
-            "autonomy.park-on-touch": [], "check.commands": {}, "check.env": {}}
+            "autonomy.park-on-touch": [], "plan.review": "auto", "check.commands": {}, "check.env": {}}
 
 FULL = """# Temper
 packs: [tdd, security, quality]
@@ -35,6 +35,15 @@ class Parse(unittest.TestCase):
         self.assertEqual(got["check.commands"], {"test": "mvn -q test",
                                                  "coverage": "./gradlew test jacocoTestReport",
                                                  "lint": "npm run lint -- --max-warnings=0"})
+
+    def test_plan_review_is_one_word_of_three(self):
+        for word in ("auto", "always", "never"):
+            self.assertEqual(config.parse("plan.review: %s\n" % word)["plan.review"], word)
+        self.assertEqual(config.parse("plan.review: 'never'  # no review\n")["plan.review"], "never")
+        for bad in ("plan.review: sometimes\n", "plan.review: [auto]\n", "plan.review:\n"):
+            with self.assertRaises(store.Stop) as stop:
+                config.parse(bad)
+            self.assertIn("plan.review must be one of: auto, always, never", str(stop.exception))
 
     def test_check_env(self):
         got = config.parse("check.env:\n  JAVA_HOME: /opt/jdk-25   # the JDK\n  MAVEN_OPTS: \"-Xmx2g\"\n")

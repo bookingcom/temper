@@ -24,9 +24,11 @@ Claude Code again, so that it loads the hooks of the plugin.
    logins"`.
 4. Temper runs the tests of your project in the background, and the intent agent writes `intent.md`. Answer
    its open questions, then read the summary and approve the intent.
-5. The plan agent writes `plan.md`, and a second agent reviews it. A finding that blocks gives the plan agent
-   one more start. Read the flow and the findings in the summary. Approve it on a new branch or on the current
-   branch. From here, Temper writes project files and makes local commits. Nothing is pushed.
+5. The plan agent writes `plan.md`. For a large plan, a second agent reviews it before you see it (see
+   `plan.review` below). A finding that blocks gives the plan agent one more start. Read the flow and the
+   Review row in the summary. For a small plan, choose More > Review the plan when you want a review. Approve
+   the plan on a new branch or on the current branch. From here, Temper writes project files and makes local
+   commits. Nothing is pushed.
 6. Temper builds the change group after group, then reviews it and runs your checks. A finding that blocks
    asks you first.
 7. At approval 3, read the summary and `report.md`. Choose "Finish" or "Finish and push". With "Finish and
@@ -55,12 +57,13 @@ A word counts when it is the first word and nothing follows it. Each other text 
 
 ## The config
 
-The file `.claude/temper.config.yaml` has five keys. Each key that is not there has its default.
+The file `.claude/temper.config.yaml` has six keys. Each key that is not there has its default.
 
 ```yaml
 packs: [tdd, security, architecture]
 review.block-on: [critical, high]
 autonomy.park-on-touch: ["**/auth/**", "**/payment/**"]
+plan.review: auto
 check.commands:
   test: mvn -q test
   coverage: mvn -q verify
@@ -79,6 +82,8 @@ check.env:
   default is `[critical, high]`. In the review of the plan, a finding at these levels gives the plan agent one
   more start.
 - `autonomy.park-on-touch`: paths where Temper does no repair by rule and asks you first. The default is empty.
+- `plan.review`: when the review agent reads the plan by itself, before your approval of the plan. The default
+  is `auto`. See "The review of the plan" below.
 - `check.commands`: the commands that Check runs. When `test` is not set, Temper finds it from the root of the
   project. Set it when the build file is not in the root. The other three are not measured when they are not
   set: the report says so, and gives the line to add, with a command that fits your project when Temper finds
@@ -89,6 +94,32 @@ check.env:
   value is your own variable.
 
 An unknown key or a value of the wrong form stops Temper with one clear line.
+
+### The review of the plan
+
+The review agent (Opus) reads `plan.md` against the intent and the code. It looks for a criterion with no task,
+an item of the scope or a decision record that the plan leaves out, a missing operational need, and a task
+that is too big. It writes findings only. It never passes or blocks the plan: you decide at the approval.
+
+| `plan.review` | When the review runs by itself |
+|---|---|
+| `auto` (default) | For a large plan only: 3 tasks or more, 2 groups or more, or a file of `autonomy.park-on-touch` |
+| `always` | For the first plan of each run |
+| `never` | Never. You can still start it from More |
+
+- **The cost.** A review is one more Opus start. A finding at a level of `review.block-on` adds one more start
+  of the plan agent and a second review: at most three more starts. A finding at a lower level only shows in
+  the summary.
+- **The summary.** The Plan summary has a Review row: each finding of the last review, "no finding", or why the
+  review did not run (for example `not run: a small plan (1 task, 1 group; plan.review auto)`).
+- **Start it yourself.** When the review did not run, approval 2 has More > Review the plan. The review runs,
+  then the approval comes again with its findings. In that More menu, Grill me and Teach me are one option,
+  "Grill me or Teach me".
+- **A changed plan.** After More > Change the plan, or a change of the plan during Build, the review does not
+  run again by itself. Use More > Review the plan for the changed plan.
+- **When the review agent fails.** When it writes a bad `plan-review.json` two times, the question offers "Go
+  on with no review".
+- The lite route and the bug route have no plan, so they have no review of the plan.
 
 ## What Temper does not do
 

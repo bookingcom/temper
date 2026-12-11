@@ -595,11 +595,9 @@ class PlanRun(unittest.TestCase):
         self.p.next()
         self.p.write(".temper/specs/hello/plan.md", PLAN)
         self.p.run("agent-done", "plan")
-        self.assertEqual(self.p.next()["agent"]["name"], "review")  # the review of the plan
-        self.p.write(".temper/specs/hello/plan-review.json", '{"findings": []}')
-        self.p.run("agent-done", "review")
-        out = self.p.next()
+        out = self.p.next()  # a small plan: plan.review auto starts no review
         summary = out["show"]
+        self.assertIn(" Review    not run: a small plan (1 task, 1 group; plan.review auto).\n", summary)
         self.assertNotIn("━━", out["ask"]["question"])
         self.assertIn("━━ Temper · Plan · done ━━", summary)
         self.assertIn(" Flow      G1 the greeting\n              T1 say hello (2 files)\n", summary)

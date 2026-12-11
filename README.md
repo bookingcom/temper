@@ -12,7 +12,7 @@ test, records it, and decides each check and each next step. No project file cha
 
 ## Watch
 
-### How Temper works (92 s)
+### How Temper works (95 s)
 
 Each stage and each approval, explained with narration.
 
@@ -26,7 +26,7 @@ https://github.com/user-attachments/assets/6bfd92b3-6ccc-445a-86d0-16daae1defcd
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/flow-dark.svg">
-  <img alt="The routes of Temper: Intent, Plan, Build, Review, Check and Finish, with three approvals; the lite route has no plan; the bug route starts with the root cause" src="docs/assets/flow-light.svg" width="960">
+  <img alt="The routes of Temper: Intent, Plan, Build, Review, Check and Finish, with three approvals; the review agent reads a large plan before approval 2, or a plan that you ask it to read; the lite route has no plan; the bug route starts with the root cause" src="docs/assets/flow-light.svg" width="960">
 </picture>
 
 ## One run, as you see it
@@ -41,12 +41,15 @@ https://github.com/user-attachments/assets/6bfd92b3-6ccc-445a-86d0-16daae1defcd
 ━━━━━━
   Approve the intent?   > Approve the intent   Share it   More
 
-━━ Temper · Plan · done ━━              the plan agent wrote groups and tasks; a second agent reviewed the plan
+━━ Temper · Plan · done ━━              the plan agent wrote groups and tasks
  Flow      G1 the limit
            │  T1 refuse an add above 10 (2 files)
+ Review    not run: a small plan (1 task, 1 group; plan.review auto).
+           To start it: More > Review the plan.     a plan of 3 tasks or 2 groups gets a second agent by itself
  Next      Your approval of the plan
 ━━━━━━
   Approve the plan?     > Approve: new branch   Approve: current branch   Share it   More
+                          (More: Change the plan   Review the plan   Grill me or Teach me   Stop)
                           (the hold lifts here: from now, Temper writes files and commits)
 
 ━━ Temper · Build · done ━━             each test failed first, then passed; one commit for each group
