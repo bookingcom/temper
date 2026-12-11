@@ -14,7 +14,6 @@ ROW_SECTIONS = "rca.md has each section and a title"
 ROW_TEST = "rca.md names the files and one test command"
 ROWS = (ROW_SECTIONS, ROW_TEST)
 REPAIR = ("Repair again", "One more start of the fix agent with the failing output.")
-STOP = failure.STOP
 
 
 def _read(path):
@@ -135,12 +134,7 @@ def begin(root, state, lines):
 
 def start_step(root, state):
     """The baseline again when the branch starts from a different commit, then T1."""
-    record, head, command = baseline.load(root), repo.head_commit(root), state.get("test_command")
-    if record is not None and record.get("commit") != head and command:
-        state["show_next"].append("Temper · Baseline · runs again on the start of the branch %s (%s) · started"
-                                  % (state["branch"], command))
-        baseline.again(root, command, head)
-        state["baseline_again"] = True
+    build.baseline_again(root, state)
     store.stamp(state, "fix-start")
     state["step"] = "fix-task"
 
@@ -249,7 +243,7 @@ def _repair(state, why):
 
 def current_ask(state):
     f = state["failure"]
-    return failure.ask(f, failure.head(f, "The fix (T1)"), [REPAIR, STOP])
+    return failure.ask(f, failure.head(f, "The fix (T1)"), [REPAIR, failure.STOP])
 
 
 def choose(state, label):

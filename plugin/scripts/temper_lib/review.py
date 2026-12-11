@@ -615,7 +615,13 @@ def run_checks(root, state):
     state["files_read"] = len(data["files_read"])
     state["attempts"], state["agent_note"] = 0, None
     gates.record(root, "review", rows + [block_row(state, levels)])
-    if blocking(state, levels) or below(state, levels):
+    shown = [f for f in state["findings"] if f["status"] == "open"]
+    if not state["review_repairs"] and shown and repairable(state, shown) == shown and not plan.protected(
+            root, [f["file"] for f in shown if f.get("file")]):  # the first repair of findings that all can be repaired
+        choose(root, state, REPAIR)
+        state["show_next"] = [review_summary(root, state), "Temper · Review · repair 1 by rule: each finding can be "
+                                                           "repaired. Then Review reads the change again."]
+    elif blocking(state, levels) or below(state, levels):
         state["show_next"], state["step"] = [review_summary(root, state)], "findings"
     else:
         state["step"] = "review-done"
@@ -838,11 +844,7 @@ def _findings_ask(root, state):
 
 
 def _ask(qid, question, options=None):
-    question = terminal.question_text(question)
-    if options is None:
-        return {"id": qid, "header": "Temper", "question": question, "free_text": True}
-    return {"id": qid, "header": "Temper", "question": question,
-            "options": [{"label": l, "description": d} for l, d in options], "free_text": False}
+    return terminal.ask(qid, terminal.question_text(question), options)
 
 
 def _pick_label(f):

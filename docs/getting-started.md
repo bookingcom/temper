@@ -85,9 +85,10 @@ check.env:
 - `plan.review`: when the review agent reads the plan by itself, before your approval of the plan. The default
   is `auto`. See "The review of the plan" below.
 - `check.commands`: the commands that Check runs. When `test` is not set, Temper finds it from the root of the
-  project. Set it when the build file is not in the root. The other three are not measured when they are not
-  set: the report says so, and gives the line to add, with a command that fits your project when Temper finds
-  one. Each repository has its own file, so a Java repository and a Python repository have their own commands.
+  project. Set it when the build file is not in the root. For the other three, the config wins. When one is not set,
+  Temper runs the command that the build files show at the baseline, and Check runs it only when it passed
+  there. A command that failed there, or that Temper did not find, is not measured: the summaries and the report
+  say so, and give the line to add. Each repository has its own file, so a Java repository and a Python repository have their own commands.
   For coverage, Temper reads the last `NN%` of the output, or a report file (`jacoco.xml`, `coverage.xml`,
   `lcov.info`).
 - `check.env`: the variables that Temper sets for each command of your project that it runs. A `$NAME` in a

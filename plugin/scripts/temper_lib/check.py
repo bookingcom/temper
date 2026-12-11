@@ -21,7 +21,7 @@ ROWS = tuple(ROW[n] for n in NAMES + GUARDS)
 
 def commands(root, state):
     """(name, command or None) for each of the four names, in order."""
-    found = config.load(root)["check.commands"]
+    found = dict(baseline.found(root), **config.load(root)["check.commands"])  # the config wins
     return [(n, state.get("test_command") if n == "test" else found.get(n)) for n in NAMES]
 
 

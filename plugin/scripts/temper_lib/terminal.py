@@ -113,6 +113,14 @@ def id_list(ids):
 QUESTION_WIDTH = 74
 
 
+def ask(qid, question, options=None):
+    """The one form of a question: options as (label, description), or typed text with no options."""
+    if options is None:
+        return {"id": qid, "header": "Temper", "question": question, "free_text": True}
+    return {"id": qid, "header": "Temper", "question": question,
+            "options": [{"label": l, "description": d} for l, d in options], "free_text": False}
+
+
 def question_text(text):
     """Each line of a question in lines of at most 74 characters: a dialog of a host cuts a long line, and the
     words in its middle are lost. A line that goes on keeps its indent, and 4 more spaces."""

@@ -154,14 +154,20 @@ def suggest(root):
 def how_to_set(root, names):
     """The lines that tell the person how to set each command that is not set, with a proposal when there is
     one."""
+    from temper_lib import baseline  # the baseline reads the coverage of a report file here
     found = suggest(root)
+    failed = dict((n, code) for n, _, code in baseline.found_failed(baseline.load(root)))
     lines = ["Temper did not run %s: .claude/temper.config.yaml has no such command under check.commands, so "
              "the result is not measured." % ", ".join(names),
              "To set it, add the lines below to .claude/temper.config.yaml (each repository has its own file), "
              "then start the next run:",
              "  check.commands:"]
     for name in names:
-        if name in found:
+        if name in failed and name in found:
+            lines.append("    %s: %s   # %s; it %s before any change, so Temper did not run it: repair the cause, "
+                         "or set another command" % (name, found[name][0], found[name][1], "failed (exit %s)" % failed[
+                             name] if failed[name] is not None else "did not end in %d s" % baseline.FOUND_LIMIT))
+        elif name in found:
             lines.append("    %s: %s   # %s" % (name, found[name][0], found[name][1]))
         else:
             lines.append("    %s: <the %s command of your project>" % (name, name))

@@ -18,7 +18,6 @@ ROWS = (ROW_LIMITS, ROW_PATHS)
 QUESTIONS = ("lite-limit",)
 MAKE_PLAN = ("Make a plan", "The plan agent splits the work into groups, with each path that is changed already. "
                             "Then you approve the plan, and Build goes on with each rule of the full route.")
-REPAIR, STOP = failure.REPAIR, failure.STOP
 
 
 def _intent_path(root, state):
@@ -202,15 +201,14 @@ def current_ask(root, state):
                  "test files, and no path of autonomy.park-on-touch:" % (state["slug"], LIMIT)]
         lines += ["  " + line for line in state["lite_over"]]
         lines.append("Nothing is committed. The work stays in the files.")
-        return {"id": "lite-limit", "header": "Temper", "question": "\n".join(lines), "free_text": False,
-                "options": [{"label": l, "description": d} for l, d in (MAKE_PLAN, STOP)]}
+        return terminal.ask("lite-limit", "\n".join(lines), [MAKE_PLAN, failure.STOP])
     f = state["failure"]
-    return failure.ask(f, failure.head(f, "Build (T1)"), [REPAIR, MAKE_PLAN, STOP], MAKE_PLAN[0])
+    return failure.ask(f, failure.head(f, "Build (T1)"), [failure.REPAIR, MAKE_PLAN, failure.STOP], MAKE_PLAN[0])
 
 
 def choose(root, state, label):
     state["show_next"] = []
-    if label == REPAIR[0]:
+    if label == failure.REPAIR[0]:
         _repair(state, "your answer")
     elif label == MAKE_PLAN[0]:
         make_plan(root, state)

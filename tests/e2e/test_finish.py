@@ -350,12 +350,18 @@ class Finish(object):
 
     def test_change_that_fails_a_build_check(self):
         build = changer([("cart/error.txt", "pen: at most 10\n")])
-        t = self.play([("approval-3", 2), ("approval-3", CHANGE_TEXT), ("findings", 3)], build=build)
-        self.assertEqual(self.asks(t)[-1], ("findings", ["Repair these findings", "Accept a finding", "Stop"]))
+        t = self.play([("approval-3", 2), ("approval-3", CHANGE_TEXT), ("findings", 2)], build=build)
+        # Review repaired the failed build check once by rule, with no question; that repair changed no file
+        self.assertIn("Temper · Review · repair 1 by rule: each finding can be repaired. Then Review reads the change "
+                      "again.", " ".join(self.shows(t)))
+        self.assertEqual([a for a, _ in self.asks(t)].count("findings"), 1)
+        self.assertEqual(self.asks(t)[-1], ("findings", ["Accept a finding", "Stop"]))
         question = self.questions[-1]
+        # the header names the last fix, repair 1, though that repair changed no file and change 1 broke the check
         self.assertTrue((" ".join(question.split()) + " ").startswith(
-            "The checks of Build failed after change 1: #1 [build check] tests/acceptance/ac02.sh the "
+            "The checks of Build failed after repair 1: #1 [build check] tests/acceptance/ac02.sh the "
             "acceptance test failed (sh tests/acceptance/ac02.sh, exit 1) "), question)
+        self.assertIn("Repair 1 changed no file: the build agent could not repair #1.", question)
         self.assertTrue(all(len(line) <= 74 for line in question.splitlines()), question)
         self.assertNotIn("Tried:", question)
         self.assertEqual(len(build.prompts), 2)  # one more start by rule, with the failing output

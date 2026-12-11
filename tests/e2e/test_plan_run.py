@@ -423,7 +423,7 @@ class Plan(object):
         self.config("check.commands:\n  test: echo 'FAIL: one'; exit 1\n")
         t = play(self.path, FIXTURES, TO_PLAN + [("baseline", 1), ("approval-2", 2)], request=REQUEST)
         asks = [e for e in t if e[0] == "ask"]
-        self.assertEqual(asks[1:], [("ask", "baseline", ["Go on", "Give a command", "Stop"]),
+        self.assertEqual(asks[1:], [("ask", "baseline", ["Go on", "Stop"]),
                                     ("ask", "approval-2", [NEW, CURRENT, "Share it", "More"])])
         summary = self.summary(t)
         self.assertEqual(t[t.index(asks[1]) - 1], ("show", summary))  # printed alone, before the question
@@ -432,13 +432,12 @@ class Plan(object):
 
     def test_give_a_command(self):
         self.config("check.commands:\n  test: echo 'FAIL: one'; exit 1\n")
-        t = play(self.path, FIXTURES, TO_PLAN + [("baseline", 2), ("baseline", "exit 4"), ("baseline", 2),
-                                                 ("baseline", "true"), ("approval-2", 2)], request=REQUEST)
+        t = play(self.path, FIXTURES, TO_PLAN + [("baseline", "exit 4"), ("baseline", "true"), ("approval-2", 2)],
+                 request=REQUEST)
         asks = [e for e in t if e[0] == "ask"]
-        self.assertEqual([a[2] for a in asks[1:6]], [["Go on", "Give a command", "Stop"], None,
-                                                     ["Go on", "Give a command", "Stop"], None,
+        self.assertEqual([a[2] for a in asks[1:4]], [["Go on", "Stop"], ["Go on", "Stop"],
                                                      [NEW, CURRENT, "Share it", "More"]])
-        note = t[t.index(asks[5]) - 1][1]
+        note = t[t.index(asks[3]) - 1][1]
         self.assertIn("Temper · Baseline · your project's tests passed before any change (true, 0 s)", note)
         self.assertIn("add these lines to .claude/temper.config.yaml:\ncheck.commands:\n  test: true", note)
         with open(os.path.join(self.path, ".temper", "baseline.json"), encoding="utf-8") as f:

@@ -66,8 +66,11 @@ change. A hook denies each other write. This approval "lifts the hold".
 - **Check.** The CLI runs each command of `check.commands`: `test`, `coverage`, `lint`, `security`. A command
   passes when it exits 0. Coverage passes when it is not below the baseline. Two more rows: each file that the
   run made is in a commit, and no test of the project was deleted, lost a test, skips more tests or has fewer
-  assertions (a task with `Removes:` can delete one). git and a count decide these rows, with no model. A command that is not set is not measured: the summary and `report.md` say that it did not run,
-  and give the line to add to `.claude/temper.config.yaml`.
+  assertions (a task with `Removes:` can delete one). git and a count decide these rows, with no model. A command that is not set and that the build files show (for example spotless, JaCoCo, npm audit) runs at the
+  baseline: when it passes there, Check runs it; when it fails there, the summaries of Intent and Plan say so,
+  so that you can repair the cause or set another command before Check. Any other command that is not set is
+  not measured: the summary and `report.md` say that it did not run, and give the line to add to
+  `.claude/temper.config.yaml`.
 - **Finish.** The CLI writes `report.md`: each criterion, each check, each finding, each repair, each answer
   of yours, the commits, the times, and the loops: each start of an agent again after a failed check, each
   repair and each move back to an earlier stage. Finish makes no commit: the documents of the run stay in `.temper/`, which git
@@ -105,7 +108,7 @@ counts as "Change", and text that starts with "Share it" shares the document.
 | Id | When | The options |
 |---|---|---|
 | `intent-question` | The intent has open questions | One tab for each question, with two or three ready answers |
-| `baseline` | The baseline is red, or there is no test command | Go on / Give a command / Stop |
+| `baseline` | The baseline is red, or there is no test command | Go on / Stop, or type the test command |
 | `approval-1` | The intent passed its checks | Approve the intent / Approve: no plan (lite) / Share it / More: Change, Grill me, Teach me, Stop |
 | `branch` | Lite, after approval 1 | Approve: new branch / Approve: current branch |
 | `approval-2` | The plan passed its checks | Approve: new branch / Approve: current branch / Share it / More: Change the plan, Grill me, Teach me, Stop. When the review of the plan did not run, More is: Change the plan, Review the plan, Grill me or Teach me, Stop |
@@ -123,11 +126,14 @@ counts as "Change", and text that starts with "Share it" shares the document.
 ## When something goes wrong
 
 - **A failed step** (a test, a group check, a commit) gets one repair by the build agent, with the failing
-  output. A second failure asks `build-failed`.
+  output. A second failure asks `build-failed`. A test that passes at `task red`, before the code, asks
+  `build-failed` at once: a repair cannot help. `task green` with no red run says so at once, in the same start.
 - **The file rule.** A builder changes only the files of its group. A file of a different group is put back,
   and the task runs one more time. A file that is in no group asks `file-no-group`.
-- **A finding that blocks** (a level of `review.block-on`) asks `findings` first. A repair is one start of the
-  build agent, then one commit `fix(<slug>): <the first finding>`. Then the checks of Build, Review and Check
+- **The findings of Review.** When each open finding can be repaired and none is on a path of
+  `autonomy.park-on-touch`, the first repair starts with no question, also for a `medium` or `low` finding:
+  a finding repaired now is not a comment on the merge request later. Else, and for each finding that stays
+  open after a repair, Review asks `findings`. A repair is one start of the build agent, then one commit `fix(<slug>): <the first finding>`. Then the checks of Build, Review and Check
   run again. When a repair puts a file back as it was before an earlier repair, the repairs go back and forth:
   Temper stops the repairs of that finding and asks you.
 - **Stop** saves the run. `/temper:temper` with no text continues at the same question.

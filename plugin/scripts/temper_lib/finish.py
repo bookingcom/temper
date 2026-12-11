@@ -292,11 +292,7 @@ def report_step(root, state):
 
 # Approval 3
 
-def _ask(qid, question, options=None):
-    if options is None:
-        return {"id": qid, "header": "Temper", "question": question, "free_text": True}
-    return {"id": qid, "header": "Temper", "question": question,
-            "options": [{"label": l, "description": d} for l, d in options], "free_text": False}
+_ask = terminal.ask
 
 
 def red_suite(state):

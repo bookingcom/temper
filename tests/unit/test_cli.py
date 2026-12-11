@@ -610,7 +610,8 @@ class PlanRun(unittest.TestCase):
         self.assertIn(" Baseline  no test command was found in your project", summary)
         ask = out["ask"]
         self.assertEqual(ask["id"], "baseline")
-        self.assertEqual(ask["question"], "No test command was found in your project.")
+        self.assertEqual(ask["question"], "No test command was found in your project.\nOr type the test command of your "
+                                          "project (for example: mvn -q test): it is kept for this run.")
         with open(self.p.file(".temper/specs/hello/plan.md"), encoding="utf-8") as f:
             self.assertIn("## Overview\n", f.read())
         self.assertEqual(ask["options"][0], {"label": "Go on", "description": "Each check that needs a test run "

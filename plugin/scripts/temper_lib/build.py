@@ -67,12 +67,7 @@ def _command(*args):
 
 
 def _task(state, ident):
-    for t in state["tasks"]:
-        if t["id"] == ident:
-            return t
-    t = {"id": ident, "status": "open", "mark": None, "how": None}
-    state["tasks"].append(t)
-    return t
+    return next(t for t in state["tasks"] if t["id"] == ident)  # begin and approve_changed make each one
 
 
 def _new_task(t):
@@ -101,6 +96,11 @@ def begin(root, state, lines):
 
 
 def start_step(root, state):
+    baseline_again(root, state)
+    state["step"] = "acceptance-agent"
+
+
+def baseline_again(root, state):
     """The baseline again, in the foreground, when the branch starts from a different commit."""
     record, head, command = baseline.load(root), repo.head_commit(root), state.get("test_command")
     if record is not None and record.get("commit") != head and command:
@@ -108,7 +108,6 @@ def start_step(root, state):
                                   % (state["branch"], command))
         baseline.again(root, command, head)
         state["baseline_again"] = True
-    state["step"] = "acceptance-agent"
 
 
 # The agents
@@ -473,8 +472,7 @@ def current_ask(root, state):
     options += [(CHANGE, "Type what must change. The plan agent changes the plan; the commits of finished "
                          "groups stay."),
                 ("Stop", "Save the run and stop. Nothing is removed.")]
-    return {"id": step, "header": "Temper", "question": "\n".join(lines),
-            "options": [{"label": l, "description": d} for l, d in options], "free_text": False}
+    return terminal.ask(step, "\n".join(lines), options)
 
 
 def choose(root, state, label):
@@ -597,8 +595,6 @@ def cmd_task(root, state, phase, ident):
         raise store.Stop("No task %s runs now." % ident, 2)
     if state["step"] == "lite-agent" and phase != "green":  # the red run of T1 is recorded already
         from temper_lib import lite
-        if phase == "guard":
-            raise store.Stop("T1 of lite is not a guard task: run %s." % _command("task", "green", "T1"), 2)
         print(lite.red_text(state))
         return 0
     if state["step"] in ("fix-agent", "lite-agent"):  # the bug run: T1 with the test command of rca.md
@@ -855,9 +851,6 @@ def group_end(root, state):
         state["file_question"]["stray"] = True
         return
     done = [x for x in state["groups"] if x["id"] == g["id"]]
-    if not done:
-        done = [{"id": g["id"]}]
-        state["groups"].append(done[0])
     again = bool(done[0].get("commit"))
     if not paths and again:  # a changed plan with no new work for this group: its commit stays
         done[0]["status"], state["step"] = "done", "group-start"

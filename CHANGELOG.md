@@ -59,6 +59,15 @@ Lessons of a second real run, a passive measure of use, and a review of the plan
 - A test that passes at `task red` before the code asks the person at once, with "Accept the task as done"
   first. Before, a repair by rule started the agent again with "Repair the code", which could not help.
 - The options of `build-failed` keep one order. Before, the same failure moved "Change the plan" first.
+- Check measures more with no config line. Each lint, security or coverage command that the build files show
+  and that the config does not set runs at the baseline; Check runs it when it passed there. When it failed
+  there, the summaries of Intent and Plan say so, so you can repair the cause or set another command before
+  Check. Before, a real run measured no lint while its poms had spotless.
+- Review starts its first repair with no question when each open finding can be repaired (and none is on a
+  path of `autonomy.park-on-touch`), also for `medium` and `low` findings: fewer comments on the merge request.
+- The question `baseline` takes the test command as typed text. The option "Give a command" and its second
+  step are gone.
+- One form for each question (`terminal.ask`) in the place of three copies.
 - The repair note of an agent that ran `task stop` gives its reason first, and says to stop again when it is
   still true.
 - A task with no `task red` run gets a repair note that asks for the red run (keep the test, undo the code for a

@@ -5,7 +5,7 @@ file. The repair note says what to do for the kind of failure. Each route gives 
 step."""
 import re
 
-from temper_lib import baseline, repo
+from temper_lib import baseline, repo, terminal
 
 NO_RED = re.compile(r"has no task red run$")
 CHANGED = "an acceptance test changed"
@@ -88,5 +88,4 @@ def ask(f, first, options, change_label="Change the plan"):
     if any(line.startswith(CHANGED) for line in f["reason"].splitlines()):
         lines.append("To change an acceptance test, choose %s and name the test in the Files of a task: you "
                      "approve the change with the plan." % change_label)
-    return {"id": "build-failed", "header": "Temper", "question": "\n".join([first] + ["  " + l for l in lines]),
-            "options": [{"label": l, "description": d} for l, d in options], "free_text": False}
+    return terminal.ask("build-failed", "\n".join([first] + ["  " + line for line in lines]), options)

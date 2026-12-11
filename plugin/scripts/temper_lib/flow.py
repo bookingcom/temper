@@ -10,8 +10,8 @@ import re
 import tempfile
 import time
 
-from temper_lib import (acceptance, baseline, build, catalog, check, config, finish, fix, gates, install, intent,
-                        lite, packs, plan, planreview, repo, review, store, terminal)
+from temper_lib import (acceptance, baseline, build, catalog, check, config, detect, finish, fix, gates, install,
+                        intent, lite, packs, plan, planreview, repo, review, store, terminal)
 
 APPROVAL_IDS = ("approval-1", "approval-2", "approval-3")
 STOP = {"label": "Stop", "description": "Save the run and stop. Nothing is removed."}
@@ -68,7 +68,8 @@ def begin(root, request, route="full"):
     if repo.only_url(request):  # the slug comes from the title of the document, after approval 1
         state["slug_from_title"] = True
         store.save_state(root, state)
-    baseline.start(root, facts["test_command"], commands.get("coverage"), facts["base"])
+    found = dict((n, c) for n, (c, _) in detect.suggest(root).items() if not commands.get(n))
+    baseline.start(root, facts["test_command"], commands.get("coverage"), facts["base"], found)
     return state
 
 
@@ -457,11 +458,7 @@ def _share_files(root, state):
 
 # The questions
 
-def _ask(qid, question, options=None):
-    if options is None:
-        return {"id": qid, "header": "Temper", "question": question, "free_text": True}
-    return {"id": qid, "header": "Temper", "question": question,
-            "options": [{"label": l, "description": d} for l, d in options], "free_text": False}
+_ask = terminal.ask
 
 
 def _review_offered(state):
@@ -563,14 +560,11 @@ def current_ask(root, state):
     if step == "baseline-question":
         record = baseline.load(root)
         none = baseline.counts_as_none(record)
-        return _ask("baseline", baseline.red_text(record), [
+        return _ask("baseline", baseline.red_text(record) + "\nOr type the test command of your project (for "
+                    "example: mvn -q test): it is kept for this run.", [
             ("Go on", "Each check that needs a test run is not measured, never passed." if none
              else "These failing lines are not a fault of this run."),
-            ("Give a command", "Type the test command. It is kept for this run, and Temper shows the config "
-                               "line to add later."),
             (STOP["label"], STOP["description"])])
-    if step == "baseline-command":
-        return _ask("baseline", "Type the test command of your project, for example: mvn -q test")
     if step == "approval-2-learn":
         return _ask("approval-2", "Grill me or Teach me, for %s of %s?" % (word, slug), [
             ("Grill me", "Hard questions about %s, one at a time. Then the approval comes again." % word),
@@ -1003,8 +997,6 @@ def answer(root, state, qid, numbers=None, text=None):
         _stamp_answer(state, qid, "typed text: " + text.strip().splitlines()[0])
         if state["step"] == "share-where":
             state["step"], state["share_where"] = "share", text.strip()
-        elif state["step"] == "baseline-command":
-            _baseline_command(root, state, text.strip())
         elif state["step"] == "build-change":
             build.replan(state, text)
         elif state["step"] in review.QUESTIONS:
@@ -1015,6 +1007,11 @@ def answer(root, state, qid, numbers=None, text=None):
         if text is not None:
             number = _choose_by_text(ask, text) or review.by_text(ask, text)
             where = _share_text(ask, text) if number is None else None
+            if number is None and state["step"] == "baseline-question" and text.strip():
+                _stamp_answer(state, qid, "typed text: " + text.strip().splitlines()[0])
+                _baseline_command(root, state, text.strip())
+                store.save_state(root, state)
+                return
             if where or (number is None and state["step"] == "share-question" and text.strip()):
                 _stamp_answer(state, qid, "typed text: " + text.strip().splitlines()[0])
                 state["step"], state["share_where"] = "share", where or text.strip()
@@ -1190,10 +1187,7 @@ def _choose(root, state, label, frozen):
             build.approve_changed(root, state, path)
     elif step == "baseline-question":
         state["summary_pending"] = False
-        if label == "Go on":
-            state["baseline_answer"], state["step"] = "go on", _lifts(state)
-        else:
-            state["step"] = "baseline-command"
+        state["baseline_answer"], state["step"] = "go on", _lifts(state)  # Go on; Stop does not come here
     elif step == "share-question":
         state["step"] = "share-where" if label == "Publish it" else "share"
     elif step == "approval-2-more" and label == planreview.ASK:  # the person asks for the review of the plan
