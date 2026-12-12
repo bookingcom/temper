@@ -12,7 +12,7 @@ test, records it, and decides each check and each next step. No project file cha
 
 ## Watch
 
-### How Temper works (95 s)
+### How Temper works (99 s)
 
 Each stage and each approval, explained with narration.
 

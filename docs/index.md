@@ -17,7 +17,7 @@ intent, the plan and the result.
 
 ## Watch
 
-**How Temper works** (95 s): each stage and each approval, explained with narration.
+**How Temper works** (99 s): each stage and each approval, explained with narration.
 
 <video controls preload="none" width="100%" poster="assets/temper-explainer.jpg">
   <source src="assets/temper-explainer.mp4" type="video/mp4">
