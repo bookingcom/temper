@@ -7,7 +7,7 @@ from temper_lib import baseline, build, config, flow, install, repo, store, word
 
 USAGE = ("Usage: temper.py start [--lite | --fix] --stdin | next | agent-done <name> | answer <id> <n> [<n> ...] | "
          "answer <id> --stdin\nFor agents: temper.py task red|green|guard <id> | task need <id> <path> | "
-         "task stop <id> | acceptance record")
+         "task stop <id> | acceptance record | check intent")
 
 
 def _utf8():
@@ -18,15 +18,11 @@ def _utf8():
             pass
 
 
-def _print_json(obj):
-    print(json.dumps(obj, ensure_ascii=False, indent=2))
-
-
 def _emit(root, action):
     """Print an action of the loop, and keep the question that waits for the hook."""
     store.keep_ask(root, action)
     store.keep_show(root, action)
-    _print_json(action)
+    print(json.dumps(action, ensure_ascii=False, indent=2))
 
 
 def cmd_start(args):
@@ -162,6 +158,15 @@ def cmd_acceptance(args):
     return 0
 
 
+def cmd_check(args):
+    """For the intent agent: the checks of intent.md, with no write."""
+    if args != ["intent"]:
+        raise store.Stop(USAGE, 2)
+    root = repo.find_root()
+    print(flow.intent_self_check(root, _active(root)))
+    return 0
+
+
 def cmd_baseline(args):
     """The separate process of the baseline. The main conversation never runs it."""
     baseline.run_here(repo.find_root())
@@ -169,7 +174,8 @@ def cmd_baseline(args):
 
 
 COMMANDS = {"_baseline": cmd_baseline, "start": cmd_start, "next": cmd_next, "agent-done": cmd_agent_done,
-            "answer": cmd_answer, "task": cmd_task, "acceptance": cmd_acceptance}
+            "answer": cmd_answer, "task": cmd_task, "acceptance": cmd_acceptance,
+            "check": cmd_check}
 
 
 def main(argv):

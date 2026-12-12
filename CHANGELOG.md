@@ -2,6 +2,114 @@
 
 ## Unreleased
 
+## 0.1.1 (2026-12-10)
+
+Lessons of a second real run, a passive measure of use, and a review of the plan before you approve it.
+
+- The review of the plan: before your approval of the plan, the review agent reads `plan.md` against the
+  intent. A finding that blocks gives the plan agent one more start, then a second review. The Review row of
+  the Plan summary shows each finding of the last review, "no finding", or why the review did not run; you
+  decide at the approval. When the review agent fails two times, `agent-failed` also offers Go on with no
+  review.
+- The new config key `plan.review` (`auto`, `always`, `never`; default `auto`) limits the cost of the review of
+  the plan. With `auto`, the review runs by itself for a large plan only: 3 tasks or more, 2 groups or more, a task
+  of more than 12 files, or a file of `autonomy.park-on-touch`. A changed plan is not reviewed again by itself. When the review did not
+  run, More > Review the plan at approval 2 starts it; in that menu, Grill me and Teach me are one option.
+- The plan agent gives a task at most 12 files, except for a change of a name and its callers. The Plan summary
+  marks a task with more files as large, and shows it also after the first four tasks of its group.
+- `report.md` says why the review of the plan did not run, and marks a review that you started from More. The facts
+  of the run add `plan-review-start` (auto, asked, small, never, failed, changed or none), `plan-findings` (by
+  level, over each review of the plan) and `large-tasks`.
+- Each commit of Temper ends with two trailers: `Made-with: Temper <version>` and `Temper-Run: <run id>`. The
+  run id is random and holds nothing of the request.
+- `merge-request.md` ends with the line "Made with Temper <version>" and an HTML comment with the facts of the
+  run: counts and times only, with no name, no text of the person and no code.
+- A run that you abandon leaves one line in `.temper/runs.jsonl`: its stage and how it ended (a Stop at a named
+  question, an agent that failed, a failed Check, or left). The next run that finishes counts them in its
+  facts, one time.
+- A commit that takes each changed path (lite, the bug run, a repair, a change) leaves out a file that was
+  changed before the run and that the run did not touch.
+- A commit after an agent ran `git rm` no longer fails.
+- A `task red` that stops on a compile or import error (Maven, Gradle, Kotlin, TypeScript, Python, Go) is not a
+  red: the agent writes the signature of the code first, so that the test fails on its assertion.
+- At the end of each group, each acceptance test that a later group needs, and that built at its red run, comes
+  back for one run of its command. When it no longer builds, the group fails there, with the compile lines: its
+  repair keeps the name that the test calls. Before, a group could change such a name unseen, and the break
+  showed only in the last group, where no agent may change the acceptance test or the finished group.
+- An acceptance test can change only when a task of the approved plan names it, and each of its changed helper
+  files, in its Files. The group end records its new form, and the report, the text of the merge request and
+  the facts (`acceptance-changes`) list it. Before, the plan checks allowed such a task and the group end then
+  failed on "an acceptance test changed", which no repair could fix.
+- A changed acceptance test gets a repair note that says to undo the change, or to stop with the reason. Its
+  `build-failed` question names the exit: Change the plan, with the test in the Files of a task.
+- One rule says what a red run is (`ledger.not_red`): `task red`, the evidence of a task, the acceptance tests
+  and lite use it. Before, `task red` called a compile error "fails, as it must" and the evidence of the task
+  then refused the same run.
+- One failure path for the three routes (`failure.py`): full, lite and the bug run share the repair by rule, the
+  repair note and the `build-failed` question. Each route gives only its own options. Before, each route had its
+  own copy, and the fixes of a real run reached only the full route.
+- One function for each check that two places ran: park-on-touch, the checks of intent.md and the checks of the
+  acceptance tests.
+- The build agent reads one list of what the CLI checks, also the checks that no prompt stated (a hidden
+  acceptance test still builds, coverage, skips and asserts), and runs tests through the `task` commands: the
+  shell of an agent can differ from the shell of Temper. The other prompts say each rule one time, shorter.
+- The facts add `choices`: how often the person chose each option, by question, with no typed text or path.
+- `task green` refuses a task with no red run at once, with the steps to make the red run. Before, the missing
+  red run cost one repair round.
+- A test that passes at `task red` before the code asks the person at once, with "Accept the task as done"
+  first. Before, a repair by rule started the agent again with "Repair the code", which could not help.
+- The options of `build-failed` keep one order. Before, the same failure moved "Change the plan" first.
+- Check measures more with no config line. Each lint, security or coverage command that the build files show
+  and that the config does not set runs at the baseline; Check runs it when it passed there. When it failed
+  there, the summaries of Intent and Plan say so, so you can repair the cause or set another command before
+  Check. Before, a real run measured no lint while its poms had spotless.
+- Review starts its first repair with no question when each open finding can be repaired (and none is on a
+  path of `autonomy.park-on-touch`), also for `medium` and `low` findings: fewer comments on the merge request.
+  A failed command of Check follows the same rule: one rule for each stage. While a repair waits, the Next line
+  of the summary names it.
+- The facts give the loops of each agent (`loops=plan:1,build:2`), not only a total, so a team sees which stage
+  loses time.
+- A request that is only a URL takes its name from the title of the intent when the intent first has one, not at
+  approval 1: the summary, the questions and approval 1 of a real run named it "run".
+- A long title of a finding of the review of the plan is cut at a word and ends with an ellipsis, as each title of a finding is: a real run read
+  "AC-06 is marked complete while the wire is", the opposite of the finding.
+- When no red run of a task is a red, the last red run gives the reason. A real test-only task first failed to
+  build, then its test passed at each red run; Temper said "it did not build", so it offered no Accept.
+- The output in a failure leaves out the stack frames of Maven, Gradle and the JDK; a frame of a test stays.
+- A task whose files are all test files is a guard by itself. A real plan had a task that wrote a test only, over
+  the code of earlier tasks, with no guard line: its test could never fail first, and each repair asked again.
+- A failed run adds the failed tests of the Maven reports that its output names. A real run with mvn -q showed
+  only javadoc warnings, and the repair agent changed the javadoc of a file outside the plan.
+- The question `baseline` takes the test command as typed text. The option "Give a command" and its second
+  step are gone.
+- One form for each question (`terminal.ask`) in the place of three copies.
+- The repair note of an agent that ran `task stop` gives its reason first, and says to stop again when it is
+  still true.
+- A task with no `task red` run gets a repair note that asks for the red run (keep the test, undo the code for a
+  moment, run `task red`, restore the code), not "Repair the code". The note has no output of the test run, and
+  the output in each note leaves out the banners of code generators and the JVM warnings about `sun.misc.Unsafe`.
+- When the coverage command is the test command (for example `mvn verify` with JaCoCo), the baseline and Check run
+  it one time, not two times, and read the coverage from that run.
+- In lite, a request that is only a URL gives a commit title from the title of the intent, not the URL.
+- A test command that exits 0 with each test skipped (for example Testcontainers with no Docker) is never a pass,
+  a red or "already true". Temper reads each summary line of Maven, pytest, Jest and Vitest, and says that no test
+  ran only when each one says so.
+- Temper does not offer lite when the intent adds a decision record or has more than 8 criteria, even when the
+  intent agent wrote `simple`. The summary of Intent says why.
+- The intent agent runs `temper.py check intent` before it ends: the checks of the CLI, with no write. In a real
+  run, 3 of 5 starts of the intent agent only repaired the form. `acceptance record` also prints the checks of
+  `agent-done acceptance`, so the acceptance agent repairs them before it ends.
+- When an answer or the scope leaves a criterion of the ticket unmet, the intent agent writes it in Not in scope
+  and names the ticket that owns it only after it read that ticket.
+- A new run starts with no check and no acceptance test of the last run. Before, `report.md` listed the checks of
+  an earlier run, and a failed check of that run could block a commit.
+- When a repair fixes the finding of a criterion, `report.md` and `merge-request.md` say "implemented, and the
+  test proves it, after repair N", not the verdict of the first review.
+- The READMEs, the page, `docs/flow.md`, `docs/getting-started.md`, the flow diagram and the two videos show the
+  review of the plan, the limits of lite, skipped tests and the marks of Temper.
+- Intent: a code name in backticks in the section Decision records (for example `isOpen()`) no longer fails the
+  check "each section exists". Only a text in backticks that ends with `.md` is the path of a record.
+
 ## 0.1.0 (2026-12-09)
 
 The first release of Temper, a plugin for Claude Code. Agents write the intent, the plan, the tests and the

@@ -200,12 +200,30 @@ def problems(text):
 
 
 def named_records(text):
-    """The paths in backticks of the section Decision records, in order, one time."""
+    """The paths in backticks of the section Decision records, in order, one time. A record is a Markdown file, so
+    only a text in backticks that ends with .md is a path: a code name such as `isOpen()` is not (a real run,
+    2026-12-10)."""
     out = []
     for line in section(text, "Decision records") or []:
-        for path in re.findall(r"`([^`]+)`", line):
+        for path in re.findall(r"`([^`]+\.md)`", line):
             if path not in out and not NEW_RECORD.match(line.strip()):
                 out.append(path)
+    return out
+
+
+LITE_CRITERIA = 8  # more criteria than this is too much work for one build agent with no plan
+
+
+def lite_blockers(text):
+    """Why Temper does not offer lite for a simple intent: a new decision record is a new rule that needs a design,
+    and many criteria are too much for one agent with no plan (a real run, 2026-12-10: 11 criteria and a new
+    record in lite gave 6 findings in the first review)."""
+    out = []
+    if new_records(text):
+        out.append("the intent adds a decision record")
+    count = len([c for c in criteria(text) if c[0]])
+    if count > LITE_CRITERIA:
+        out.append("it has %d criteria, more than %d" % (count, LITE_CRITERIA))
     return out
 
 

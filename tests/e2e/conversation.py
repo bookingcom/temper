@@ -166,6 +166,23 @@ def review_fixture(path, prompt):
     write(path, file_in_prompt(prompt), json.dumps(clean_review(prompt)))
 
 
+def plan_review_path(prompt):
+    match = re.search(r"^Write only the file (\S+), in this form", prompt, re.M)
+    return match.group(1) if match else None
+
+
+def plan_review_fixture(path, prompt, findings=()):
+    """A plan-review.json with no finding (or the given findings)."""
+    target = plan_review_path(prompt)
+    os.makedirs(os.path.dirname(target), exist_ok=True)
+    with open(target, "w", encoding="utf-8") as f:
+        f.write(json.dumps({"findings": list(findings)}))
+
+
+def is_plan_review(obj):
+    return obj["action"] == "agent" and obj["agent"]["name"] == "review" and "route: plan" in obj["agent"]["prompt"]
+
+
 DEFAULT_FIXTURES = {"plan": plan_fixture, "acceptance": acceptance_fixture, "build": build_fixture,
                     "review": review_fixture}
 
@@ -203,13 +220,22 @@ def play(path, fixtures, answers, request=None, limit=60, until=None, questions=
             return transcript
         if action == "show":
             transcript.append(("printed",))
-        if action == "agent":
+        if is_plan_review(obj) and "plan-review" not in fixtures:  # a clean review of the plan, not in the transcript
+            if transcript[-1:] == [("show", obj["show"])]:
+                transcript.pop()
+            plan_review_fixture(path, obj["agent"]["prompt"])
+            done = cli(path, "agent-done", "review")
+            if done.returncode != 0:
+                raise Unexpected("agent-done review of the plan failed: %s" % done.stdout)
+        elif action == "agent":
             name = obj["agent"]["name"]
+            if is_plan_review(obj):
+                name = "plan-review"
             transcript.append(("agent", name))
             if name == until:
                 return transcript
             (fixtures.get(name) or DEFAULT_FIXTURES[name])(path, obj["agent"]["prompt"])
-            done = cli(path, "agent-done", name)
+            done = cli(path, "agent-done", "review" if name == "plan-review" else name)
             transcript.append(("agent-done", name, done.returncode))
         elif action == "ask":
             if transcript[-1:] == [("printed",)]:  # the summary came alone just before its question

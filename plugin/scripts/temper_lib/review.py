@@ -10,7 +10,7 @@ import os
 import re
 import textwrap
 
-from temper_lib import build, config, gates, intent, ledger, repo, store, terminal
+from temper_lib import acceptance, build, config, gates, intent, ledger, plan, repo, store, terminal
 
 LEVELS = ("critical", "high", "medium", "low")
 ROW_READ = "Review read each changed file"
@@ -162,21 +162,12 @@ def form_rows(data, changed, criteria_ids, earlier, root=None):
 
 # The findings in the state
 
-def short_title(text):
-    """The title of a finding, cut at a word to TITLE characters, with no end stop; None with no text."""
-    text = " ".join((text or "").split()).rstrip(" .")
-    if len(text) > TITLE:
-        cut = text[:TITLE]
-        text = (cut.rsplit(" ", 1)[0] if " " in cut else cut).rstrip(" ,;:.")
-    return text or None
-
-
 def _add(state, level, file, line, claim, source="review", title=None):
     number = max([f["number"] for f in state["findings"]] or [0]) + 1
     state["findings"].append({"number": number, "level": level, "file": file, "line": line, "claim": claim,
                               "status": "open", "reason": None, "source": source})
-    if short_title(title):
-        state["findings"][-1]["title"] = short_title(title)
+    if terminal.short(title, TITLE):
+        state["findings"][-1]["title"] = terminal.short(title, TITLE)
     return number
 
 
@@ -242,6 +233,17 @@ def merge(state, data, later, by_hand=()):
                     " ".join(c["item"].split()), " ".join(c["reason"].split())))
     for f in data["findings"]:
         _add(state, f["level"], f["file"] or None, f.get("line"), f["claim"].strip(), title=f.get("title"))
+
+
+def criterion_repair(state, ident):
+    """The repair that fixed the finding of a criterion of the first review ("repair 2", "change 1"), or None. A
+    later review gives no criteria: the repaired finding is the newer verdict."""
+    for f in state["findings"]:
+        if f["status"] == "repaired" and f["source"] == "review" and f["claim"].endswith(
+                ("(%s: implemented: no)" % ident, "(%s: the test proves it: no)" % ident)):
+            by = f.get("repaired_by")
+            return by if isinstance(by, str) else "repair %s" % by if by is not None else "a repair"
+    return None
 
 
 def blocking(state, levels):
@@ -329,12 +331,9 @@ def scope_lines(state):
             if f.get("out_of_scope") and f["status"] == "open"]
 
 
-def row_open(levels):
-    return "%s (%s)" % (ROW_OPEN, ", ".join(levels) if levels else "no level blocks")
-
-
 def block_row(state, levels):
-    return ("fail" if [f for f in blocking(state, levels) if f["source"] != "check"] else "pass", row_open(levels))
+    return ("fail" if [f for f in blocking(state, levels) if f["source"] != "check"] else "pass",
+            "%s (%s)" % (ROW_OPEN, ", ".join(levels) if levels else "no level blocks"))
 
 
 def id_list(ids):
@@ -568,7 +567,7 @@ def _rewrite_done(root, state):
     """Each file of Write the test again changed, and no other path. Then its new digest, and the commit."""
     files = state["review_repairs"][-1]["rewrite"]
     entries = [e for e in state.get("acceptance", []) if e["path"] in files]
-    reasons = ["%s did not change" % e["path"] for e in entries if acceptance_unchanged(root, e)]
+    reasons = ["%s did not change" % e["path"] for e in entries if acceptance.unchanged(root, e)]
     others = sorted(p for p in repo.dirty(root) if p not in files and p not in (state.get("rewrite_tree") or {}))
     if others:
         reasons.append("only the acceptance tests may change; these changed too: %s" % ", ".join(others))
@@ -578,11 +577,6 @@ def _rewrite_done(root, state):
         e["digest"] = store.digest(os.path.join(root, e["path"]))
     state.update({"step": "repair-after", "attempts": 0})
     return [], "Temper: the CLI commits the acceptance test and runs the checks again."
-
-
-def acceptance_unchanged(root, entry):
-    from temper_lib import acceptance  # the acceptance module reads build
-    return acceptance.unchanged(root, entry)
 
 
 def run_checks(root, state):
@@ -609,11 +603,31 @@ def run_checks(root, state):
     state["files_read"] = len(data["files_read"])
     state["attempts"], state["agent_note"] = 0, None
     gates.record(root, "review", rows + [block_row(state, levels)])
+    if first_repair(root, state, review_summary):
+        return []
     if blocking(state, levels) or below(state, levels):
         state["show_next"], state["step"] = [review_summary(root, state)], "findings"
     else:
         state["step"] = "review-done"
     return []
+
+
+def repair_next(state):  # the Next line of a summary while a repair waits to start
+    if state.get("step") == "review-repair-agent":
+        return "Repair %d, then Review reads the change again" % state["review_repairs"][-1]["n"]
+
+
+def first_repair(root, state, summary):
+    """One rule for Review and Check: the first repair of a stage starts with no question when each open finding
+    can be repaired and none is on a path of autonomy.park-on-touch. Returns True when it started."""
+    stage = state["stage"]  # a finding of Check waits for Check to run again, so Review leaves it
+    shown = [f for f in state["findings"] if f["status"] == "open" and (f["source"] == "check") == (stage == "check")]
+    if not shown or any(r["stage"] == stage for r in state["review_repairs"]) or repairable(state, shown) != shown \
+            or plan.protected(root, [f["file"] for f in shown if f.get("file")]):
+        return False
+    choose(root, state, REPAIR)
+    state["show_next"] = [summary(root, state), "Temper · %s · repair by rule: each finding can be repaired." % stage.title()]
+    return True
 
 
 # A repair
@@ -632,14 +646,12 @@ def repair_message(slug, n, findings):
              else "%d finding%s" % (len(findings), "" if len(findings) == 1 else "s"))
     if len(head) + len(claim) + len(more) > 72:  # the title first: the body lists each finding
         more = ""
-    if len(head) + len(claim) > 72:
-        cut = claim[:72 - len(head)]
-        claim = (cut.rsplit(" ", 1)[0] if " " in cut else cut).rstrip(" ,;:.") + "\u2026"
+    claim = terminal.short(claim, 72 - len(head))
     claim += more
     lines = ["The findings of the review that this commit repairs:"]
     for f in findings:
         place = _place(f)
-        words = f.get("title") or short_title(f["claim"])
+        words = f.get("title") or terminal.short(f["claim"], TITLE)
         text = "- #%d [%s] %s%s" % (f["number"], _tag(f), (place + ": ") if place else "", " ".join(words.split()))
         lines += textwrap.wrap(text, 72, subsequent_indent="  ", break_long_words=False, break_on_hyphens=False)
     return (head + claim).rstrip(": ") + "\n\n" + "\n".join(lines)
@@ -669,8 +681,8 @@ def repair_after(root, state):
     """Commit the repair (or the change of approval 3) with each changed path, then the acceptance tests and the
     test command of the run, with one more start of the build agent by rule when they fail; then Review."""
     kind, last = last_fix(state)
-    paths = sorted(repo.dirty(root))
-    last["protected"] = sorted(set(last.get("protected") or []) | set(build._protected(root, paths)))
+    paths = repo.run_changes(root, state.get("start_dirty"))
+    last["protected"] = sorted(set(last.get("protected") or []) | set(plan.protected(root, paths)))
     if kind == "repair" and state.get("stopped"):
         last["stopped"], state["stopped"] = state["stopped"], None
     if kind == "repair" and not paths and not last.get("commit"):  # nothing changed: no Review again
@@ -698,7 +710,7 @@ def repair_after(root, state):
         last.setdefault("from", repo.head_commit(root))
         message = repair_message(repo.scope(state), last["n"], [_find(state, k) for k in last["for"]]) \
             if kind == "repair" else "fix(%s): change %d" % (repo.scope(state), last["n"])
-        sha, output = repo.commit(root, paths, message) if first else repo.amend(root, paths)
+        sha, output = repo.commit(root, paths, repo.signed(message, state)) if first else repo.amend(root, paths)
         if sha is None:
             words = ([line.strip() for line in output.splitlines() if line.strip()] or ["no output"])[-1]
             problems.append((None, "the commit of %s %d failed: %s" % (kind, last["n"], words)))
@@ -726,8 +738,8 @@ def repair_after(root, state):
     if problems and not last.get("retried"):  # one more start of the build agent by rule, with no question
         last["retried"] = True
         state["agent_note"] = "\n".join(
-            ["The CLI ran the tests after your work, and they failed. Repair this. Do not change an acceptance "
-             "test, and do not make a test weaker:"] + ["- " + claim for _, claim in problems] + notes)
+            ["The CLI committed your work and ran the tests, and a step failed. Repair this. Do not change an "
+             "acceptance test, and do not make a test weaker:"] + ["- " + claim for _, claim in problems] + notes)
         step = "change-agent" if kind == "change" else "rewrite-agent" if last.get("rewrite") else "review-repair-agent"
         state.update({"step": step, "agent_started": False, "show_next": []})
         return
@@ -832,11 +844,7 @@ def _findings_ask(root, state):
 
 
 def _ask(qid, question, options=None):
-    question = terminal.question_text(question)
-    if options is None:
-        return {"id": qid, "header": "Temper", "question": question, "free_text": True}
-    return {"id": qid, "header": "Temper", "question": question,
-            "options": [{"label": l, "description": d} for l, d in options], "free_text": False}
+    return terminal.ask(qid, terminal.question_text(question), options)
 
 
 def _pick_label(f):
@@ -974,6 +982,8 @@ def review_summary(root, state):
     by_hand = state.get("by_hand") or {}
     for c in state.get("review_criteria", []):
         word = words[(c["implemented"], c["test_proves_it"])]
+        if not (c["implemented"] and c["test_proves_it"]) and criterion_repair(state, c["id"]):
+            word = "implemented, and the test proves it, after a repair"
         if c["id"] in by_hand and c["implemented"]:
             word = "implemented; by hand, so no test proves it"
         if not [g for g in groups if g[0] == word]:
@@ -1001,8 +1011,8 @@ def review_summary(root, state):
                                              .replace("criterions", "criteria"),
                                              _plural(len(state["findings"]), "finding"))
     checks = [(r["result"], r["check"]) for r in gates.rows(root) if r["stage"] == "review"]
-    next_text = "Your answer about the findings" if blocking(state, levels) or below(state, levels) else \
-        "Check: the CLI runs your commands, no model"
+    next_text = repair_next(state) or ("Your answer about the findings" if blocking(state, levels) or below(
+        state, levels) else "Check: the CLI runs your commands, no model")
     number, total = terminal.stage_number(state, "review")
     return terminal.summary("Review", number, total, "review", _model("review"), _seconds(state), made, checks,
                             details, next_text)

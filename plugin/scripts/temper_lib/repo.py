@@ -3,13 +3,9 @@ import os
 import re
 import subprocess
 
-from temper_lib.store import Stop, digest
+from temper_lib.store import Stop, digest, run_id, version
 
 OLD_TEMPER = ("build-state.json", "groups.json", "evidence/", ".lock", "pending-stage.json", "view.json")
-
-
-def python_ok(version):
-    return tuple(version[:2]) >= (3, 9)
 
 
 def git(root, *args):
@@ -170,9 +166,30 @@ def changed_since(root, before):
     return sorted(out)
 
 
+def run_changes(root, before):
+    """The changed paths of the work tree (repo.dirty) less each path that is as it was at the start of the run
+    (before: repo.dirty at the start). A file that the person changed before the run is not a change of the run."""
+    return sorted(p for p, d in dirty(root).items() if before is None or p not in before or before[p] != d)
+
+
+def _add(root, paths):
+    """git add -A of these paths. A path that is not on disk and not in the index (a delete that `git rm` staged
+    already) is left out: git add refuses it, and git commit -- <path> records the delete."""
+    known = set(git(root, "ls-files", "-z", "--", *paths).stdout.split("\0")) if paths else set()
+    left = [p for p in paths if p in known or os.path.lexists(os.path.join(root, p))]
+    if not left:  # git add -A with no path adds each change of the work tree
+        return subprocess.CompletedProcess([], 0, "", "")
+    return git(root, "add", "-A", "--", *left)
+
+
+def signed(message, state):
+    """The message with the two trailers of Temper: the version, and the random id of the run."""
+    return "%s\n\nMade-with: Temper %s\nTemper-Run: %s" % (message.rstrip(), version(), run_id(state))
+
+
 def commit(root, paths, message):
     """Commit only these paths, with the hooks of the person. Returns (the short commit or None, the output)."""
-    added = git(root, "add", "-A", "--", *paths)
+    added = _add(root, paths)
     if added.returncode != 0:
         return None, (added.stderr or added.stdout).strip()
     env = dict(os.environ, TEMPER_COMMIT="1")
@@ -189,7 +206,7 @@ def commit(root, paths, message):
 def amend(root, paths):
     """Add these paths to the last commit, with its message: the second attempt of one repair is one commit.
     Returns (the short commit or None, the output); ("", "") when the commit is gone because it became empty."""
-    added = git(root, "add", "-A", "--", *paths)
+    added = _add(root, paths)
     if added.returncode != 0:
         return None, (added.stderr or added.stdout).strip()
     if git(root, "diff", "--cached", "--quiet", "HEAD^").returncode == 0:  # the second attempt undid the first

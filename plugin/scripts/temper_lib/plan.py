@@ -2,6 +2,7 @@
 import re
 import textwrap
 
+from temper_lib import testguard
 from temper_lib.intent import section, without_section
 
 ROW_TASKS = "each task has files and a test command"
@@ -21,6 +22,8 @@ TASK = re.compile(r"^####\s+(T\d+)\s*[:.]?\s*(.*)$")
 CRITERION = re.compile(r"^###\s+(AC-\d+)\b(.*)$")
 SCENARIO = re.compile(r"^-\s+(S\d+)\s*[:.]?\s*(.*)$")
 FIELD = re.compile(r"^\s*-\s+(Files|Check|Test|Then|Guard|Removes)\s*:\s*(.*)$", re.I)
+
+LARGE_TASK_FILES = 12  # a task with more files is large: the summary marks it, and plan.review auto runs
 
 
 def _command(text):
@@ -70,6 +73,9 @@ def parse(text):
             task["guard"] = value.strip() or None
         elif name == "removes" and task is not None:
             task["removes"] = _paths(value)
+    for t in (t for g in groups for t in g["tasks"]):  # no code of a task of test files only can make its test pass
+        if not t["guard"] and not t["removes"] and t["files"] and all(testguard.is_test(p) for p in t["files"]):
+            t["guard"] = "it changes only test files, so it writes no code"
     current = scenario = None
     for line in section(text or "", "Scenarios") or []:
         match = CRITERION.match(line)
@@ -235,19 +241,26 @@ def _wrap(text, width, first, rest):
                          break_on_hyphens=False) or [first.rstrip()]
 
 
+def large(task):
+    """True for a task with more files than one build start does well; the summary of Plan always shows it."""
+    return len(task["files"]) > LARGE_TASK_FILES
+
+
 def flow(found, width=60, most=4):
     """The groups in sequence with arrows; below each, its tasks (title and number of files), its check command
-    and the criteria that it completes."""
+    and the criteria that it completes. A large task shows also after the first `most` tasks."""
     done, lines = completes(found), []
     groups = found["groups"]
     for n, g in enumerate(groups):
         bar = "   " if n == len(groups) - 1 else "\u2502  "
         lines += _wrap("%s %s" % (g["id"], g["title"]), width, "", "   ")
-        for t in g["tasks"][:most]:
-            lines += _wrap("%s %s (%s%s)" % (t["id"], t["title"], _plural(len(t["files"]), "file"),
-                                             ", guard" if t.get("guard") else ""), width, bar, bar + "   ")
-        if len(g["tasks"]) > most:
-            lines.append(bar + "and %s" % _plural(len(g["tasks"]) - most, "more task"))
+        shown = [t for i, t in enumerate(g["tasks"]) if i < most or large(t)]
+        for t in shown:
+            lines += _wrap("%s %s (%s%s%s)" % (t["id"], t["title"], _plural(len(t["files"]), "file"),
+                                               ", guard" if t.get("guard") else "",
+                                               ", large" if large(t) else ""), width, bar, bar + "   ")
+        if len(g["tasks"]) > len(shown):
+            lines.append(bar + "and %s" % _plural(len(g["tasks"]) - len(shown), "more task"))
         if g["check"]:
             lines += _wrap("check: %s" % g["check"], width, bar, bar + "   ")
         if done[g["id"]]:
@@ -273,7 +286,7 @@ def design(text, most=2):
             items.append(line[2:].strip())
             takes = items[-1].endswith(":")
         elif takes and line.strip().startswith("- "):
-            items[-1] += ("" if items[-1].endswith(":") else ";") + " " + line.strip()[2:]
+            items[-1] += ("" if items[-1].endswith((":", ".", ";")) else ";") + " " + line.strip()[2:]
     items = [i.rstrip(":") for i in items]
     if not items:
         items = [line.strip() for line in section(text or "", "Design") or [] if line.strip()][:1]
@@ -326,9 +339,10 @@ def matches(path, patterns):
     return any(_glob(p).match(path) for p in patterns)
 
 
-def parked(found, patterns):
-    """The files of the plan that match a path of autonomy.park-on-touch."""
-    return [f for f in files(found) if matches(f, patterns)]
+def protected(root, paths):
+    """The one rule of autonomy.park-on-touch: the paths that match one of its patterns."""
+    from temper_lib import config
+    return [p for p in paths if matches(p, config.load(root)["autonomy.park-on-touch"])]
 
 
 def set_status(text, status):

@@ -2,6 +2,8 @@
 
 `start` writes .temper/baseline.json and starts a separate process (`temper.py _baseline`), then returns at
 once. That process runs the test command, then the coverage command when one is set, and writes the result.
+Then it runs each command that the build files show and the config does not set (found): Check runs a found
+command only when it passed here, so an old fault is never a fault of the run.
 """
 import json
 import os
@@ -17,6 +19,7 @@ MARKERS = ("FAIL", "ERROR", "not ok", "✗", "✕")
 MAX_LINES = 200
 START_GRACE = 30
 WAIT_LIMIT = 9 * 60
+FOUND_LIMIT = 5 * 60
 
 
 def path(root):
@@ -101,8 +104,6 @@ def judge(root):
     return lambda code, output: {"same_as_baseline": True} if same_failure(record, code, output) else {}
 
 
-SAME_TEXT = ("It fails the same way as the baseline (the same failing lines), so it is not a red: the project "
-             "may not build here. Repair the cause, then run it again.")
 
 
 def coverage_number(text):
@@ -182,12 +183,14 @@ def _blank(command, coverage, commit, status):
             "exit": None, "seconds": None, "failing_lines": [], "coverage": None, "started": time.time()}
 
 
-def start(root, command, coverage, commit):
-    """Write the record and start the separate process. With no test command the status is `none`."""
+def start(root, command, coverage, commit, found=None):
+    """Write the record and start the separate process. With no test command the status is `none`.
+    found: {name: command} that the build files show and that the config does not set."""
     if not command:
         _save(root, _blank(None, coverage, commit, "none"))
         return
-    _save(root, _blank(command, coverage, commit, "running"))
+    _save(root, dict(_blank(command, coverage, commit, "running"),
+                     found=dict((n, {"command": c}) for n, c in (found or {}).items())))
     cli = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "temper.py")
     child = subprocess.Popen([sys.executable, "-I", cli, "_baseline"], cwd=root, start_new_session=True,
                              stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -200,16 +203,40 @@ def run_here(root):
         record = json.load(f)
     record["pid"] = os.getpid()
     _save(root, record)
+    start_test = time.time()
     result, output = ledger.run(root, "baseline", "test", record["command"])
     record.update({"exit": result["exit"], "seconds": result["seconds"],
                    "failing_lines": lines_of_failure(result["exit"], output),
                    "status": "passed" if result["exit"] == 0 else "failed"})
-    if record.get("coverage_command"):
+    if same_command(record):  # one run gives the two: the coverage is in the output or the report of the test run
+        record["coverage"] = coverage_of(root, output, start_test)
+    elif record.get("coverage_command"):
         since = time.time()
         _, cov_output = ledger.run(root, "baseline", "coverage", record["coverage_command"])
         record["coverage"] = coverage_of(root, cov_output, since)
     record["pid"] = None
     _save(root, record)
+    for name in sorted(record.get("found") or {}):  # after the result of the tests: they never wait for these
+        since = time.time()
+        result, output = ledger.run(root, "baseline", name, record["found"][name]["command"], limit=FOUND_LIMIT)
+        record = load(root)
+        if not record or name not in (record.get("found") or {}):
+            return
+        record["found"][name]["exit"] = result["exit"]
+        if name == "coverage" and result["exit"] == 0 and record.get("coverage") is None:
+            record["coverage"] = coverage_of(root, output, since)
+        _save(root, record)
+
+
+def found(root):
+    """{name: command}: each found command that passed on the code before any change. Check runs these."""
+    return dict((n, f["command"]) for n, f in ((load(root) or {}).get("found") or {}).items() if f.get("exit") == 0)
+
+
+def found_failed(record):
+    """[(name, command, exit)]: each found command that failed or did not end on the code before any change."""
+    return [(n, f["command"], f["exit"]) for n, f in sorted(((record or {}).get("found") or {}).items())
+            if "exit" in f and f["exit"] != 0]
 
 
 def wait(root, limit=WAIT_LIMIT, poll=0.2):
@@ -229,10 +256,17 @@ def wait(root, limit=WAIT_LIMIT, poll=0.2):
         time.sleep(poll)
 
 
-def run_now(root, command, limit=WAIT_LIMIT):
+def same_command(record):
+    """True when the coverage command is the test command: Temper runs it one time, not two."""
+    return bool(record.get("coverage_command")) and record.get("coverage_command") == record.get("command")
+
+
+def run_now(root, command, limit=WAIT_LIMIT, output_box=None):
     """The baseline again, in the foreground, with a command that the person typed."""
     record = load(root) or _blank(None, None, None, "none")
     result, output = ledger.run(root, "baseline", "test", command, limit)
+    if output_box is not None:
+        output_box.append(output)
     record.update({"pid": None, "command": command, "exit": result["exit"], "seconds": result["seconds"],
                    "failing_lines": lines_of_failure(result["exit"], output),
                    "status": "died" if result["exit"] is None else "passed" if result["exit"] == 0 else "failed"})
@@ -241,11 +275,13 @@ def run_now(root, command, limit=WAIT_LIMIT):
 
 
 def again(root, command, commit, limit=WAIT_LIMIT):
-    """The baseline again, in the foreground, on the commit where the branch starts. It only replaces
-    the record."""
-    record = run_now(root, command, limit)
+    """The baseline again, in the foreground, on the commit where the branch starts. It only replaces the record."""
+    start_test, box = time.time(), []
+    record = run_now(root, command, limit, box)
     record["commit"] = commit
-    if record.get("coverage_command") and record["status"] != "died":
+    if same_command(record) and record["status"] != "died":
+        record["coverage"] = coverage_of(root, box[0], start_test)
+    elif record.get("coverage_command") and record["status"] != "died":
         since = time.time()
         _, output = ledger.run(root, "baseline", "coverage", record["coverage_command"], limit)
         record["coverage"] = coverage_of(root, output, since)
@@ -282,4 +318,10 @@ def line(record):
                 % (command, record["exit"], len(record["failing_lines"])))
     if record.get("coverage") is not None:
         text += ", coverage %g%%" % record["coverage"]
+    good = ["%s (%s)" % (n, f["command"]) for n, f in sorted((record.get("found") or {}).items()) if f.get("exit") == 0]
+    text += "; found in the build files and passed, so Check runs them: %s" % ", ".join(good) if good else ""
+    for name, command, code in found_failed(record):
+        text += ("; %s (%s, found in the build files) %s before any change, so Check does not run it: repair the "
+                 "cause, or set check.commands.%s in .claude/temper.config.yaml before Check" % (
+                     name, command, "failed (exit %s)" % code if code is not None else "did not end", name))
     return text

@@ -62,10 +62,14 @@ class Check(object):
         self.assertEqual([(r["id"], r["command"], r["exit"]) for r in self.ledger() if r["kind"] == "check"],
                          [("test", command, 0)])
 
-    def test_failed_command_asks_first(self):
+    def test_failed_command_asks_after_the_first_repair(self):
+        """The first repair of a failed command starts by rule; when it changes no file, the question comes."""
         self.config("check.commands:\n  lint: %s\n" % LINT)
-        t = self.play([("findings", 2), ("findings", "the lint rule is new")])
-        self.assertEqual([(e[1], e[2]) for e in t if e[0] == "ask"][2], ("findings", OPTIONS))
+        t = self.play([("findings", 1), ("findings", "the lint rule is new")])
+        self.assertEqual([(e[1], e[2]) for e in t if e[0] == "ask"][2], ("findings", OPTIONS[1:]))
+        auto = [e[1] for e in t if e[0] == "show" and "Temper · Check · repair by rule: each finding can be repaired."
+                in e[1]]
+        self.assertIn(" Next      Repair 1, then Review reads the change again\n", auto[0])
         self.assertIn("Check found 1 command that failed:\n  %s" % FAILED, self.questions[2])
         self.assertNotIn("━━", self.questions[2])  # the box came alone before it
         ask = [e for e in t if e[0] == "ask"][2]
@@ -82,12 +86,12 @@ class Check(object):
     def test_a_red_suite_is_named_at_approval_3(self):
         """The person accepted a failed test command: approval 3 and Finish name the red suite."""
         self.config("check.commands:\n  test: test ! -f cart/limit.txt\n")
-        t = self.play([("findings", 2), ("findings", "the old suite is wrong")])
+        t = self.play([("findings", 1), ("findings", "the old suite is wrong")])
         line = "The tests of your project fail on this branch (test ! -f cart/limit.txt, exit 1): accepted by you."
         approval = [q for q in self.questions if q.startswith("Approve the result of ")][0]
         self.assertTrue(approval.endswith("\n" + line), approval)
         finish = [e[1] for e in t if e[0] == "show" and "━━ Temper · Finish · done ━━" in e[1]][-1]
-        self.assertIn("           Review  0 findings, 0 repairs", finish)  # the finding of Check is not one of Review
+        self.assertIn("           Review  0 findings, 1 repair", finish)  # the finding of Check is not one of Review
         self.assertIn(" Tests     fail on this branch (test ! -f cart/limit.txt, exit 1):\n"
                       "           accepted by you\n", finish)
 
@@ -101,7 +105,7 @@ class Check(object):
     def test_repair_of_a_failed_command(self):
         self.config("check.commands:\n  lint: %s\n" % LINT)
         review = reviewer()
-        t = self.play([("findings", 1)], build=builder(repairs=[[("cart/lint.txt", "ok\n")]]), review=review)
+        t = self.play([], build=builder(repairs=[[("cart/lint.txt", "ok\n")]]), review=review)  # no question
         self.assertEqual(len(review.prompts), 2)
         self.assertIn("This is the review after repair 1.", review.prompts[1])
         self.assertIn("#1 [check] the command lint failed (test -f cart/lint.txt, exit 1): repaired in repair 1 ",

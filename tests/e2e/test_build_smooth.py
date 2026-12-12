@@ -122,6 +122,15 @@ class BuildSmooth(object):
         self.assertRegex(prompt, r'task need T1 <path>   \(the reason on standard input\)\. Then stop\.')
         self.assertRegex(prompt, r'task stop T1   \(the reason on standard input\)\.')
 
+    def test_task_green_with_no_red_run_refuses_at_once(self):
+        """A real run lost a repair round on a task with no red run: task green now says so in the same start."""
+        build = builder({"T1": [["green", "red"] + WORK["T1"] + ["green"]]})
+        t = play(self.path, fixtures(build), TO_BUILD, request=REQUEST)
+        self.assertEqual(t[-1], ("done",))
+        self.assertTrue(build.outputs[0].startswith("Temper: task green T1: the task has no red run"), build.outputs)
+        self.assertIn("git stash push", build.outputs[0])
+        self.assertEqual(self.units(build), ["T1", "T2", "T3"])
+
     # task stop: the reason in the question, and no repair by rule when no file changed
 
     def test_stop_with_no_change_asks_at_once(self):
@@ -141,7 +150,7 @@ class BuildSmooth(object):
 
     # The same failure after a repair
 
-    def test_the_same_failure_puts_change_the_plan_first(self):
+    def test_the_same_failure_says_so(self):
         bad = ["red", ("cart/limit.txt", "11\n"), "green"]
         build = builder({"T1": [bad, [("cart/limit.txt", "12\n")]]})
         with self.assertRaises(Unexpected):
@@ -149,7 +158,7 @@ class BuildSmooth(object):
         ask = self.question("build-failed")
         self.assertTrue(ask["question"].startswith("Task T1 (group G1) failed again after one repair, with the "
                                                    "same failure as before the last repair:\n"), ask["question"])
-        self.assertEqual([o["label"] for o in ask["options"]], ["Change the plan", "Repair again", "Stop"])
+        self.assertEqual([o["label"] for o in ask["options"]], ["Repair again", "Change the plan", "Stop"])
 
     def test_the_same_failure_with_other_times(self):
         timed = PLAN.replace("- Test: `grep -q 10 cart/limit.txt`\n- Does: the limit is 10.",
@@ -162,7 +171,7 @@ class BuildSmooth(object):
         ask = self.question("build-failed")
         self.assertIn("with the same failure as before the last repair", ask["question"])
         self.assertIn("FAIL the limit, in", ask["question"])
-        self.assertEqual([o["label"] for o in ask["options"]], ["Change the plan", "Repair again", "Stop"])
+        self.assertEqual([o["label"] for o in ask["options"]], ["Repair again", "Change the plan", "Stop"])
 
     # A guard task
 
@@ -217,10 +226,10 @@ class BuildSmooth(object):
         answers = [("approval-1", 1), ("baseline", 1), ("approval-2", 2)]
         with self.assertRaises(Unexpected):
             play(self.path, fixtures(build, NO_BUILD), answers, request=REQUEST)
-        self.assertIn("It fails the same way as the baseline (the same failing lines), so it is not a red",
+        self.assertIn("It is not a red: it failed the same way as the baseline, so the project may not build here",
                       build.outputs[0])
         text = self.question("build-failed")["question"]
-        self.assertIn("the test of T1 failed at task red the same way as the baseline, so it is not a red: the "
+        self.assertIn("the test of T1 is not a red at task red: it failed the same way as the baseline, so the "
                       "project may not build here", text)
         with open(os.path.join(self.path, ".temper", "ledger.jsonl"), encoding="utf-8") as f:
             reds = [r for r in map(json.loads, f) if r["kind"] == "task-red"]

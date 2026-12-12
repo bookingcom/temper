@@ -10,7 +10,7 @@ import re
 import shutil
 import textwrap
 
-from temper_lib import acceptance, baseline, filerule, gates, intent, ledger, plan, repo, store, terminal
+from temper_lib import acceptance, baseline, failure, filerule, gates, intent, ledger, plan, repo, store, terminal
 
 ROW_RED_GREEN = "each task has a red run then a green run"
 ROW_GROUP_CHECK = "the check command of the group passes"
@@ -67,12 +67,7 @@ def _command(*args):
 
 
 def _task(state, ident):
-    for t in state["tasks"]:
-        if t["id"] == ident:
-            return t
-    t = {"id": ident, "status": "open", "mark": None, "how": None}
-    state["tasks"].append(t)
-    return t
+    return next(t for t in state["tasks"] if t["id"] == ident)  # begin and approve_changed make each one
 
 
 def _new_task(t):
@@ -101,6 +96,11 @@ def begin(root, state, lines):
 
 
 def start_step(root, state):
+    baseline_again(root, state)
+    state["step"] = "acceptance-agent"
+
+
+def baseline_again(root, state):
     """The baseline again, in the foreground, when the branch starts from a different commit."""
     record, head, command = baseline.load(root), repo.head_commit(root), state.get("test_command")
     if record is not None and record.get("commit") != head and command:
@@ -108,7 +108,6 @@ def start_step(root, state):
                                   % (state["branch"], command))
         baseline.again(root, command, head)
         state["baseline_again"] = True
-    state["step"] = "acceptance-agent"
 
 
 # The agents
@@ -242,10 +241,7 @@ def agent_done(root, state, name):
     if name == "acceptance":
         tests, reasons = acceptance.read_manifest(root)
         if not reasons:
-            needed = [(i, v) for i, v, _ in _intent(root, state)[1] if i and v]
-            reasons = acceptance.problems(root, tests, state.get("acceptance", []), needed,
-                                          state["acceptance_before"])
-            reasons += acceptance.names_removed(root, tests, _removed(root, state))
+            reasons = acceptance_problems(root, state, tests, state.get("acceptance", []))
         if reasons:
             return reasons, None
         paths = [t["path"] for t in tests]
@@ -270,12 +266,7 @@ def _next_agent(state, step):
 # The file rule and the evidence of a task
 
 def _valid_red(records, ident):
-    return any(r["id"] == ident and r["kind"] == "task-red" and _failed(r) for r in records)
-
-
-def _failed(record):
-    """A run that failed, and not the same way as the baseline."""
-    return record["exit"] not in (0, None) and not record.get("same_as_baseline")
+    return any(r["id"] == ident and r["kind"] == "task-red" and ledger.not_red(r) is None for r in records)
 
 
 def task_start(root, state):
@@ -303,12 +294,6 @@ def task_start(root, state):
 def _task_done(state, t, how):
     t["status"], t["how"], state["failure"] = "done", how, None
     store.stamp(state, "%s-done" % t["id"])
-
-
-def _protected(root, paths):
-    from temper_lib import config
-    patterns = config.load(root)["autonomy.park-on-touch"]
-    return [p for p in paths if plan.matches(p, patterns)]
 
 
 def unit_after(root, state):
@@ -364,7 +349,7 @@ def unit_after(root, state):
         reason = "%s removes %s, and %s still there: delete %s, as the plan says" % (
             unit, ", ".join(left), "it is" if len(left) == 1 else "they are", "it" if len(left) == 1 else "them")
     if reason:
-        fail(root, state, "\n".join([reason] + _tail(output)))
+        fail(root, state, "\n".join([reason] + ([] if failure.NO_RED.search(reason) else _tail(output))))
         return
     _task_done(state, t, "guard" if guard else "red-green")
     _advance(state, found)
@@ -383,37 +368,20 @@ def _advance(state, found):
 
 # A failed step
 
-def _form(text):
-    """The first line of a reason and its failing lines, with the digits removed: the times and counts of a run
-    do not make it a new failure. With no failing line, each line."""
-    lines = (text or "").splitlines()
-    failing = baseline.failing_lines("\n".join(lines[1:]))
-    return [baseline.compare_form(line) for line in lines[:1] + (failing if failing else lines[1:])]
-
-
 def fail(root, state, reason):
     """One repair by rule, then the question build-failed. On a path of autonomy.park-on-touch: the question
     at the first failure."""
     unit = state["unit"]
-    f = state.get("failure") or {}
-    if f.get("unit") != unit:
-        f = {"unit": unit, "repairs": 0}
     _, found = _plan(root, state)
     files = _group_of(found, state["group"])["files"] if unit.startswith("G") else _task(state, unit)["files"]
-    same = f["repairs"] > 0 and _form(f.get("reason")) == _form(reason)
-    stopped = state.get("stopped")
-    idle = repo.dirty(root) == (state.get("attempt_tree") or {})
     planned = [x for x in plan.tasks(found) if x["id"] == unit]
     left = _left(root, planned[0]) if planned else []  # a removed file still there: the task is not done
     before = state.get("attempt_tree") or {}
-    leftover = sorted(p for p in files if p in before) if not unit.startswith("G") else []
-    f.update({"reason": reason, "red_passed": "passed at task red" in reason.splitlines()[0] and not left,
-              "protected": _protected(root, files), "same": same, "stopped": stopped,
-              "leftover": leftover if "passed at task red" in reason.splitlines()[0] else []})
-    state["failure"], state["stopped"] = f, None
-    if f["leftover"]:  # the work of an earlier attempt made the red pass: a repair cannot help
-        state["step"] = "build-failed"
-    elif f["repairs"] == 0 and not f["protected"] and not (stopped and idle):
+    passed = "passed at task red" in reason.splitlines()[0] and not left
+    by_rule = failure.record(root, state, unit, reason, red_passed=passed, protected=plan.protected(root, files),
+                             leftover=sorted(p for p in files if p in before) if passed else [])
+    f = state["failure"]
+    if by_rule and not f["protected"] and not passed:  # a test that passed before the code: a repair cannot help
         _repair(root, state, "by rule")
     else:
         state["step"] = "build-failed"
@@ -421,13 +389,7 @@ def fail(root, state, reason):
 
 def _repair(root, state, why):
     f, gid = state["failure"], state["group"]
-    f["repairs"] += 1
-    first = f["reason"].splitlines()[0]
-    state.setdefault("repairs", []).append({"unit": f["unit"], "group": gid, "why": why, "reason": first})
-    state["show_next"].append("Temper · Build · %s · %s failed: %s · %s" % (
-        gid, f["unit"], first, "one repair by rule" if why == "by rule" else "repair %d (your answer)" % f["repairs"]))
-    state["agent_note"] = ("Your last attempt failed: %s\nRepair the code. Do not make a test weaker, and do not "
-                           "change an acceptance test." % f["reason"])
+    failure.repair(state, why, "Build · %s" % gid, gid)
     state["named"] = []
     if f["unit"].startswith("G"):
         filerule.snapshot(root)
@@ -451,29 +413,15 @@ def _who(state):
 def _failed_ask(state):
     f = state["failure"]
     who = _who(state) if not f["unit"].startswith("G") else "The end of group %s" % f["unit"]
-    if f["protected"] and f["repairs"] == 0:
-        head = "%s failed. It changes a path of autonomy.park-on-touch (%s), so there is no repair by rule:" % (
-            who, ", ".join(f["protected"]))
-    elif f.get("leftover") and f["repairs"] == 0:
-        head = ("%s failed. Its files had changes from an earlier attempt before it started (%s), so its test passed "
-                "before the code, and there is no repair by rule:" % (who, ", ".join(f["leftover"])))
-    elif f["repairs"] == 0:
-        head = "%s failed. The agent stopped and changed no file, so there is no repair by rule:" % who
-    else:
-        head = "%s failed again after %s%s:" % (
-            who, "one repair" if f["repairs"] == 1 else "%d repairs" % f["repairs"],
-            ", with the same failure as before the last repair" if f.get("same") else "")
-    repair = ("Repair again", "One more start of the build agent with the failing output.")
+    why = ("It changes a path of autonomy.park-on-touch (%s)" % ", ".join(f["protected"]) if f["protected"] else
+           "Its test passed before the code%s" % (" (its files had changes of an earlier attempt: %s)" % ", ".join(
+               f["leftover"]) if f.get("leftover") else "") if f["red_passed"] else None)
+    head = failure.head(f, who, why)
     change = (CHANGE, "Type what must change. The plan agent changes the plan; the commits of finished groups "
                       "stay.")
     options = [("Accept the task as done", "An earlier task built it. The report lists it.")] \
         if f["red_passed"] else []
-    options += [change, repair] if f.get("same") else [repair, change]
-    options.append(("Stop", "Save the run and stop. Nothing is removed."))
-    agent = ["The agent: %s" % line for line in (f.get("stopped") or "").splitlines() if line.strip()]
-    return {"id": "build-failed", "header": "Temper",
-            "question": "\n".join([head] + ["  " + line for line in f["reason"].splitlines() + agent]),
-            "options": [{"label": l, "description": d} for l, d in options], "free_text": False}
+    return failure.ask(f, head, options + [failure.REPAIR, change, failure.STOP], CHANGE)
 
 
 def current_ask(root, state):
@@ -514,7 +462,7 @@ def current_ask(root, state):
                  "Keep the change. The file goes into the commit of %s." % gid)
     tests = set(e["path"] for e in state.get("acceptance", []))
     no_allow = [p + " is an acceptance test" for p in paths if p in tests] + \
-        [p + " is a path of autonomy.park-on-touch" for p in _protected(root, paths)]
+        [p + " is a path of autonomy.park-on-touch" for p in plan.protected(root, paths)]
     options = [] if no_allow else [allow]
     if no_allow:
         lines.append("Allow is not offered: %s." % "; ".join(no_allow))
@@ -524,8 +472,7 @@ def current_ask(root, state):
     options += [(CHANGE, "Type what must change. The plan agent changes the plan; the commits of finished "
                          "groups stay."),
                 ("Stop", "Save the run and stop. Nothing is removed.")]
-    return {"id": step, "header": "Temper", "question": "\n".join(lines),
-            "options": [{"label": l, "description": d} for l, d in options], "free_text": False}
+    return terminal.ask(step, "\n".join(lines), options)
 
 
 def choose(root, state, label):
@@ -614,6 +561,13 @@ def approve_changed(root, state, path):
 
 # The evidence of the agents
 
+def acceptance_problems(root, state, tests, entries):
+    """The one list of the checks of agent-done acceptance: for acceptance record and for agent-done."""
+    needed = [(i, v) for i, v, _ in _intent(root, state)[1] if i and v]
+    return acceptance.problems(root, tests, entries, needed, state["acceptance_before"]) \
+        + acceptance.names_removed(root, tests, _removed(root, state))
+
+
 def cmd_record(root, state):
     if state["step"] != "acceptance-agent":
         raise store.Stop("No acceptance agent is running now.", 2)
@@ -624,11 +578,14 @@ def cmd_record(root, state):
     state = store.load_state(root)  # the runs took time: keep each change of the state since then
     state["acceptance"] = entries
     store.save_state(root, state)
+    form = acceptance_problems(root, state, tests, entries)
+    lines += (["The checks of agent-done acceptance fail now. Repair each one, then run this command again:"]
+              + ["- " + r for r in form]) if form else ["The checks of agent-done acceptance pass."]
     red = sum(1 for e in entries if e["result"] == acceptance.RED)
-    same = sum(1 for e in entries if e["result"] == acceptance.SAME)
+    same = sum(1 for e in entries if e["result"] in (acceptance.SAME, acceptance.NO_TEST))
     return "\n".join(["Temper recorded %s: %d red, %d already true%s." % (
         _plural(len(entries), "acceptance test"), red, len(entries) - red - same,
-        ", %d that fail%s the same way as the baseline (not a red)" % (same, "s" if same == 1 else "")
+        ", %d that fail%s the same way as the baseline or ran no test (not a red)" % (same, "s" if same == 1 else "")
         if same else "")] + lines)
 
 
@@ -638,8 +595,6 @@ def cmd_task(root, state, phase, ident):
         raise store.Stop("No task %s runs now." % ident, 2)
     if state["step"] == "lite-agent" and phase != "green":  # the red run of T1 is recorded already
         from temper_lib import lite
-        if phase == "guard":
-            raise store.Stop("T1 of lite is not a guard task: run %s." % _command("task", "green", "T1"), 2)
         print(lite.red_text(state))
         return 0
     if state["step"] in ("fix-agent", "lite-agent"):  # the bug run: T1 with the test command of rca.md
@@ -650,18 +605,25 @@ def cmd_task(root, state, phase, ident):
         raise store.Stop("%s is %s task: run %s." % (
             ident, "a guard" if t.get("guard") else "not a guard",
             _command("task", "guard", ident) if t.get("guard") else "task red, then task green"), 2)
+    mark = (t if state["step"] != "task-agent" else _task(state, ident)).get("mark") or 0
+    if phase == "green" and state["step"] != "lite-agent" and not _valid_red(ledger.records(root)[mark:], ident):
+        print("Temper: task green %s: the task has no red run, so there is no proof that the test failed before the "
+              "code. %s" % (ident, failure.NO_RED_STEPS))
+        return 1
     judge = baseline.judge(root) if phase == "red" else None
     record, output = ledger.run(root, "task-" + phase, ident, t["test"], judge=judge)
     code = record["exit"]
-    if phase == "red" and record.get("same_as_baseline"):
-        good, text = False, baseline.SAME_TEXT
+    kind = ledger.not_red(record) if phase == "red" else None
+    if kind in ("no-test", "same", "no-build"):
+        good, text = False, "It is not a red: %s. Repair the cause, then run task red again." % ledger.WHY_NOT_RED[kind]
     elif phase == "red" and code == 0 and state.get("lite_paths"):
         good, text = True, ("The test passes: the code of the lite route was there before the plan, so the task is "
                             "done before the plan. Do not run task green. Stop now.")
     elif phase == "red":
         good = code != 0
         text = ("The test fails, as it must before the code." if good else
-                "The test passes before the code: it must fail. Make the test check the new behavior.")
+                "The test passes before the code: it must fail. When it does not check the new behavior, change it so "
+                "that it does. When the behavior is already there, write no code and say so in your reply.")
     elif phase == "guard":
         good = code == 0
         text = ("The test passes on the code as it is, as a guard test must." if good else
@@ -693,10 +655,8 @@ def cmd_need(root, state, unit, path, why):
     After the agent, the person gets question A at once."""
     if not _unit_now(state, unit):
         raise store.Stop("No task or repair %s runs now." % unit, 2)
-    if state["step"] == "fix-agent":
-        raise store.Stop("The bug run has no groups: you can change the files that the fix needs.", 2)
-    if state["step"] == "lite-agent":
-        raise store.Stop("The lite route has no groups: you can change the files that the change needs.", 2)
+    if state["step"] in ("fix-agent", "lite-agent"):
+        raise store.Stop("This route has no groups: you can change the files that the change needs.", 2)
     _, found = _plan(root, state)
     rel = os.path.normpath(path.strip())
     if os.path.isabs(rel):
@@ -754,12 +714,12 @@ def task_evidence(records, ident, guard=False):
     greens = [n for n, r in enumerate(runs) if r["kind"] == "task-green"]
     if not reds:
         return "%s has no task red run" % ident
-    failed = [n for n in reds if _failed(runs[n])]
-    if not failed and any(runs[n].get("same_as_baseline") for n in reds):
-        return ("the test of %s failed at task red the same way as the baseline, so it is not a red: the project "
-                "may not build here" % ident)
+    failed = [n for n in reds if ledger.not_red(runs[n]) is None]
     if not failed:
-        return "the test of %s passed at task red, before the code" % ident
+        kind = ledger.not_red(runs[reds[-1]])  # the last red run: an early compile error hides no later pass
+        if kind == "passed":  # the failure handling reads this text: red_passed
+            return "the test of %s passed at task red, before the code" % ident
+        return "the test of %s is not a red at task red: %s" % (ident, ledger.WHY_NOT_RED[kind])
     reds = failed
     if not greens:
         return "%s has no task green run" % ident
@@ -768,6 +728,20 @@ def task_evidence(records, ident, guard=False):
     if runs[greens[-1]]["exit"] != 0:
         return "the test of %s failed at task green (exit %s)" % (ident, runs[greens[-1]]["exit"])
     return None
+
+
+def approved_changes(root, state, g):
+    """The changed acceptance tests: (paths that may not change, [(entry, files)] that the plan approved). A
+    change is approved when each changed file of the test is in the Files of a task of the group."""
+    named = set(f for t in g["tasks"] for f in t["files"])
+    changed, approved = [], []
+    for entry in state["acceptance"]:
+        files = acceptance.changed_files(root, entry)
+        if files and set(files) <= named:
+            approved.append((entry, files))
+        elif files:
+            changed.append(entry["path"])
+    return changed, approved
 
 
 def changed_tests(root, entries):
@@ -801,13 +775,38 @@ def group_start(root, state):
 
 NOISE = re.compile(r"^\s*(\[ERROR\]\s*)?(To see the full stack trace|Re-run Maven using|For more information about "
                    r"the errors|\[Help \d+\]|-> \[Help \d+\]|Please refer to|\* Try:|> Run with --(stacktrace|info|"
-                   r"debug|scan)|> Get more help at|Get more help at)|^\s*\[ERROR\]\s*$")
+                   r"debug|scan)|> Get more help at|Get more help at)|^\s*\[ERROR\]\s*$"
+                   # frames of the build tool, banners of code generators, and warnings of the JVM about its internals
+                   r"|^\s+at (org\.apache\.maven|org\.codehaus|org\.gradle|jdk\.internal|java\.lang\.reflect)\.|^\s*#{10,}\s*$|^\s*#.*#\s*$|^WARNING: (A terminally deprecated method|sun\.misc\.Unsafe::|"
+                   r"Please consider reporting this|sun\.misc\.Unsafe::\w+ will be removed)")
 
 
 def _tail(output, count=15):
-    """The last lines of a run, with no help text of the build tool (Maven, Gradle): only lines that say what
-    failed."""
+    """The last lines of a run, with no help text of the build tool (Maven, Gradle): only lines that say what failed."""
     return ["  " + line for line in [l for l in output.rstrip().splitlines() if not NOISE.search(l)][-count:]]
+
+
+def still_build(root, state, found, g):
+    """Each hidden acceptance test that built at its red run, and that a later group needs: back at its path for
+    one run of its command, then hidden again. A group that changed a name that it calls fails here, at the end of
+    that group, where its repair can keep the name. A test that is red on its assertion is right."""
+    problems = []
+    keep = set(acceptance.support_of([e for e in state["acceptance"] if e.get("where") == "project"]))
+    for entry in state["acceptance"]:
+        if entry.get("where") != "hidden" or not entry.get("built") or acceptance.due_group(entry, found) == g["id"]:
+            continue
+        acceptance.bring_back(root, entry)
+        try:
+            run, output = ledger.run(root, "acceptance-builds", entry["path"], entry["command"])
+        finally:
+            acceptance.hide(root, entry, keep)
+        if run.get("no_build"):
+            problems += ["the acceptance test %s (%s) built at its red run and does not build after %s: a name "
+                         "that it calls changed in this group. Keep that name (for example the old form next to "
+                         "the new one), or make the change in a way that the test still builds. The test stays as "
+                         "it is." % (entry["path"], terminal.id_list(entry["criteria"]), g["id"])] + \
+                ["  " + line for line in ledger.build_lines(output)]
+    return problems
 
 
 def group_end(root, state):
@@ -819,15 +818,17 @@ def group_end(root, state):
     if check["exit"] != 0:
         problems += ["the check command of %s failed (%s, exit %s)" % (g["id"], g["check"], check["exit"])] + \
             _tail(output)
-    changed = changed_tests(root, state["acceptance"])
+    changed, approved = approved_changes(root, state, g)
     if changed:
-        problems.append("an acceptance test changed: %s" % ", ".join(changed))
+        problems.append(failure.CHANGED + ": %s. Only a test that a task of %s names in its Files may "
+                        "change: the person approves that change with the plan." % (", ".join(changed), g["id"]))
     due = [e for e in state["acceptance"] if e["where"] == "project" and acceptance.due_group(e, found) == g["id"]]
     for entry in due:
         run, output = ledger.run(root, "acceptance", entry["path"], entry["command"])
         if run["exit"] != 0:
             problems += ["the acceptance test %s (%s) failed (%s, exit %s)" % (
                 entry["path"], terminal.id_list(entry["criteria"]), entry["command"], run["exit"])] + _tail(output)
+    problems += still_build(root, state, found, g)
     rows = [("pass", ROW_RED_GREEN), ("fail" if check["exit"] != 0 else "pass", ROW_GROUP_CHECK),
             ("fail" if changed or any(p.startswith("the acceptance test") for p in problems) else "pass",
              ROW_ACCEPTANCE), ("pass", ROW_FILES)]
@@ -835,6 +836,9 @@ def group_end(root, state):
     if problems:
         fail(root, state, "\n".join(problems))
         return
+    for entry, files in approved:
+        acceptance.record_digests(root, entry)
+        state.setdefault("acceptance_changes", []).append({"group": g["id"], "path": entry["path"], "files": files})
     mine = set(g["files"]) | set(a["path"] for a in state.get("allowed", []) if a["group"] == g["id"])
     support = [p for p in acceptance.support_of(due) if os.path.isfile(os.path.join(root, p))]
     paths = [p for p in repo.dirty(root) if p in mine] + [e["path"] for e in due] + \
@@ -845,9 +849,6 @@ def group_end(root, state):
         state["file_question"]["stray"] = True
         return
     done = [x for x in state["groups"] if x["id"] == g["id"]]
-    if not done:
-        done = [{"id": g["id"]}]
-        state["groups"].append(done[0])
     again = bool(done[0].get("commit"))
     if not paths and again:  # a changed plan with no new work for this group: its commit stays
         done[0]["status"], state["step"] = "done", "group-start"
@@ -856,7 +857,7 @@ def group_end(root, state):
         fail(root, state, "the group %s changed no file of the group" % g["id"])
         return
     message = "feat(%s): %s %s%s" % (repo.scope(state), g["id"], g["title"], " (changed)" if again else "")
-    sha, output = repo.commit(root, paths, message)
+    sha, output = repo.commit(root, paths, repo.signed(message, state))
     if sha is not None:
         store.record_commit(state, sha, message)
     if sha is None:

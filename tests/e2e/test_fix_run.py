@@ -244,7 +244,7 @@ class Fix(object):
         def needer(path, prompt):
             out = cli(path, "task", "need", "T1", "cart/cart.py", stdin="the cause is there")
             self.assertEqual(out.returncode, 2)
-            self.assertIn("The bug run has no groups", out.stdout)
+            self.assertIn("This route has no groups", out.stdout)
             fixer()(path, prompt)
         self.play([("approval-1", 2), ("approval-3", 1)], fix=needer)
 
@@ -303,8 +303,8 @@ class NoTests(unittest.TestCase):
     def test_the_question_baseline_comes(self):
         cli(self.path, "start", "--fix", "--stdin", stdin=BUG)
         t = play(self.path, {"rca": rcas(), "fix": fixer()},
-                 [("baseline", 2), ("baseline", "echo 'FAIL: x'; exit 1"), ("approval-1", 2), ("approval-3", 1)])
-        self.assertEqual([e[1] for e in t if e[0] == "ask"], ["baseline", "baseline", "approval-1", "approval-3"])
+                 [("baseline", "echo 'FAIL: x'; exit 1"), ("approval-1", 2), ("approval-3", 1)])
+        self.assertEqual([e[1] for e in t if e[0] == "ask"], ["baseline", "approval-1", "approval-3"])
 
 
 for _kind in SAMPLES:

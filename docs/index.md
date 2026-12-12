@@ -17,7 +17,7 @@ intent, the plan and the result.
 
 ## Watch
 
-**How Temper works** (90 s): each stage and each approval, explained with narration.
+**How Temper works** (99 s): each stage and each approval, explained with narration.
 
 <video controls preload="none" width="100%" poster="assets/temper-explainer.jpg">
   <source src="assets/temper-explainer.mp4" type="video/mp4">
@@ -33,7 +33,7 @@ intent, the plan and the result.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/flow-dark.svg">
-  <img alt="The routes of Temper: Intent, Plan, Build, Review, Check and Finish, with three approvals; the lite route has no plan; the bug route starts with the root cause" src="assets/flow-light.svg" width="960">
+  <img alt="The routes of Temper: Intent, Plan, Build, Review, Check and Finish, with three approvals; the review agent reads a large plan before approval 2, or a plan that you ask it to read; the lite route has no plan; the bug route starts with the root cause" src="assets/flow-light.svg" width="960">
 </picture>
 
 ## Install
@@ -48,12 +48,15 @@ Then: `/temper:temper "<what you want>"`, `/temper:temper lite "<a small change>
   is in the ledger of the run.
 - **You see each step.** A summary with a fixed form after each stage. Each finding, each repair and each
   decision of yours is shown, and is in the report.
+- **Two reviews.** A second agent reviews the change before you approve the result. It also reviews a large
+  plan before you approve it; for a small plan, you start that review when you want it (`plan.review`).
 - **Tests first.** The acceptance tests come from the intent only, before the code. Each task has a test that
-  fails, then passes.
+  fails, then passes. A run where each test was skipped never counts as a pass.
 - **Nothing changes before your approval.** A hook holds each write to a project file until you approve the
   plan. A git hook refuses a commit while a check failed.
 - **Each commit holds the change.** Each file of the run is in a commit, and each stacked part builds alone
-  before the push. A run that deletes or weakens a test of your project fails a check.
+  before the push. A run that deletes or weakens a test of your project fails a check. Each commit has the
+  trailers `Made-with: Temper` and `Temper-Run`, and the request text ends with "Made with Temper".
 - **Git first.** Local commits on a branch. Nothing is pushed without your click. After the push, `gh` or
   `glab`, when installed, gives the draft request its description, and Temper reads it back.
 

@@ -11,7 +11,7 @@ from temper_lib import baseline, ledger, repo, store
 
 MANIFEST = os.path.join(".temper", "acceptance", "manifest.json")
 FORM = '{"tests": [{"path": "<path>", "criteria": ["AC-01"], "command": "<the command that runs it>"}]}'
-RED, ALREADY, SAME = "red", "already true", "fails as the baseline"
+RED, ALREADY, SAME, NO_TEST = "red", "already true", "fails as the baseline", "ran no test"
 
 
 digest = store.digest
@@ -50,6 +50,9 @@ def read_manifest(root):
         if os.path.isabs(rel) or rel.split(os.sep)[0] in ("..", ".temper"):
             reasons.append("%s is not a path inside the project, outside .temper/" % item["path"])
             continue
+        if not isinstance(item.get("support", []), list):
+            reasons.append("support of test %d of the manifest must be a list of paths" % n)
+            continue
         support, bad = [], False
         for path in item.get("support") or []:
             one = os.path.normpath(path.strip()) if isinstance(path, str) and path.strip() else ""
@@ -59,9 +62,6 @@ def read_manifest(root):
                 bad = True
             elif one not in support:
                 support.append(one)
-        if not isinstance(item.get("support", []), list):
-            reasons.append("support of test %d of the manifest must be a list of paths" % n)
-            continue
         if bad:
             continue
         test = {"path": rel, "criteria": [c.strip() for c in item["criteria"]], "command": item["command"].strip()}
@@ -85,12 +85,14 @@ def record(root, tests):
             lines.append("%s: the file does not exist, so it did not run." % t["path"])
             continue
         result, output = ledger.run(root, "acceptance", t["path"], t["command"], judge=baseline.judge(root))
-        state = SAME if result.get("same_as_baseline") else RED if result["exit"] != 0 else ALREADY
+        state = {None: RED, "no-test": NO_TEST, "same": SAME, "passed": ALREADY}[
+            ledger.not_red(result, compile_error_is_red=True)]
         entries.append(dict(t, result=state, digest=digest(os.path.join(root, t["path"])), where="project",
+                            built=not result.get("no_build"),
                             support_digests=dict((p, digest(os.path.join(root, p))) for p in t.get("support") or [])))
         lines.append("%s: exit %s, %s (%s)." % (t["path"], result["exit"], state, t["command"]))
         if state == SAME:
-            lines.append("  " + baseline.SAME_TEXT)
+            lines.append("  It is not a red: %s. Repair the cause, then run it again." % ledger.WHY_NOT_RED["same"])
         if state != ALREADY:
             lines += ["  " + line for line in output.rstrip().splitlines()[-15:]]
     return entries, lines
@@ -109,9 +111,9 @@ def problems(root, tests, recorded, needed, before):
             out.append("%s has no recorded run: run acceptance record" % t["path"])
         elif runs[t["path"]]["digest"] != digest(path):
             out.append("%s changed after its recorded run: run acceptance record" % t["path"])
-        elif runs[t["path"]]["result"] == SAME:
-            out.append("%s fails the same way as the baseline, so it is not a red: the project may not build "
-                       "here. Repair the cause, then run acceptance record" % t["path"])
+        elif runs[t["path"]]["result"] in (SAME, NO_TEST):
+            out.append("%s is not a red: %s. Make it run here, then run acceptance record" % (
+                t["path"], ledger.WHY_NOT_RED["same" if runs[t["path"]]["result"] == SAME else "no-test"]))
         if t["path"] in before or repo.tracked(root, t["path"]):
             out.append("%s is a file that was there before you started: write new files only" % t["path"])
     named = set(c for t in tests for c in t["criteria"])
@@ -183,9 +185,10 @@ def _move(source, target):
         os.replace(source, target)
 
 
-def hide(root, entry):
-    """The test and its support files go into .temper/acceptance/files/ (a support file of two tests moves once)."""
-    for rel in [entry["path"]] + list(entry.get("support") or []):
+def hide(root, entry, keep=()):
+    """The test and its support files go into .temper/acceptance/files/ (a support file of two tests moves once).
+    A path in keep stays: a support file that a test in the project also needs."""
+    for rel in [p for p in [entry["path"]] + list(entry.get("support") or []) if p not in keep]:
         _move(os.path.join(root, rel), hidden(root, rel))
     entry["where"] = "hidden"
 
@@ -204,16 +207,30 @@ def put_back_all(root, entries):
             bring_back(root, entry)
 
 
+def _place(root, entry, rel):
+    if rel == entry["path"]:
+        return hidden(root, rel) if entry.get("where") == "hidden" else os.path.join(root, rel)
+    here = os.path.join(root, rel)
+    return here if os.path.isfile(here) else hidden(root, rel)
+
+
+def changed_files(root, entry):
+    """The test and the support files of the entry that do not have their recorded digests."""
+    known = dict(entry.get("support_digests") or {}, **{entry["path"]: entry["digest"]})
+    return [rel for rel in [entry["path"]] + sorted(known.keys() - {entry["path"]})
+            if digest(_place(root, entry, rel)) != known[rel]]
+
+
 def unchanged(root, entry):
     """The test and each of its support files have their recorded digests, in the project or in .temper/."""
-    place = hidden(root, entry["path"]) if entry.get("where") == "hidden" else os.path.join(root, entry["path"])
-    if digest(place) != entry["digest"]:
-        return False
-    for rel, known in (entry.get("support_digests") or {}).items():
-        here = os.path.join(root, rel)
-        if digest(here if os.path.isfile(here) else hidden(root, rel)) != known:
-            return False
-    return True
+    return not changed_files(root, entry)
+
+
+def record_digests(root, entry):
+    """The digests of now become the recorded digests: the person approved the change in the plan."""
+    entry["digest"] = digest(_place(root, entry, entry["path"]))
+    entry["support_digests"] = dict((rel, digest(_place(root, entry, rel)))
+                                    for rel in entry.get("support_digests") or {})
 
 
 def due_group(entry, found):

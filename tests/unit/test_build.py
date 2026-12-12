@@ -6,7 +6,7 @@ import unittest
 from clihelp import ROOT, Project
 
 sys.path.insert(0, os.path.join(ROOT, "plugin", "scripts"))
-from temper_lib import acceptance, build  # noqa: E402
+from temper_lib import acceptance, build, failure  # noqa: E402
 
 
 def run(kind, ident, code):
@@ -23,6 +23,25 @@ class BuildChecks(unittest.TestCase):
 
     def test_no_red_run_fails(self):
         self.assertEqual(build.task_evidence([run("task-green", "T1", 0)], "T1"), "T1 has no task red run")
+
+    def test_a_red_run_that_did_not_build_is_not_a_red(self):
+        red = dict(run("task-red", "T1", 1), no_build=True)
+        reason = build.task_evidence([red, run("task-green", "T1", 0)], "T1")
+        self.assertTrue(reason.startswith("the test of T1 is not a red at task red: it did not build, so no test ran"), reason)
+        self.assertIsNone(build.task_evidence([red, run("task-red", "T1", 1), run("task-green", "T1", 0)], "T1"))
+
+    def test_the_last_red_run_gives_the_reason(self):
+        """A red run that did not build, then red runs that passed: the test passed before the code (a real run
+        read "it did not build" for a test-only task whose test passed)."""
+        red = dict(run("task-red", "T8", 1), no_build=True)
+        self.assertEqual(build.task_evidence([red, run("task-red", "T8", 0), run("task-red", "T8", 0)], "T8"),
+                         "the test of T8 passed at task red, before the code")
+
+    def test_the_tail_has_no_frame_of_the_build_tool(self):
+        out = "[ERROR] Tests run: 3, Failures: 1\n\tat com.example.CartTest.add(CartTest.java:42)\n" \
+              "        at org.apache.maven.cli.MavenCli.main (MavenCli.java:207)\n\tat jdk.internal.reflect.X.y (X.java:1)"
+        self.assertEqual(build._tail(out), ["  [ERROR] Tests run: 3, Failures: 1",
+                                            "  \tat com.example.CartTest.add(CartTest.java:42)"])
 
     def test_no_green_run_fails(self):
         self.assertEqual(build.task_evidence([run("task-red", "T1", 1)], "T1"), "T1 has no task green run")
@@ -145,3 +164,156 @@ class Stray(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class RepairNote(unittest.TestCase):
+    def test_no_red_run_asks_for_a_red_run_not_a_repair_of_the_code(self):
+        note = failure.note("T2 has no task red run")
+        self.assertIn("You ran no task red", note)
+        self.assertIn("run task red: the test must fail on its assertion", note)
+        self.assertNotIn("Repair the code", note)
+        self.assertIn("Repair the code", failure.note("the test of T2 failed at task green (exit 1)\n  x"))
+
+    def test_a_changed_acceptance_test_gets_a_note_to_undo_it_and_the_question_names_the_exit(self):
+        reason = "an acceptance test changed: tests/test_accept.py. Only a test that a task of G2 names may change."
+        note = failure.note(reason)
+        self.assertIn("Undo your change to it", note)
+        self.assertIn("run task stop with the reason", note)
+        state = {"unit": "G2", "group": "G2", "failure": {"unit": "G2", "repairs": 1, "reason": reason,
+                                                          "red_passed": False, "protected": [], "same": False}}
+        self.assertIn("  To change an acceptance test, choose Change the plan and name the test in the "
+                      "Files of a task", build._failed_ask(state)["question"])
+
+    def test_an_agent_that_stopped_gets_its_reason_not_the_note_for_no_red_run(self):
+        note = failure.note("T8 has no task red run", "The api test module does not compile.\nIt calls a removed read.")
+        self.assertTrue(note.startswith("Your last attempt stopped: The api test module does not compile. It calls"))
+        self.assertIn("run task stop again with it", note)
+        self.assertNotIn("git stash", note)
+
+    def test_the_tail_has_no_banner_and_no_warning_of_the_jvm(self):
+        output = "\n".join([
+            "  " + "#" * 92,
+            "  # Thanks for using OpenAPI Generator.                                  #",
+            "  " + "#" * 92,
+            "WARNING: A terminally deprecated method in sun.misc.Unsafe has been called",
+            "WARNING: sun.misc.Unsafe::objectFieldOffset has been called by lombok.permit.Permit",
+            "WARNING: Please consider reporting this to the maintainers of class lombok.permit.Permit",
+            "WARNING: sun.misc.Unsafe::objectFieldOffset will be removed in a future release",
+            "[ERROR] Tests run: 3, Failures: 1",
+            "[ERROR]   NewClaimTest.keepsTheProductType:41 expected: <FLIGHT> but was: <null>"])
+        self.assertEqual(build._tail(output), ["  [ERROR] Tests run: 3, Failures: 1",
+                                               "  [ERROR]   NewClaimTest.keepsTheProductType:41 expected: <FLIGHT> "
+                                               "but was: <null>"])
+
+
+class ApprovedChanges(unittest.TestCase):
+    """An acceptance test changes only when a task of the group names it, and each changed helper, in its Files."""
+
+    def setUp(self):
+        self.p = Project()
+        self.root = self.p.path
+        for rel in ("tests/test_accept.py", "tests/fixtures.py"):
+            os.makedirs(os.path.dirname(os.path.join(self.root, rel)), exist_ok=True)
+            with open(os.path.join(self.root, rel), "w") as f:
+                f.write("x\n")
+        self.e = {"path": "tests/test_accept.py", "where": "project", "criteria": ["AC-01"],
+                  "digest": acceptance.digest(os.path.join(self.root, "tests/test_accept.py")),
+                  "support_digests": {"tests/fixtures.py": acceptance.digest(
+                      os.path.join(self.root, "tests/fixtures.py"))}}
+
+    def tearDown(self):
+        self.p.remove()
+
+    def change(self, rel):
+        with open(os.path.join(self.root, rel), "a") as f:
+            f.write("y\n")
+
+    def group(self, *files):
+        return {"id": "G2", "tasks": [{"id": "T8", "files": ["src/a.py"] + list(files)}]}
+
+    def test_a_test_that_no_task_names_may_not_change(self):
+        self.change("tests/test_accept.py")
+        self.assertEqual(build.approved_changes(self.root, {"acceptance": [self.e]}, self.group()),
+                         (["tests/test_accept.py"], []))
+
+    def test_a_test_that_a_task_names_may_change_and_its_new_digest_is_recorded(self):
+        self.change("tests/test_accept.py")
+        changed, approved = build.approved_changes(self.root, {"acceptance": [self.e]},
+                                                   self.group("tests/test_accept.py"))
+        self.assertEqual((changed, approved), ([], [(self.e, ["tests/test_accept.py"])]))
+        acceptance.record_digests(self.root, self.e)
+        self.assertTrue(acceptance.unchanged(self.root, self.e))
+
+    def test_a_changed_helper_that_no_task_names_keeps_the_test_closed(self):
+        self.change("tests/test_accept.py")
+        self.change("tests/fixtures.py")
+        changed, _ = build.approved_changes(self.root, {"acceptance": [self.e]}, self.group("tests/test_accept.py"))
+        self.assertEqual(changed, ["tests/test_accept.py"])
+        self.assertEqual(acceptance.changed_files(self.root, self.e), ["tests/test_accept.py", "tests/fixtures.py"])
+
+    def test_the_report_and_the_text_of_the_merge_request_list_each_changed_test(self):
+        from temper_lib import finish
+        state = {"acceptance_changes": [{"group": "G2", "path": "tests/test_accept.py",
+                                         "files": ["tests/test_accept.py"]}]}
+        self.assertEqual(finish.tests_changed(state), [
+            "- tests/test_accept.py: the acceptance test changed in G2 (tests/test_accept.py), as the plan that you "
+            "approved says"])
+        self.assertEqual(finish.tests_changed({}), [])
+
+
+class Choices(unittest.TestCase):
+    def test_the_facts_count_each_option_that_the_person_chose_with_no_typed_text_or_path(self):
+        from temper_lib import finish
+        state = {"answers": [{"id": "build-failed", "answer": "Repair again"},
+                             {"id": "build-failed", "answer": "Repair again"},
+                             {"id": "build-failed", "answer": "Change the plan"},
+                             {"id": "build-change", "answer": "typed text: make the tests compile"},
+                             {"id": "file-no-group", "answer": "Allow: add src/secret.py to group G1"},
+                             {"id": "findings", "answer": "#2 The token leaks into the log"},
+                             {"id": "baseline", "answer": "Go on"},
+                             {"id": "intent-question", "answer": "Q1: the card is shown"}]}
+        self.assertEqual(finish.choices(state), "baseline/go-on:1,build-change/typed:1,"
+                                                "build-failed/change-the-plan:1,build-failed/repair-again:2,"
+                                                "file-no-group/allow:1,findings/finding:1,intent-question/answered:1")
+        self.assertEqual(finish.choices({}), "none")
+
+
+class StillBuild(unittest.TestCase):
+    """A hidden acceptance test that a later group needs must still build at the end of each group."""
+
+    def setUp(self):
+        self.p = Project()
+        self.root = self.p.path
+        self.found = {"groups": [{"id": "G1"}, {"id": "G2"}], "criteria": {"AC-01": {"group": "G2"}}}
+
+    def tearDown(self):
+        self.p.remove()
+
+    def entry(self, command, built=True):
+        rel = "tests/test_accept.py"
+        os.makedirs(os.path.join(self.root, "tests"), exist_ok=True)
+        with open(os.path.join(self.root, rel), "w") as f:
+            f.write("x\n")
+        e = {"path": rel, "criteria": ["AC-01"], "command": command, "where": "project", "built": built}
+        acceptance.hide(self.root, e)
+        return e
+
+    def test_a_test_that_does_not_build_after_the_group_fails_the_group(self):
+        e = self.entry("test -f tests/test_accept.py && echo 'E   ImportError: cannot import name find' && exit 1")
+        problems = build.still_build(self.root, {"acceptance": [e]}, self.found, {"id": "G1"})
+        self.assertTrue(problems[0].startswith("the acceptance test tests/test_accept.py (AC-01) built at its red run "
+                                               "and does not build after G1"), problems)
+        self.assertIn("  E   ImportError: cannot import name find", problems)
+        self.assertEqual(e["where"], "hidden")
+        self.assertFalse(os.path.exists(os.path.join(self.root, e["path"])))
+
+    def test_a_test_that_is_red_on_its_assertion_is_right(self):
+        e = self.entry("echo 'E   AssertionError: assert 11 == 10'; exit 1")
+        self.assertEqual(build.still_build(self.root, {"acceptance": [e]}, self.found, {"id": "G1"}), [])
+
+    def test_no_check_for_a_test_that_did_not_build_at_its_red_run_or_that_is_due_now(self):
+        e = self.entry("echo 'COMPILATION ERROR'; exit 1", built=False)
+        self.assertEqual(build.still_build(self.root, {"acceptance": [e]}, self.found, {"id": "G1"}), [])
+        e["built"] = True
+        self.assertEqual(build.still_build(self.root, {"acceptance": [e]}, self.found, {"id": "G2"}), [])
+

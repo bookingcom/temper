@@ -7,14 +7,13 @@ groups, no file rule. A failed step has one repair by rule, then the question bu
 import os
 import re
 
-from temper_lib import baseline, build, config, gates, intent, ledger, plan, repo, store, terminal
+from temper_lib import baseline, build, failure, gates, intent, ledger, plan, repo, store, terminal
 
 SECTIONS = ("Request", "Symptom", "Root cause", "Proposed fix", "Files", "Test command")
 ROW_SECTIONS = "rca.md has each section and a title"
 ROW_TEST = "rca.md names the files and one test command"
 ROWS = (ROW_SECTIONS, ROW_TEST)
 REPAIR = ("Repair again", "One more start of the fix agent with the failing output.")
-STOP = ("Stop", "Save the run and stop. Nothing is removed.")
 
 
 def _read(path):
@@ -81,7 +80,7 @@ def rows(text):
 
 
 def parked(root, text):
-    return [f for f in files(text) if plan.matches(f, config.load(root)["autonomy.park-on-touch"])]
+    return plan.protected(root, files(text))
 
 
 def rca_prompt(root, state, head, template):
@@ -135,12 +134,7 @@ def begin(root, state, lines):
 
 def start_step(root, state):
     """The baseline again when the branch starts from a different commit, then T1."""
-    record, head, command = baseline.load(root), repo.head_commit(root), state.get("test_command")
-    if record is not None and record.get("commit") != head and command:
-        state["show_next"].append("Temper · Baseline · runs again on the start of the branch %s (%s) · started"
-                                  % (state["branch"], command))
-        baseline.again(root, command, head)
-        state["baseline_again"] = True
+    build.baseline_again(root, state)
     store.stamp(state, "fix-start")
     state["step"] = "fix-task"
 
@@ -211,12 +205,12 @@ def after_step(root, state):
 
 
 def _commit(root, state):
-    paths = sorted(repo.dirty(root))
+    paths = repo.run_changes(root, state.get("start_dirty"))
     if not paths:
         fail(root, state, "the fix changed no file")
         return
     message = "fix(%s): %s" % (repo.scope(state), title(_read(path(root, state))))
-    sha, output = repo.commit(root, paths, message)
+    sha, output = repo.commit(root, paths, repo.signed(message, state))
     if sha is None:
         last = ([line.strip() for line in output.splitlines() if line.strip()] or ["no output"])[-1]
         fail(root, state, "the commit of the fix failed: %s\n%s" % (last, "\n".join(build._tail(output))))
@@ -236,41 +230,20 @@ def _commit(root, state):
 def fail(root, state, reason):
     """One repair by rule, then the question build-failed. An agent that stopped and changed no
     file gets no repair by rule."""
-    f = state.get("failure") or {"unit": "T1", "repairs": 0}
-    same = f["repairs"] > 0 and build._form(f.get("reason")) == build._form(reason)
-    stopped = state.get("stopped")
-    idle = repo.dirty(root) == (state.get("attempt_tree") or {})
-    f.update({"reason": reason, "same": same, "stopped": stopped})
-    state["failure"], state["stopped"] = f, None
-    if f["repairs"] == 0 and not (stopped and idle):
+    if failure.record(root, state, "T1", reason):
         _repair(state, "by rule")
     else:
         state["step"] = "build-failed"
 
 
 def _repair(state, why):
-    f = state["failure"]
-    f["repairs"] += 1
-    first = f["reason"].splitlines()[0]
-    state.setdefault("repairs", []).append({"unit": "T1", "group": None, "why": why, "reason": first})
-    state["show_next"].append("Temper · Fix · T1 failed: %s · %s" % (
-        first, "one repair by rule" if why == "by rule" else "repair %d (your answer)" % f["repairs"]))
-    state["agent_note"] = "Your last attempt failed: %s\nRepair the code. Do not make the test weaker." % f["reason"]
+    failure.repair(state, why, "Fix")
     state["step"] = "fix-task"
 
 
 def current_ask(state):
     f = state["failure"]
-    if f["repairs"] == 0:
-        head = "The fix (T1) failed. The agent stopped and changed no file, so there is no repair by rule:"
-    else:
-        head = "The fix (T1) failed again after %s%s:" % (
-            "one repair" if f["repairs"] == 1 else "%d repairs" % f["repairs"],
-            ", with the same failure as before the last repair" if f.get("same") else "")
-    agent = ["The agent: %s" % line for line in (f.get("stopped") or "").splitlines() if line.strip()]
-    return {"id": "build-failed", "header": "Temper",
-            "question": "\n".join([head] + ["  " + line for line in f["reason"].splitlines() + agent]),
-            "options": [{"label": l, "description": d} for l, d in (REPAIR, STOP)], "free_text": False}
+    return failure.ask(f, failure.head(f, "The fix (T1)"), [REPAIR, failure.STOP])
 
 
 def choose(state, label):
@@ -286,9 +259,7 @@ def _seconds(state):
 def fix_summary(root, state, rows):
     t, done = state["tasks"][0], state["fix_commit"]
     number, total = terminal.stage_number(state, "fix")
-    words = ("failed before the fix, then passed" if t["how"] == "red-green"
-             else "passed on the work of an earlier attempt")
-    details = [("Test", terminal.wrap("%s: %s" % (t["test"], words), 2))]
+    details = [("Test", terminal.wrap("%s: failed before the fix, then passed" % t["test"], 2))]
     count, repairs = 0, []
     for r in state.get("repairs") or []:
         count += 1

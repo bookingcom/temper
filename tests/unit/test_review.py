@@ -85,6 +85,21 @@ class ReviewChecks(unittest.TestCase):
                                (2, "high", "no code for admins (AC-02: implemented: no)"),
                                (3, "low", "the name is not clear")])
 
+    def test_a_repaired_criterion_has_the_newer_verdict(self):
+        """A later review gives no criteria: the repaired finding of a criterion is its newer verdict."""
+        state = {"findings": []}
+        data = dict(GOOD, findings=[], criteria=[
+            {"id": "AC-01", "implemented": True, "test_proves_it": False, "reason": "the test mocks the rule"},
+            {"id": "AC-02", "implemented": False, "test_proves_it": False, "reason": "no code for admins"}])
+        review.merge(state, data, later=False)
+        self.assertIsNone(review.criterion_repair(state, "AC-01"))
+        state["findings"][0].update(status="repaired", repaired_by=2)
+        self.assertEqual(review.criterion_repair(state, "AC-01"), "repair 2")
+        self.assertIsNone(review.criterion_repair(state, "AC-02"))
+        state["findings"][1].update(status="repaired", repaired_by="change 1")
+        self.assertEqual(review.criterion_repair(state, "AC-02"), "change 1")
+        self.assertIsNone(review.criterion_repair(state, "AC-1"))
+
     def test_by_hand_is_not_a_finding(self):
         """No test can prove a [by hand] criterion by design."""
         state = {"findings": []}
@@ -243,7 +258,7 @@ class RepairMessage(unittest.TestCase):
         self.assertEqual(body.splitlines(), [
             "The findings of the review that this commit repairs:",
             "- #1 [high] cart/cart.py:45: A live-looking payment key PAYMENT_API_KEY",
-            "  =",
+            "  =\u2026",
             "- #4 [build check] src/a.py:4: claim 4"])
 
     def test_a_short_claim_is_not_cut(self):
@@ -276,7 +291,7 @@ class ScopeAndTitle(unittest.TestCase):
         long = "The demo page names a view that the reader does not ask for any more"
         review.merge(state, dict(GOOD, findings=[{"level": "low", "file": "a", "line": 1, "title": long,
                                                   "claim": "x"}]), False)
-        self.assertEqual(state["findings"][0]["title"], "The demo page names a view that the reader does")
+        self.assertEqual(state["findings"][0]["title"], "The demo page names a view that the reader does\u2026")
 
     def test_the_repair_title_uses_the_title(self):
         one = dict(finding(2, level="low"), title="Demo names the views that are asked for")

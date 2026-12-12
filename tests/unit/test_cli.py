@@ -63,7 +63,7 @@ MORE_1 = ["Change", "Grill me", "Teach me", "Stop"]
 
 
 class UrlRequest(unittest.TestCase):
-    """A request that is only a URL: the slug comes from the title of intent.md, after approval 1."""
+    """A request that is only a URL: the slug comes from the title of intent.md, before its summary and questions."""
 
     def setUp(self):
         self.p = Project()
@@ -72,14 +72,17 @@ class UrlRequest(unittest.TestCase):
     def tearDown(self):
         self.p.remove()
 
-    def test_the_slug_comes_from_the_title_after_approval_1(self):
+    def test_the_slug_comes_from_the_title_before_approval_1(self):
         out = self.p.next()
         self.assertIn(".temper/specs/run/intent.md", out["agent"]["prompt"])
         text = INTENT.replace("# Intent: hello", "# Intent: Limit the cart to ten items").replace(
             "## Complexity", "## Source Traceability\n- Request: the ticket ABC-7, its description.\n\n## Complexity")
         self.p.write(".temper/specs/run/intent.md", text)
         self.assertEqual(self.p.run("agent-done", "intent").returncode, 0)
-        self.assertEqual(self.p.next()["ask"]["id"], "approval-1")
+        ask = self.p.next()["ask"]
+        self.assertEqual((ask["id"], ask["question"].splitlines()[0]),
+                         ("approval-1", "Approve the intent of limit-the-cart-to-ten?"))
+        self.assertTrue(os.path.exists(self.p.file(".temper/specs/limit-the-cart-to-ten/intent.md")))
         self.assertEqual(self.p.run("answer", "approval-1", "1").returncode, 0)
         self.assertTrue(os.path.exists(self.p.file(".temper/specs/limit-the-cart-to-ten/intent.md")))
         self.assertFalse(os.path.exists(self.p.file(".temper/specs/run")))
@@ -539,6 +542,34 @@ hello
 """
 
 
+class IntentSelfCheck(unittest.TestCase):
+    """The intent agent runs the checks of agent-done intent before it ends: 3 of 5 starts in a real run only
+    repaired the form (2026-12-10)."""
+
+    def setUp(self):
+        self.p = Project()
+        self.p.run("start", "--stdin", stdin="hello")
+
+    def tearDown(self):
+        self.p.remove()
+
+    def test_the_intent_agent_checks_its_file(self):
+        prompt = self.p.next()["agent"]["prompt"]
+        self.assertIn("The command that checks the file, with the checks of the CLI (it changes no file): ", prompt)
+        self.assertIn(" check intent", prompt)
+        self.assertTrue(self.p.run("check", "intent").stdout.strip().endswith(
+            "/.temper/specs/hello/intent.md does not exist."))
+        self.p.write(".temper/specs/hello/intent.md", INTENT.split("## Acceptance criteria")[0])
+        out = self.p.run("check", "intent").stdout
+        self.assertTrue(out.startswith("Temper: repair each failed check, then run this command again:\n- "), out)
+        self.assertEqual(self.p.next()["agent"]["name"], "intent")  # the check changed no step
+        self.p.write(".temper/specs/hello/intent.md", INTENT)
+        self.assertEqual(self.p.run("check", "intent").stdout.strip(), "Temper: the checks of intent.md pass.")
+        self.p.run("agent-done", "intent")
+        result = self.p.run("check", "intent")
+        self.assertEqual((result.returncode, result.stdout.strip()), (2, "No intent agent is running now."))
+
+
 class PlanRun(unittest.TestCase):
     """The Plan stage in a project with no test command."""
 
@@ -567,8 +598,9 @@ class PlanRun(unittest.TestCase):
         self.p.next()
         self.p.write(".temper/specs/hello/plan.md", PLAN)
         self.p.run("agent-done", "plan")
-        out = self.p.next()
+        out = self.p.next()  # a small plan: plan.review auto starts no review
         summary = out["show"]
+        self.assertIn(" Review    not run: a small plan (1 task, 1 group; plan.review auto).\n", summary)
         self.assertNotIn("━━", out["ask"]["question"])
         self.assertIn("━━ Temper · Plan · done ━━", summary)
         self.assertIn(" Flow      G1 the greeting\n              T1 say hello (2 files)\n", summary)
@@ -581,7 +613,8 @@ class PlanRun(unittest.TestCase):
         self.assertIn(" Baseline  no test command was found in your project", summary)
         ask = out["ask"]
         self.assertEqual(ask["id"], "baseline")
-        self.assertEqual(ask["question"], "No test command was found in your project.")
+        self.assertEqual(ask["question"], "No test command was found in your project.\nOr type the test command of your "
+                                          "project (for example: mvn -q test): it is kept for this run.")
         with open(self.p.file(".temper/specs/hello/plan.md"), encoding="utf-8") as f:
             self.assertIn("## Overview\n", f.read())
         self.assertEqual(ask["options"][0], {"label": "Go on", "description": "Each check that needs a test run "

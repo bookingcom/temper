@@ -165,6 +165,13 @@ class Guard(unittest.TestCase):
     def test_the_flow_shows_guard(self):
         self.assertIn("   T3 the cart stays as it was (3 files, guard)", plan.flow(plan.parse(GUARDED)))
 
+    def test_a_task_of_test_files_only_is_a_guard(self):
+        """A real plan had a task that "writes a test only, over the code of T1 to T5": it could never be red."""
+        text = PLAN.replace("#### T3: the cart stays as it was\n- Files: `cart/cart.py`, `tests/test_cart.py`, "
+                            "`tests/__init__.py`", "#### T3: the cart stays as it was\n- Files: `tests/test_cart.py`")
+        self.assertEqual([t["guard"] for t in plan.tasks(plan.parse(text))],
+                         [None, None, "it changes only test files, so it writes no code"])
+
 
 class Flow(unittest.TestCase):
     def test_ascii(self):
@@ -192,8 +199,22 @@ class Flow(unittest.TestCase):
                             "#### T3: the cart stays as it was")
         self.assertIn("   and 1 more task", plan.flow(plan.parse(many)))
 
+    def test_a_large_task_shows_also_after_the_first_four(self):
+        big = ", ".join("`cart/f%d.py`" % i for i in range(13))
+        many = PLAN.replace("#### T3: the cart stays as it was", "#### T4: a\n- Files: `cart/cart.py`\n\n"
+                            "#### T5: b\n- Files: `cart/cart.py`\n\n#### T6: c\n- Files: %s\n\n"
+                            "#### T3: the cart stays as it was" % big)
+        lines = plan.flow(plan.parse(many))
+        self.assertIn("   T6 c (13 files, large)", lines)
+        self.assertIn("   and 1 more task", lines)
+        self.assertEqual(plan.LARGE_TASK_FILES, 12)
+
     def test_proves(self):
         self.assertEqual(plan.proves(plan.parse(PLAN)), "2 scenarios for 2 criteria, 0 by hand")
+
+    def test_nested_design_items_that_end_with_a_period_get_no_semicolon(self):
+        text = PLAN + "\n## Design\n- G1 changes:\n  - `find` takes the type.\n  - `Row` gets the type.\n"
+        self.assertEqual(plan.design(text), ["G1 changes: `find` takes the type. `Row` gets the type."])
 
     def test_design_lines(self):
         self.assertEqual(plan.design(PLAN), [])
@@ -228,14 +249,18 @@ class Flow(unittest.TestCase):
         self.assertEqual(plan.parse(once), found)
 
 
+def parked(found, patterns):
+    return [f for f in plan.files(found) if plan.matches(f, patterns)]
+
+
 class ParkOnTouch(unittest.TestCase):
     def test_paths_of_the_plan_that_match(self):
         text = PLAN.replace("cart/cart.py", "src/auth/cart.py")
-        self.assertEqual(plan.parked(plan.parse(text), ["**/auth/**"]), ["src/auth/cart.py"])
-        self.assertEqual(plan.parked(plan.parse(PLAN), ["**/auth/**"]), [])
-        self.assertEqual(plan.parked(plan.parse(PLAN.replace("cart/cart.py", "auth/cart.py")), ["**/auth/**"]),
+        self.assertEqual(parked(plan.parse(text), ["**/auth/**"]), ["src/auth/cart.py"])
+        self.assertEqual(parked(plan.parse(PLAN), ["**/auth/**"]), [])
+        self.assertEqual(parked(plan.parse(PLAN.replace("cart/cart.py", "auth/cart.py")), ["**/auth/**"]),
                          ["auth/cart.py"])
-        self.assertEqual(plan.parked(plan.parse(PLAN), ["cart/*.py"]), ["cart/limit.py", "cart/cart.py"])
+        self.assertEqual(parked(plan.parse(PLAN), ["cart/*.py"]), ["cart/limit.py", "cart/cart.py"])
 
 
 

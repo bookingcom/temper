@@ -1,5 +1,6 @@
 """intent.md: its sections, its checks and its open questions."""
 import os
+import re
 import sys
 import unittest
 
@@ -174,6 +175,17 @@ class IntentChecks(unittest.TestCase):
         self.assertEqual(intent.complexity(GOOD), ("simple", "one file and two criteria."))
         self.assertEqual(intent.complexity(GOOD.replace("\nsimple\n", "\nnot simple\n"))[0], "not simple")
 
+    def test_lite_is_not_offered_for_a_new_record_or_many_criteria(self):
+        self.assertEqual(intent.lite_blockers(GOOD), [])
+        crit = "".join("- AC-%02d [required] [unit test]: rule %d (source: the request). Why: x\n" % (n, n)
+                       for n in range(1, 10))
+        many = re.sub(r"(## Acceptance criteria\n)(.*?)(\n## )", lambda m: m.group(1) + crit + m.group(3), GOOD,
+                      flags=re.S)
+        self.assertEqual(intent.lite_blockers(many), ["it has 9 criteria, more than 8"])
+        record = GOOD.replace("## Decisions\nNone.\n", "## Decisions\nNone.\n\n## Decision records\n"
+                              "- New decision record: mixed orders wait\n")
+        self.assertEqual(intent.lite_blockers(record), ["the intent adds a decision record"])
+
     def test_complexity_as_two_list_items(self):
         text = GOOD.replace("## Complexity\nsimple\nWhy: one file and two criteria.\n",
                             "## Complexity\n- Level: not simple\n- Why: two files and a new rule.\n")
@@ -335,6 +347,22 @@ class DecisionRecords(unittest.TestCase):
         text = "# Intent\n\n## Decision records\n- `docs/decisions/0013.md`: obeyed\n"
         self.assertIn("names docs/decisions/0013.md, which is not a decision record of the project",
                       intent.record_problems(text, ["docs/decisions/0013-a.md", "docs/decisions/0013-b.md"])[0][1])
+        none = "# Intent\n\n## Decision records\nNone apply: the change is a text fix.\n"
+        self.assertEqual(intent.record_problems(none, ["docs/decisions/0013-a.md"]), [])
+
+    def test_a_code_name_in_backticks_is_not_a_record(self):
+        """A real run (2026-12-10): the intent named `isOpen()` on the line of a record, and the check failed it."""
+        records = ["docs/decisions/0018-one-gate-for-each-order.md"]
+        text = ("# Intent\n\n## Decision records\n- `docs/decisions/0018-one-gate-for-each-order.md`: the change "
+                "replaces the gate `isOpen()` and keeps `NOT_FOUND`\n")
+        self.assertEqual(intent.record_problems(text, records), [])
+        self.assertEqual(intent.named_records(text), records)
+        bad = "# Intent\n\n## Decision records\n- `docs/decisions/0099-gone.md`: the gate `isOpen()`\n"
+        self.assertEqual([m for _, m in intent.record_problems(bad, records)],
+                         ["the section Decision records names docs/decisions/0099-gone.md, which is not a decision "
+                          "record of the project"])
+
+    def test_none_apply(self):
         none = "# Intent\n\n## Decision records\nNone apply: the change is a text fix.\n"
         self.assertEqual(intent.record_problems(none, ["docs/decisions/0013-a.md"]), [])
 

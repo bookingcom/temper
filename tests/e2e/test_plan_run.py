@@ -13,6 +13,9 @@ PLAN_LINE = "Temper · Plan · agent: plan (opus) · started"
 NEW = "Approve: new branch"
 CURRENT = "Approve: current branch"
 MORE_2 = ["Change the plan", "Grill me", "Teach me", "Stop"]
+MORE_REVIEW = ["Change the plan", "Review the plan", "Grill me or Teach me", "Stop"]  # no review ran
+SMALL = (" Review    not run: a small plan (1 task, 1 group; plan.review auto).\n"
+         "           To start it: More > Review the plan.\n")
 TO_PLAN = [("approval-1", 1)]
 GUARD = os.path.join(ROOT, "plugin", "scripts", "guard_hold.py")
 NO_CHECK = PLAN.replace("- Check: `true`\n", "")
@@ -73,6 +76,46 @@ class Plan(object):
     def assert_nothing_changed_outside_temper(self):
         self.assertEqual(git_log(self.path), self.log)
         self.assertEqual([p for p in changed_paths(self.path) if not p.startswith(".temper/")], [])
+
+    def test_the_review_of_the_plan(self):
+        """A finding that blocks starts the plan agent one more time; the second review goes to the person."""
+        fixtures, prompts = plans(PLAN, PLAN)
+        reviews = []
+
+        def review(path, prompt):
+            reviews.append(prompt)
+            first = {"level": "high", "section": "G1", "title": "no metric for a refusal",
+                     "claim": "G1 must count each refused 11th unit"}
+            later = {"level": "low", "section": "Sources", "title": "the docs folder is not named",
+                     "claim": "name the folder docs/"}
+            conversation.plan_review_fixture(path, prompt, [first] if len(reviews) == 1 else [later])
+        fixtures["plan-review"] = review
+        self.config("plan.review: always\n")
+        t = play(self.path, fixtures, TO_PLAN + [("approval-2", 2)], request=REQUEST)
+        agents = [e[1] for e in t if e[0] == "agent"]
+        self.assertEqual(agents[agents.index("plan"):], ["plan", "plan-review", "plan", "plan-review", "acceptance"])
+        self.assertIn(("show", "Temper · Plan · review of the plan · agent: review (opus) · started"), t)
+        self.assertIn("route: plan", reviews[0])
+        self.assertIn("G1 must count each refused 11th unit", prompts[1])
+        self.assertIn("This is the review after the plan agent changed the plan", reviews[1])
+        box = self.summary(t)
+        self.assertIn("The first review found 1", box)
+        self.assertIn("[low] Sources: the docs folder is not named", box)
+        self.assertNotIn("no metric for a refusal", box)
+
+
+    def test_a_review_of_the_plan_that_fails_two_times_can_go_on(self):
+        """The review of the plan only advises: after two starts of the wrong form, the person can go on."""
+        def review(path, prompt):
+            target = conversation.plan_review_path(prompt)
+            os.makedirs(os.path.dirname(target), exist_ok=True)
+            with open(target, "w", encoding="utf-8") as f:
+                f.write('{"findings": "none"}')
+        fixtures = dict(FIXTURES, **{"plan-review": review})
+        self.config("plan.review: always\n")
+        t = play(self.path, fixtures, TO_PLAN + [("agent-failed", 2), ("approval-2", 2)], request=REQUEST)
+        self.assertIn(("ask", "agent-failed", ["Try again", "Go on with no review", "Stop"]), t)
+        self.assertIn(("ask", "approval-2", [NEW, CURRENT, "Share it", "More"]), t)
 
     def test_summary_and_approval_2(self):
         t = play(self.path, FIXTURES, TO_PLAN + [("approval-2", 2)], request=REQUEST)
@@ -272,7 +315,7 @@ class Plan(object):
                                                  ("approval-2", 2)], request=REQUEST)
         asks = [e for e in t if e[0] == "ask"]
         self.assertEqual(asks[1:4], [("ask", "approval-2", [NEW, CURRENT, "Share it", "More"]),
-                                     ("ask", "approval-2", MORE_2), ("ask", "approval-2", None)])
+                                     ("ask", "approval-2", MORE_REVIEW), ("ask", "approval-2", None)])
         self.assertEqual(len(prompts), 2)
         self.assertIn("<<<\n%s\n>>>" % TYPED, prompts[1])
         self.assertIn("Change plan.md for it", prompts[1])
@@ -285,10 +328,79 @@ class Plan(object):
 
     def test_share_and_skills_then_the_same_approval(self):
         t = play(self.path, FIXTURES, TO_PLAN + [("approval-2", 3), ("share", 2), ("approval-2", 4),
-                                                 ("approval-2", 2), ("approval-2", 2)], request=REQUEST)
+                                                 ("approval-2", 3), ("approval-2", 1), ("approval-2", 2)],
+                 request=REQUEST)
         share = t.index(("share", ".temper/saved/share/%s-plan.md" % SLUG))
         self.assertIn("The page of the plan: ", t[share + 1][1])
         self.assertIn(("skill", "grill-me"), t)
+
+    def agents(self, t):
+        return [e[1] for e in t if e[0] == "agent"]
+
+    def counted(self):
+        """Fixtures with a clean review of the plan that the transcript records as the agent plan-review."""
+        return dict(FIXTURES, **{"plan-review": conversation.plan_review_fixture})
+
+    def plan_boxes(self, t):
+        return [e[1] for e in t if e[0] == "show" and "━━ Temper · Plan " in e[1]]
+
+    def test_a_small_plan_has_no_review_by_itself(self):
+        """plan.review auto: a plan of 1 task and 1 group goes to approval 2 with no start of the review agent."""
+        t = play(self.path, self.counted(), TO_PLAN + [("approval-2", 4), ("approval-2", 4)], request=REQUEST)
+        self.assertNotIn("plan-review", self.agents(t))
+        self.assertIn(SMALL, self.summary(t))
+        self.assertIn(("ask", "approval-2", MORE_REVIEW), t)
+        self.assertFalse(os.path.exists(os.path.join(os.path.dirname(self.plan), "plan-review.json")))
+
+    def test_a_plan_with_a_protected_path_has_a_review_by_itself(self):
+        self.config('autonomy.park-on-touch: ["cart/**"]\n')
+        t = play(self.path, self.counted(), TO_PLAN + [("approval-2", 4), ("approval-2", 4)], request=REQUEST)
+        self.assertIn("plan-review", self.agents(t))
+        self.assertIn(" Review    the review agent read the plan: no finding\n", self.summary(t))
+        self.assertIn(("ask", "approval-2", MORE_2), t)  # the review ran: More has no Review the plan
+
+    def test_plan_review_never(self):
+        self.config("plan.review: never\n")
+        t = play(self.path, self.counted(), TO_PLAN + [("approval-2", 2)], request=REQUEST)
+        self.assertNotIn("plan-review", self.agents(t))
+        self.assertIn(" Review    not run: plan.review is never. To start it: More > Review\n"
+                      "           the plan.\n", self.summary(t))
+
+    def test_review_the_plan_from_more(self):
+        """More > Review the plan: the review agent runs, then approval 2 comes again with its findings."""
+        def review(path, prompt):
+            conversation.plan_review_fixture(path, prompt, [{"level": "low", "section": "Sources",
+                                                             "title": "the docs folder is not named",
+                                                             "claim": "name the folder docs/"}])
+        fixtures = dict(FIXTURES, **{"plan-review": review})
+        t = play(self.path, fixtures, TO_PLAN + [("approval-2", 4), ("approval-2", 2), ("approval-2", 2)],
+                 request=REQUEST)
+        self.assertEqual(self.agents(t)[self.agents(t).index("plan"):], ["plan", "plan-review", "acceptance"])
+        first, second = self.plan_boxes(t)
+        self.assertIn(SMALL, first)
+        self.assertIn(" Review    [low] Sources: the docs folder is not named\n", second)
+        asks = [e for e in t if e[0] == "ask"]
+        self.assertEqual(asks[1:4], [("ask", "approval-2", [NEW, CURRENT, "Share it", "More"]),
+                                     ("ask", "approval-2", MORE_REVIEW),
+                                     ("ask", "approval-2", [NEW, CURRENT, "Share it", "More"])])
+
+    def test_grill_me_or_teach_me(self):
+        t = play(self.path, self.counted(), TO_PLAN + [("approval-2", 4), ("approval-2", 3), ("approval-2", 2),
+                                                 ("approval-2", 4), ("approval-2", 4)], request=REQUEST)
+        self.assertIn(("ask", "approval-2", ["Grill me", "Teach me"]), t)
+        self.assertIn(("skill", "teach-me"), t)
+        self.assertNotIn("plan-review", self.agents(t))
+
+    def test_a_changed_plan_is_not_reviewed_again(self):
+        """plan.review always reviews the first plan; after More > Change the plan, no review runs by itself."""
+        self.config("plan.review: always\n")
+        fixtures, prompts = plans(PLAN)
+        fixtures["plan-review"] = conversation.plan_review_fixture
+        t = play(self.path, fixtures, TO_PLAN + [("approval-2", 4), ("approval-2", 1), ("approval-2", TYPED),
+                                                 ("approval-2", 2)], request=REQUEST)
+        self.assertEqual(self.agents(t)[self.agents(t).index("plan"):],
+                         ["plan", "plan-review", "plan", "acceptance"])
+        self.assertIn(" Review    not run again for the changed plan. To start it: More >\n", self.plan_boxes(t)[-1])
 
     def config(self, text):
         os.makedirs(os.path.join(self.path, ".claude"), exist_ok=True)
@@ -296,9 +408,9 @@ class Plan(object):
             f.write(text)
 
     def test_waits_for_the_baseline(self):
-        # The CLI writes the section Overview just before it waits: the baseline ends only after that.
-        slow = "until grep -qs '^## Overview' .temper/specs/*/plan.md; do sleep 0.1; done; sleep 0.5"
-        self.config("check.commands:\n  test: %s\n" % slow)
+        # The baseline runs during the review of the plan: it ends only after plan-review.json exists.
+        slow = "until ls .temper/specs/*/plan-review.json >/dev/null 2>&1; do sleep 0.1; done; sleep 2"
+        self.config("plan.review: always\ncheck.commands:\n  test: %s\n" % slow)
         t = play(self.path, FIXTURES, TO_PLAN + [("approval-2", 2)], request=REQUEST)
         shows = [e[1] for e in t if e[0] == "show" and "━━ Temper · Plan " in e[1]]
         line = "Temper · Baseline · waits for your project's tests (%s) · started" % slow
@@ -311,7 +423,7 @@ class Plan(object):
         self.config("check.commands:\n  test: echo 'FAIL: one'; exit 1\n")
         t = play(self.path, FIXTURES, TO_PLAN + [("baseline", 1), ("approval-2", 2)], request=REQUEST)
         asks = [e for e in t if e[0] == "ask"]
-        self.assertEqual(asks[1:], [("ask", "baseline", ["Go on", "Give a command", "Stop"]),
+        self.assertEqual(asks[1:], [("ask", "baseline", ["Go on", "Stop"]),
                                     ("ask", "approval-2", [NEW, CURRENT, "Share it", "More"])])
         summary = self.summary(t)
         self.assertEqual(t[t.index(asks[1]) - 1], ("show", summary))  # printed alone, before the question
@@ -320,13 +432,12 @@ class Plan(object):
 
     def test_give_a_command(self):
         self.config("check.commands:\n  test: echo 'FAIL: one'; exit 1\n")
-        t = play(self.path, FIXTURES, TO_PLAN + [("baseline", 2), ("baseline", "exit 4"), ("baseline", 2),
-                                                 ("baseline", "true"), ("approval-2", 2)], request=REQUEST)
+        t = play(self.path, FIXTURES, TO_PLAN + [("baseline", "exit 4"), ("baseline", "true"), ("approval-2", 2)],
+                 request=REQUEST)
         asks = [e for e in t if e[0] == "ask"]
-        self.assertEqual([a[2] for a in asks[1:6]], [["Go on", "Give a command", "Stop"], None,
-                                                     ["Go on", "Give a command", "Stop"], None,
+        self.assertEqual([a[2] for a in asks[1:4]], [["Go on", "Stop"], ["Go on", "Stop"],
                                                      [NEW, CURRENT, "Share it", "More"]])
-        note = t[t.index(asks[5]) - 1][1]
+        note = t[t.index(asks[3]) - 1][1]
         self.assertIn("Temper · Baseline · your project's tests passed before any change (true, 0 s)", note)
         self.assertIn("add these lines to .claude/temper.config.yaml:\ncheck.commands:\n  test: true", note)
         with open(os.path.join(self.path, ".temper", "baseline.json"), encoding="utf-8") as f:

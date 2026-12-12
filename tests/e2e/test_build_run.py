@@ -74,7 +74,7 @@ def write(path, rel, text):
 
 
 def acceptance_fixture(tests=(AC01, AC02), record=True, also=None):
-    prompts = []
+    prompts, outputs = [], []
 
     def fixture(path, prompt):
         prompts.append(prompt)
@@ -87,7 +87,8 @@ def acceptance_fixture(tests=(AC01, AC02), record=True, also=None):
         if record:
             out = cli(path, "acceptance", "record")
             assert out.returncode == 0, out.stdout
-    fixture.prompts = prompts
+            outputs.append(out.stdout)
+    fixture.prompts, fixture.outputs = prompts, outputs
     return fixture
 
 
@@ -225,6 +226,7 @@ class Build(object):
         self.assertNotIn("plan.md", prompt)
         self.assertIn("The criteria with a test validation: AC-01 (unit test), AC-02 (unit test).", prompt)
         self.assertIn('acceptance record', prompt)
+        self.assertIn("The checks of agent-done acceptance pass.", accept.outputs[0])
 
     def test_acceptance_files_move(self):
         builder = build_fixture()
@@ -264,6 +266,9 @@ class Build(object):
         t = play(self.path, fixtures(accept=accept), TO_BUILD + [("agent-failed", 2)], request=REQUEST)
         self.assertIn(("ask", "agent-failed", ["Try again", "Stop"]), t)
         self.assertEqual(git_log(self.path), ["The sample project"])
+        self.assertIn("The checks of agent-done acceptance fail now. Repair each one, then run this command again:\n"
+                      "- README.md is a file that was there before you started: write new files only",
+                      accept.outputs[0])  # the agent sees them before it ends
 
     def test_a_red_that_passed_first_is_named(self):
         """Red passed first, then failed."""
@@ -351,7 +356,7 @@ class Build(object):
         careless = build_fixture(work=dict(WORK, T1=[("cart/limit.txt", "10\n"), (AC01[0], "true\n")]))
         t = play(self.path, fixtures(builder=careless), TO_BUILD + [("file-no-group", 1), ("build-failed", 3)],
                  request=REQUEST)
-        self.assertIn(("ask", "build-failed", ["Change the plan", "Repair again", "Stop"]), t)
+        self.assertIn(("ask", "build-failed", ["Repair again", "Change the plan", "Stop"]), t)
         with open(os.path.join(self.path, ".temper", "gates.json"), encoding="utf-8") as f:
             rows = [(r["check"], r["result"]) for r in json.load(f)["rows"] if r["stage"] == "build G1"]
         self.assertEqual(rows, [("each task has a red run then a green run", "pass"),

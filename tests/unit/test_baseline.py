@@ -179,6 +179,37 @@ class Baseline(unittest.TestCase):
             self.assertIn(key, record)
         self.assertEqual(record["coverage"], 64.0)
 
+    def test_a_coverage_command_that_is_the_test_command_runs_one_time(self):
+        command = "echo run >> runs.txt; echo 'TOTAL 64%'"
+        baseline.start(self.p.path, command, command, "abc")
+        record = wait_for(self.p)
+        self.assertEqual(record["coverage"], 64.0)
+        with open(self.p.file("runs.txt"), encoding="utf-8") as f:
+            self.assertEqual(f.read(), "run\n")
+        with open(self.p.file(".temper/ledger.jsonl"), encoding="utf-8") as f:
+            self.assertEqual([json.loads(l)["id"] for l in f], ["test"])
+
+    def test_a_found_command_runs_at_check_only_when_it_passed_before_the_change(self):
+        """A real run measured no lint while the poms had spotless: a found command that passes here is used."""
+        from temper_lib import check, detect
+        self.p.write("package.json", '{"scripts": {}}')
+        baseline.start(self.p.path, "true", None, "abc", {"lint": "true", "security": "exit 2"})
+        end = time.time() + 30
+        while time.time() < end and any("exit" not in f for f in baseline.load(self.p.path)["found"].values()):
+            time.sleep(0.1)
+        record = baseline.load(self.p.path)
+        self.assertEqual(baseline.found(self.p.path), {"lint": "true"})
+        self.assertEqual(baseline.found_failed(record), [("security", "exit 2", 2)])
+        self.assertIn("found in the build files and passed, so Check runs them: lint (true)", baseline.line(record))
+        self.assertIn("security (exit 2, found in the build files) failed (exit 2) before any change, so Check does "
+                      "not run it", baseline.line(record))
+        self.assertIn("it failed (exit 2) before any change, so Temper did not run it",
+                      " ".join(detect.how_to_set(self.p.path, ["security"])))
+        commands = dict(check.commands(self.p.path, {"test_command": "true"}))
+        self.assertEqual((commands["lint"], commands["security"]), ("true", None))
+        self.p.write(".claude/temper.config.yaml", "check.commands:\n  lint: make lint\n")
+        self.assertEqual(dict(check.commands(self.p.path, {"test_command": "true"}))["lint"], "make lint")
+
     def test_the_run_is_a_line_of_the_ledger(self):
         baseline.start(self.p.path, "true", None, "abc")
         wait_for(self.p)

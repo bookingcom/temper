@@ -221,7 +221,7 @@ class Lite(object):
         self.assertEqual(outputs[0].returncode, 0, outputs[0].stdout)
         self.assertIn("the recorded run of the acceptance tests", outputs[0].stdout)
         self.assertEqual(outputs[1].returncode, 2)
-        self.assertIn("The lite route has no groups", outputs[1].stdout)
+        self.assertIn("This route has no groups", outputs[1].stdout)
 
     def test_review_prompt_says_route_lite(self):
         prompts = []
@@ -246,7 +246,7 @@ class Lite(object):
         t = self.play([("approval-1", 2), ("build-failed", 3)], build=builder(works=(False,)))
         self.assertEqual(len(self.build.prompts), 2)
         self.assertIn("Your last attempt failed", self.build.prompts[1])
-        self.assertEqual(self.asks(t)[-1], ("build-failed", ["Make a plan", "Repair again", "Stop"]))  # the same failure
+        self.assertEqual(self.asks(t)[-1], ("build-failed", ["Repair again", "Make a plan", "Stop"]))  # the same failure
         self.assertTrue(self.questions[-1].startswith("Build (T1) failed again after one repair, with the same "
                                                       "failure as before the last repair"), self.questions[-1])
         self.assertEqual(git_log(self.path), self.log)

@@ -88,6 +88,17 @@ class Rows(unittest.TestCase):
         self.assertEqual([(f["number"], f["source"], f["check"], f["claim"]) for f in state["findings"]],
                          [(1, "check", "lint", "the command lint failed (make lint, exit 2)")])
 
+    def test_a_coverage_command_that_is_the_test_command_runs_one_time(self):
+        self.project.write("Makefile", "test:\n\techo run >> runs.txt; echo 'TOTAL 72%'\n")
+        self.project.write(".claude/temper.config.yaml", "check.commands:\n  test: make test\n  coverage: make test\n")
+        state = dict(self.state(), test_command="make test")
+        check.run(self.project.path, state, PASSED)
+        with open(self.project.file("runs.txt"), encoding="utf-8") as f:
+            self.assertEqual(f.read(), "run\n")  # one run, not two
+        coverage = [r for r in state["check_results"] if r["name"] == "coverage"][0]
+        self.assertEqual((coverage["result"], coverage["detail"]),
+                         ("pass", "72% (baseline 70%); from the test run, the same command"))
+
     def test_a_failed_command_that_fails_again_keeps_its_finding(self):
         state = self.state()
         check.run(self.project.path, state, PASSED)

@@ -10,8 +10,8 @@ import re
 import tempfile
 import time
 
-from temper_lib import (acceptance, baseline, build, catalog, check, config, finish, fix, gates, install, intent,
-                        lite, packs, plan, repo, review, store, terminal)
+from temper_lib import (acceptance, baseline, build, catalog, check, config, detect, finish, fix, gates, install,
+                        intent, lite, packs, plan, planreview, repo, review, store, terminal)
 
 APPROVAL_IDS = ("approval-1", "approval-2", "approval-3")
 STOP = {"label": "Stop", "description": "Save the run and stop. Nothing is removed."}
@@ -24,6 +24,8 @@ NEW_BRANCH = "Approve: new branch"
 AGAIN = "Approve the changed plan"
 CURRENT_BRANCH = "Approve: current branch"
 LITE = "Approve: no plan (lite)"
+NO_PLAN_REVIEW = "Go on with no review"
+LEARN = "Grill me or Teach me"
 BRANCH_NEW, BRANCH_CURRENT = "Build: new branch", "Build: current branch"
 
 
@@ -48,10 +50,6 @@ def _template(name):
     return os.path.join(folder, "templates", name)
 
 
-def _few(paths, count=3):
-    return ", ".join(paths[:count]) + (", ..." if len(paths) > count else "")
-
-
 # The start, abandon and second-start
 
 def begin(root, request, route="full"):
@@ -66,7 +64,8 @@ def begin(root, request, route="full"):
     if repo.only_url(request):  # the slug comes from the title of the document, after approval 1
         state["slug_from_title"] = True
         store.save_state(root, state)
-    baseline.start(root, facts["test_command"], commands.get("coverage"), facts["base"])
+    found = dict((n, c) for n, (c, _) in detect.suggest(root).items() if not commands.get(n))
+    baseline.start(root, facts["test_command"], commands.get("coverage"), facts["base"], found)
     return state
 
 
@@ -92,14 +91,15 @@ def _interrupt_ask(state):
 def _answer_interrupt(state, number):
     qid = state["interrupt"]["id"]
     request = state["interrupt"]["request"]
-    state["interrupt_route"] = state["interrupt"].get("route")
-    state["interrupt"] = None
+    route, state["interrupt"] = state["interrupt"].get("route"), None
+    if (qid == "abandon" and number == 1) or (qid != "abandon" and number == 2):
+        state["ended_at"] = state["step"]  # how the run ended, for runs.jsonl: the step before abandon
     if qid == "abandon":
         if number == 1:
             state["step"] = "abandon"
     elif number == 2:
         state["step"], state["new_request"] = "abandon", request
-        state["new_route"] = state.get("interrupt_route") or "full"
+        state["new_route"] = route or "full"
     elif number == 3:
         _stop(state, state["step"])
 
@@ -107,6 +107,7 @@ def _answer_interrupt(state, number):
 def _abandon(root, state):
     baseline.stop(root)
     acceptance.put_back_all(root, state.get("acceptance") or [])
+    store.record_end(root, state)
     store.abandon(root)
     text = "The run %s is abandoned. Its commits, its branch and its files stay." % state["slug"]
     if not state.get("new_request"):
@@ -152,7 +153,33 @@ def intent_prompt(root, state):
         "Use the form of the template %s: a title, the request, the date, the status, then these sections, "
         "each as a level 2 heading (## ...), in this order: %s." % (
             _template("intent.md"), _sections(names, optional)),
+        "The command that checks the file, with the checks of the CLI (it changes no file): %s" % build._command(
+            "check", "intent"),
     ] + _tail(root, state, "intent"))
+
+
+def intent_problems(root, state, text):
+    """The one list of the intent checks: [(row, reason)], for the self-check and for the checks after the agent."""
+    found = intent.problems(text) + intent.record_problems(text, repo.decision_records(root))
+    if not found and intent.open_questions(text) and state.get("updating"):
+        found = [(intent.ROW_QUESTIONS, "the update after the answers wrote a new blocking question; Open questions "
+                                        "may hold only deferred questions")]
+    return found
+
+
+def intent_self_check(root, state):
+    """`temper check intent`: the checks of agent-done intent, for the intent agent before it ends. No write."""
+    if state["step"] != "intent-agent":
+        raise store.Stop("No intent agent is running now.", 2)
+    text = _read(intent_path(root, state)) or ""
+    if not text:
+        return "Temper: %s does not exist." % intent_path(root, state)
+    text = intent.set_header(text, _author(root), time.strftime("%Y-%m-%d"), state["request"])
+    found = [r for _, r in intent_problems(root, state, text)]
+    if not found:
+        return "Temper: the checks of intent.md pass."
+    return "\n".join(["Temper: repair each failed check, then run this command again:"]
+                     + ["- " + reason for reason in found])
 
 
 def plan_prompt(root, state):
@@ -220,6 +247,8 @@ def agent_done(root, state, name):
             raise store.Stop("Temper: %s." % "; ".join(reasons))
         store.save_state(root, state)
         return text
+    if state["step"] == "plan-review-agent" and name == "review":
+        return _plan_review_done(root, state)
     if state["step"] != stage + "-agent" or name != stage:
         raise store.Stop("No agent %s is running now." % name, 2)
     text = _read(doc_path(root, state))
@@ -245,6 +274,21 @@ def agent_done(root, state, name):
     if stage in ("intent", "rca"):
         return "Temper: %s has each section." % DOCS[stage]
     return "Temper: the CLI can read the groups, tasks and scenarios of plan.md."
+
+
+def _plan_review_done(root, state):
+    data, reasons = planreview.load(root, state)
+    if reasons:
+        _failed(state, reasons, "plan-review", planreview.FILE)
+        store.save_state(root, state)
+        raise store.Stop("Temper: %s." % "; ".join(reasons))
+    store.stamp(state, "plan-done")  # the time of the review is a part of the time of Plan
+    state["agent_started"] = False
+    if planreview.done(root, state, data):
+        state["plan_round"] = 0
+        _passed(state, "plan-ready")
+    store.save_state(root, state)
+    return "Temper: %s has its findings in the correct form." % planreview.FILE
 
 
 def _failed(state, reasons, agent=None, what=None):
@@ -273,20 +317,16 @@ def _author(root):
 
 
 def _run_checks(root, state):
+    _rename_slug(root, state)
     text = _read(intent_path(root, state)) or ""
     if text:
         text = intent.set_header(text, _author(root), time.strftime("%Y-%m-%d"), state["request"])
         store.write_file(intent_path(root, state), text)
-    found = intent.problems(text) + intent.record_problems(text, repo.decision_records(root))
+    found = intent_problems(root, state, text)
     if found:
         failed = {row for row, _ in found}
         gates.record(root, "intent", [("fail" if r in failed else "pass", r) for r in intent.ROWS])
         _failed(state, [reason for _, reason in found])
-        return
-    if intent.open_questions(text) and state.get("updating"):
-        gates.record(root, "intent", intent.rows(text))
-        _failed(state, ["the update after the answers wrote a new blocking question; Open questions may hold only "
-                        "deferred questions"])
         return
     if intent.open_questions(text):
         state["step"] = "intent-question"
@@ -319,10 +359,20 @@ def _run_plan_checks(root, state):
         _failed(state, [reason for _, reason in bad])
         return
     store.write_file(path, plan.with_overview(text, found))
-    _passed(state, "plan-ready")
+    state["attempts"], state["agent_note"] = 0, None
+    skipped = None if state.get("plan_round") else planreview.skip_reason(  # a second review of a cycle runs
+        root, state, found, plan.protected(root, plan.files(found)))
+    state["plan_review_skipped"], state["plan_ready_once"] = skipped, True
+    if skipped:
+        store.stamp(state, "plan-done")
+        _passed(state, "plan-ready")
+        return
+    state["plan_round"] = state.get("plan_round", 0) + 1
+    state["step"], state["agent_started"] = "plan-review-agent", False
 
 
 def _run_rca_checks(root, state):
+    _rename_slug(root, state)
     text = _read(doc_path(root, state, "rca")) or ""
     found = fix.problems(text)
     gates.record(root, "rca", fix.rows(text))
@@ -351,14 +401,14 @@ def _review_checks(root, state):
 
 
 def _check_run(root, state):
-    """Check: each command of the project. A failed one asks the question findings."""
+    """Check: each command of the project. A failed one gets the first repair by rule, then the question findings."""
     store.stamp(state, "check-start")
     check.run(root, state, baseline.load(root))
     store.stamp(state, "check-done")
-    if check.open_findings(state):
-        state["show_next"], state["step"] = [check.summary(root, state)], "findings"
-    else:
+    if not check.open_findings(state):
         state["step"] = "check-done"
+    elif not review.first_repair(root, state, check.summary):
+        state["show_next"], state["step"] = [check.summary(root, state)], "findings"
 
 
 def _lifts(state):
@@ -406,17 +456,24 @@ def _share_files(root, state):
 
 # The questions
 
-def _ask(qid, question, options=None):
-    if options is None:
-        return {"id": qid, "header": "Temper", "question": question, "free_text": True}
-    return {"id": qid, "header": "Temper", "question": question,
-            "options": [{"label": l, "description": d} for l, d in options], "free_text": False}
+_ask = terminal.ask
+
+
+def _review_offered(state):
+    """More > Review the plan at approval 2: only when the review did not run for this plan."""
+    return state.get("route") not in ("bug", "lite") and bool(state.get("plan_review_skipped"))
+
+
+def _more_text(state, change):
+    if _review_offered(state):
+        return "%s / %s / %s / Stop" % (change, planreview.ASK, LEARN)
+    return "%s / Grill me / Teach me / Stop" % change
 
 
 def _approval_2(root, state):
     """The approval that lifts the hold, with the branch options of the moment: approval 2, or approval 1 of the
     bug run. It is kept in the state until its answer, so the options do not change while it waits."""
-    slug, default, current = _title_slug(root, state), state["default_branch"], repo.current_branch(root)
+    slug, default, current = state["slug"], state["default_branch"], repo.current_branch(root)
     bug, route, step = state.get("route") == "bug", state.get("route"), state["step"]
     if bug:
         parked = fix.parked(root, _read(doc_path(root, state, "rca")) or "")
@@ -424,7 +481,7 @@ def _approval_2(root, state):
         parked = []  # no plan names the files: the limits of lite come after Build
     else:
         found = plan.parse(_read(doc_path(root, state, "plan")) or "")
-        parked = plan.parked(found, config.load(root)["autonomy.park-on-touch"])
+        parked = plan.protected(root, plan.files(found))
     what, verb, doc = (("the root cause and the fix", "Fix", "fix") if bug else
                        ("the intent", "Build", "intent") if route == "lite" else ("the plan", "Build", "plan"))
     if state.get("replan"):  # the plan again: no branch options, the hold stays off
@@ -434,7 +491,7 @@ def _approval_2(root, state):
             lines.append("The plan changes paths of autonomy.park-on-touch: %s." % ", ".join(parked))
         options = [(AGAIN, "Build goes on with the tasks that are not done."),
                    ("Share it", "Make a page of the plan for other people. Then this question comes again."),
-                   ("More", "Change the plan / Grill me / Teach me / Stop")]
+                   ("More", _more_text(state, "Change the plan"))]
         return {"ask": _ask("approval-2", "\n".join(lines), options), "new": None, "default": None}
     lines = ["Approve %s of %s? From here, Temper writes project files and makes local commits on the "
              "branch. Nothing is pushed." % (what, slug)]
@@ -446,7 +503,7 @@ def _approval_2(root, state):
     new, dirty = None, repo.changed_tracked(root)
     if dirty:
         lines.append("A new branch is not offered: tracked files have changes that are not committed (%s)."
-                     % _few(dirty))
+                     % (", ".join(dirty[:3]) + (", ..." if len(dirty) > 3 else "")))
     elif not repo.can_start_from(root, default):
         lines.append("A new branch is not offered: there is no branch %s here or on origin." % default)
     else:
@@ -462,7 +519,7 @@ def _approval_2(root, state):
     if step != "branch":
         options += [("Share it", "Make a page of %s for other people. Then this question comes again."
                      % WORD["rca" if bug else doc]),
-                    ("More", "%s / Grill me / Teach me / Stop" % ("Change the plan" if doc == "plan" else "Change"))]
+                    ("More", _more_text(state, "Change the plan" if doc == "plan" else "Change"))]
     return {"ask": _ask(_lifts(state), "\n".join(lines), options), "new": new, "default": default}
 
 
@@ -491,7 +548,8 @@ def current_ask(root, state):
         return state["frozen"]["ask"]
     if step == "approval-1":
         options = [("Approve the intent", "Then the plan agent writes the plan.")]
-        if intent.complexity(_read(intent_path(root, state)) or "")[0] == "simple":
+        text = _read(intent_path(root, state)) or ""
+        if intent.complexity(text)[0] == "simple" and not intent.lite_blockers(text):
             options.append((LITE, "Approve, and build with no plan (lite): the acceptance tests, then one build "
                                   "agent for the whole change. Then you choose the branch."))
         return _ask("approval-1", "Approve the intent of %s?" % slug, options + [
@@ -500,14 +558,22 @@ def current_ask(root, state):
     if step == "baseline-question":
         record = baseline.load(root)
         none = baseline.counts_as_none(record)
-        return _ask("baseline", baseline.red_text(record), [
+        return _ask("baseline", baseline.red_text(record) + "\nOr type the test command of your project (for "
+                    "example: mvn -q test): it is kept for this run.", [
             ("Go on", "Each check that needs a test run is not measured, never passed." if none
              else "These failing lines are not a fault of this run."),
-            ("Give a command", "Type the test command. It is kept for this run, and Temper shows the config "
-                               "line to add later."),
             (STOP["label"], STOP["description"])])
-    if step == "baseline-command":
-        return _ask("baseline", "Type the test command of your project, for example: mvn -q test")
+    if step == "approval-2-learn":
+        return _ask("approval-2", "Grill me or Teach me, for %s of %s?" % (word, slug), [
+            ("Grill me", "Hard questions about %s, one at a time. Then the approval comes again." % word),
+            ("Teach me", "A walk through %s. Then the approval comes again." % word)])
+    if step == "approval-2-more" and _review_offered(state):
+        return _ask("approval-2", "More for %s of %s" % (word, slug), [
+            ("Change the plan", "Type what must change. The plan agent runs again."),
+            (planreview.ASK, "The review agent (opus) reads the plan against the intent. Then the approval "
+                             "comes again, with its findings."),
+            (LEARN, "Hard questions about the plan, or a walk through it."),
+            (STOP["label"], STOP["description"])])
     if step in ("approval-1-more", "approval-2-more"):
         return _ask(APPROVAL[stage], "More for %s of %s" % (word, slug), [
             ("Change the plan" if stage == "plan" else "Change",
@@ -534,10 +600,12 @@ def current_ask(root, state):
         return review.current_ask(root, state)
     if step == "agent-failed":
         reasons, agent = state.get("failed_reasons") or [], state.get("failed_agent") or stage
-        agent = {"rewrite": "acceptance"}.get(agent, agent)
+        skip = [(NO_PLAN_REVIEW, "Go to your approval of the plan. The review of the plan only advises.")] \
+            if agent == "plan-review" else []
+        agent = {"rewrite": "acceptance", "plan-review": "review"}.get(agent, agent)
         return _ask("agent-failed", "The %s agent failed two times:\n%s"
                     % (agent, "\n".join("  " + r for r in reasons)), [
-                        ("Try again", "Start the %s agent one more time, with the reason." % agent),
+                        ("Try again", "Start the %s agent one more time, with the reason." % agent)] + skip + [
                         (STOP["label"], STOP["description"])])
     return None
 
@@ -562,6 +630,9 @@ def _complexity(state, text):
     if state.get("route") == "lite":
         meaning = ("Lite: no plan. Above a limit of lite, Temper asks you to make a plan." if word == "simple" else
                    "You chose lite: above a limit of lite, Temper asks you to make a plan.")
+    elif word == "simple" and intent.lite_blockers(text):
+        meaning = "Temper does not offer lite, because %s. A plan splits the work, and you approve it before any " \
+                  "code." % " and ".join(intent.lite_blockers(text))
     else:
         meaning = ("A plan splits the work, and you approve it before any code." if word == "not simple"
                    else "You can build it with no plan (lite): the second option.")
@@ -618,10 +689,12 @@ def plan_summary(root, state):
               "Review: 1 reviewer%s" % terminal.paren("review"), "Check: the CLI runs your commands, no model",
               "Finish: your approval of the result"]
     details.append(("After", [line for stage in stages for line in terminal.wrap(stage, 2)]))
-    parked = plan.parked(found, config.load(root)["autonomy.park-on-touch"])
+    parked = plan.protected(root, plan.files(found))
     if parked:
         details.append(("Protected", terminal.wrap("%s: %s of autonomy.park-on-touch" % (
             ", ".join(parked), "a path" if len(parked) == 1 else "paths"), 0)))
+    if state.get("plan_reviews") or state.get("plan_review_skipped"):
+        details.append(("Review", planreview.summary_rows(state)))
     details.append(("Baseline", terminal.wrap(baseline.line(baseline.load(root)), 0)))
     next_text = ("Your answer about the tests of your project, then your approval of the plan"
                  if state["step"] == "baseline-question" else "Your approval of the plan")
@@ -723,6 +796,16 @@ def _next_action(root, state):
                                    _tail(root, state, "review" if step == "review-agent" else "build"))
     if step == "review-done":
         return review.done_action(root, state)
+    if step == "plan-review-agent":
+        if not state.get("agent_started"):
+            store.stamp(state, "plan-start")
+            if os.path.exists(planreview.path(root, state)):
+                os.remove(planreview.path(root, state))  # an older review never counts for this plan
+            state["agent_started"] = True
+            store.save_state(root, state)
+        return {"show": terminal.start_line("Plan · review of the plan", "review", terminal.model("review")),
+                "action": "agent", "agent": {"name": "review", "prompt": planreview.prompt(
+                    root, state, _head(root, state, "plan"), _tail(root, state, "plan"))}}
     if step == stage + "-agent":
         if not state.get("agent_started"):
             store.stamp(state, "%s-start" % stage)
@@ -784,6 +867,8 @@ def waits(root, state):
         return "the agent acceptance, for repair %d of the findings" % state["review_repairs"][-1]["n"]
     if state["step"] == "review-repair-agent":
         return "the agent build, for repair %d of the findings" % state["review_repairs"][-1]["n"]
+    if state["step"] == "plan-review-agent":
+        return "the agent review, for the review of the plan"
     if state["step"] == state["stage"] + "-agent":
         return "the agent %s" % state["stage"]
     if state["step"] == "stopped":
@@ -910,8 +995,6 @@ def answer(root, state, qid, numbers=None, text=None):
         _stamp_answer(state, qid, "typed text: " + text.strip().splitlines()[0])
         if state["step"] == "share-where":
             state["step"], state["share_where"] = "share", text.strip()
-        elif state["step"] == "baseline-command":
-            _baseline_command(root, state, text.strip())
         elif state["step"] == "build-change":
             build.replan(state, text)
         elif state["step"] in review.QUESTIONS:
@@ -922,6 +1005,11 @@ def answer(root, state, qid, numbers=None, text=None):
         if text is not None:
             number = _choose_by_text(ask, text) or review.by_text(ask, text)
             where = _share_text(ask, text) if number is None else None
+            if number is None and state["step"] == "baseline-question" and text.strip():
+                _stamp_answer(state, qid, "typed text: " + text.strip().splitlines()[0])
+                _baseline_command(root, state, text.strip())
+                store.save_state(root, state)
+                return
             if where or (number is None and state["step"] == "share-question" and text.strip()):
                 _stamp_answer(state, qid, "typed text: " + text.strip().splitlines()[0])
                 state["step"], state["share_where"] = "share", where or text.strip()
@@ -985,6 +1073,7 @@ def _stamp_answer(state, qid, text):
 def _stop(state, step):
     """Save the run. It continues at the same question; a second menu continues at its first question."""
     resume = {"approval-1-more": "approval-1", "approval-2-more": "approval-2", "approval-3-more": "approval-3",
+              "approval-2-learn": "approval-2",
               "findings-pick": "findings"}.get(
         step, step)
     state["step"], state["resume"], state["waiting"] = "stopped", resume, resume
@@ -1006,19 +1095,20 @@ def _change(state, text):
 
 
 def _title_slug(root, state):
-    """For a request that is only a URL: the slug from the title of intent.md (or rca.md), else the slug now."""
+    """For a request that is only a URL: the slug from the title of intent.md (or rca.md), else None."""
     if not state.get("slug_from_title"):
         return state["slug"]
     doc = _read(doc_path(root, state, "rca" if state.get("route") == "bug" else "intent")) or ""
     title = next((re.sub(r"^(intent|bug|root cause|rca)\s*:\s*", "", line[2:].strip(), flags=re.I)
                   for line in doc.splitlines() if line.startswith("# ")), "")
-    base = repo.make_slug(title)
-    return state["slug"] if base == "run" else repo.unique_slug(root, title)
+    return None if repo.make_slug(title) == "run" else repo.unique_slug(root, title)
 
 
 def _rename_slug(root, state):
-    """At approval 1: the folder of the run gets the slug from the title."""
+    """When the document first has a title: the folder of the run gets its slug, before any summary or question."""
     new = _title_slug(root, state)
+    if new is None:
+        return
     state.pop("slug_from_title", None)
     if new != state["slug"]:
         os.rename(store.spec_dir(root, state["slug"]), store.spec_dir(root, new))
@@ -1026,7 +1116,6 @@ def _rename_slug(root, state):
 
 
 def _approve_intent(root, state):
-    _rename_slug(root, state)
     path = intent_path(root, state)
     store.write_file(path, intent.set_status(_read(path), "accepted"))
     state["stage"], state["step"] = "plan", "plan-agent"
@@ -1036,7 +1125,6 @@ def _approve_intent(root, state):
 def _approve_plan(root, state, new, default):
     """The approval that lifts the hold: the branch, then the hold is off, then the commit gate. Then
     Build, or Fix in the bug run."""
-    _rename_slug(root, state)
     if new:
         start, note = repo.new_branch(root, new, default)
         lines = ["The branch: %s, made from %s%s." % (new, start, " (%s)" % note if note else "")]
@@ -1082,7 +1170,6 @@ def _choose(root, state, label, frozen):
         elif label == "Approve the intent":
             _approve_intent(root, state)
         elif label == LITE:  # option 2 of approval 1: the route is lite
-            _rename_slug(root, state)
             path = intent_path(root, state)
             store.write_file(path, intent.set_status(_read(path), "accepted"))
             state.update({"route": "lite", "lite_option": True, "step": "intent-ready"})
@@ -1096,15 +1183,22 @@ def _choose(root, state, label, frozen):
             build.approve_changed(root, state, path)
     elif step == "baseline-question":
         state["summary_pending"] = False
-        if label == "Go on":
-            state["baseline_answer"], state["step"] = "go on", _lifts(state)
-        else:
-            state["step"] = "baseline-command"
+        state["baseline_answer"], state["step"] = "go on", _lifts(state)  # Go on; Stop does not come here
     elif step == "share-question":
         state["step"] = "share-where" if label == "Publish it" else "share"
-    elif step in ("approval-1-more", "approval-2-more"):
-        base = step[:-len("-more")]
+    elif step == "approval-2-more" and label == planreview.ASK:  # the person asks for the review of the plan
+        state["plan_review_skipped"], state["plan_round"], state["plan_review_asked"] = None, 1, True
+        state["step"], state["agent_started"], state["summary_pending"] = "plan-review-agent", False, False
+    elif step == "approval-2-more" and label == LEARN:
+        state["step"] = "approval-2-learn"
+    elif step in ("approval-1-more", "approval-2-more", "approval-2-learn"):
+        base = step.rsplit("-", 1)[0]
         state["step"] = {"Grill me": "grill-me", "Teach me": "teach-me"}.get(label, base + "-change")
+    elif step == "agent-failed" and label == NO_PLAN_REVIEW:  # the review of the plan only advises
+        store.stamp(state, "plan-done")
+        state["plan_round"], state["agent_note"] = 0, None
+        state["plan_review_skipped"] = "not run: the review agent failed two times"
+        _passed(state, "plan-ready")
     elif step == "agent-failed":
         state["attempts"], state["agent_started"] = 1, False
         state["step"] = (state.get("failed_agent") or state["stage"]) + "-agent"

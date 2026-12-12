@@ -12,21 +12,21 @@ test, records it, and decides each check and each next step. No project file cha
 
 ## Watch
 
-### How Temper works (90 s)
+### How Temper works (99 s)
 
 Each stage and each approval, explained with narration.
 
-https://github.com/user-attachments/assets/d430e7dd-c6b5-435c-93ea-8ac5d503c9b2
+https://github.com/user-attachments/assets/80f4128e-414e-4a78-9e6a-70aecc3647d6
 
 ### One run, start to finish (24 s)
 
 A feature request goes from the intent to the finish.
 
-https://github.com/user-attachments/assets/6bfd92b3-6ccc-445a-86d0-16daae1defcd
+https://github.com/user-attachments/assets/63a9329b-1d50-42ba-bf0c-442e604e615f
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/flow-dark.svg">
-  <img alt="The routes of Temper: Intent, Plan, Build, Review, Check and Finish, with three approvals; the lite route has no plan; the bug route starts with the root cause" src="docs/assets/flow-light.svg" width="960">
+  <img alt="The routes of Temper: Intent, Plan, Build, Review, Check and Finish, with three approvals; the review agent reads a large plan before approval 2, or a plan that you ask it to read; the lite route has no plan; the bug route starts with the root cause" src="docs/assets/flow-light.svg" width="960">
 </picture>
 
 ## One run, as you see it
@@ -44,25 +44,30 @@ https://github.com/user-attachments/assets/6bfd92b3-6ccc-445a-86d0-16daae1defcd
 ━━ Temper · Plan · done ━━              the plan agent wrote groups and tasks
  Flow      G1 the limit
            │  T1 refuse an add above 10 (2 files)
+ Review    not run: a small plan (1 task, 1 group; plan.review auto).
+           To start it: More > Review the plan.     a plan of 3 tasks or 2 groups gets a second agent by itself
  Next      Your approval of the plan
 ━━━━━━
   Approve the plan?     > Approve: new branch   Approve: current branch   Share it   More
+                          (More: Change the plan   Review the plan   Grill me or Teach me   Stop)
                           (the hold lifts here: from now, Temper writes files and commits)
 
 ━━ Temper · Build · done ━━             each test failed first, then passed; one commit for each group
 ━━ Temper · Review · done ━━            a second agent read the change: 0 findings
 ━━ Temper · Check · done ━━             the script ran your test command: passed
   Approve the result?   > Finish   Finish and push   Change   More
-━━ Temper · Finish · done ━━            report.md; a draft request with its description; .temper/ is never committed
+━━ Temper · Finish · done ━━            report.md; a draft request, marked "Made with Temper"; .temper/ is never committed
 ```
 
-A finding of Review, a failed check or a file outside the plan stops the run with a question to you first. Each
-check has a limit on its loops: an agent starts at most two times for one failed check, then you decide.
+When each finding of Review or each failed command of Check can be repaired, Temper repairs them one time with no
+question. After that, a finding or a file outside the plan stops the run with a question to you first. Each
+check has a limit on its loops: an agent starts at most two times for one failed check, then you decide. A test
+run where each test was skipped never counts as a pass.
 
 | Type | The route |
 |---|---|
 | `/temper:temper "<feature>"` | Intent, plan, build, review, check, finish: three approvals |
-| `/temper:temper lite "<feature>"` | No plan: for a small change, at most 10 files that are not tests |
+| `/temper:temper lite "<feature>"` | No plan: for a small change, at most 10 files that are not tests, at most 8 criteria and no new decision record |
 | `/temper:fix "<bug>"` | Root cause, then a test that fails because of the bug, then the fix |
 
 ## Install
