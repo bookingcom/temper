@@ -8,10 +8,6 @@ from temper_lib.store import Stop, digest, run_id, version
 OLD_TEMPER = ("build-state.json", "groups.json", "evidence/", ".lock", "pending-stage.json", "view.json")
 
 
-def python_ok(version):
-    return tuple(version[:2]) >= (3, 9)
-
-
 def git(root, *args):
     try:
         return subprocess.run(["git"] + list(args), cwd=root, capture_output=True, text=True)

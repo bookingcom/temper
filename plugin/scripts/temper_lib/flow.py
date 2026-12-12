@@ -403,14 +403,14 @@ def _review_checks(root, state):
 
 
 def _check_run(root, state):
-    """Check: each command of the project. A failed one asks the question findings."""
+    """Check: each command of the project. A failed one gets the first repair by rule, then the question findings."""
     store.stamp(state, "check-start")
     check.run(root, state, baseline.load(root))
     store.stamp(state, "check-done")
-    if check.open_findings(state):
-        state["show_next"], state["step"] = [check.summary(root, state)], "findings"
-    else:
+    if not check.open_findings(state):
         state["step"] = "check-done"
+    elif not review.first_repair(root, state, check.summary):
+        state["show_next"], state["step"] = [check.summary(root, state)], "findings"
 
 
 def _lifts(state):

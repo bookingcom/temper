@@ -65,6 +65,10 @@ Lessons of a second real run, a passive measure of use, and a review of the plan
   Check. Before, a real run measured no lint while its poms had spotless.
 - Review starts its first repair with no question when each open finding can be repaired (and none is on a
   path of `autonomy.park-on-touch`), also for `medium` and `low` findings: fewer comments on the merge request.
+  A failed command of Check follows the same rule: one rule for each stage. While a repair waits, the Next line
+  of the summary names it.
+- The facts give the loops of each agent (`loops=plan:1,build:2`), not only a total, so a team sees which stage
+  loses time.
 - The question `baseline` takes the test command as typed text. The option "Give a command" and its second
   step are gone.
 - One form for each question (`terminal.ask`) in the place of three copies.

@@ -200,6 +200,7 @@ def summary(root, state):
     if missed:
         details.append(("Not run", [p for line in missed for p in terminal.wrap(line, 2)]))
     details.append(("Baseline", terminal.wrap(baseline.line(baseline.load(root)), 0)))
-    next_text = "Your answer about the failed commands" if open_findings(state) else "Your approval of the result"
+    next_text = review.repair_next(state) or (
+        "Your answer about the failed commands" if open_findings(state) else "Your approval of the result")
     return terminal.summary("Check", *(terminal.stage_number(state, "check") + (None, None)), _seconds(state), made, rows, details,
                             next_text, made_label="Ran")

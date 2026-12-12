@@ -29,8 +29,9 @@ Claude Code again, so that it loads the hooks of the plugin.
    Review row in the summary. For a small plan, choose More > Review the plan when you want a review. Approve
    the plan on a new branch or on the current branch. From here, Temper writes project files and makes local
    commits. Nothing is pushed.
-6. Temper builds the change group after group, then reviews it and runs your checks. When each finding can
-   be repaired, Temper repairs them one time with no question; after that, a finding that blocks asks you.
+6. Temper builds the change group after group, then reviews it and runs your checks. When each finding (or
+   failed command) can be repaired, Temper repairs them one time with no question; after that, a finding that
+   blocks asks you.
 7. At approval 3, read the summary and `report.md`. Choose "Finish" or "Finish and push". With "Finish and
    push", each request is a draft. When `gh` (GitHub) or `glab` is installed and logged in, Temper writes the
    description of the draft from `merge-request.md`, then reads it back to verify it. Else it prints the text

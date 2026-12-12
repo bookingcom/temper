@@ -99,11 +99,14 @@ class Stops(unittest.TestCase):
         with open(os.path.join(self.p.path, ".temper", "state.json"), encoding="utf-8") as f:
             self.assertEqual(json.load(f)["slug"], slug)
 
-    def test_python_older_than_3_9(self):
-        self.assertFalse(repo.python_ok((3, 8, 18)))
-        self.assertTrue(repo.python_ok((3, 9, 0)))
-        self.assertTrue(repo.python_ok((3, 14, 1)))
 
+    def test_python_older_than_3_9(self):
+        """temper.py stops before it loads any module of Temper."""
+        script = os.path.join(ROOT, "plugin", "scripts", "temper.py")
+        code = ("import runpy, sys; sys.version_info = (3, 8, 18, 'final', 0); sys.argv = ['temper.py', 'next']; "
+                "runpy.run_path(%r, run_name='__main__')" % script)
+        out = subprocess.run([sys.executable, "-I", "-c", code], capture_output=True, text=True)
+        self.assertEqual((out.returncode, out.stdout), (1, "Temper needs Python 3.9 or later. This Python is 3.8.\n"))
 
 class Slug(unittest.TestCase):
     def test_lower_case_first_five_words_with_hyphens(self):

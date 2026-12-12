@@ -18,15 +18,11 @@ def _utf8():
             pass
 
 
-def _print_json(obj):
-    print(json.dumps(obj, ensure_ascii=False, indent=2))
-
-
 def _emit(root, action):
     """Print an action of the loop, and keep the question that waits for the hook."""
     store.keep_ask(root, action)
     store.keep_show(root, action)
-    _print_json(action)
+    print(json.dumps(action, ensure_ascii=False, indent=2))
 
 
 def cmd_start(args):

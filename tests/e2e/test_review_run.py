@@ -22,7 +22,7 @@ TO_REVIEW = [("approval-1", 1), ("approval-2", 2)]
 OPTIONS = ["Repair these findings", "Accept a finding", "Stop"]
 WRITE = "Write the test again"
 REVIEW_LINE = "Temper · Review · agent: review (opus) · started"
-AUTO = "Temper · Review · repair 1 by rule: each finding can be repaired. Then Review reads the change again."
+AUTO = "Temper · Review · repair by rule: each finding can be repaired."
 CHANGED = ["cart/error.txt", "cart/limit.txt", "tests/acceptance/ac01.sh", "tests/acceptance/ac02.sh",
            "tests/limit_test.txt"]
 

@@ -108,10 +108,6 @@ def stage_seconds(state, name, last=False):
     return max(total, 0)
 
 
-def run_active(root):
-    return os.path.exists(state_path(root)) or os.path.exists(lock_path(root))
-
-
 PLUGIN_JSON = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
                            ".claude-plugin", "plugin.json")
 
@@ -139,7 +135,7 @@ def run_id(state):
 
 def begin_run(root, request, slug, facts, route="full"):
     """facts: branch, base, default_branch, test_command. route: full, lite or bug."""
-    if run_active(root):
+    if os.path.exists(state_path(root)) or os.path.exists(lock_path(root)):
         state = load_state(root)
         if state is None:
             raise Stop("The file .temper/lock is there, but .temper/state.json is missing. "

@@ -123,7 +123,7 @@ is `built`.
 | B098 | Check runs each command that the config sets, or that the build files show and that passed at the baseline; any other command is not measured | unit/test_check.py::Check.test_commands | built |
 | B099 | With a red baseline, `test` passes when each failing line was a failing line of the baseline | unit/test_check.py::Check.test_red_baseline_compare | built |
 | B100 | Coverage passes when it is not below the baseline | unit/test_check.py::Check.test_coverage | built |
-| B160 | A failed command of Check is a finding: the question `findings` asks first, with Repair and Accept | e2e/test_check_run.py::Check.test_failed_command_asks_first | built |
+| B160 | A failed command of Check is a finding: the first repair of Check starts with no question, and the question `findings` comes after it | e2e/test_check_run.py::Check.test_failed_command_asks_after_the_first_repair | built |
 | B161 | After a repair, Review and Check run again; a command that passes now sets its finding to repaired | e2e/test_check_run.py::Check.test_repair_of_a_failed_command | built |
 | B101 | `report.md` holds the flow, each criterion, check, finding, repair and answer, the commits in order with their titles, and the time worked and waited; the summary of Finish has the rows Flow and Report | e2e/test_finish.py::Finish.test_report | built |
 | B102 | Finish makes no commit of its own; the documents of the run stay in `.temper/specs/<slug>/`, not committed; the run ends and the lock goes | e2e/test_finish.py::Finish.test_finish | built |
@@ -287,3 +287,4 @@ is `built`.
 | B308 | task green refuses a task with no red run at once, with the steps to make the red run, so no repair round is lost | e2e/test_build_smooth.py::BuildSmooth.test_task_green_with_no_red_run_refuses_at_once | built |
 | B309 | A command that the build files show and the config does not set runs at the baseline: Check runs it only when it passed there, the config wins, and a failed one is named with how to set another | unit/test_baseline.py::Baseline.test_a_found_command_runs_at_check_only_when_it_passed_before_the_change | built |
 | B310 | Review starts its first repair with no question when each open finding can be repaired and none is on a path of autonomy.park-on-touch, low and medium findings too; the question comes after it, or first when a finding cannot be repaired | e2e/test_review_run.py::Review.test_the_first_repair_starts_with_no_question | built |
+| B311 | The facts give the loops of each agent as `loops=<agent>:<n>,...`, or `none` | e2e/test_finish.py::Finish.test_the_marks_of_temper | built |

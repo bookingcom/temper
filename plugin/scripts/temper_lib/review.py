@@ -340,12 +340,9 @@ def scope_lines(state):
             if f.get("out_of_scope") and f["status"] == "open"]
 
 
-def row_open(levels):
-    return "%s (%s)" % (ROW_OPEN, ", ".join(levels) if levels else "no level blocks")
-
-
 def block_row(state, levels):
-    return ("fail" if [f for f in blocking(state, levels) if f["source"] != "check"] else "pass", row_open(levels))
+    return ("fail" if [f for f in blocking(state, levels) if f["source"] != "check"] else "pass",
+            "%s (%s)" % (ROW_OPEN, ", ".join(levels) if levels else "no level blocks"))
 
 
 def id_list(ids):
@@ -615,17 +612,31 @@ def run_checks(root, state):
     state["files_read"] = len(data["files_read"])
     state["attempts"], state["agent_note"] = 0, None
     gates.record(root, "review", rows + [block_row(state, levels)])
-    shown = [f for f in state["findings"] if f["status"] == "open"]
-    if not state["review_repairs"] and shown and repairable(state, shown) == shown and not plan.protected(
-            root, [f["file"] for f in shown if f.get("file")]):  # the first repair of findings that all can be repaired
-        choose(root, state, REPAIR)
-        state["show_next"] = [review_summary(root, state), "Temper · Review · repair 1 by rule: each finding can be "
-                                                           "repaired. Then Review reads the change again."]
-    elif blocking(state, levels) or below(state, levels):
+    if first_repair(root, state, review_summary):
+        return []
+    if blocking(state, levels) or below(state, levels):
         state["show_next"], state["step"] = [review_summary(root, state)], "findings"
     else:
         state["step"] = "review-done"
     return []
+
+
+def repair_next(state):  # the Next line of a summary while a repair waits to start
+    if state.get("step") == "review-repair-agent":
+        return "Repair %d, then Review reads the change again" % state["review_repairs"][-1]["n"]
+
+
+def first_repair(root, state, summary):
+    """One rule for Review and Check: the first repair of a stage starts with no question when each open finding
+    can be repaired and none is on a path of autonomy.park-on-touch. Returns True when it started."""
+    stage = state["stage"]  # a finding of Check waits for Check to run again, so Review leaves it
+    shown = [f for f in state["findings"] if f["status"] == "open" and (f["source"] == "check") == (stage == "check")]
+    if not shown or any(r["stage"] == stage for r in state["review_repairs"]) or repairable(state, shown) != shown \
+            or plan.protected(root, [f["file"] for f in shown if f.get("file")]):
+        return False
+    choose(root, state, REPAIR)
+    state["show_next"] = [summary(root, state), "Temper · %s · repair by rule: each finding can be repaired." % stage.title()]
+    return True
 
 
 # A repair
@@ -1011,8 +1022,8 @@ def review_summary(root, state):
                                              .replace("criterions", "criteria"),
                                              _plural(len(state["findings"]), "finding"))
     checks = [(r["result"], r["check"]) for r in gates.rows(root) if r["stage"] == "review"]
-    next_text = "Your answer about the findings" if blocking(state, levels) or below(state, levels) else \
-        "Check: the CLI runs your commands, no model"
+    next_text = repair_next(state) or ("Your answer about the findings" if blocking(state, levels) or below(
+        state, levels) else "Check: the CLI runs your commands, no model")
     number, total = terminal.stage_number(state, "review")
     return terminal.summary("Review", number, total, "review", _model("review"), _seconds(state), made, checks,
                             details, next_text)

@@ -70,12 +70,14 @@ change. A hook denies each other write. This approval "lifts the hold".
   baseline: when it passes there, Check runs it; when it fails there, the summaries of Intent and Plan say so,
   so that you can repair the cause or set another command before Check. Any other command that is not set is
   not measured: the summary and `report.md` say that it did not run, and give the line to add to
-  `.claude/temper.config.yaml`.
+  `.claude/temper.config.yaml`. A failed command is a finding, with the same rule as the findings of Review:
+  the first repair of Check starts with no question, then Review and Check run again; after that, Check asks
+  `findings`.
 - **Finish.** The CLI writes `report.md`: each criterion, each check, each finding, each repair, each answer
   of yours, the commits, the times, and the loops: each start of an agent again after a failed check, each
   repair and each move back to an earlier stage. Finish makes no commit: the documents of the run stay in `.temper/`, which git
   ignores. Each commit of the run has the trailers `Made-with` and `Temper-Run`, and `merge-request.md` ends with
-  "Made with Temper" and the facts of the run in an HTML comment: counts, times and how often you chose each option, no text of yours.
+  "Made with Temper" and the facts of the run in an HTML comment: counts, times, the loops of each agent (`loops=plan:1,build:2`) and how often you chose each option, no text of yours.
   "Finish and push" pushes the branch and asks the server to open the request as a draft. A server that
   supports push options for requests opens it; with any other server, open it yourself as a draft from the link.
   When `gh` (a GitHub origin) or `glab` is installed and logged in, Temper opens the draft or writes its
@@ -130,7 +132,7 @@ counts as "Change", and text that starts with "Share it" shares the document.
   `build-failed` at once: a repair cannot help. `task green` with no red run says so at once, in the same start.
 - **The file rule.** A builder changes only the files of its group. A file of a different group is put back,
   and the task runs one more time. A file that is in no group asks `file-no-group`.
-- **The findings of Review.** When each open finding can be repaired and none is on a path of
+- **The findings of Review.** When each open finding of the stage can be repaired and none is on a path of
   `autonomy.park-on-touch`, the first repair starts with no question, also for a `medium` or `low` finding:
   a finding repaired now is not a comment on the merge request later. Else, and for each finding that stays
   open after a repair, Review asks `findings`. A repair is one start of the build agent, then one commit `fix(<slug>): <the first finding>`. Then the checks of Build, Review and Check

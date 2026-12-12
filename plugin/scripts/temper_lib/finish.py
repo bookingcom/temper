@@ -680,7 +680,7 @@ def facts(root, state, part=None):
                                  if plan.large(t)])),
             ("acceptance-changes", len(state.get("acceptance_changes") or [])),
             ("choices", choices(state)),
-            ("loops", sum((state.get("loops") or {}).values())),
+            ("loops", ",".join("%s:%d" % a for a in sorted((state.get("loops") or {}).items())) or "none"),
             ("agent-failures", len([t for t in state.get("times") or [] if t.get("event") == "asked agent-failed"])),
             ("check", "failed" if any(r["result"] == "fail" for r in results) else
              "passed" if any(r["exit"] is not None for r in results) else "not-measured"),
