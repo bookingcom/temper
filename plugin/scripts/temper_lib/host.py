@@ -13,8 +13,7 @@ TIMEOUT = 60
 
 
 def kind(root):
-    """`gh` when the origin is on GitHub, else `glab`; `folder` for an origin on this computer; None with no
-    origin."""
+    """`gh` when the origin is on GitHub, else `glab`; `folder` for an origin on this computer; None with no origin."""
     out = subprocess.run(["git", "remote", "get-url", "origin"], cwd=root, capture_output=True, text=True)
     url = out.stdout.strip()
     if out.returncode != 0 or not url:

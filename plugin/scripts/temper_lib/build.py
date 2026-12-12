@@ -782,8 +782,7 @@ NOISE = re.compile(r"^\s*(\[ERROR\]\s*)?(To see the full stack trace|Re-run Mave
 
 
 def _tail(output, count=15):
-    """The last lines of a run, with no help text of the build tool (Maven, Gradle): only lines that say what
-    failed."""
+    """The last lines of a run, with no help text of the build tool (Maven, Gradle): only lines that say what failed."""
     return ["  " + line for line in [l for l in output.rstrip().splitlines() if not NOISE.search(l)][-count:]]
 
 

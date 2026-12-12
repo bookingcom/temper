@@ -91,8 +91,7 @@ def there(root):
 
 
 def install(root):
-    """Write the hook into its own folder. Set core.hooksPath only when the person has no hook. Lines for the
-    person."""
+    """Write the hook into its own folder. Set core.hooksPath only when the person has no hook. Lines for the person."""
     target = folder(root)
     os.makedirs(target, exist_ok=True)
     hook = os.path.join(target, "pre-commit")

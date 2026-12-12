@@ -75,6 +75,28 @@ class Ledger(unittest.TestCase):
         self.assertIn("ledger.jsonl", stop.exception.line)
 
 
+
+class Reports(unittest.TestCase):
+    def test_a_failed_run_adds_the_failed_tests_of_the_maven_reports(self):
+        """A real run: mvn -q printed only javadoc warnings and the folder of the reports, and the repair agent
+        changed the javadoc. The failed test of the report is in the output now."""
+        base = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, base)
+        folder = os.path.join(base, "target", "failsafe-reports")
+        os.makedirs(folder)
+        with open(os.path.join(folder, "x.FlightIT.txt"), "w") as f:
+            f.write("---\nTest set: x.FlightIT\n---\nTests run: 9, Failures: 1 <<< FAILURE!\n"
+                    "x.FlightIT.ac09 <<< FAILURE!\njava.lang.AssertionError: expected Accepted\n")
+        with open(os.path.join(folder, "x.OtherIT.txt"), "w") as f:
+            f.write("---\nTest set: x.OtherIT\n---\nTests run: 3, Failures: 0\n")
+        command = "echo 'javadoc: error: unexpected heading'; echo '[ERROR] See %s for the individual test results'; " \
+                  "exit 1" % folder
+        _, text = ledger.run(base, "check", "test", command)
+        self.assertIn("Temper: the failed tests in the reports of this run:\nTests run: 9, Failures: 1 <<< FAILURE!\n"
+                      "x.FlightIT.ac09 <<< FAILURE!\njava.lang.AssertionError: expected Accepted\n", text)
+        self.assertNotIn("x.OtherIT", text)
+        self.assertNotIn("the failed tests", ledger.run(base, "check", "test", command.replace("exit 1", "exit 0"))[1])
+
 if __name__ == "__main__":
     unittest.main()
 

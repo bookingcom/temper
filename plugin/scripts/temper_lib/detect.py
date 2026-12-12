@@ -152,8 +152,7 @@ def suggest(root):
 
 
 def how_to_set(root, names):
-    """The lines that tell the person how to set each command that is not set, with a proposal when there is
-    one."""
+    """The lines that tell the person how to set each command that is not set, with a proposal when there is one."""
     from temper_lib import baseline  # the baseline reads the coverage of a report file here
     found = suggest(root)
     failed = dict((n, code) for n, _, code in baseline.found_failed(baseline.load(root)))

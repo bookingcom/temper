@@ -1,4 +1,5 @@
 """ledger.jsonl: one line for each test run that counts. Only the CLI writes it, by running the command."""
+import glob
 import json
 import os
 import re
@@ -35,6 +36,7 @@ def run(root, kind, ident, command, limit=None, judge=None, cwd=None):
         text = text.rstrip() + "\nTemper: " + NO_TEST_TEXT + "\n"
     if code not in (0, None) and did_not_build(text):  # a compile error is not a red: no test ran
         record["no_build"] = True
+    text += report_lines(text, begin) if code not in (0, None) else ""  # a repair read a javadoc warning as the failure
     if judge is not None:
         record.update(judge(code, text))
     os.makedirs(store.temper_dir(root), exist_ok=True)
@@ -80,6 +82,14 @@ _NO_BUILD = re.compile(r"COMPILATION ERROR|Compilation failure|Compilation faile
                        r"compile\w*'|^e: file:|error TS\d+:|^E\s+(ImportError|ModuleNotFoundError|SyntaxError)\b|"
                        r"^(ImportError|ModuleNotFoundError|SyntaxError): |ERROR collecting |\[build failed\]|"
                        r"^FAIL\s+\S+\s+\[setup failed\]", re.M)
+
+
+def report_lines(text, since):  # the failed tests of the Maven reports whose folder a -q output names
+    parts = sorted(p for d in set(re.findall(r"See (\S+-reports) for the individual", text))
+                   for p in glob.glob(os.path.join(d, "*.txt")) if os.path.getmtime(p) >= since - 1)
+    found = [line for p in parts for lines in [open(p, encoding="utf-8", errors="replace").read().splitlines()]
+             if any("<<< " in x for x in lines) for line in lines[3:15]]
+    return "\nTemper: the failed tests in the reports of this run:\n%s\n" % "\n".join(found[:40]) if found else ""
 
 
 def did_not_build(text):

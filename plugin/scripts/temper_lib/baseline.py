@@ -275,8 +275,7 @@ def run_now(root, command, limit=WAIT_LIMIT, output_box=None):
 
 
 def again(root, command, commit, limit=WAIT_LIMIT):
-    """The baseline again, in the foreground, on the commit where the branch starts. It only replaces
-    the record."""
+    """The baseline again, in the foreground, on the commit where the branch starts. It only replaces the record."""
     start_test, box = time.time(), []
     record = run_now(root, command, limit, box)
     record["commit"] = commit

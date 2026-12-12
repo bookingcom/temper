@@ -50,10 +50,6 @@ def _template(name):
     return os.path.join(folder, "templates", name)
 
 
-def _few(paths, count=3):
-    return ", ".join(paths[:count]) + (", ..." if len(paths) > count else "")
-
-
 # The start, abandon and second-start
 
 def begin(root, request, route="full"):
@@ -507,7 +503,7 @@ def _approval_2(root, state):
     new, dirty = None, repo.changed_tracked(root)
     if dirty:
         lines.append("A new branch is not offered: tracked files have changes that are not committed (%s)."
-                     % _few(dirty))
+                     % (", ".join(dirty[:3]) + (", ..." if len(dirty) > 3 else "")))
     elif not repo.can_start_from(root, default):
         lines.append("A new branch is not offered: there is no branch %s here or on origin." % default)
     else:

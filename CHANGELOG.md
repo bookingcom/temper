@@ -78,6 +78,8 @@ Lessons of a second real run, a passive measure of use, and a review of the plan
 - The output in a failure leaves out the stack frames of Maven, Gradle and the JDK; a frame of a test stays.
 - A task whose files are all test files is a guard by itself. A real plan had a task that wrote a test only, over
   the code of earlier tasks, with no guard line: its test could never fail first, and each repair asked again.
+- A failed run adds the failed tests of the Maven reports that its output names. A real run with mvn -q showed
+  only javadoc warnings, and the repair agent changed the javadoc of a file outside the plan.
 - The question `baseline` takes the test command as typed text. The option "Give a command" and its second
   step are gone.
 - One form for each question (`terminal.ask`) in the place of three copies.
