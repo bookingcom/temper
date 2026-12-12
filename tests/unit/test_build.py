@@ -30,6 +30,19 @@ class BuildChecks(unittest.TestCase):
         self.assertTrue(reason.startswith("the test of T1 is not a red at task red: it did not build, so no test ran"), reason)
         self.assertIsNone(build.task_evidence([red, run("task-red", "T1", 1), run("task-green", "T1", 0)], "T1"))
 
+    def test_the_last_red_run_gives_the_reason(self):
+        """A red run that did not build, then red runs that passed: the test passed before the code (a real run
+        read "it did not build" for a test-only task whose test passed)."""
+        red = dict(run("task-red", "T8", 1), no_build=True)
+        self.assertEqual(build.task_evidence([red, run("task-red", "T8", 0), run("task-red", "T8", 0)], "T8"),
+                         "the test of T8 passed at task red, before the code")
+
+    def test_the_tail_has_no_frame_of_the_build_tool(self):
+        out = "[ERROR] Tests run: 3, Failures: 1\n\tat com.example.CartTest.add(CartTest.java:42)\n" \
+              "        at org.apache.maven.cli.MavenCli.main (MavenCli.java:207)\n\tat jdk.internal.reflect.X.y (X.java:1)"
+        self.assertEqual(build._tail(out), ["  [ERROR] Tests run: 3, Failures: 1",
+                                            "  \tat com.example.CartTest.add(CartTest.java:42)"])
+
     def test_no_green_run_fails(self):
         self.assertEqual(build.task_evidence([run("task-red", "T1", 1)], "T1"), "T1 has no task green run")
 

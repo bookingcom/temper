@@ -716,8 +716,7 @@ def task_evidence(records, ident, guard=False):
         return "%s has no task red run" % ident
     failed = [n for n in reds if ledger.not_red(runs[n]) is None]
     if not failed:
-        kinds = [ledger.not_red(runs[n]) for n in reds]
-        kind = next(k for k in ("same", "no-test", "no-build", "passed") if k in kinds)
+        kind = ledger.not_red(runs[reds[-1]])  # the last red run: an early compile error hides no later pass
         if kind == "passed":  # the failure handling reads this text: red_passed
             return "the test of %s passed at task red, before the code" % ident
         return "the test of %s is not a red at task red: %s" % (ident, ledger.WHY_NOT_RED[kind])
@@ -777,8 +776,8 @@ def group_start(root, state):
 NOISE = re.compile(r"^\s*(\[ERROR\]\s*)?(To see the full stack trace|Re-run Maven using|For more information about "
                    r"the errors|\[Help \d+\]|-> \[Help \d+\]|Please refer to|\* Try:|> Run with --(stacktrace|info|"
                    r"debug|scan)|> Get more help at|Get more help at)|^\s*\[ERROR\]\s*$"
-                   # banners of code generators and warnings of the JVM about its own internals
-                   r"|^\s*#{10,}\s*$|^\s*#.*#\s*$|^WARNING: (A terminally deprecated method|sun\.misc\.Unsafe::|"
+                   # frames of the build tool, banners of code generators, and warnings of the JVM about its internals
+                   r"|^\s+at (org\.apache\.maven|org\.codehaus|org\.gradle|jdk\.internal|java\.lang\.reflect)\.|^\s*#{10,}\s*$|^\s*#.*#\s*$|^WARNING: (A terminally deprecated method|sun\.misc\.Unsafe::|"
                    r"Please consider reporting this|sun\.misc\.Unsafe::\w+ will be removed)")
 
 

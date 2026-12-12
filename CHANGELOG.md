@@ -73,6 +73,9 @@ Lessons of a second real run, a passive measure of use, and a review of the plan
   approval 1: the summary, the questions and approval 1 of a real run named it "run".
 - A long title of a finding of the review of the plan is cut at a word and ends with an ellipsis, as each title of a finding is: a real run read
   "AC-06 is marked complete while the wire is", the opposite of the finding.
+- When no red run of a task is a red, the last red run gives the reason. A real test-only task first failed to
+  build, then its test passed at each red run; Temper said "it did not build", so it offered no Accept.
+- The output in a failure leaves out the stack frames of Maven, Gradle and the JDK; a frame of a test stays.
 - The question `baseline` takes the test command as typed text. The option "Give a command" and its second
   step are gone.
 - One form for each question (`terminal.ask`) in the place of three copies.
