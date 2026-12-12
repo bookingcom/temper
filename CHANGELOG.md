@@ -76,6 +76,8 @@ Lessons of a second real run, a passive measure of use, and a review of the plan
 - When no red run of a task is a red, the last red run gives the reason. A real test-only task first failed to
   build, then its test passed at each red run; Temper said "it did not build", so it offered no Accept.
 - The output in a failure leaves out the stack frames of Maven, Gradle and the JDK; a frame of a test stays.
+- A task whose files are all test files is a guard by itself. A real plan had a task that wrote a test only, over
+  the code of earlier tasks, with no guard line: its test could never fail first, and each repair asked again.
 - The question `baseline` takes the test command as typed text. The option "Give a command" and its second
   step are gone.
 - One form for each question (`terminal.ask`) in the place of three copies.

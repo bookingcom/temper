@@ -52,7 +52,7 @@ small result with its own test. Each task has:
 - `- Guard:` only for a task whose test passes on the code before the change (a test that keeps a behavior, or
   test data that moves), with the reason: `- Guard: the routes do not change; these tests keep them as they
   are`. A guard task writes no code and has no `- Removes:` line: a task that deletes or changes code is not a
-  guard.
+  guard. A task whose files are all test files is a guard by itself: no code of it can make its test pass.
 - `- Removes:` only for a task that deletes files: each file that it deletes, tests too. Each one is also on
   its `- Files:` line. The acceptance tests may not name these files.
 - An acceptance test changes only when a change of the intent makes it wrong (for example, a name that it calls

@@ -165,6 +165,13 @@ class Guard(unittest.TestCase):
     def test_the_flow_shows_guard(self):
         self.assertIn("   T3 the cart stays as it was (3 files, guard)", plan.flow(plan.parse(GUARDED)))
 
+    def test_a_task_of_test_files_only_is_a_guard(self):
+        """A real plan had a task that "writes a test only, over the code of T1 to T5": it could never be red."""
+        text = PLAN.replace("#### T3: the cart stays as it was\n- Files: `cart/cart.py`, `tests/test_cart.py`, "
+                            "`tests/__init__.py`", "#### T3: the cart stays as it was\n- Files: `tests/test_cart.py`")
+        self.assertEqual([t["guard"] for t in plan.tasks(plan.parse(text))],
+                         [None, None, "it changes only test files, so it writes no code"])
+
 
 class Flow(unittest.TestCase):
     def test_ascii(self):

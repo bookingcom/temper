@@ -2,6 +2,7 @@
 import re
 import textwrap
 
+from temper_lib import testguard
 from temper_lib.intent import section, without_section
 
 ROW_TASKS = "each task has files and a test command"
@@ -72,6 +73,9 @@ def parse(text):
             task["guard"] = value.strip() or None
         elif name == "removes" and task is not None:
             task["removes"] = _paths(value)
+    for t in (t for g in groups for t in g["tasks"]):  # no code of a task of test files only can make its test pass
+        if not t["guard"] and not t["removes"] and t["files"] and all(testguard.is_test(p) for p in t["files"]):
+            t["guard"] = "it changes only test files, so it writes no code"
     current = scenario = None
     for line in section(text or "", "Scenarios") or []:
         match = CRITERION.match(line)

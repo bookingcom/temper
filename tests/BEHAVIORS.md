@@ -292,3 +292,4 @@ is `built`.
 | B313 | A title of a finding of the review of the plan longer than 50 characters is cut at a word and ends with an ellipsis, as each title of a finding is | unit/test_loops.py::PlanReviewLine.test_a_long_title_is_cut_at_a_word_and_marked | built |
 | B314 | When no red run of a task is a red, the last red run gives the reason: a compile error before a pass reads "passed at task red", so the person can accept the test | unit/test_build.py::BuildChecks.test_the_last_red_run_gives_the_reason | built |
 | B315 | The output in a failure has no stack frame of the build tool or the JDK; a frame of a test stays | unit/test_build.py::BuildChecks.test_the_tail_has_no_frame_of_the_build_tool | built |
+| B316 | A task whose files are all test files is a guard by itself, with no line `- Guard:`: no code of it can make its test pass | unit/test_plan.py::Guard.test_a_task_of_test_files_only_is_a_guard | built |
