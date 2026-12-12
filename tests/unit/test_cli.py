@@ -63,7 +63,7 @@ MORE_1 = ["Change", "Grill me", "Teach me", "Stop"]
 
 
 class UrlRequest(unittest.TestCase):
-    """A request that is only a URL: the slug comes from the title of intent.md, after approval 1."""
+    """A request that is only a URL: the slug comes from the title of intent.md, before its summary and questions."""
 
     def setUp(self):
         self.p = Project()
@@ -72,14 +72,17 @@ class UrlRequest(unittest.TestCase):
     def tearDown(self):
         self.p.remove()
 
-    def test_the_slug_comes_from_the_title_after_approval_1(self):
+    def test_the_slug_comes_from_the_title_before_approval_1(self):
         out = self.p.next()
         self.assertIn(".temper/specs/run/intent.md", out["agent"]["prompt"])
         text = INTENT.replace("# Intent: hello", "# Intent: Limit the cart to ten items").replace(
             "## Complexity", "## Source Traceability\n- Request: the ticket ABC-7, its description.\n\n## Complexity")
         self.p.write(".temper/specs/run/intent.md", text)
         self.assertEqual(self.p.run("agent-done", "intent").returncode, 0)
-        self.assertEqual(self.p.next()["ask"]["id"], "approval-1")
+        ask = self.p.next()["ask"]
+        self.assertEqual((ask["id"], ask["question"].splitlines()[0]),
+                         ("approval-1", "Approve the intent of limit-the-cart-to-ten?"))
+        self.assertTrue(os.path.exists(self.p.file(".temper/specs/limit-the-cart-to-ten/intent.md")))
         self.assertEqual(self.p.run("answer", "approval-1", "1").returncode, 0)
         self.assertTrue(os.path.exists(self.p.file(".temper/specs/limit-the-cart-to-ten/intent.md")))
         self.assertFalse(os.path.exists(self.p.file(".temper/specs/run")))

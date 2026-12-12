@@ -69,6 +69,8 @@ Lessons of a second real run, a passive measure of use, and a review of the plan
   of the summary names it.
 - The facts give the loops of each agent (`loops=plan:1,build:2`), not only a total, so a team sees which stage
   loses time.
+- A request that is only a URL takes its name from the title of the intent when the intent first has one, not at
+  approval 1: the summary, the questions and approval 1 of a real run named it "run".
 - The question `baseline` takes the test command as typed text. The option "Give a command" and its second
   step are gone.
 - One form for each question (`terminal.ask`) in the place of three copies.

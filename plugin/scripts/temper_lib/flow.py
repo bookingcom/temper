@@ -321,6 +321,7 @@ def _author(root):
 
 
 def _run_checks(root, state):
+    _rename_slug(root, state)
     text = _read(intent_path(root, state)) or ""
     if text:
         text = intent.set_header(text, _author(root), time.strftime("%Y-%m-%d"), state["request"])
@@ -375,6 +376,7 @@ def _run_plan_checks(root, state):
 
 
 def _run_rca_checks(root, state):
+    _rename_slug(root, state)
     text = _read(doc_path(root, state, "rca")) or ""
     found = fix.problems(text)
     gates.record(root, "rca", fix.rows(text))
@@ -475,7 +477,7 @@ def _more_text(state, change):
 def _approval_2(root, state):
     """The approval that lifts the hold, with the branch options of the moment: approval 2, or approval 1 of the
     bug run. It is kept in the state until its answer, so the options do not change while it waits."""
-    slug, default, current = _title_slug(root, state), state["default_branch"], repo.current_branch(root)
+    slug, default, current = state["slug"], state["default_branch"], repo.current_branch(root)
     bug, route, step = state.get("route") == "bug", state.get("route"), state["step"]
     if bug:
         parked = fix.parked(root, _read(doc_path(root, state, "rca")) or "")
@@ -1097,19 +1099,20 @@ def _change(state, text):
 
 
 def _title_slug(root, state):
-    """For a request that is only a URL: the slug from the title of intent.md (or rca.md), else the slug now."""
+    """For a request that is only a URL: the slug from the title of intent.md (or rca.md), else None."""
     if not state.get("slug_from_title"):
         return state["slug"]
     doc = _read(doc_path(root, state, "rca" if state.get("route") == "bug" else "intent")) or ""
     title = next((re.sub(r"^(intent|bug|root cause|rca)\s*:\s*", "", line[2:].strip(), flags=re.I)
                   for line in doc.splitlines() if line.startswith("# ")), "")
-    base = repo.make_slug(title)
-    return state["slug"] if base == "run" else repo.unique_slug(root, title)
+    return None if repo.make_slug(title) == "run" else repo.unique_slug(root, title)
 
 
 def _rename_slug(root, state):
-    """At approval 1: the folder of the run gets the slug from the title."""
+    """When the document first has a title: the folder of the run gets its slug, before any summary or question."""
     new = _title_slug(root, state)
+    if new is None:
+        return
     state.pop("slug_from_title", None)
     if new != state["slug"]:
         os.rename(store.spec_dir(root, state["slug"]), store.spec_dir(root, new))
@@ -1117,7 +1120,6 @@ def _rename_slug(root, state):
 
 
 def _approve_intent(root, state):
-    _rename_slug(root, state)
     path = intent_path(root, state)
     store.write_file(path, intent.set_status(_read(path), "accepted"))
     state["stage"], state["step"] = "plan", "plan-agent"
@@ -1127,7 +1129,6 @@ def _approve_intent(root, state):
 def _approve_plan(root, state, new, default):
     """The approval that lifts the hold: the branch, then the hold is off, then the commit gate. Then
     Build, or Fix in the bug run."""
-    _rename_slug(root, state)
     if new:
         start, note = repo.new_branch(root, new, default)
         lines = ["The branch: %s, made from %s%s." % (new, start, " (%s)" % note if note else "")]
@@ -1173,7 +1174,6 @@ def _choose(root, state, label, frozen):
         elif label == "Approve the intent":
             _approve_intent(root, state)
         elif label == LITE:  # option 2 of approval 1: the route is lite
-            _rename_slug(root, state)
             path = intent_path(root, state)
             store.write_file(path, intent.set_status(_read(path), "accepted"))
             state.update({"route": "lite", "lite_option": True, "step": "intent-ready"})
