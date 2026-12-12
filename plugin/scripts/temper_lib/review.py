@@ -162,21 +162,12 @@ def form_rows(data, changed, criteria_ids, earlier, root=None):
 
 # The findings in the state
 
-def short_title(text):
-    """The title of a finding, cut at a word to TITLE characters, with no end stop; None with no text."""
-    text = " ".join((text or "").split()).rstrip(" .")
-    if len(text) > TITLE:
-        cut = text[:TITLE]
-        text = (cut.rsplit(" ", 1)[0] if " " in cut else cut).rstrip(" ,;:.")
-    return text or None
-
-
 def _add(state, level, file, line, claim, source="review", title=None):
     number = max([f["number"] for f in state["findings"]] or [0]) + 1
     state["findings"].append({"number": number, "level": level, "file": file, "line": line, "claim": claim,
                               "status": "open", "reason": None, "source": source})
-    if short_title(title):
-        state["findings"][-1]["title"] = short_title(title)
+    if terminal.short(title, TITLE):
+        state["findings"][-1]["title"] = terminal.short(title, TITLE)
     return number
 
 
@@ -655,14 +646,12 @@ def repair_message(slug, n, findings):
              else "%d finding%s" % (len(findings), "" if len(findings) == 1 else "s"))
     if len(head) + len(claim) + len(more) > 72:  # the title first: the body lists each finding
         more = ""
-    if len(head) + len(claim) > 72:
-        cut = claim[:72 - len(head)]
-        claim = (cut.rsplit(" ", 1)[0] if " " in cut else cut).rstrip(" ,;:.") + "\u2026"
+    claim = terminal.short(claim, 72 - len(head))
     claim += more
     lines = ["The findings of the review that this commit repairs:"]
     for f in findings:
         place = _place(f)
-        words = f.get("title") or short_title(f["claim"])
+        words = f.get("title") or terminal.short(f["claim"], TITLE)
         text = "- #%d [%s] %s%s" % (f["number"], _tag(f), (place + ": ") if place else "", " ".join(words.split()))
         lines += textwrap.wrap(text, 72, subsequent_indent="  ", break_long_words=False, break_on_hyphens=False)
     return (head + claim).rstrip(": ") + "\n\n" + "\n".join(lines)

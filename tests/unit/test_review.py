@@ -258,7 +258,7 @@ class RepairMessage(unittest.TestCase):
         self.assertEqual(body.splitlines(), [
             "The findings of the review that this commit repairs:",
             "- #1 [high] cart/cart.py:45: A live-looking payment key PAYMENT_API_KEY",
-            "  =",
+            "  =\u2026",
             "- #4 [build check] src/a.py:4: claim 4"])
 
     def test_a_short_claim_is_not_cut(self):
@@ -291,7 +291,7 @@ class ScopeAndTitle(unittest.TestCase):
         long = "The demo page names a view that the reader does not ask for any more"
         review.merge(state, dict(GOOD, findings=[{"level": "low", "file": "a", "line": 1, "title": long,
                                                   "claim": "x"}]), False)
-        self.assertEqual(state["findings"][0]["title"], "The demo page names a view that the reader does")
+        self.assertEqual(state["findings"][0]["title"], "The demo page names a view that the reader does\u2026")
 
     def test_the_repair_title_uses_the_title(self):
         one = dict(finding(2, level="low"), title="Demo names the views that are asked for")

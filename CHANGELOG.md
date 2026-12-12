@@ -71,6 +71,8 @@ Lessons of a second real run, a passive measure of use, and a review of the plan
   loses time.
 - A request that is only a URL takes its name from the title of the intent when the intent first has one, not at
   approval 1: the summary, the questions and approval 1 of a real run named it "run".
+- A long title of a finding of the review of the plan is cut at a word and ends with an ellipsis, as each title of a finding is: a real run read
+  "AC-06 is marked complete while the wire is", the opposite of the finding.
 - The question `baseline` takes the test command as typed text. The option "Give a command" and its second
   step are gone.
 - One form for each question (`terminal.ask`) in the place of three copies.

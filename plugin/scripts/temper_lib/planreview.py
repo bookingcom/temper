@@ -106,9 +106,7 @@ def blocking(root, findings):
 
 
 def line(f):
-    title = " ".join(str(f.get("title") or f.get("claim")).split())
-    if len(title) > TITLE:
-        title = title[:TITLE].rsplit(" ", 1)[0]
+    title = terminal.short(f.get("title") or f.get("claim"), TITLE)
     return "[%s] %s%s" % (f["level"], "%s: " % f["section"] if f.get("section") else "", title)
 
 

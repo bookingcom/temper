@@ -115,5 +115,12 @@ class Limits(unittest.TestCase):
                                 name, fn.name, value.value))
 
 
+
+class PlanReviewLine(unittest.TestCase):
+    def test_a_long_title_is_cut_at_a_word_and_marked(self):
+        f = {"level": "medium", "section": "T4", "title": "AC-06 is marked complete while the wire is unchanged"}
+        self.assertEqual(planreview.line(f), "[medium] T4: AC-06 is marked complete while the wire is\u2026")
+        self.assertEqual(planreview.line(dict(f, title="short")), "[medium] T4: short")
+
 if __name__ == "__main__":
     unittest.main()

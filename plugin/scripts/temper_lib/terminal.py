@@ -60,6 +60,15 @@ def _row(label, lines):
     return out
 
 
+def short(text, most):
+    """The text in one line, cut at a word to most characters and marked with an ellipsis; None with no text."""
+    text = " ".join(str(text or "").split()).rstrip(" .")
+    if len(text) > most:
+        cut = text[:most - 1]
+        text = (cut.rsplit(" ", 1)[0] if " " in cut else cut).rstrip(" ,;:.") + "\u2026"
+    return text or None
+
+
 def wrap(text, indent):
     """The text in lines of at most WIDTH characters; each line after the first starts with indent spaces.
     A short part in brackets stays on one line."""
