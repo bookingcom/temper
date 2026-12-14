@@ -22,17 +22,25 @@ Claude Code again, so that it loads the hooks of the plugin.
    that lifts the hold.
 3. Type `/temper:temper "<what you want>"`, for example `/temper:temper "lock an account after five failed
    logins"`.
-4. Temper runs the tests of your project in the background, and the intent agent writes `intent.md`. Answer
+4. At the first run in a repository, Temper shows the commands that it found (test, lint, coverage) and asks
+   before it runs one. "Use them" writes them to `.claude/temper.config.yaml`, and Temper does not ask again in
+   that repository. When `REVIEW.md` or `.claude/review-profiles/` exists, one more question asks if the review
+   gets these guidelines (see "Review guidelines" below). Then Temper runs the tests of your project in the background, and the intent agent writes
+   `intent.md`. Answer
    its open questions, then read the summary and approve the intent.
 5. The plan agent writes `plan.md`. For a large plan, a second agent reviews it before you see it (see
    `plan.review` below). A finding that blocks gives the plan agent one more start. Read the flow and the
    Review row in the summary. For a small plan, choose More > Review the plan when you want a review. Approve
    the plan on a new branch or on the current branch. From here, Temper writes project files and makes local
    commits. Nothing is pushed.
-6. Temper builds the change group after group, then reviews it and runs your checks. When each finding (or
-   failed command) can be repaired, Temper repairs them one time with no question; after that, a finding that
-   blocks asks you.
-7. At approval 3, read the summary and `report.md`. Choose "Finish" or "Finish and push". With "Finish and
+6. Temper builds the change group after group, then reviews it and runs your checks. Temper reads each test
+   result from the reports that the run wrote, not from the console; a failed run names its failed tests and the
+   path of its full output in `.temper/logs`. Each blocking finding of the review names its file and its line,
+   and the verify agent tries to prove it with a new test that fails on an assertion with the expected message.
+   A proven finding keeps its test, and the
+   repair must make it pass; a finding that nothing confirmed asks you. When each finding (or failed command)
+   can be repaired, Temper repairs them one time with no question; after that, a finding that blocks asks you.
+7. At approval 3, read the summary and `report.md`, with its section Risk. Choose "Finish" or "Finish and push". With "Finish and
    push", each request is a draft. When `gh` (GitHub) or `glab` is installed and logged in, Temper writes the
    description of the draft from `merge-request.md`, then reads it back to verify it. Else it prints the text
    for you to copy. The text ends with "Made with Temper" and a hidden line of counts and times, and each
@@ -58,13 +66,14 @@ A word counts when it is the first word and nothing follows it. Each other text 
 
 ## The config
 
-The file `.claude/temper.config.yaml` has six keys. Each key that is not there has its default.
+The file `.claude/temper.config.yaml` has seven keys. Each key that is not there has its default.
 
 ```yaml
 packs: [tdd, security, architecture]
 review.block-on: [critical, high]
 autonomy.park-on-touch: ["**/auth/**", "**/payment/**"]
 plan.review: auto
+review.guidelines: [REVIEW.md]
 check.commands:
   test: mvn -q test
   coverage: mvn -q verify
@@ -78,24 +87,57 @@ check.env:
 - `packs`: the rules that the agents read. The packs are `tdd`, `security`, `quality`, `git`, `api-design`,
   `performance` and `architecture`. The default is `[tdd, security, architecture]`. With `architecture`, the
   agents read the decision records of the project (for example `docs/decisions/` or `docs/adr/`), and the intent
-  names each record that touches the change.
+  names each record that touches the change. With `packs: []`, the agents read no pack: set it when you want only
+  your own review guidelines.
 - `review.block-on`: the levels of a finding of Review that stop the run until you repair or accept it. The
   default is `[critical, high]`. In the review of the plan, a finding at these levels gives the plan agent one
   more start.
 - `autonomy.park-on-touch`: paths where Temper does no repair by rule and asks you first. The default is empty.
 - `plan.review`: when the review agent reads the plan by itself, before your approval of the plan. The default
   is `auto`. See "The review of the plan" below.
+- `review.guidelines`: files or folders of review rules of your project, relative to the root (each `.md` file
+  of a folder). They add to the packs. No key: the first run may ask (see "Review guidelines" below). `[]`: no
+  guidelines, and no question. A path that does not exist stops the run at the start.
 - `check.commands`: the commands that Check runs. When `test` is not set, Temper finds it from the root of the
   project. Set it when the build file is not in the root. For the other three, the config wins. When one is not set,
   Temper runs the command that the build files show at the baseline, and Check runs it only when it passed
   there. A command that failed there, or that Temper did not find, is not measured: the summaries and the report
   say so, and give the line to add. Each repository has its own file, so a Java repository and a Python repository have their own commands.
+  Temper reads the test results from the reports: the JUnit XML of Maven and Gradle, the report of pytest (it
+  adds `--junitxml` to `PYTEST_ADDOPTS`), and for Jest, Vitest or node:test the report file of a flag in your
+  test command (for example `--reporter=junit --outputFile=reports/vitest.xml`). With no report, the exit code
+  decides only when the baseline wrote no report either.
   For coverage, Temper reads the last `NN%` of the output, or a report file (`jacoco.xml`, `coverage.xml`,
   `lcov.info`).
 - `check.env`: the variables that Temper sets for each command of your project that it runs. A `$NAME` in a
   value is your own variable.
 
 An unknown key or a value of the wrong form stops Temper with one clear line.
+
+### Review guidelines
+
+A guideline is a file of review rules for your project, in plain words. The review of the code and the review of
+the plan read each file of `review.guidelines` whole, and each file that a guideline names by path, with the
+packs. A guideline adds rules. It never changes the form of `review.json`, the levels, or the rule that the
+review writes only `review.json`: the review skips each part about other output (labels, scores, comments on a
+request, questions to a person). A finding from a guideline names the guideline file in its claim.
+
+At the first run, when the config has no `review.guidelines` and `REVIEW.md` or `.claude/review-profiles/`
+exists, the question `guidelines` shows them: "Use them" writes their paths under `review.guidelines`, and "No"
+writes `review.guidelines: []`. Temper does not ask again in that repository, and it never uses a guideline that
+you did not choose. `report.md` names the guidelines of the run, and the facts count them (`guidelines=`).
+
+An example of a `REVIEW.md`:
+
+```markdown
+# Review rules
+
+- Each public function has a test that calls it with an empty input.
+- Money is a whole number of cents, never a float.
+- A new log line holds no email address and no card number.
+- A new endpoint checks the role of the caller before it reads data.
+- Read docs/errors.md: each new error uses a code from it.
+```
 
 ### The review of the plan
 

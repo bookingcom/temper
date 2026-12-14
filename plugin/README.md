@@ -11,7 +11,7 @@ later and `git`, on macOS or Linux. Start: `/temper:temper "<feature>"`, `/tempe
 
 | Part | It reads | It does |
 |---|---|---|
-| The CLI, `scripts/temper.py` | The files of `.temper/`, the config `.claude/temper.config.yaml`, git | Decides each step, check and question. Writes only in `.temper/`, the commit gate and, with `init`, the config template. Makes the branch and the commits after your approval. No network call, except the push and `gh` or `glab` (below) |
+| The CLI, `scripts/temper.py` | The files of `.temper/`, the config `.claude/temper.config.yaml`, git | Decides each step, check and question. Writes only in `.temper/`, the commit gate and the config (with `init`, or when you answer Use them to the question `commands` or `guidelines`). Makes the branch and the commits after your approval. No network call, except the push and `gh` or `glab` (below) |
 | The write hold, `scripts/guard_hold.py` (hook on `Write`, `Edit`, `MultiEdit`, `NotebookEdit`, `AskUserQuestion`) | The tool input, `.temper/state.json`, `.temper/ask.json` | One answer, "deny": a write to a project file outside `.temper/` before your approval, or a question whose words are not those of the CLI |
 | The show text, `scripts/show_text.py` (hook on `MessageDisplay`) | The new lines on the screen, `.temper/show.txt`, `.temper/lock`, `.temper/ask.json` | On your screen only: the text of Temper in place of a line `[temper show]`, and during a run, other text of the model in italics after `Claude:`. Changes no file, denies nothing |
 | The commit gate, a git `pre-commit` hook in `.git/temper-hooks/` | `.temper/state.json`, `.temper/gates.json` | One answer, "refuse": a commit on the branch of a run while a check failed that you did not accept. The commits of the CLI go through (`TEMPER_COMMIT`) |
@@ -22,9 +22,8 @@ Each hook says nothing on an error, with no active run, and in each other case.
 **What Temper adds to your commits and requests.** Each commit of the CLI ends with two git trailers:
 `Made-with: Temper <version>` and `Temper-Run: <run id>`. The run id is random and holds nothing of your request.
 `merge-request.md` ends with a rule, the line "Made with Temper <version>", and an HTML comment with the facts of
-the run: the route, the times, the counts of criteria, commits, findings and repairs, the result of Check, and
-the runs of this repository that ended before Finish (their stage and how they ended, from
-`.temper/runs.jsonl`). It holds no name, no email, no text of yours and no code. Temper sends it nowhere: it is
+the run: the route, the times, the counts of tasks, criteria, commits, findings, repairs, verify results and review guidelines, the
+runs of each agent with its model, the result of Check, and the runs that ended before Finish (`.temper/runs.jsonl`). It holds no name, no email, no text of yours and no code. Temper sends it nowhere: it is
 only in git and in the request. Delete the lines if you do not want them.
 
 **Programs that the CLI starts:**
@@ -39,11 +38,14 @@ only in git and in the request. Delete the lines if you do not want them.
   after the push, to open the draft or to write its description from `merge-request.md`. Else Temper prints the
   text to copy.
 - The test command of your project: `check.commands.test`, else the first that fits the root (`npm test`,
-  `mvn -q test`, `./gradlew test` or `gradle test`, `python3 -m pytest -q`, `make test`). It runs one time at
-  the start (the baseline, in the background), for each test of a task, and at Check. With it, the other commands
+  `mvn -q test`, `./gradlew test` or `gradle test`, `python3 -m pytest -q`, `make test`); the first run in a
+  repository asks before it runs one (`commands`). It runs at the baseline, for each test of a task, and at Check. With it, the other commands
   of `check.commands` that you set. A coverage, lint or security command that Temper finds in the build files
   runs at the baseline too: when it passes there, Check runs it; when it fails, the report names it and how to
   set another. Your config always wins. Each runs with your environment and the variables of `check.env`.
+- The test results come from the reports that the run wrote, never from the console: the JUnit XML of Maven and
+  Gradle, of pytest (Temper adds `--junitxml` to `PYTEST_ADDOPTS`), and the report file of a flag in the command
+  for Jest, Vitest or node:test. The full output of a failed run goes to `.temper/logs`.
 
 **The agents.** Each agent file names its model, and the CLI reads it from there: `agents/intent.md`
 (`sonnet`), `agents/plan.md` (`opus`), `agents/acceptance.md` (`sonnet`), `agents/build.md` (`sonnet`),
@@ -52,7 +54,9 @@ only in git and in the request. Delete the lines if you do not want them.
 
 - Before your approval: intent writes only `intent.md`, plan only `plan.md`, rca only `rca.md`.
 - After it: acceptance writes new test files from the intent only; build and fix write the test and the code of
-  one task; review writes only `review.json`.
+  one task; review writes only `review.json`, and also reads the files of `review.guidelines` of the config.
+- verify writes, for each new blocking finding, one new test file that must fail on an assertion with its `expect` message, and
+  `verify.json`. A proven test goes into the repair commit; a test that is not a red is removed.
 - Before your approval of the plan, review also reads `plan.md` and writes only `plan-review.json`. It runs
   by itself for a large plan only (`plan.review` of the config), or when you choose More > Review the plan.
 - They can read other repositories with a code search tool of your session. They write only in this one.
@@ -62,9 +66,8 @@ each repair or change (`fix(<slug>): ...`). With a ticket key in the request, th
 of the slug. No file of `.temper/` is committed: git ignores the whole folder. Your own git hooks run on each one.
 
 **The skills and the packs.** `skills/grill-me` and `skills/teach-me` are talks with you behind "More"; they
-change no file. `packs/*.md` are rules that the agents read: `tdd`, `security` and `architecture` (on by default; `architecture` makes
-the agents read the decision records of the project), `quality`,
-`git`, `api-design`, `performance` and `architecture`.
+change no file. `packs/*.md` are rules that the agents read: `tdd`, `security`, `architecture` (these three on by
+default; `architecture` makes the agents read the decision records of the project), `quality`, `git`, `api-design` and `performance`.
 
 **Limits.** Temper is not a sandbox. A shell command can still write a file. A model can set `TEMPER_COMMIT`.
 The main conversation is a model, and no rule can force it.

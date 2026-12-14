@@ -17,7 +17,7 @@ intent, the plan and the result.
 
 ## Watch
 
-**How Temper works** (99 s): each stage and each approval, explained with narration.
+**How Temper works** (110 s): each stage and each approval, explained with narration.
 
 <video controls preload="none" width="100%" poster="assets/temper-explainer.jpg">
   <source src="assets/temper-explainer.mp4" type="video/mp4">
@@ -33,7 +33,7 @@ intent, the plan and the result.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/flow-dark.svg">
-  <img alt="The routes of Temper: Intent, Plan, Build, Review, Check and Finish, with three approvals; the review agent reads a large plan before approval 2, or a plan that you ask it to read; the lite route has no plan; the bug route starts with the root cause" src="assets/flow-light.svg" width="960">
+  <img alt="The routes of Temper: Intent, Plan, Build, Review, Check and Finish, with three approvals; the review agent reads a large plan before approval 2, or a plan that you ask it to read; the verify agent proves each blocking finding with a test that fails; the lite route has no plan; the bug route starts with the root cause" src="assets/flow-light.svg" width="960">
 </picture>
 
 ## Install
@@ -41,15 +41,20 @@ intent, the plan and the result.
 In Claude Code: `/plugin marketplace add bookingcom/temper`, then `/plugin install temper`.
 
 Then: `/temper:temper "<what you want>"`, `/temper:temper lite "<a small change>"` or `/temper:fix "<a bug>"`.
+The first run in a repository shows the commands that Temper found, and asks before it runs one. When it finds
+review guidelines of your project (`REVIEW.md`), it asks before the review reads them.
 
 ## Why Temper
 
 - **The script decides.** A model never passes a check. Each test run that counts is run by the script, and
-  is in the ledger of the run.
+  is in the ledger of the run. The script reads each result from the test reports that the run wrote, never
+  from the console text, and it names no cause that it did not read.
 - **You see each step.** A summary with a fixed form after each stage. Each finding, each repair and each
-  decision of yours is shown, and is in the report.
-- **Two reviews.** A second agent reviews the change before you approve the result. It also reviews a large
-  plan before you approve it; for a small plan, you start that review when you want it (`plan.review`).
+  decision of yours is shown, and is in the report. The report and the request text end with a Risk section.
+- **Two reviews, and a proof.** A second agent reviews the change before you approve the result. It also
+  reviews a large plan before you approve it; for a small plan, you start that review when you want it
+  (`plan.review`). Both reviews read your own review guidelines with the packs (`review.guidelines`). Each blocking finding names its file and its line. Before the first repair, the verify agent
+  tries to prove each one with a test that fails: a proven finding leaves a regression test in the repair commit.
 - **Tests first.** The acceptance tests come from the intent only, before the code. Each task has a test that
   fails, then passes. A run where each test was skipped never counts as a pass.
 - **Nothing changes before your approval.** A hook holds each write to a project file until you approve the

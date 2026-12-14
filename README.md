@@ -12,7 +12,7 @@ test, records it, and decides each check and each next step. No project file cha
 
 ## Watch
 
-### How Temper works (99 s)
+### How Temper works (110 s)
 
 Each stage and each approval, explained with narration.
 
@@ -26,13 +26,17 @@ https://github.com/user-attachments/assets/63a9329b-1d50-42ba-bf0c-442e604e615f
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/flow-dark.svg">
-  <img alt="The routes of Temper: Intent, Plan, Build, Review, Check and Finish, with three approvals; the review agent reads a large plan before approval 2, or a plan that you ask it to read; the lite route has no plan; the bug route starts with the root cause" src="docs/assets/flow-light.svg" width="960">
+  <img alt="The routes of Temper: Intent, Plan, Build, Review, Check and Finish, with three approvals; the review agent reads a large plan before approval 2, or a plan that you ask it to read; the verify agent proves each blocking finding with a test that fails; the lite route has no plan; the bug route starts with the root cause" src="docs/assets/flow-light.svg" width="960">
 </picture>
 
 ## One run, as you see it
 
 ```
 > /temper:temper "Limit the quantity of one item in a cart to 10."
+
+  Temper found these commands. Use them?      the first run in a repository only; Use them writes the config
+    test: python3 -m pytest -q
+                        > Use them   Change them   Stop
 
 ━━ Temper · Intent · done ━━            the intent agent read the code
  Criteria  AC-01 an add above 10 raises a ValueError (unit test)
@@ -58,6 +62,16 @@ https://github.com/user-attachments/assets/63a9329b-1d50-42ba-bf0c-442e604e615f
   Approve the result?   > Finish   Finish and push   Change   More
 ━━ Temper · Finish · done ━━            report.md; a draft request, marked "Made with Temper"; .temper/ is never committed
 ```
+
+Temper reads each test result from the reports that the run wrote (JUnit XML, the JSON of Jest), never from the
+console text, and it names no cause that it did not read. A failed run shows its failed tests and the path of
+its full output in `.temper/logs`. The review reads your review guidelines with the packs (`review.guidelines`, for example `REVIEW.md`).
+
+Before the first repair of a Review, the verify agent tries to prove each blocking finding with one new test that
+fails on an assertion because of the fault. A proven finding keeps its test: the repair must make it pass, and the test goes into
+the repair commit. A finding that nothing confirmed waits for you. `report.md` and the request text end with a
+Risk section: the protected paths that changed, the changed files that are not a known test, the open findings
+and the checks that were not measured.
 
 When each finding of Review or each failed command of Check can be repaired, Temper repairs them one time with no
 question. After that, a finding or a file outside the plan stops the run with a question to you first. Each
