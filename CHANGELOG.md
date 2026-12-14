@@ -128,6 +128,9 @@ Lessons of a second real run, a passive measure of use, and a review of the plan
 - The test limit of the CLI is 8950 lines: the reader of the test reports, the question about the commands and
   the verify agent. The end-to-end samples hold a config with their test command, and the task commands of the
   Maven and Gradle samples write a JUnit report, as their test tools do.
+- A finding of the review at a level of `review.block-on` must name its file and its line. The CLI refuses a
+  `review.json` with a blocking finding with no place, as each other form fault: one more start of the review
+  agent, then `agent-failed`. The findings that the CLI makes from the criteria and the scope do not change.
 
 ## 0.1.0 (2026-12-09)
 

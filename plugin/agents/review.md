@@ -51,7 +51,8 @@ pack or the intent names it.
 
 ## A finding
 
-The file, the line (or `null`), a `title` of at most 50 characters (the fault in a few words; the title of the
+The file, the line (or `null`; a finding against defects at a blocking level names the file and the line where
+the fault is), a `title` of at most 50 characters (the fault in a few words; the title of the
 repair commit), and a `claim` that says what is wrong and why, so that a builder can repair it with no other
 text. The level:
 

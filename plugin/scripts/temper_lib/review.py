@@ -87,10 +87,11 @@ def named_records(root, state):
     return [p for p in intent.named_records(text) if p in known]
 
 
-def form_problems(data, later, needed, scope=False, records=()):
+def form_problems(data, later, needed, scope=False, records=(), block=()):
     """The reasons that review.json is not in the correct form. needed: the numbers that need an answer; scope:
     the intent has a line In scope, so the first review has a list scope; records: the decision records that the
-    intent names, so the first review has a list decisions."""
+    intent names, so the first review has a list decisions; block: the levels of review.block-on, where a finding
+    names its file and its line."""
     if not isinstance(data, dict):
         return ["review.json is not a JSON object"]
     names = ["files_read"] + ([] if later else ["criteria"]) + (["scope"] if scope and not later else []) \
@@ -119,6 +120,9 @@ def form_problems(data, later, needed, scope=False, records=()):
         elif not (isinstance(f, dict) and isinstance(f.get("file"), str) and isinstance(f.get("claim"), str)
                   and f["claim"].strip() and (f.get("line") is None or type(f.get("line")) is int)):
             reasons.append("finding %d of review.json needs level, file, line (a number or null) and claim" % (n + 1))
+        elif f["level"] in block and not (f["file"].strip() and type(f.get("line")) is int):
+            reasons.append("finding %d of review.json is at the level %s, which blocks: give its file and its line (a "
+                           "number) where the fault is" % (n + 1, f["level"]))
     if later:
         answers = data.get("answers") if isinstance(data.get("answers"), list) else []
         for n, a in enumerate(answers):
@@ -555,7 +559,7 @@ def agent_done(root, state, name):
     data, reasons = _load(root, state)
     if not reasons:
         reasons = form_problems(data, state["review_runs"] > 0, answers_needed(state), bool(in_scope(root, state)),
-                                named_records(root, state))
+                                named_records(root, state), _levels(root))
     if reasons:
         return reasons, None
     store.stamp(state, "review-done")

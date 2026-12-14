@@ -32,6 +32,16 @@ class Form(unittest.TestCase):
         self.assertEqual(review.form_problems(bad, False, []),
                          ["finding 1 of review.json has the level major; use critical, high, medium or low"])
 
+    def test_a_blocking_finding_names_its_file_and_line(self):
+        """A blocking finding with no place sent the first repair, with no question, to guess where the fault is."""
+        found = [{"level": "high", "file": "src/a.py", "line": None, "claim": "x"},
+                 {"level": "low", "file": "", "line": None, "claim": "y"}]
+        self.assertEqual(review.form_problems(dict(GOOD, findings=found), False, [], block=("critical", "high")),
+                         ["finding 1 of review.json is at the level high, which blocks: give its file and its line "
+                          "(a number) where the fault is"])
+        found[0]["line"] = 12
+        self.assertEqual(review.form_problems(dict(GOOD, findings=found), False, [], block=("critical", "high")), [])
+
     def test_entry_of_a_criterion(self):
         bad = dict(GOOD, criteria=[{"id": "AC-01", "implemented": "yes", "reason": "x"}])
         self.assertEqual(review.form_problems(bad, False, []),
