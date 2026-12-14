@@ -1,11 +1,13 @@
-"""Run every test of Temper: python3 tests/run.py [--serial] [--quick]
+"""Run the tests of Temper: python3 tests/run.py [--serial] [--quick | --all]
 
 The tests use the standard library only, and run on Python 3.9 or later. Each test runs in a process of its own,
 several at the same time: most of them wait on git, on the samples and on their baselines.
 With --serial, all the tests run in this process, one after the other.
-With --quick, the end-to-end classes of the Maven and Gradle samples do not run (they repeat the scenarios of
-the Python sample, and each one starts a JVM); test_samples still builds both samples. A pull request runs
---quick; the full suite runs each week. TEMPER_TEST_WORKERS sets the number of tests at the same time.
+The end-to-end classes of the Maven and Gradle samples repeat the scenarios of the Python sample, and each one
+starts JVMs. With no flag, they run only where the build tool matters (JAVA_TESTS: the reports of a task run,
+Check, the test command after a repair, the baseline, the bug run). With --all, each copy runs (a release).
+With --quick, none runs; test_samples still builds both samples. A pull request runs --quick. TEMPER_TEST_WORKERS
+sets the number of tests at the same time.
 """
 import os
 import subprocess
@@ -32,11 +34,19 @@ def suites():
             yield folder, loader.discover(folder, pattern="test_*.py", top_level_dir=folder)
 
 
-def quick_skips(case):
-    """True for an end-to-end class of a Maven or a Gradle sample, which --quick does not run."""
-    name = type(case).__name__
-    return (name.endswith(("Maven", "Gradle")) and type(case).__module__ != "test_samples"
-            and isinstance(case, unittest.TestCase))
+# The Maven and Gradle copies that the default run keeps: a whole module, or module.method.
+JAVA_TESTS = {"test_build_run", "test_check_run", "test_review_run.test_the_first_repair_starts_with_no_question",
+              "test_review_run.test_repair_names_finding", "test_review_run.test_build_check_after_repair",
+              "test_finish.test_change_that_fails_a_build_check", "test_plan_run.test_waits_for_the_baseline",
+              "test_start_run.test_approve_the_intent", "test_fix_run.test_bug_run"}
+
+
+def skips(case, mode):
+    """True for a Maven or Gradle copy of an end-to-end test that this mode (quick, default, all) does not run."""
+    module = type(case).__module__
+    if mode == "all" or not type(case).__name__.endswith(("Maven", "Gradle")) or module == "test_samples":
+        return False
+    return mode == "quick" or not ({module, "%s.%s" % (module, case._testMethodName)} & JAVA_TESTS)
 
 
 def cases(suite):
@@ -48,8 +58,8 @@ def cases(suite):
             yield item
 
 
-def serial(quick=False):
-    suite = unittest.TestSuite(c for _, s in suites() for c in cases(s) if not (quick and quick_skips(c)))
+def serial(mode="default"):
+    suite = unittest.TestSuite(c for _, s in suites() for c in cases(s) if not skips(c, mode))
     result = unittest.TextTestRunner(verbosity=1).run(suite)
     return 0 if result.wasSuccessful() else 1
 
@@ -71,14 +81,14 @@ def run_one(job):
     return name, out.returncode, out.stderr + out.stdout, time.time() - begin
 
 
-def parallel(quick=False):
+def parallel(mode="default"):
     jobs, count = [], 0
     for folder, suite in suites():
         for case in cases(suite):
             if isinstance(case, unittest.loader._FailedTest):  # a module that does not import
                 jobs.append((folder, case.id().split(".", 1)[1]))
                 continue
-            if quick and quick_skips(case):
+            if skips(case, mode):
                 continue
             count += 1
             name = "%s.%s.%s" % (type(case).__module__, type(case).__name__, case._testMethodName)
@@ -102,5 +112,5 @@ def parallel(quick=False):
 
 
 if __name__ == "__main__":
-    quick = "--quick" in sys.argv[1:]
-    sys.exit(serial(quick) if "--serial" in sys.argv[1:] else parallel(quick))
+    mode = "quick" if "--quick" in sys.argv[1:] else "all" if "--all" in sys.argv[1:] else "default"
+    sys.exit(serial(mode) if "--serial" in sys.argv[1:] else parallel(mode))

@@ -24,7 +24,7 @@ jobs:
           git config --global user.name "Temper tests"
           git config --global user.email "tests@example.invalid"
           git config --global init.defaultBranch main
-          python3 tests/run.py
+          python3 tests/run.py --all
       - name: The tag is the version, and CHANGELOG.md has its section
         run: |
           python3 - "${GITHUB_REF_NAME}" <<'PY'
