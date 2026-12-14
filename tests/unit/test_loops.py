@@ -5,8 +5,11 @@
 - A repair whose tests fail gets one more start by rule; then the findings question.
 - A finding that 2 repairs left open is not offered for Repair again; nor one whose repair went back and forth.
 - The review of the plan gives the plan agent at most one more start for its findings; then the person decides.
+- The verify agent: one start for each Review with new blocking findings, one test file and one run for each
+  finding (one more with no report), no test on a protected path, and each finding as before when it fails.
 - A move back to an earlier stage (Change the plan, Change at approval 3) comes only from an answer of the person.
 """
+import json
 import os
 import sys
 import unittest
@@ -14,7 +17,7 @@ import unittest
 from clihelp import ROOT
 
 sys.path.insert(0, os.path.join(ROOT, "plugin", "scripts"))
-from temper_lib import flow, planreview, review  # noqa: E402
+from temper_lib import flow, planreview, repo, review, store, verify  # noqa: E402
 
 
 class Limits(unittest.TestCase):
@@ -121,6 +124,89 @@ class PlanReviewLine(unittest.TestCase):
         f = {"level": "medium", "section": "T4", "title": "AC-06 is marked complete while the wire is unchanged"}
         self.assertEqual(planreview.line(f), "[medium] T4: AC-06 is marked complete while the wire is\u2026")
         self.assertEqual(planreview.line(dict(f, title="short")), "[medium] T4: short")
+
+class Verify(unittest.TestCase):
+    """The verify agent tries to prove each new blocking finding of a Review with a test that fails, before the
+    first repair by rule. Its limits."""
+
+    def setUp(self):
+        import subprocess
+        from clihelp import Project
+        self.p = Project()
+        self.addCleanup(self.p.remove)
+        self.p.write("cart.py", "LIMIT = None\n")
+        subprocess.run(["git", "-C", self.p.path, "add", "-A"], check=True)
+        subprocess.run(["git", "-C", self.p.path, "-c", "user.name=T", "-c", "user.email=t@example.invalid", "commit",
+                        "-q", "-m", "start"], check=True)
+        self.root = self.p.path
+        self.state = {"slug": "run", "stage": "review", "step": "review-checks", "base": "HEAD", "acceptance": [],
+                      "test_command": "make test", "start_dirty": {}, "findings": [self.finding(1)]}
+        store.save_state(self.root, self.state)
+
+    def finding(self, number, **more):
+        return dict({"number": number, "level": "high", "file": "cart.py", "line": 1, "claim": "no limit",
+                     "status": "open", "source": "review", "defect": True}, **more)
+
+    def run_test(self, number, rel, command):
+        self.p.write(rel, "a test\n")
+        return verify.cmd_run(self.root, self.state, number, rel, command)
+
+    def done(self, entries):
+        if entries is not None:
+            store.write_file(verify.path(self.root, self.state), json.dumps({"findings": entries}))
+        return verify.done(self.root, self.state)
+
+    def test_one_start_for_each_review_with_new_blocking_findings_never_for_check(self):
+        self.state["findings"] += [self.finding(2, verify="proven"), self.finding(3, level="low"),
+                                   self.finding(4, source="check"), self.finding(5, defect=False)]
+        found = verify.new(self.state, ("critical", "high"))
+        self.assertEqual([f["number"] for f in found], [1])
+        verify.start(self.state, found)
+        for _ in range(2):  # the start and its show again: one start
+            self.assertEqual(verify.agent_action(self.root, self.state, [], [])["agent"]["name"], "verify")
+        self.assertEqual(self.state["loops"], {"verify": 1})
+        self.assertNotIn("verify", open(os.path.join(ROOT, "plugin", "scripts", "temper_lib", "planreview.py")).read())
+
+    def test_one_test_file_for_each_finding_and_one_run_or_two_with_no_report(self):
+        verify.start(self.state, self.state["findings"])
+        self.run_test(1, "tests/test_proof.py", "exit 1")  # no report: one more run
+        self.run_test(1, "tests/test_proof.py", "exit 1")
+        with self.assertRaises(store.Stop):
+            self.run_test(1, "tests/test_proof.py", "exit 1")
+        with self.assertRaises(store.Stop):
+            self.run_test(1, "tests/test_other.py", "exit 1")
+        self.state["verify_runs"] = {}
+        report = '<testsuite><testcase classname="a" name="b"><failure message="x"/></testcase></testsuite>'
+        self.run_test(1, "tests/test_proof.py", "echo '%s' > .temper/r.xml; exit 1 # --outputFile=.temper/r.xml" % report)
+        with self.assertRaises(store.Stop):  # it wrote a report: no second run
+            self.run_test(1, "tests/test_proof.py", "exit 1")
+
+    def test_no_proof_test_on_a_protected_path(self):
+        self.p.write(".claude/temper.config.yaml", 'autonomy.park-on-touch: ["cart.py"]\n')
+        verify.start(self.state, self.state["findings"])
+        with self.assertRaises(store.Stop) as stop:
+            self.run_test(1, "tests/test_proof.py", "exit 1")
+        self.assertIn("proof by reading", stop.exception.line)
+
+    def test_an_agent_that_fails_two_times_leaves_each_finding_as_before(self):
+        verify.start(self.state, self.state["findings"])
+        self.run_test(1, "tests/test_proof.py", "exit 1")
+        self.assertEqual(self.done(None), ["verify.json does not exist"])
+        self.assertEqual(self.state["step"], "verify-agent")
+        self.assertEqual(self.done(None), [])
+        self.assertEqual((self.state["step"], self.state["findings"][0]["verify"]), ("verify-done", "not run"))
+        self.assertFalse(os.path.exists(os.path.join(self.root, "tests", "test_proof.py")))
+        self.assertEqual(self.state["verify_failed"], 1)
+
+    def test_a_test_that_is_not_a_red_is_removed(self):
+        """The check that each file of the run is in a commit still passes: a proof test is committed or removed."""
+        verify.start(self.state, self.state["findings"])
+        self.run_test(1, "tests/test_proof.py", "exit 0")
+        self.assertEqual(self.done([{"finding": 1, "result": "proven", "test": "tests/test_proof.py",
+                                     "why_no_test": None, "evidence": "the test passes"}]), [])
+        self.assertEqual(self.state["findings"][0]["verify"], "not-confirmed")
+        self.assertEqual(repo.dirty(self.root), {})
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -11,7 +11,7 @@ import tempfile
 import time
 
 from temper_lib import (acceptance, baseline, build, catalog, check, config, detect, finish, fix, gates, install,
-                        intent, lite, packs, plan, planreview, repo, review, store, terminal)
+                        intent, lite, packs, plan, planreview, repo, review, store, terminal, verify)
 
 APPROVAL_IDS = ("approval-1", "approval-2", "approval-3")
 STOP = {"label": "Stop", "description": "Save the run and stop. Nothing is removed."}
@@ -269,6 +269,12 @@ def agent_done(root, state, name):
             raise store.Stop("Temper: %s." % "; ".join(reasons))
         store.save_state(root, state)
         return text
+    if state["step"] == "verify-agent" and name == "verify":
+        reasons = verify.done(root, state)
+        store.save_state(root, state)
+        if reasons:
+            raise store.Stop("Temper: %s." % "; ".join(reasons))
+        return "Temper: the CLI judged the proof of each finding."
     if stage == "review":
         reasons, text = review.agent_done(root, state, name)
         if reasons and state["step"] == "rewrite-agent":
@@ -773,7 +779,7 @@ def _commands_edited(root, state):  # the continue after Change them: the questi
         step="commands-question")
 
 
-CHECKS = {"commands-edited": _commands_edited, "intent-checks": _run_checks, "plan-checks": _run_plan_checks, "plan-ready": _plan_ready,
+CHECKS = {"verify-done": review.after_verify, "commands-edited": _commands_edited, "intent-checks": _run_checks, "plan-checks": _run_plan_checks, "plan-ready": _plan_ready,
           "rca-checks": _run_rca_checks, "rca-ready": _plan_ready, "fix-start": fix.start_step,
           "fix-task": fix.task_step, "fix-after": fix.after_step, "fix-done": _fix_done,
           "build-start": build.start_step, "group-start": build.group_start, "group-end": build.group_end,
@@ -841,6 +847,8 @@ def _next_action(root, state):
                                    _tail(root, state, "review" if step == "review-agent" else "build"))
     if step == "review-done":
         return review.done_action(root, state)
+    if step == "verify-agent":
+        return verify.agent_action(root, state, _head(root, state, "review"), _tail(root, state, "review"))
     if step == "plan-review-agent":
         if not state.get("agent_started"):
             store.stamp(state, "plan-start")

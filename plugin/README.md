@@ -47,7 +47,8 @@ only in git and in the request. Delete the lines if you do not want them.
 
 **The agents.** Each agent file names its model, and the CLI reads it from there: `agents/intent.md`
 (`sonnet`), `agents/plan.md` (`opus`), `agents/acceptance.md` (`sonnet`), `agents/build.md` (`sonnet`),
-`agents/review.md` (`opus`), `agents/rca.md` (`opus`) and `agents/fix.md` (`sonnet`).
+`agents/review.md` (`opus`), `agents/rca.md` (`opus`), `agents/fix.md` (`sonnet`) and `agents/verify.md`
+(`sonnet`).
 
 - Before your approval: intent writes only `intent.md`, plan only `plan.md`, rca only `rca.md`.
 - After it: acceptance writes new test files from the intent only; build and fix write the test and the code of

@@ -3,11 +3,11 @@ import json
 import os
 import sys
 
-from temper_lib import baseline, build, config, flow, install, repo, store, words
+from temper_lib import baseline, build, config, flow, install, repo, store, verify, words
 
 USAGE = ("Usage: temper.py start [--lite | --fix] --stdin | next | agent-done <name> | answer <id> <n> [<n> ...] | "
          "answer <id> --stdin\nFor agents: temper.py task red|green|guard <id> | task need <id> <path> | "
-         "task stop <id> | acceptance record | check intent")
+         "task stop <id> | acceptance record | check intent | verify run <finding> <path>")
 
 
 def _utf8():
@@ -149,6 +149,14 @@ def cmd_task(args):
     return build.cmd_task(root, _active(root), args[0], args[1])
 
 
+def cmd_verify(args):
+    """For the verify agent: run its one test of a finding, with the command on standard input, and record it."""
+    if len(args) != 3 or args[0] != "run" or not args[1].isdigit():
+        raise store.Stop(USAGE, 2)
+    root = repo.find_root()
+    return verify.cmd_run(root, _active(root), int(args[1]), args[2], sys.stdin.read().strip())
+
+
 def cmd_acceptance(args):
     """For the acceptance agent: run each acceptance test of the manifest and record it."""
     if args != ["record"]:
@@ -175,7 +183,7 @@ def cmd_baseline(args):
 
 COMMANDS = {"_baseline": cmd_baseline, "start": cmd_start, "next": cmd_next, "agent-done": cmd_agent_done,
             "answer": cmd_answer, "task": cmd_task, "acceptance": cmd_acceptance,
-            "check": cmd_check}
+            "check": cmd_check, "verify": cmd_verify}
 
 
 def main(argv):

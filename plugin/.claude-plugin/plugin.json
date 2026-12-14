@@ -28,6 +28,7 @@
     "./agents/build.md",
     "./agents/review.md",
     "./agents/rca.md",
+    "./agents/verify.md",
     "./agents/fix.md"
   ],
   "skills": [

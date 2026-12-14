@@ -198,7 +198,7 @@ class Review(object):
         self.assertTrue(question.startswith(  # on its acceptance test (a real run, 2026-12-07)
             "Review found 2 findings that block:\n"
             "  #1 [high]  tests/acceptance/ac02.sh   the test mocks the cart (AC-02:\n      the test proves it: no)\n"
-            "  #2 [high]  cart/limit.txt:1   the limit is not checked for admin users"), question)
+            "  #2 [high, confirmed]  cart/limit.txt:1   the limit is not checked for\n      admin users"), question)
         self.assertNotIn("━━", question)  # the summary came alone before the question
         box = self.box(t, "━━ Temper · Review · done ━━")
         self.assertIn("[fail] no open finding that blocks (critical, high)", box)
@@ -222,25 +222,26 @@ class Review(object):
                          "Made-with: Temper " + VERSION + "\nTemper-Run: " + run_id(git(self.path, "log", "-1", "--format=%B", "HEAD")))
         self.assertEqual(git(self.path, "show", "--name-only", "--format=", "HEAD"), "cart/limit.txt")
         repair = build.prompts[-1]
-        self.assertIn("#1 [high]  cart/limit.txt:1   the limit is not checked for admin users", repair)
+        self.assertIn("#1 [high, confirmed]  cart/limit.txt:1   the limit is not checked for admin users", repair)
         self.assertIn("Do not run task red or task green.", repair)
         self.assertIn("Do not change these files: tests/acceptance/ac01.sh, tests/acceptance/ac02.sh "
                       "(acceptance tests).", repair)
         again = review.prompts[1]
         self.assertEqual(prompt_list(again, "The changed files"), ["cart/limit.txt"])
-        self.assertIn("  #1 [high]  cart/limit.txt:1   the limit is not checked for admin users (open)", again)
+        self.assertIn("  #1 [high, confirmed]  cart/limit.txt:1   the limit is not checked for admin users (open)", again)
         self.assertEqual(prompt_list(again, "Answer each of these kept findings"), ["#1"])
         starts = [line for s in self.shows(t) for line in s.splitlines() if line.startswith("Temper · Review")]
         self.assertEqual(starts, [REVIEW_LINE, AUTO, "Temper · Review · repair 1 · agent: build (sonnet) · started",
                                   "Temper · Review · after repair 1 · agent: review (opus) · started"])
         sha = git(self.path, "rev-parse", "--short", "HEAD")
         box = " ".join(self.box(t, "━━ Temper · Review · done ━━").split())
-        self.assertIn("#1 [high] cart/limit.txt:1 the limit is not checked for admin users: repaired in repair 1", box)
+        self.assertIn("#1 [high, confirmed] cart/limit.txt:1 the limit is not checked for admin users: repaired in repair 1", box)
         self.assertIn("Repairs repair 1 (%s, 1 file): #1 " % sha, box)
         with open(os.path.join(self.path, ".temper", "specs", SLUG, "report.md"), encoding="utf-8") as f:
             report = f.read()
-        self.assertIn("- Review, repair 1 (%s, 1 file): #1 [high] cart/limit.txt:1 the limit is not checked for admin "
-                      "users\n" % sha, report)
+        self.assertIn("- Review, repair 1 (%s, 1 file): #1 [high, confirmed] cart/limit.txt:1 the limit is not checked "
+                      "for admin users\n" % sha, report)
+        self.assertIn("- verify: 1 start to prove the blocking findings\n", report)
         self.assertIn("- %s fix(%s): the limit is not checked for admin users\n" % (sha, SLUG), report)
         self.assertEqual(self.review_json()["answers"], [{"number": 1, "still_open": False}])
 
@@ -279,7 +280,7 @@ class Review(object):
         question = self.questions()[-1]
         self.assertTrue(question.startswith(
             "Review found 1 finding that blocks:\n"
-            "  #1 [high]  cart/limit.txt:1   the limit is not checked for admin users\n"
+            "  #1 [high, confirmed]  cart/limit.txt:1   the limit is not checked for\n      admin users\n"
             "Tried: repair 1 (%s, 1 file, for #1). Still open: #1.\n"
             "Review: #1 is still open: admin users still skip the check" % sha), question)
 
@@ -310,14 +311,14 @@ class Review(object):
             ("findings", OPTIONS), ("findings", ["#1 [high] cart/limit.txt:1", "#2 [high] cart/error.txt:1"]),
             ("findings", None), ("findings", OPTIONS), ("findings", None)])
         self.assertEqual(self.questions()[-3], "Why do you accept #2? Type the reason.\n"
-                                               "  #2 [high]  cart/error.txt:1   the error does not name the item")
-        self.assertTrue(self.questions()[-2].startswith("Review found 1 finding that blocks:\n  #1 [high]"))
+                                               "  #2 [high, confirmed]  cart/error.txt:1   the error does not name the\n      item")
+        self.assertTrue(self.questions()[-2].startswith("Review found 1 finding that blocks:\n  #1 [high, confirmed]"))
         self.assertEqual(self.questions()[-1], "Why do you accept #1? Type the reason.\n"
-                                               "  #1 [high]  cart/limit.txt:1   the limit is not checked for admin "
-                                               "users")
+                                               "  #1 [high, confirmed]  cart/limit.txt:1   the limit is not checked for\n"
+                                               "      admin users")
         box = " ".join(self.box(t, "━━ Temper · Review · done ━━").split())
         self.assertIn("[pass] no open finding that blocks (critical, high)", box)
-        self.assertIn("#2 [high] cart/error.txt:1 the error does not name the item: accepted by you: the item "
+        self.assertIn("#2 [high, confirmed] cart/error.txt:1 the error does not name the item: accepted by you: the item "
                       "name comes in a later change", box)
         self.assertIn('accepted by you: admins have no limit, it\'s "by design"', box)
         self.assertEqual(self.log(), ["fix(%s): the limit is not checked for admin users" % SLUG] + TITLES)
@@ -330,7 +331,7 @@ class Review(object):
             ("findings", "4"), ("findings", "3"), ("findings", "known too"), ("findings", 3)], build=build)
         self.assertIn(AUTO, " ".join(self.shows(t)))  # the question comes after repair 1
         self.assertEqual(self.questions()[1], "Type the number of the finding to accept, for example #2.\n"
-                                              + "\n".join("  #%d [high]  cart/limit.txt:%d   claim %d" % (n, n, n)
+                                              + "\n".join("  #%d [high, confirmed]  cart/limit.txt:%d   claim %d" % (n, n, n)
                                                           for n in range(1, 7)))
         self.assertIn(("refused", "No open finding has the number 9. The question waits."), t)
         self.assertIn(("refused", "Finding 4 is accepted already. The question waits."), t)
@@ -393,7 +394,7 @@ class Review(object):
         self.assertEqual(len(acceptance.prompts), 1)
         prompt = acceptance.prompts[0]
         self.assertIn("Your work: write again tests/acceptance/ac01.sh.", prompt)
-        self.assertIn("#1 [high]  tests/acceptance/ac01.sh:1   the test reads git status", prompt)
+        self.assertIn("#1 [high, confirmed]  tests/acceptance/ac01.sh:1   the test reads git status", prompt)
         self.assertIn("The criteria of tests/acceptance/ac01.sh: AC-01.", prompt)
         self.assertIn("Temper · Review · repair 1 · the acceptance test again · agent: acceptance (sonnet) · started",
                       self.shows(t))
@@ -445,7 +446,7 @@ class Review(object):
         locked = high("tests/acceptance/ac01.sh", 1, "the test repeats the test of T1")
         build = builder(repairs=[[("cart/limit.txt", "10, for each user\n")]])
         self.play(reviewer([LIMIT, locked]), [("findings", 2)], build=build)
-        self.assertIn("  #1 [high]  cart/limit.txt:1   the limit is not checked for admin users", build.prompts[-1])
+        self.assertIn("  #1 [high, confirmed]  cart/limit.txt:1   the limit is not checked for admin users", build.prompts[-1])
         self.assertNotIn("#2 [high]", build.prompts[-1])
         self.assertNotIn("#2", git(self.path, "log", "-1", "--format=%B", "HEAD"))
 

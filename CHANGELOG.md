@@ -131,6 +131,12 @@ Lessons of a second real run, a passive measure of use, and a review of the plan
 - A finding of the review at a level of `review.block-on` must name its file and its line. The CLI refuses a
   `review.json` with a blocking finding with no place, as each other form fault: one more start of the review
   agent, then `agent-failed`. The findings that the CLI makes from the criteria and the scope do not change.
+- The verify agent (`agents/verify.md`, Sonnet): after each Review with new blocking findings against defects,
+  and before the first repair by rule, it tries to prove each one with one new test that fails because of the
+  fault, run with `verify run <finding> <path>`. Proven: the test stays, the repair must make it pass, and it goes
+  into the repair commit. Confirmed by reading: as before. Not confirmed: the first repair by rule leaves it, and
+  you decide in the question findings, with the evidence. A test that is not a red is removed. The summary, the
+  question, `report.md`, `merge-request.md` ("How it is proved") and the facts (`verify=`) show each result.
 
 ## 0.1.0 (2026-12-09)
 

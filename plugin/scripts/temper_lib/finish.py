@@ -8,7 +8,8 @@ import os
 import re
 import time
 
-from temper_lib import check, detect, gates, host, intent, ledger, plan, planreview, repo, review, stack, store, terminal, words
+from temper_lib import (check, detect, gates, host, intent, ledger, plan, planreview, repo, review, stack, store,
+                        terminal, verify, words)
 
 QUESTIONS = ("approval-3", "approval-3-more", "approval-3-change", "approval-3-push", "push-failed")
 FINISH, PUSH, CHANGE, MORE, TEACH = "Finish", "Finish and push", "Change", "More", "Teach me"
@@ -123,8 +124,8 @@ def _commits(root, state):
 def loop_lines(state):
     """Each loop of the run, counted from the state, with no model: each start of an agent again after a failed
     check (at most 2 starts, then a question), each repair, and each move back to an earlier stage."""
-    lines = ["%s: %s again after a failed check" % (agent, _plural(n, "start"))
-             for agent, n in sorted((state.get("loops") or {}).items())]
+    lines = ["%s: %s %s" % (agent, _plural(n, "start"), "to prove the blocking findings" if agent == "verify"
+                            else "again after a failed check") for agent, n in sorted((state.get("loops") or {}).items())]
     if state.get("repairs"):
         lines.append("Build: %s" % _plural(len(state["repairs"]), "repair"))
     if state.get("review_repairs"):
@@ -271,7 +272,7 @@ def report(root, state, status):
                 if unset else [])
     for title, body in (("Flow", flow_lines), ("Criteria", criteria), ("Checks", _checks(root) + measured),
                         ("Review of the plan", _plan_reviews(state)),
-                        ("Findings", _findings(root, state)), ("Repairs", _repairs(state)),
+                        ("Findings", _findings(root, state) + verify.report_lines(state)), ("Repairs", _repairs(state)),
                         ("Loops", ["- " + line for line in loop_lines(state)]), ("Files that you allowed", allowed), ("Tasks", _tasks(state, ledger.records(root))),
                         ("Answers of the person", answers), ("Commits", _commits(root, state))):
         lines += ["", "## " + title, ""] + (body or ["None."])
@@ -616,7 +617,7 @@ def merge_text(root, state, part=None):
     lines += ["", "## Changes", ""] + ["- %s" % c["title"] for c in state.get("commits") or []]
     criteria = _criteria(root, state) if state.get("route") != "bug" else [
         "Review judged the fix against the root cause, and its test fails without the fix."]
-    lines += ["", "## How it is proved", ""] + criteria
+    lines += ["", "## How it is proved", ""] + criteria + verify.proved_lines(state)
     if confirm_lines(state):
         lines += ["", "## To confirm before the merge", ""] + ["- " + c for c in confirm_lines(state)]
     if tests_changed(state):  # a reviewer checks that each criterion is still tested
@@ -681,6 +682,7 @@ def facts(root, state, part=None):
             ("acceptance-changes", len(state.get("acceptance_changes") or [])),
             ("choices", choices(state)),
             ("loops", ",".join("%s:%d" % a for a in sorted((state.get("loops") or {}).items())) or "none"),
+            ("verify", verify.facts(state)),
             ("agent-failures", len([t for t in state.get("times") or [] if t.get("event") == "asked agent-failed"])),
             ("check", "failed" if any(r["result"] == "fail" for r in results) else
              "passed" if any(r["exit"] is not None for r in results) else "not-measured"),

@@ -10,7 +10,7 @@ import os
 import re
 import textwrap
 
-from temper_lib import acceptance, build, config, gates, intent, ledger, plan, repo, store, terminal
+from temper_lib import acceptance, build, config, gates, intent, ledger, plan, repo, store, terminal, verify
 
 LEVELS = ("critical", "high", "medium", "low")
 ROW_READ = "Review read each changed file"
@@ -237,6 +237,7 @@ def merge(state, data, later, by_hand=()):
                     " ".join(c["item"].split()), " ".join(c["reason"].split())))
     for f in data["findings"]:
         _add(state, f["level"], f["file"] or None, f.get("line"), f["claim"].strip(), title=f.get("title"))
+        state["findings"][-1]["defect"] = True  # a finding against defects: the verify agent may prove it
 
 
 def criterion_repair(state, ident):
@@ -355,9 +356,9 @@ def _tag(f):
 
 
 def finding_line(f):
-    tag = _tag(f)
-    place = _place(f)
-    return "#%d [%s]  %s" % (f["number"], tag, "%s   %s" % (place, f["claim"]) if place else f["claim"])
+    tag, place = ", ".join(w for w in (_tag(f), verify.word(f)) if w), _place(f)
+    claim = f["claim"] + (" (not confirmed: %s)" % f["evidence"] if verify.word(f) == "not confirmed" else "")
+    return "#%d [%s]  %s" % (f["number"], tag, "%s   %s" % (place, claim) if place else claim)
 
 
 def _levels(root):
@@ -466,6 +467,9 @@ def repair_prompt(root, state, head, tail):
     lines += _documents(root, state)
     if tests:
         lines.append("Do not change these files: %s (acceptance tests)." % ", ".join(tests))
+    if verify.proofs(root, state):
+        lines.append("Do not change these files: %s (proof tests of verify, which fail because of a finding: your "
+                     "repair makes them pass)." % ", ".join(p["path"] for p in verify.proofs(root, state)))
     lines.append("Change only what each finding names. Keep the style of the code that is there: its names, its form "
                  "and its comments.")
     lines.append("When you cannot repair a finding (for example its repair needs a change to an acceptance test), "
@@ -607,13 +611,22 @@ def run_checks(root, state):
     state["files_read"] = len(data["files_read"])
     state["attempts"], state["agent_note"] = 0, None
     gates.record(root, "review", rows + [block_row(state, levels)])
+    if verify.new(state, levels):  # a second agent tries to prove each new blocking finding before a repair
+        verify.start(state, verify.new(state, levels))
+    else:
+        after_verify(root, state)
+    return []
+
+
+def after_verify(root, state):
+    """The end of a Review: the first repair by rule, the question findings, or the next stage."""
+    levels = _levels(root)
     if first_repair(root, state, review_summary):
-        return []
+        return
     if blocking(state, levels) or below(state, levels):
         state["show_next"], state["step"] = [review_summary(root, state)], "findings"
     else:
         state["step"] = "review-done"
-    return []
 
 
 def repair_next(state):  # the Next line of a summary while a repair waits to start
@@ -625,11 +638,13 @@ def first_repair(root, state, summary):
     """One rule for Review and Check: the first repair of a stage starts with no question when each open finding
     can be repaired and none is on a path of autonomy.park-on-touch. Returns True when it started."""
     stage = state["stage"]  # a finding of Check waits for Check to run again, so Review leaves it
-    shown = [f for f in state["findings"] if f["status"] == "open" and (f["source"] == "check") == (stage == "check")]
+    shown = [f for f in state["findings"] if f["status"] == "open" and (f["source"] == "check") == (stage == "check")
+             and f.get("verify") != "not-confirmed"]  # the person decides about a finding that nothing confirmed
     if not shown or any(r["stage"] == stage for r in state["review_repairs"]) or repairable(state, shown) != shown \
             or plan.protected(root, [f["file"] for f in shown if f.get("file")]):
         return False
     choose(root, state, REPAIR)
+    state["review_repairs"][-1]["for"] = [f["number"] for f in shown]
     state["show_next"] = [summary(root, state), "Temper · %s · repair by rule: each finding can be repaired." % stage.title()]
     return True
 
@@ -727,12 +742,14 @@ def repair_after(root, state):
                 if done:
                     done[-1]["commit"] = sha
             last["commit"], last["files"] = sha, last.get("files", 0) + len(paths)
-    entries = state.get("acceptance", [])
-    problems += [(p, "the acceptance test changed after Build") for p in build.changed_tests(root, entries)]
-    for e in entries:
+    entries, proofs = state.get("acceptance", []), verify.proofs(root, state)  # a proof test is kept as they are
+    what = lambda e: "the proof test" if e in proofs else "the acceptance test"  # noqa: E731
+    problems += [(e["path"], "%s changed after %s" % (what(e), "verify" if e in proofs else "Build"))
+                 for e in entries + proofs if not acceptance.unchanged(root, e)]
+    for e in entries + proofs:
         run, _ = ledger.run(root, "acceptance", e["path"], e["command"])
         if run["exit"] != 0:
-            problems.append((e["path"], "the acceptance test failed (%s, exit %s)" % (e["command"], run["exit"])))
+            problems.append((e["path"], "%s failed (%s, exit %s)" % (what(e), e["command"], run["exit"])))
             notes += ["%s, exit %s:" % (e["command"], run["exit"])] + ledger.failed_text(run)
     _tests_after(root, state, problems, notes)
     if problems and not last.get("retried"):  # one more start of the build agent by rule, with no question
@@ -927,6 +944,7 @@ def typed(root, state, text):
                          % state["accepting"], 2)
     f = _find(state, state.pop("accepting"))
     f["status"], f["reason"] = "accepted", reason
+    verify.accept(root, f)
     state["answers"][-1]["answer"] = "accepted #%d: %s" % (f["number"], f["reason"])
     if f["source"] == "check":
         gates.accept(root, "check", f["row"])

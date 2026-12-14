@@ -217,6 +217,15 @@ def is_plan_review(obj):
     return obj["action"] == "agent" and obj["agent"]["name"] == "review" and "route: plan" in obj["agent"]["prompt"]
 
 
+def verify_fixture(path, prompt, result="confirmed"):
+    """A verify agent that confirms each finding by reading: the run goes on as with no verify."""
+    numbers = [int(n) for n in re.findall(r"^- #(\d+) ", prompt, re.M)]
+    target = re.search(r"^Write (\S+verify\.json) in this form", prompt, re.M).group(1)
+    with open(target, "w", encoding="utf-8") as f:
+        f.write(json.dumps({"findings": [{"finding": n, "result": result, "test": None, "why_no_test": "by reading",
+                                          "evidence": "the claim matches the code"} for n in numbers]}))
+
+
 DEFAULT_FIXTURES = {"plan": plan_fixture, "acceptance": acceptance_fixture, "build": build_fixture,
                     "review": review_fixture}
 
@@ -261,6 +270,13 @@ def play(path, fixtures, answers, request=None, limit=60, until=None, questions=
             done = cli(path, "agent-done", "review")
             if done.returncode != 0:
                 raise Unexpected("agent-done review of the plan failed: %s" % done.stdout)
+        elif action == "agent" and obj["agent"]["name"] == "verify" and "verify" not in fixtures:
+            if transcript[-1:] == [("show", obj["show"])]:  # the verify agent of a scenario that does not test it
+                transcript.pop()
+            verify_fixture(path, obj["agent"]["prompt"])
+            done = cli(path, "agent-done", "verify")
+            if done.returncode != 0:
+                raise Unexpected("agent-done verify failed: %s" % done.stdout)
         elif action == "agent":
             name = obj["agent"]["name"]
             if is_plan_review(obj):

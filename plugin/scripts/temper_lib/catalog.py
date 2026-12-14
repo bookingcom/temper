@@ -4,7 +4,7 @@ Only the names of the agents: terminal.model reads the model of each one from it
 changes only its agent files and its write hold."""
 from temper_lib import build, check, fix, intent, lite, plan, review
 
-AGENTS = ("intent", "plan", "acceptance", "build", "review", "rca", "fix")
+AGENTS = ("intent", "plan", "acceptance", "build", "review", "rca", "fix", "verify")
 QUESTION_IDS = ("intent-question", "approval-1", "baseline", "approval-2", "agent-failed", "second-start",
                 "abandon", "share", "file-other-group", "file-no-group",
                 "build-failed", "findings", "approval-3", "branch", "lite-limit", "commands")

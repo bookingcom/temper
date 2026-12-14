@@ -1,4 +1,5 @@
 """The Review stage: the form of review.json, its checks, and the findings in the state."""
+import json
 import os
 import sys
 import unittest
@@ -6,7 +7,7 @@ import unittest
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
                                 "plugin", "scripts"))
 
-from temper_lib import review  # noqa: E402
+from temper_lib import review, store, verify  # noqa: E402
 
 GOOD = {"files_read": ["src/a.py", "tests/test_a.py"],
         "criteria": [{"id": "AC-01", "implemented": True, "test_proves_it": True, "reason": "the test checks 10"}],
@@ -333,6 +334,60 @@ class ScopeAndTitle(unittest.TestCase):
                              "findings": []}, True)
         self.assertNotIn("out_of_scope", f)
         self.assertEqual(review.scope_lines(state), [])
+
+
+class VerifyResults(unittest.TestCase):
+    """What the CLI does with each result of the verify agent."""
+
+    def setUp(self):
+        import subprocess
+        from clihelp import Project
+        self.p = Project()
+        self.addCleanup(self.p.remove)
+        self.p.write("cart.py", "LIMIT = None\n")
+        subprocess.run(["git", "-C", self.p.path, "add", "-A"], check=True)
+        subprocess.run(["git", "-C", self.p.path, "-c", "user.name=T", "-c", "user.email=t@example.invalid", "commit",
+                        "-q", "-m", "start"], check=True)
+        self.root = self.p.path
+        found = [{"number": n, "level": "high", "file": "cart.py", "line": 1, "claim": "no limit %d" % n,
+                  "status": "open", "source": "review", "defect": True} for n in (1, 2)]
+        self.state = {"slug": "run", "stage": "review", "step": "review-checks", "base": "HEAD", "acceptance": [],
+                      "test_command": "make test", "start_dirty": {}, "findings": found, "review_repairs": []}
+        store.save_state(self.root, self.state)
+        verify.start(self.state, found)
+
+    def test_a_proven_finding_keeps_its_test_and_a_finding_that_is_not_confirmed_waits_for_the_person(self):
+        report = '<testsuite><testcase classname="a" name="b"><failure message="11 taken"/></testcase></testsuite>'
+        self.p.write("tests/test_proof.py", "a test\n")
+        verify.cmd_run(self.root, self.state, 1, "tests/test_proof.py",
+                       "echo '%s' > .temper/r.xml; exit 1 # --outputFile=.temper/r.xml" % report)
+        store.write_file(verify.path(self.root, self.state), json.dumps({"findings": [
+            {"finding": 1, "result": "proven", "test": "tests/test_proof.py", "why_no_test": None,
+             "evidence": "the cart takes 11"},
+            {"finding": 2, "result": "not-confirmed", "test": None, "why_no_test": "the code checks it",
+             "evidence": "cart.py:1 has a limit"}]}))
+        self.assertEqual(verify.done(self.root, self.state), [])
+        one, two = self.state["findings"]
+        self.assertEqual((one["verify"], one["proof"]["path"], two["verify"]), ("proven", "tests/test_proof.py",
+                                                                              "not-confirmed"))
+        self.assertTrue(os.path.isfile(os.path.join(self.root, "tests", "test_proof.py")))
+        self.assertIn("#1 [high, proven]", review.finding_line(one))
+        self.assertIn("#2 [high, not confirmed]  cart.py:1   no limit 2 (not confirmed: cart.py:1 has a limit)",
+                      review.finding_line(two))
+        self.assertTrue(review.first_repair(self.root, self.state, lambda root, state: "the summary"))
+        self.assertEqual(self.state["review_repairs"][-1]["for"], [1])  # the person decides about #2
+        self.assertEqual(verify.facts(self.state), "proven:1,confirmed:0,not:1")
+
+    def test_an_accepted_proven_finding_loses_its_test_and_the_report_names_it(self):
+        self.p.write("tests/test_proof.py", "a test\n")
+        f = self.state["findings"][0]
+        f.update(verify="proven", proof={"path": "tests/test_proof.py", "command": "x", "digest": "d"})
+        verify.accept(self.root, f)
+        self.assertFalse(os.path.exists(os.path.join(self.root, "tests", "test_proof.py")))
+        self.state["verify_failed"] = 1
+        self.assertEqual(verify.report_lines(self.state), [
+            "- #1: its proof test tests/test_proof.py was removed when you accepted the finding: no limit 1",
+            "- Verify did not run for 1 Review: the verify agent failed two times."])
 
 
 if __name__ == "__main__":
