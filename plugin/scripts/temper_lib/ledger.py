@@ -98,10 +98,10 @@ def _report_files(root, command, cwd, junit):
     found = [junit] + [os.path.join(cwd, p) for p in re.findall(r"--(?:outputFile(?:\.junit)?|test-reporter-destination)[= ]"
                                                       r"([^\s;&|'\"]+)", command)]
     for folder, dirs, files in os.walk(root):
-        dirs[:] = [d for d in dirs if d not in (".git", ".temper", "node_modules", ".venv", "venv")]
+        dirs[:] = sorted(d for d in dirs if d not in (".git", ".temper", "node_modules", ".venv", "venv"))  # one order
         parts = folder.split(os.sep)
         if parts[-1] in ("surefire-reports", "failsafe-reports") or parts[-3:-1] == ["build", "test-results"]:
-            found += [os.path.join(folder, n) for n in files if n.startswith("TEST-") and n.endswith(".xml")]
+            found += [os.path.join(folder, n) for n in sorted(files) if n.startswith("TEST-") and n.endswith(".xml")]
     return found
 
 
