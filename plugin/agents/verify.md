@@ -36,7 +36,8 @@ Write the path of the prompt, one entry for each finding of the prompt:
 
 ```json
 {"findings": [{"finding": 1, "result": "proven", "test": "tests/test_cart_limit_regression.py",
-               "why_no_test": null, "evidence": "the test adds 11 units and the cart takes them"},
+               "why_no_test": null, "evidence": "the test adds 11 units and the cart takes them",
+               "expect": "expected: <10> but was: <11>"},
               {"finding": 2, "result": "confirmed", "test": null,
                "why_no_test": "the fault is in a log line", "evidence": "cart.py:40 logs the card number"},
               {"finding": 3, "result": "not-confirmed", "test": null,
@@ -46,5 +47,8 @@ Write the path of the prompt, one entry for each finding of the prompt:
 - `result`: `proven` (your test failed because of the fault), `confirmed` (proof by reading) or `not-confirmed`.
 - `test`: the path of your test file, or `null`. `why_no_test`: one line when there is no test, else `null`.
 - `evidence`: one line, always.
+- `expect`: for `proven` only (else `null`), one line of the failure message that your test shows. Temper marks
+  the finding proven only when the report of your run records a failed assertion (not an error) whose message
+  holds this text.
 
 Reply in one line: `verify: done, <n> findings`.

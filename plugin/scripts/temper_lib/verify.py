@@ -8,7 +8,8 @@ from temper_lib import baseline, build, ledger, plan, repo, store, terminal
 
 RESULTS = ("proven", "confirmed", "not-confirmed")
 FORM = ('{"findings": [{"finding": 1, "result": "proven|confirmed|not-confirmed", "test": "<path>" or null, '
-        '"why_no_test": "<one line>" or null, "evidence": "<one line>"}]}')
+        '"why_no_test": "<one line>" or null, "evidence": "<one line>", "expect": "<a line of the failure message '
+        'that your test shows>" or null}]}')
 
 
 def path(root, state):
@@ -68,10 +69,14 @@ def cmd_run(root, state, number, rel, command):
         raise store.Stop("The test of #%d ran already: write verify.json." % number, 2)
     record, _ = ledger.run(root, "verify", str(number), command, judge=baseline.judge(root))
     why = ledger.not_red(record)
-    runs.append({"path": rel, "command": command, "red": why is None, "tests": record["tests"]})
+    asserted = [m for n, m in record.get("failed", []) if n not in record.get("errors", []) and not record.get("no_kind")]
+    runs.append({"path": rel, "command": command, "red": why is None and bool(asserted), "tests": record["tests"],
+                 "asserted": asserted})  # a proof: a failed assertion in the report, not an error
     store.save_state(root, state)
-    print("\n".join(["Temper: verify run #%d: exit %s. %s" % (number, record["exit"], "The test fails: the fault is "
-                     "proven." if why is None else "It is not a red: %s." % ledger.WHY_NOT_RED[why])] +
+    print("\n".join(["Temper: verify run #%d: exit %s. %s" % (number, record["exit"], (
+        "The report records a failed assertion: it proves the fault when its message holds your expect." if asserted
+        else "It is not a red for verify: the report records no failed assertion.") if why is None
+        else "It is not a red: %s." % ledger.WHY_NOT_RED[why])] +
                     (ledger.failed_text(record) if record["exit"] not in (0, None) else [])))
     return 0
 
@@ -81,6 +86,10 @@ def _remove(root, rel):
         os.remove(os.path.join(root, rel))
 
 
+def _norm(text):
+    return " ".join((text or "").split())
+
+
 def form(data, numbers):
     if not isinstance(data, dict) or not isinstance(data.get("findings"), list):
         return ["verify.json has no list findings"]
@@ -88,9 +97,11 @@ def form(data, numbers):
     for n, e in enumerate(data["findings"]):
         if not (isinstance(e, dict) and e.get("finding") in numbers and e.get("result") in RESULTS
                 and isinstance(e.get("evidence"), str) and e["evidence"].strip()
-                and all(e.get(k) is None or isinstance(e[k], str) for k in ("test", "why_no_test"))):
+                and all(e.get(k) is None or isinstance(e[k], str) for k in ("test", "why_no_test"))
+                and (e["result"] == "proven") == (isinstance(e.get("expect"), str) and bool(e["expect"].strip()))):
             out.append("entry %d of verify.json needs finding (a number of the prompt), result (%s), test, "
-                       "why_no_test and evidence" % (n + 1, ", ".join(RESULTS)))
+                       "why_no_test, evidence, and expect (a line of the failure message, only when proven)"
+                       % (n + 1, ", ".join(RESULTS)))
         else:
             given.add(e["finding"])
     return out + ["verify.json has no entry for #%d" % k for k in numbers if k not in given]
@@ -120,9 +131,12 @@ def done(root, state):
     for n in state["verify_for"]:
         f, e = _find(state, n), entries.get(n)
         last = (state["verify_runs"].get(str(n)) or [None])[-1]
-        if e and last and last["red"] and os.path.isfile(os.path.join(root, last["path"])):
-            f.update(verify="proven", proof={"path": last["path"], "command": last["command"],
-                                             "digest": store.digest(os.path.join(root, last["path"]))})
+        said = [m for m in (last or {}).get("asserted", []) if e and _norm(e.get("expect")) and _norm(e["expect"])
+                in _norm(m)]  # the report proves the fault: its failure message holds the expected text
+        if said and last["red"] and os.path.isfile(os.path.join(root, last["path"])):
+            f.update(verify="proven", proof={"path": last["path"], "command": last["command"], "message": next(
+                l.strip() for l in said[0].splitlines() + [said[0]] if _norm(e["expect"]) in _norm(l)),
+                "digest": store.digest(os.path.join(root, last["path"]))})
         else:
             for r in state["verify_runs"].get(str(n)) or []:
                 _remove(root, r["path"])

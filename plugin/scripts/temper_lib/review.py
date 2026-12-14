@@ -357,7 +357,8 @@ def _tag(f):
 
 def finding_line(f):
     tag, place = ", ".join(w for w in (_tag(f), verify.word(f)) if w), _place(f)
-    claim = f["claim"] + (" (not confirmed: %s)" % f["evidence"] if verify.word(f) == "not confirmed" else "")
+    claim = f["claim"] + (" (not confirmed: %s)" % f["evidence"] if verify.word(f) == "not confirmed" else
+                          " (the report: %s)" % f["proof"]["message"] if (f.get("proof") or {}).get("message") else "")
     return "#%d [%s]  %s" % (f["number"], tag, "%s   %s" % (place, claim) if place else claim)
 
 

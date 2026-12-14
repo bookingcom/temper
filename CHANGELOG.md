@@ -137,6 +137,10 @@ Lessons of a second real run, a passive measure of use, and a review of the plan
   into the repair commit. Confirmed by reading: as before. Not confirmed: the first repair by rule leaves it, and
   you decide in the question findings, with the evidence. A test that is not a red is removed. The summary, the
   question, `report.md`, `merge-request.md` ("How it is proved") and the facts (`verify=`) show each result.
+- A red is a proof only when the report proves the fault: `verify.json` gives `expect`, one line of the failure
+  message of the test, and a finding is proven only when the report of its run records a failed assertion (not an
+  error) whose message holds that text. A report with no kind of failure (the JSON of Jest) gives no proof, only
+  confirmed or not confirmed. The finding line and `report.md` show the message of the report.
 - The facts add `repair-new` (the new findings and failed checks right after a repair by rule: the highest level
   and the count, `0`, or `none`), `tasks`, `first-pass` (each acceptance test passed at the end of its group with
   no repair in Build), `agents` (the runs of each agent with its model, for example `build-sonnet:9`) and, for a

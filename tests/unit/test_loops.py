@@ -203,7 +203,7 @@ class Verify(unittest.TestCase):
         verify.start(self.state, self.state["findings"])
         self.run_test(1, "tests/test_proof.py", "exit 0")
         self.assertEqual(self.done([{"finding": 1, "result": "proven", "test": "tests/test_proof.py",
-                                     "why_no_test": None, "evidence": "the test passes"}]), [])
+                                     "why_no_test": None, "evidence": "the test passes", "expect": "x"}]), [])
         self.assertEqual(self.state["findings"][0]["verify"], "not-confirmed")
         self.assertEqual(repo.dirty(self.root), {})
 

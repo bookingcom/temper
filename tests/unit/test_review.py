@@ -363,9 +363,9 @@ class VerifyResults(unittest.TestCase):
                        "echo '%s' > .temper/r.xml; exit 1 # --outputFile=.temper/r.xml" % report)
         store.write_file(verify.path(self.root, self.state), json.dumps({"findings": [
             {"finding": 1, "result": "proven", "test": "tests/test_proof.py", "why_no_test": None,
-             "evidence": "the cart takes 11"},
+             "evidence": "the cart takes 11", "expect": "11 taken"},
             {"finding": 2, "result": "not-confirmed", "test": None, "why_no_test": "the code checks it",
-             "evidence": "cart.py:1 has a limit"}]}))
+             "evidence": "cart.py:1 has a limit", "expect": None}]}))
         self.assertEqual(verify.done(self.root, self.state), [])
         one, two = self.state["findings"]
         self.assertEqual((one["verify"], one["proof"]["path"], two["verify"]), ("proven", "tests/test_proof.py",
@@ -377,6 +377,49 @@ class VerifyResults(unittest.TestCase):
         self.assertTrue(review.first_repair(self.root, self.state, lambda root, state: "the summary"))
         self.assertEqual(self.state["review_repairs"][-1]["for"], [1])  # the person decides about #2
         self.assertEqual(verify.facts(self.state), "proven:1,confirmed:0,not:1")
+
+    def prove(self, report, expect, rel="tests/test_proof.py"):
+        """One verify run of #1 whose command writes the report, then verify.json with result proven."""
+        self.p.write(rel, "a test\n")
+        verify.cmd_run(self.root, self.state, 1, rel, "echo '%s' > .temper/r.%s; exit 1 # --outputFile=.temper/r.%s"
+                       % (report, "json" if report.startswith("{") else "xml", "json" if report.startswith("{")
+                          else "xml"))
+        store.write_file(verify.path(self.root, self.state), json.dumps({"findings": [
+            {"finding": n, "result": "proven" if n == 1 else "confirmed", "test": rel if n == 1 else None,
+             "why_no_test": None if n == 1 else "by reading", "evidence": "the cart takes 11",
+             "expect": expect if n == 1 else None} for n in (1, 2)]}))
+        self.assertEqual(verify.done(self.root, self.state), [])
+        return self.state["findings"][0], os.path.isfile(os.path.join(self.root, rel))
+
+    def test_verify_json_gives_the_expected_message_of_a_proven_finding_only(self):
+        entry = {"finding": 1, "result": "proven", "test": "t.py", "why_no_test": None, "evidence": "e"}
+        self.assertIn("expect", " ".join(verify.form({"findings": [dict(entry, expect=None)]}, [1])))
+        self.assertIn("expect", " ".join(verify.form({"findings": [dict(entry, result="confirmed", expect="x")]}, [1])))
+        self.assertEqual(verify.form({"findings": [dict(entry, expect="expected 10 but was 11")]}, [1]), [])
+
+    def test_an_error_in_the_report_is_no_proof(self):
+        f, kept = self.prove('<testsuite><testcase classname="a" name="b"><error message="expected 10 but was 11"/>'
+                             '</testcase></testsuite>', "expected 10 but was 11")
+        self.assertEqual((f["verify"], kept), ("not-confirmed", False))
+
+    def test_a_failure_without_the_expected_message_is_no_proof(self):
+        f, kept = self.prove('<testsuite><testcase classname="a" name="b"><failure message="expected 10 but was 0"/>'
+                             '</testcase></testsuite>', "expected 10 but was 11")
+        self.assertEqual((f["verify"], kept), ("not-confirmed", False))
+
+    def test_a_report_with_no_kind_of_failure_gives_no_proof(self):
+        jest = json.dumps({"testResults": [{"name": "x", "assertionResults": [
+            {"fullName": "cart limit", "status": "failed", "failureMessages": ["expected 10 but was 11"]}]}]})
+        f, kept = self.prove(jest, "expected 10 but was 11")
+        self.assertEqual((f["verify"], kept), ("not-confirmed", False))
+
+    def test_a_proven_finding_shows_the_message_of_the_report(self):
+        from temper_lib import finish
+        f, kept = self.prove('<testsuite><testcase classname="a" name="b"><failure message="expected: &lt;10&gt; but '
+                             'was: &lt;11&gt;"/></testcase></testsuite>', "but was: <11>")
+        self.assertEqual((f["verify"], kept), ("proven", True))
+        self.assertIn("(the report: expected: <10> but was: <11>)", review.finding_line(f))
+        self.assertIn("the report: expected: <10> but was: <11>", finish._findings(self.root, self.state)[0])
 
     def test_an_accepted_proven_finding_loses_its_test_and_the_report_names_it(self):
         self.p.write("tests/test_proof.py", "a test\n")
