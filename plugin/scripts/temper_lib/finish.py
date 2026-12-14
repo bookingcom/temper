@@ -171,6 +171,35 @@ def tests_changed(state):
             % (c["path"], c["group"], ", ".join(c["files"])) for c in state.get("acceptance_changes") or []]
 
 
+def risk_lines(root, state):
+    """The section Risk, from the state, git and the config, with no model: the changed files of
+    autonomy.park-on-touch, the changed files that are not a test that this run knows (the acceptance tests, the
+    proof tests, a file or class that the test command of a task names, a test file that a report names), the open and accepted
+    findings, the checks that were not measured, and the acceptance tests that changed."""
+    out = repo.git(root, "diff", "--name-only", "--diff-filter=d", "%s..HEAD" % state.get("base"))
+    changed = out.stdout.split() if out.returncode == 0 else []
+    known = {e["path"] for e in state.get("acceptance") or []} | {f["proof"]["path"] for f in state.get("findings")
+                                                                    or [] if f.get("proof")}
+    known |= {p for r in ledger.records(root) for p in r.get("files") or []}
+    words = {w for t in state.get("tasks") or [] for w in re.split(r"[\s:=#,]+", t.get("test") or "")}
+    classes = {w.split(".")[-1] for w in words if w.split(".")[-1][:1].isupper()}  # -Dtest=CartTest, --tests a.CartTest
+    known |= {p for p in changed if p in words or os.path.splitext(os.path.basename(p))[0] in classes}
+    by = lambda status: ", ".join("%s %d" % (l, n) for l, n in ((l, len([f for f in state.get("findings") or [] if (  # noqa: E731
+        f["status"], f.get("level")) == (status, l)])) for l in LEVELS) if n)
+    items = [("Changed files of autonomy.park-on-touch", ", ".join(plan.protected(root, changed))),
+             ("Changed files that are not a test that this run knows", "%d of %d" % (
+                 len([p for p in changed if p not in known]), len(changed)) if set(changed) - known else ""),
+             ("Findings", "; ".join(w for w in ("open " + by("open") if by("open") else "",
+                                                "accepted " + by("accepted") if by("accepted") else "") if w)),
+             ("Checks that were not measured", ", ".join(r["name"] for r in state.get("check_results") or []
+                                                         if r["result"] == "not measured")),
+             ("Acceptance tests that changed", ", ".join(c["path"] for c in state.get("acceptance_changes") or []))]
+    if not any(v for _, v in items):
+        return ["- Temper sees no risk: the run changed no file of autonomy.park-on-touch and no file that is not a "
+                "test, no finding is open or accepted, each check was measured, and no acceptance test changed."]
+    return ["- %s: %s" % (k, v or "none") for k, v in items]
+
+
 def confirm_lines(state):
     """Each intent question that the person answered Not known yet: to confirm before the merge."""
     return ["%s (the run took: %s)" % (c["question"], c["took"]) for c in state.get("confirm") or []]
@@ -272,6 +301,7 @@ def report(root, state, status):
                 if unset else [])
     for title, body in (("Flow", flow_lines), ("Criteria", criteria), ("Checks", _checks(root) + measured),
                         ("Review of the plan", _plan_reviews(state)),
+                        ("Risk", risk_lines(root, state)),
                         ("Findings", _findings(root, state) + verify.report_lines(state)), ("Repairs", _repairs(state)),
                         ("Loops", ["- " + line for line in loop_lines(state)]), ("Files that you allowed", allowed), ("Tasks", _tasks(state, ledger.records(root))),
                         ("Answers of the person", answers), ("Commits", _commits(root, state))):
@@ -618,6 +648,7 @@ def merge_text(root, state, part=None):
     criteria = _criteria(root, state) if state.get("route") != "bug" else [
         "Review judged the fix against the root cause, and its test fails without the fix."]
     lines += ["", "## How it is proved", ""] + criteria + verify.proved_lines(state)
+    lines += ["", "## Risk", ""] + risk_lines(root, state)
     if confirm_lines(state):
         lines += ["", "## To confirm before the merge", ""] + ["- " + c for c in confirm_lines(state)]
     if tests_changed(state):  # a reviewer checks that each criterion is still tested

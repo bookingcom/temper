@@ -141,6 +141,21 @@ class Reports(unittest.TestCase):
         command = "true --reporter=junit --outputFile=out/v.xml; " + copy("vitest.xml", "out/v.xml") + "; exit 1"
         self.assertEqual(self.failed(command), ["src/cart.test.ts.cart > limits the quantity"])
 
+    def test_the_record_keeps_the_test_files_that_the_reports_name(self):
+        """The file of a JUnit test case (an attribute, or a class name that is a file of the project) and each file
+        of a Jest report: facts that the Risk section uses. A file outside the project is left out."""
+        import json
+        self.p.write("src/cart.test.ts", "a test\n")
+        jest = {"testResults": [{"name": os.path.join(self.p.path, "web", "cart.test.js"), "assertionResults": []},
+                                {"name": "/elsewhere/x.test.js", "assertionResults": []}]}
+        self.p.write("out/jest.json", json.dumps(jest))
+        self.p.write("out/py.xml", '<testsuite><testcase classname="t" name="a" file="tests/test_cart.py"/></testsuite>')
+        command = ("true --json --outputFile=out/jest.json --reporter=junit --outputFile=out/v.xml; touch out/jest.json"
+                   " out/py.xml; " + copy("vitest.xml", "out/v.xml") + "; cp out/py.xml .temper/reports/task-red-T1.xml"
+                   "; exit 1")
+        record, _ = ledger.run(self.p.path, "task-red", "T1", command)
+        self.assertEqual(record["files"], ["src/cart.test.ts", "tests/test_cart.py", "web/cart.test.js"])
+
 
 class NotRed(unittest.TestCase):
     """One rule says what a red run is, for task red, the evidence of a task, the acceptance tests and lite."""

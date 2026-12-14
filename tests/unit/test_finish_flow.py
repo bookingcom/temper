@@ -172,5 +172,50 @@ class Facts(unittest.TestCase):
         self.assertEqual(finish.fixes_temper(self.root, state), "yes")
 
 
+class Risk(unittest.TestCase):
+    """The section Risk of report.md and merge-request.md: from the state, git and the config, with no model."""
+
+    def test_the_risk_of_a_run(self):
+        import json
+        import subprocess
+        root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, root)
+
+        def git(*args):
+            return subprocess.run(["git", "-C", root, "-c", "user.name=T", "-c", "user.email=t@example.invalid"] +
+                                  list(args), capture_output=True, text=True, check=True).stdout.strip()
+        git("init", "-q")
+        store.write_file(os.path.join(root, ".claude", "temper.config.yaml"), 'autonomy.park-on-touch: ["pay/**"]\n')
+        git("add", "-A")
+        git("commit", "-q", "-m", "start")
+        base = git("rev-parse", "HEAD")
+        state = {"slug": "run", "base": base, "findings": [], "acceptance": [], "tasks": [], "check_results": []}
+        self.assertEqual(finish.risk_lines(root, state), ["- Temper sees no risk: the run changed no file of "
+                                                          "autonomy.park-on-touch and no file that is not a test, no "
+                                                          "finding is open or accepted, each check was measured, and no "
+                                                          "acceptance test changed."])
+        for path in ("pay/card.py", "cart.py", "tests/ac01.sh", "tests/test_cart.py", "tests/test_proof.py",
+                     "web/cart.test.js", "tests/test_other.py", "src/test/java/a/LimitTest.java", "limit.py"):
+            store.write_file(os.path.join(root, path), "x\n")
+        git("add", "-A")
+        git("commit", "-q", "-m", "the change")
+        store.write_file(os.path.join(root, ".temper", "ledger.jsonl"), json.dumps(
+            {"kind": "check", "id": "test", "exit": 0, "files": ["web/cart.test.js"]}) + "\n")
+        tasks = [{"test": "python3 -m pytest tests/test_cart.py -k limit"}, {"test": "mvn -q test -Dtest=LimitTest"}]
+        state.update(acceptance=[{"path": "tests/ac01.sh"}], tasks=tasks,
+                     findings=[{"number": 1, "level": "high", "status": "open", "source": "review",
+                                "proof": {"path": "tests/test_proof.py"}},
+                               {"number": 2, "level": "low", "status": "accepted", "source": "review"},
+                               {"number": 3, "level": "low", "status": "repaired", "source": "review"}],
+                     check_results=[{"name": "lint", "result": "not measured"}, {"name": "test", "result": "pass"}],
+                     acceptance_changes=[{"path": "tests/ac01.sh", "group": "G2", "files": ["tests/ac01.sh"]}])
+        self.assertEqual(finish.risk_lines(root, state), [
+            "- Changed files of autonomy.park-on-touch: pay/card.py",
+            "- Changed files that are not a test that this run knows: 4 of 9",
+            "- Findings: open high 1; accepted low 1",
+            "- Checks that were not measured: lint",
+            "- Acceptance tests that changed: tests/ac01.sh"])
+
+
 if __name__ == "__main__":
     unittest.main()

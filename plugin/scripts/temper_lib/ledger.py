@@ -33,11 +33,14 @@ def run(root, kind, ident, command, limit=None, judge=None, cwd=None):
     except subprocess.TimeoutExpired:
         os.killpg(child.pid, signal.SIGKILL)
         output, code = child.communicate()[0], None
-    text, tests = output.decode("utf-8", "replace"), results(root, begin - 1, command, cwd or root, junit)
+    named = set()  # the test files that the reports name
+    text, tests = output.decode("utf-8", "replace"), results(root, begin - 1, command, cwd or root, junit, named)
     record = {"at": store.now(), "run": _run_slug(root), "kind": kind, "id": ident, "command": command,
               "exit": code, "seconds": round(time.time() - begin, 1), "tests": len(tests)}
     failed = [[n, "\n".join(m.splitlines()[:3])] for n, r, m in tests if r in ("failed", "error")]
     record.update({"failed": failed} if failed else {})
+    files = sorted(set(os.path.relpath(os.path.join(cwd or root, f), root) for f in named if f))
+    record.update({"files": [f for f in files if not f.startswith("..")]} if files else {})
     if tests and all(r == "skipped" for _, r, _ in tests):  # a skipped test proves nothing (a real run, 2026-12-10)
         record.update(exit=code or 1, no_test=True)
         text = text.rstrip() + "\nTemper: " + NO_TEST_TEXT + "\n"
@@ -100,9 +103,10 @@ def _report_files(root, command, cwd, junit):
     return found
 
 
-def results(root, since, command, cwd, junit=""):
+def results(root, since, command, cwd, junit, files):
     """[(name, result, message)] of each test of the reports that a run wrote after since: JUnit XML (Maven,
-    Gradle, pytest, Vitest, node:test) and the JSON of Jest. The result: passed, failed, error or skipped."""
+    Gradle, pytest, Vitest, node:test) and the JSON of Jest. The result: passed, failed, error or skipped. files
+    gets each test file that a report names."""
     out = []
     for p in _report_files(root, command, cwd, junit):
         try:
@@ -110,12 +114,16 @@ def results(root, since, command, cwd, junit=""):
                 continue
             if p.endswith(".json"):
                 with open(p, encoding="utf-8") as f:
-                    out += [(a.get("fullName") or a.get("title"), SKIPPED.get(a["status"], a["status"]),
-                             "\n".join(a.get("failureMessages") or [])) for s in json.load(f).get("testResults", [])
-                            for a in s.get("assertionResults", [])]
+                    suites = json.load(f).get("testResults", [])
+                files.update(s.get("name") for s in suites)
+                out += [(a.get("fullName") or a.get("title"), SKIPPED.get(a["status"], a["status"]),
+                         "\n".join(a.get("failureMessages") or [])) for s in suites
+                        for a in s.get("assertionResults", [])]
                 continue
             for case in ElementTree.parse(p).getroot().iter("testcase"):
                 bad = [c for c in case if c.tag in ("failure", "error", "skipped")][:1]
+                name = case.get("classname") or ""  # Vitest names the file of the test
+                files.add(case.get("file") or (name if os.path.isfile(os.path.join(cwd, name)) else None))
                 message = "\n".join(x for x in [bad and bad[0].get("message"), bad and bad[0].text] if x).strip()
                 out.append((".".join(x for x in (case.get("classname"), case.get("name")) if x),
                             {"failure": "failed"}.get(bad[0].tag, bad[0].tag) if bad else "passed", message))

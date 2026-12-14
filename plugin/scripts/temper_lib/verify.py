@@ -161,8 +161,9 @@ def facts(state):
 
 def proved_lines(state):
     found = [f.get("verify") for f in state.get("findings") or []]
-    return ["- Verify: %d findings proven by a test that failed before the repair and passes after it, %d confirmed "
-            "by reading, %d not confirmed." % tuple(found.count(v) for v in RESULTS)] if facts(state) != "none" else []
+    return ["- Verify of the blocking findings: %d proven by a test that failed before the repair and passes after it, "
+            "%d confirmed by reading, %d not confirmed." % tuple(found.count(v) for v in RESULTS)] \
+        if facts(state) != "none" else []
 
 
 def report_lines(state):
