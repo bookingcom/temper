@@ -682,15 +682,54 @@ def facts(root, state, part=None):
             ("acceptance-changes", len(state.get("acceptance_changes") or [])),
             ("choices", choices(state)),
             ("loops", ",".join("%s:%d" % a for a in sorted((state.get("loops") or {}).items())) or "none"),
-            ("verify", verify.facts(state)),
+            ("verify", verify.facts(state)), ("repair-new", repair_new(state)),
+            ("tasks", len(state.get("tasks") or [])), ("first-pass", first_pass(root, state)),
+            ("agents", store.agent_starts(state)),
             ("agent-failures", len([t for t in state.get("times") or [] if t.get("event") == "asked agent-failed"])),
             ("check", "failed" if any(r["result"] == "fail" for r in results) else
              "passed" if any(r["exit"] is not None for r in results) else "not-measured"),
             ("stopped", len(stopped))]
+    if state.get("route") == "bug":
+        out.append(("fixes-temper", fixes_temper(root, state)))
     if stopped:
         out.append(("stopped-at", ",".join("%s:%s" % (r.get("stage"), r.get("end") + ("-" + r["question"] if r.get(
             "question") else "")) for r in stopped)))
     return out
+
+
+def repair_new(state):
+    """The new findings and failed checks of the Review and the Check right after each repair by rule: the highest
+    level and the count (high:2), 0, or none when no repair started by rule."""
+    repairs, found = state.get("review_repairs") or [], state.get("findings") or []
+    if not any(r.get("rule") for r in repairs):
+        return "none"
+    ends = [r.get("before") for r in repairs[1:]] + [None]
+    new = [f for r, end in zip(repairs, ends) if r.get("rule") for f in found[r.get("before", len(found)):end]]
+    top = next((l for l in LEVELS if any(f.get("level") == l for f in new)), None)
+    return "%s:%d" % (top, len(new)) if new else "0"
+
+
+def first_pass(root, state):
+    """yes when each acceptance test passed at the end of its group and Build repaired no task or group; none with
+    no acceptance test."""
+    tests = [e["path"] for e in state.get("acceptance") or []]
+    passed = {r["id"] for r in ledger.records(root) if r["kind"] == "acceptance" and r["exit"] == 0 and not r.get("failed")}
+    return "none" if not tests else "no" if state.get("repairs") or not set(tests) <= passed else "yes"
+
+
+def fixes_temper(root, state):
+    """For a bug run: yes when a line that the fix changes was last changed by a commit with a Temper-Run trailer
+    (git blame on the parent of the fix), else no."""
+    sha, old, found = (state.get("fix_commit") or {}).get("commit"), None, set()
+    for line in repo.git(root, "diff", "-U0", "--no-color", "%s^" % sha, str(sha)).stdout.splitlines() if sha else []:
+        if line.startswith("--- "):
+            old = line[6:] if line.startswith("--- a/") else None
+        hunk = re.match(r"@@ -(\d+)(?:,(\d+))? ", line)
+        if old and hunk and hunk.group(2) != "0":
+            blame = repo.git(root, "blame", "--porcelain", "-L", "%s,+%s" % (hunk.group(1), hunk.group(2) or 1),
+                             "%s^" % sha, "--", old).stdout
+            found |= set(re.findall(r"^([0-9a-f]{40}) ", blame, re.M))
+    return "yes" if any("\nTemper-Run: " in repo.git(root, "show", "-s", "--format=%B", c).stdout for c in found) else "no"
 
 
 def attribution(root, state, part=None):

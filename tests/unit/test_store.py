@@ -122,11 +122,19 @@ class StoppedRuns(unittest.TestCase):
         self.assertEqual([(r["stage"], r["end"], r["question"]) for r in runs],
                          [("plan", "stop", "approval-2"), ("build", "left", None)])
         self.assertEqual(runs[0]["run"], "t-00000001")
-        self.assertEqual(set(runs[0]), {"run", "stage", "end", "question", "at", "reported"})  # no text of the person
+        self.assertEqual(set(runs[0]), {"run", "stage", "end", "question", "at", "reported", "tasks", "agents",
+                                        "loops"})  # no text of the person
         store.mark_reported(self.p.path)
         self.assertEqual(store.stopped_runs(self.p.path), [])
         store.record_end(self.p.path, {"stage": "intent", "step": "agent-failed", "times": []})
         self.assertEqual([r["end"] for r in store.stopped_runs(self.p.path)], ["agent-failure"])
+
+
+    def test_an_abandoned_run_keeps_its_tasks_its_agents_and_its_loops(self):
+        store.record_end(self.p.path, {"stage": "build", "step": "task-agent", "times": [], "tasks": [{}, {}],
+                                       "agents": [{"name": "build"}, {"name": "build"}], "loops": {"build": 1}})
+        run = store.stopped_runs(self.p.path)[0]
+        self.assertEqual((run["tasks"], run["agents"], run["loops"]), (2, "build-sonnet:2", "build:1"))
 
 
 if __name__ == "__main__":

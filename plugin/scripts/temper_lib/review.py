@@ -644,7 +644,7 @@ def first_repair(root, state, summary):
             or plan.protected(root, [f["file"] for f in shown if f.get("file")]):
         return False
     choose(root, state, REPAIR)
-    state["review_repairs"][-1]["for"] = [f["number"] for f in shown]
+    state["review_repairs"][-1].update({"for": [f["number"] for f in shown], "rule": True})
     state["show_next"] = [summary(root, state), "Temper · %s · repair by rule: each finding can be repaired." % stage.title()]
     return True
 
@@ -903,14 +903,15 @@ def choose(root, state, label):
         repairs = state["review_repairs"]
         found = [f for f in state["findings"] if f["status"] == "open" and _locked(state, f)]
         repairs.append({"n": len(repairs) + 1, "for": [f["number"] for f in found], "commit": None, "files": 0,
-                        "stage": state["stage"], "rewrite": sorted(set(f["file"] for f in found))})
+                        "stage": state["stage"], "rewrite": sorted(set(f["file"] for f in found)),
+                        "before": len(state["findings"])})
         state.update({"stage": "review", "step": "rewrite-agent", "agent_started": False, "agent_note": None,
                       "last_fix": "repair", "attempts": 0, "rewrite_tree": repo.dirty(root)})
     elif label == REPAIR:
         repairs = state["review_repairs"]
         found = [f for f in state["findings"] if f["status"] == "open"]
         repairs.append({"n": len(repairs) + 1, "for": [f["number"] for f in repairable(state, found)],
-                        "commit": None, "files": 0, "stage": state["stage"]})
+                        "commit": None, "files": 0, "stage": state["stage"], "before": len(state["findings"])})
         state.update({"stage": "review", "step": "review-repair-agent", "agent_started": False, "agent_note": None,
                       "last_fix": "repair"})
     elif label == GO_ON:

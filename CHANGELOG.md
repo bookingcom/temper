@@ -137,6 +137,11 @@ Lessons of a second real run, a passive measure of use, and a review of the plan
   into the repair commit. Confirmed by reading: as before. Not confirmed: the first repair by rule leaves it, and
   you decide in the question findings, with the evidence. A test that is not a red is removed. The summary, the
   question, `report.md`, `merge-request.md` ("How it is proved") and the facts (`verify=`) show each result.
+- The facts add `repair-new` (the new findings and failed checks right after a repair by rule: the highest level
+  and the count, `0`, or `none`), `tasks`, `first-pass` (each acceptance test passed at the end of its group with
+  no repair in Build), `agents` (the runs of each agent with its model, for example `build-sonnet:9`) and, for a
+  bug run, `fixes-temper` (the fix changes a line that a commit of a Temper run made). The line of an abandoned
+  run in `.temper/runs.jsonl` adds `tasks`, `agents` and `loops`.
 
 ## 0.1.0 (2026-12-09)
 

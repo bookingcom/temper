@@ -111,5 +111,66 @@ class Push(unittest.TestCase):
         self.assertEqual(finish.confirm_lines(state), ["Is it the same base? (the run took: Yes)"])
 
 
+class Facts(unittest.TestCase):
+    """The fields of the facts line that count the run: counts and names of Temper only, no text of the person."""
+
+    def setUp(self):
+        self.root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.root)
+
+    @staticmethod
+    def found(n, level, source="review"):
+        return {"number": n, "level": level, "file": "a.py", "line": 1, "claim": "claim %d" % n, "status": "open",
+                "source": source}
+
+    def test_repair_new_counts_what_comes_after_a_repair_by_rule(self):
+        from temper_lib import review
+        state = {"stage": "review", "step": "review-checks", "findings": [self.found(1, "high")], "review_repairs": []}
+        self.assertEqual(finish.repair_new(state), "none")
+        self.assertTrue(review.first_repair(self.root, state, lambda root, state: "the summary"))
+        self.assertEqual(finish.repair_new(state), "0")
+        state["findings"] += [self.found(2, "low"), self.found(3, "high", "check")]  # the Review and the Check after it
+        self.assertEqual(finish.repair_new(state), "high:2")
+        review.choose(self.root, state, review.REPAIR)  # a repair that the person chose does not count
+        state["findings"].append(self.found(4, "critical"))
+        self.assertEqual(finish.repair_new(state), "high:2")
+
+    def test_the_tasks_the_first_pass_and_the_agents_with_their_models(self):
+        import json
+        acceptance = [{"path": "tests/a1.sh"}, {"path": "tests/a2.sh"}]
+        runs = [{"kind": "acceptance", "id": "tests/a1.sh", "exit": 1, "failed": [["a1", "no limit"]]},
+                {"kind": "acceptance", "id": "tests/a2.sh", "exit": 1},
+                {"kind": "acceptance", "id": "tests/a1.sh", "exit": 0}, {"kind": "acceptance", "id": "tests/a2.sh", "exit": 0}]
+        store.write_file(os.path.join(self.root, ".temper", "ledger.jsonl"), "".join(json.dumps(r) + "\n" for r in runs))
+        state = {"slug": "run", "route": "full", "request": "r", "tasks": [{}, {}, {}], "acceptance": acceptance, "findings": [],
+                 "agents": [{"name": "build"}, {"name": "review"}, {"name": "build"}, {"name": "verify"}]}
+        facts = dict(finish.facts(self.root, state))
+        self.assertEqual((facts["tasks"], facts["first-pass"]), (3, "yes"))
+        self.assertEqual(facts["agents"], "build-sonnet:2,review-opus:1,verify-sonnet:1")
+        self.assertNotIn("fixes-temper", facts)
+        state["repairs"] = [{"unit": "G1", "group": "G1", "why": "by rule"}]  # a group needed a repair
+        self.assertEqual(dict(finish.facts(self.root, state))["first-pass"], "no")
+        self.assertEqual(dict(finish.facts(self.root, dict(state, acceptance=[], agents=[])))["first-pass"], "none")
+        self.assertEqual(store.agent_starts({}), "none")
+
+    def test_fixes_temper_says_when_the_fix_changes_a_line_of_a_run_of_temper(self):
+        import subprocess
+
+        def commit(path, text, message):
+            store.write_file(os.path.join(self.root, path), text)
+            subprocess.run(["git", "-C", self.root, "add", "-A"], check=True)
+            subprocess.run(["git", "-C", self.root, "-c", "user.name=T", "-c", "user.email=t@example.invalid", "commit",
+                            "-q", "-m", message], check=True)
+            return subprocess.run(["git", "-C", self.root, "rev-parse", "HEAD"], capture_output=True, text=True,
+                                  check=True).stdout.strip()
+        subprocess.run(["git", "init", "-q", self.root], check=True)
+        commit("cart.py", "LIMIT = 10\nNAME = 'cart'\n", "feat(cart): the limit\n\nMade-with: Temper 0.1.1\nTemper-Run: t-1")
+        commit("price.py", "PRICE = 1\n", "the price")
+        state = {"route": "bug", "fix_commit": {"commit": commit("price.py", "PRICE = 2\n", "fix: the price")}}
+        self.assertEqual(finish.fixes_temper(self.root, state), "no")
+        state["fix_commit"]["commit"] = commit("cart.py", "LIMIT = 11\nNAME = 'cart'\n", "fix: the limit")
+        self.assertEqual(finish.fixes_temper(self.root, state), "yes")
+
+
 if __name__ == "__main__":
     unittest.main()

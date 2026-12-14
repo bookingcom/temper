@@ -205,10 +205,18 @@ def how_it_ended(state):
 def record_end(root, state):
     """At abandon: one line in .temper/runs.jsonl, so that the next run that finishes counts this one."""
     end, question = how_it_ended(state)
-    line = {"run": run_id(state), "stage": state.get("stage"), "end": end, "question": question,
-            "at": now(), "reported": False}
+    line = {"run": run_id(state), "stage": state.get("stage"), "end": end, "question": question, "at": now(),
+            "reported": False, "tasks": len(state.get("tasks") or []), "agents": agent_starts(state),
+            "loops": ",".join("%s:%d" % a for a in sorted((state.get("loops") or {}).items())) or "none"}
     with open(os.path.join(temper_dir(root), RUNS), "a", encoding="utf-8") as f:
         f.write(json.dumps(line, sort_keys=True) + "\n")
+
+
+def agent_starts(state):
+    """The runs of each agent with the model of its file (build-sonnet:9,review-opus:2), or none."""
+    from temper_lib import terminal
+    names = [a["name"] for a in state.get("agents") or []]
+    return ",".join("%s-%s:%d" % (n, terminal.model(n) or "default", names.count(n)) for n in sorted(set(names))) or "none"
 
 
 def _runs(root):
