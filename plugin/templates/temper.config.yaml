@@ -1,4 +1,4 @@
-# The config of Temper: six keys. A key that is not here has its default.
+# The config of Temper: seven keys. A key that is not here has its default.
 # Each repository has its own file, so each repository has its own commands.
 # The packs that the agents read: tdd, security, quality, git, api-design, performance, architecture.
 packs: [tdd, security, architecture]
@@ -12,6 +12,10 @@ autonomy.park-on-touch: []
 # the first plan of each run. never: no review by itself. A changed plan is not reviewed again by itself. When
 # no review ran, More > Review the plan at the approval of the plan starts one.
 plan.review: auto
+# Files or folders of review rules of your project, relative to the root (each .md file of a folder). The review
+# of the code and of the plan reads them, with the packs. For only your rules, set packs: [] too. With no key,
+# the first run asks when REVIEW.md or .claude/review-profiles/ exists. [] gives no guidelines, and no question.
+# review.guidelines: [REVIEW.md]
 # The commands of your project, one indented "name: command" line each (test, coverage, lint, security).
 # `/temper:temper init` writes the commands that it finds in the project. With no test command, Temper finds
 # one from the root of the project. A command that is not set is "not measured": the report says how to set it.

@@ -55,6 +55,7 @@ def _template(name):
 def begin(root, request, route="full"):
     """Start a run: the stops of 6.0, the state, then the baseline in the background."""
     repo.preflight(root)
+    config.guideline_files(root)  # a path of review.guidelines that does not exist stops the run here
     commands = config.load(root)["check.commands"]
     facts = {"branch": repo.current_branch(root), "base": repo.head_commit(root),
              "default_branch": repo.default_branch(root),
@@ -67,9 +68,20 @@ def begin(root, request, route="full"):
     if not commands.get("test") and facts["test_command"]:  # the first run here: the person sees the commands first
         state["step"] = "commands-question"
     else:
-        _commands_go(root, state)
+        _after_commands(root, state)
     store.save_state(root, state)
     return state
+
+
+def _after_commands(root, state):
+    """The question about the review guidelines at the first run when one of their places exists, else go on."""
+    _commands_go(root, state) if not config.guideline_places(root) else state.update(step="guidelines-question")
+
+
+def _write_guidelines(root, paths):
+    path = os.path.join(root, config.REL)
+    store.write_file(path, (_read(path) or "").rstrip("\n") + "\n# The review guidelines that you chose at the first "
+                     "run.\nreview.guidelines: [%s]\n" % ", ".join(paths))
 
 
 def _commands_go(root, state):
@@ -79,7 +91,7 @@ def _commands_go(root, state):
     state["start_dirty"] = repo.dirty(root)  # a config that Temper wrote is not a file of the run
     found = dict((n, c) for n, (c, _) in detect.suggest(root).items() if not commands.get(n))
     baseline.start(root, state["test_command"], commands.get("coverage"), state["base"], found)
-    state["step"] = state["stage"] + "-agent"
+    state["step"], state["guidelines"] = state["stage"] + "-agent", config.guideline_files(root)
 
 
 def _found(root, state):
@@ -601,6 +613,12 @@ def current_ask(root, state):
             ("Use them", "Temper writes them to %s and runs them. It does not ask again here." % config.REL),
             ("Change them", "Temper writes them to %s and stops. Change them there, then continue." % config.REL),
             (STOP["label"], STOP["description"])])
+    if step == "guidelines-question":
+        return _ask("guidelines", "\n".join(["Temper found review guidelines of this project. Give them to the review, "
+                                             "with the packs?"] + ["  " + p for p in config.guideline_places(root)]), [
+            ("Use them", "Temper writes them under review.guidelines in %s. It does not ask again here." % config.REL),
+            ("No", "Temper writes review.guidelines: [] there, and uses no guideline. It does not ask again here."),
+            (STOP["label"], STOP["description"])])
     if step == "baseline-question":
         record = baseline.load(root)
         none = baseline.counts_as_none(record)
@@ -775,7 +793,7 @@ def _proof(validation, reason):
 # next
 
 def _commands_edited(root, state):  # the continue after Change them: the question again with no test command
-    _commands_go(root, state) if config.load(root)["check.commands"].get("test") else state.update(
+    _after_commands(root, state) if config.load(root)["check.commands"].get("test") else state.update(
         step="commands-question")
 
 
@@ -1237,8 +1255,11 @@ def _choose(root, state, label, frozen):
             build.approve_changed(root, state, path)
     elif step == "commands-question":
         _write_commands(root, state)
-        _commands_go(root, state) if label == "Use them" else _stop(state, "commands-edited", "Change the commands "
+        _after_commands(root, state) if label == "Use them" else _stop(state, "commands-edited", "Change the commands "
                                                                     "in %s, then continue the run." % config.REL)
+    elif step == "guidelines-question":
+        _write_guidelines(root, config.guideline_places(root) if label == "Use them" else [])
+        _commands_go(root, state)
     elif step == "baseline-question":
         state["summary_pending"] = False
         state["baseline_answer"], state["step"] = "go on", _lifts(state)  # Go on; Stop does not come here

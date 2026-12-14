@@ -285,6 +285,7 @@ def report(root, state, status):
              "- Status: %s" % status,
              "- Route: %s" % route(state),
              "- Branch: %s" % state.get("branch"),
+             "- Review guidelines: %s" % (", ".join(state.get("guidelines") or []) or "none"),
              "- Time worked: %d min. Time waited: %d min." % (worked, waited)]
     allowed = ["- %s: %s in %s (your answer)" % (d["path"], "allowed" if d["answer"] == "allowed"
                                                  else "the change was removed", d["group"])
@@ -719,6 +720,7 @@ def facts(root, state, part=None):
             ("repair-new", repair_new(state)),
             ("tasks", len(state.get("tasks") or [])), ("first-pass", first_pass(root, state)),
             ("agents", store.agent_starts(state)),
+            ("guidelines", len(state.get("guidelines") or []) or "none"),
             ("agent-failures", len([t for t in state.get("times") or [] if t.get("event") == "asked agent-failed"])),
             ("check", "failed" if any(r["result"] == "fail" for r in results) else
              "passed" if any(r["exit"] is not None for r in results) else "not-measured"),

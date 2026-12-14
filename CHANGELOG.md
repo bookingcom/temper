@@ -150,6 +150,13 @@ Lessons of a second real run, a passive measure of use, and a review of the plan
   verify did not run).
 - The question findings says when a finding is still open after a repair by rule: the fault can be in the approach
   of its task, not only in its code. Only the words change: from Review, the flow has no way back to the plan.
+- The review guidelines of the project: the config key `review.guidelines`, a list of files or folders relative to
+  the root (each `.md` file of a folder). The review of the code and the review of the plan get their paths and
+  read each one whole, with the packs (`packs: []` leaves only your guidelines). A guideline adds review rules; it
+  never changes the form of `review.json` or the levels. The first run asks one question (`guidelines`) when
+  `REVIEW.md` or `.claude/review-profiles/` exists and the key is not set: Use them, or No (`[]`, no question
+  again). A path that does not exist stops the run at the start. `report.md` and the facts (`guidelines=`) count
+  them. The config of init no longer keeps its example commands under the commands that it found.
 - A section Risk in `report.md` and `merge-request.md`, from the state, git and the config, with no model: the
   changed files of `autonomy.park-on-touch`, the count of changed files that are not a test that this run knows
   (the acceptance tests, the proof tests of verify, a file or a class that the test command of a task names, and a test file that a

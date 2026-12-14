@@ -163,6 +163,14 @@ class Facts(unittest.TestCase):
         self.assertEqual(dict(facts)["accepted-not-confirmed"], 1)
         self.assertEqual([k for k, _ in facts].index("accepted-not-confirmed"), [k for k, _ in facts].index("verify") + 1)
 
+    def test_the_report_and_the_facts_count_the_review_guidelines(self):
+        state = {"slug": "run", "route": "full", "request": "r", "findings": [], "tasks": []}
+        self.assertEqual(dict(finish.facts(self.root, state))["guidelines"], "none")
+        self.assertIn("- Review guidelines: none\n", finish.report(self.root, state, "finished"))
+        state["guidelines"] = ["REVIEW.md", "rules/api.md"]
+        self.assertEqual(dict(finish.facts(self.root, state))["guidelines"], 2)
+        self.assertIn("- Review guidelines: REVIEW.md, rules/api.md\n", finish.report(self.root, state, "finished"))
+
     def test_fixes_temper_says_when_the_fix_changes_a_line_of_a_run_of_temper(self):
         import subprocess
 

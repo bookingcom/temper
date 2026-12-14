@@ -1,4 +1,4 @@
-"""The config, .claude/temper.config.yaml: six keys, in a small part of YAML.
+"""The config, .claude/temper.config.yaml: seven keys, in a small part of YAML.
 
 The CLI uses the standard library only, so it reads only this form: a key with an inline list, a key with
 "- item" lines, a key with one word (plan.review), check.commands with one indented "name: command" line for
@@ -11,16 +11,19 @@ from temper_lib.store import Stop
 
 REL = os.path.join(".claude", "temper.config.yaml")
 PACKS = ("tdd", "security", "quality", "git", "api-design", "performance", "architecture")
-LISTS = ("packs", "review.block-on", "autonomy.park-on-touch")
+LISTS = ("packs", "review.block-on", "autonomy.park-on-touch", "review.guidelines")
 COMMANDS = ("test", "coverage", "lint", "security")
 MAPS = ("check.commands", "check.env")
 WORDS = {"plan.review": ("auto", "always", "never")}  # a key with one word of a fixed set
+# The places of review guidelines that the first run offers. Temper uses only the paths that the person chose.
+GUIDELINE_PLACES = ("REVIEW.md", ".claude/review-profiles/")
 VARIABLE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 
 
 def defaults():
     return {"packs": ["tdd", "security", "architecture"], "review.block-on": ["critical", "high"],
-            "autonomy.park-on-touch": [], "plan.review": "auto", "check.commands": {}, "check.env": {}}
+            "autonomy.park-on-touch": [], "plan.review": "auto", "check.commands": {}, "check.env": {},
+            "review.guidelines": None}  # None: no key, so the first run may ask
 
 
 def _bad(number, text):
@@ -130,3 +133,33 @@ def load(root):
             return parse(f.read())
     except (OSError, UnicodeDecodeError):
         raise _bad(0, "Temper cannot read it.")
+
+
+def guideline_files(root):
+    """The files of review.guidelines, relative to the root: each file, and each .md file of a folder. A path
+    that does not exist stops the run."""
+    out = []
+    for rel in load(root)["review.guidelines"] or []:
+        path = os.path.join(root, rel)
+        if os.path.isfile(path):
+            out.append(rel)
+        elif os.path.isdir(path):
+            out += sorted(os.path.relpath(os.path.join(d, n), root).replace(os.sep, "/")
+                          for d, _, names in os.walk(path) for n in names if n.endswith(".md"))
+        else:
+            raise _bad(0, "review.guidelines names %s, and it does not exist. Change the path or remove it, then "
+                          "start again." % rel)
+    return out
+
+
+def guideline_places(root):
+    """The places of GUIDELINE_PLACES that exist, when review.guidelines is not in the config."""
+    return [p for p in GUIDELINE_PLACES if os.path.exists(os.path.join(root, p))] \
+        if load(root)["review.guidelines"] is None else []
+
+
+def guideline_lines(root):
+    """The line of the review prompts that gives the paths of the guidelines, not their text."""
+    files = guideline_files(root)
+    return ["The review guidelines of this project: %s. Read each one whole, and each file that one names by path. "
+            "Obey your rules for a guideline." % ", ".join(files)] if files else []

@@ -110,6 +110,7 @@ counts as "Change", and text that starts with "Share it" shares the document.
 
 | Id | When | The options |
 |---|---|---|
+| `guidelines` | The first run in a repository: the config has no `review.guidelines`, and `REVIEW.md` or `.claude/review-profiles/` exists | Use them / No / Stop |
 | `intent-question` | The intent has open questions | One tab for each question, with two or three ready answers |
 | `baseline` | The baseline is red, or there is no test command | Go on / Stop, or type the test command |
 | `approval-1` | The intent passed its checks | Approve the intent / Approve: no plan (lite) / Share it / More: Change, Grill me, Teach me, Stop |

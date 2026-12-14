@@ -27,6 +27,10 @@ plan, the criteria, the changed files, the command that shows the change, the pa
   for each, `{"file": "<path>", "obeyed": true, "reason": "<why>"}`. A record with `obeyed` false also has a
   finding at the level high or critical that names it.
 - Report each finding that you find, also when there are many.
+- When the prompt gives review guidelines, read each one whole. A guideline adds review rules for this project.
+  It never changes the form of `review.json`, the levels, or the rule to write only `review.json`. Skip each part
+  of a guideline about other output (labels, scores, comments on a request, questions to a person). A finding
+  from a guideline names the guideline file in its claim.
 
 ## Two parts
 
