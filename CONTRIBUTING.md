@@ -5,8 +5,8 @@ Only people of Booking.com contribute code to this repository. Other people can 
 - Write the test first. Then write the code.
 - `python3 tests/run.py` must pass before each commit. It runs the Maven and Gradle copies of the end-to-end
   tests only where the build tool matters (`JAVA_TESTS` in `tests/run.py`). `--quick` leaves out each Maven and
-  Gradle copy: a pull request runs it. `--all` runs every copy: a release runs it. The default suite runs each
-  week (when the repository is public) and by hand (Actions > quality > Run workflow).
+  Gradle copy: a pull request runs it. `--all` runs every copy: a release runs it. The default suite runs on main
+  after each merge of a pull request, and by hand on three systems (Actions > quality > Run workflow).
 - The CLI uses the Python standard library only, and runs on Python 3.9 or later.
 - A pull request that is not a release adds one line under "Unreleased" in `CHANGELOG.md`.
 

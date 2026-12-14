@@ -5,18 +5,18 @@
 # - A pull request runs the tests on one system: Ubuntu with Python 3.9, the lowest version that Temper supports,
 #   with --quick (no end-to-end classes of the Maven and Gradle samples: on 4 cores they take about 50 minutes).
 #   When it changes only documents, it runs only the fast tests of the documents and the rules.
-# - The full matrix (Ubuntu with Python 3.9 and the newest Python, macOS with the newest Python) runs one time a
-#   week, and by hand (Actions > quality > Run workflow), with the full suite.
-#   The week runs only when the repository is public: a private one pays for its minutes (macOS counts 10
-#   times), and the full matrix costs about 660 of them. A run by hand always runs.
-# - A new push to a pull request cancels the run of the push before it.
+# - After the merge of a pull request, a push to main runs the default suite (python3 tests/run.py: the Maven and
+#   Gradle copies only where the build tool matters) on the same one system.
+# - The full matrix (Ubuntu with Python 3.9 and the newest Python, macOS with the newest Python) runs only by hand
+#   (Actions > quality > Run workflow), with the default suite: macOS counts 10 times in the minutes.
+# - A new push to a pull request cancels the run of the push before it. A run on main is never cancelled.
 # Python 3.9 has builds for Ubuntu 24.04, not for 26.04 (ubuntu-latest).
 name: quality
 
 on:
   pull_request:
-  schedule:
-    - cron: "17 4 * * 1"
+  push:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -24,15 +24,14 @@ permissions:
 
 concurrency:
   group: quality-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   tests:
-    if: (github.event_name != 'schedule' || !github.event.repository.private)
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(github.event_name == 'pull_request' && '[{"os":"ubuntu-24.04","python":"3.9"}]' || '[{"os":"ubuntu-24.04","python":"3.9"},{"os":"ubuntu-24.04","python":"3.x"},{"os":"macos-latest","python":"3.x"}]') }}
+        include: ${{ fromJSON(github.event_name != 'workflow_dispatch' && '[{"os":"ubuntu-24.04","python":"3.9"}]' || '[{"os":"ubuntu-24.04","python":"3.9"},{"os":"ubuntu-24.04","python":"3.x"},{"os":"macos-latest","python":"3.x"}]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 75
     steps:
@@ -75,7 +74,6 @@ jobs:
           for t in tests/plugin/test_*.py; do python3 "$t" || exit 1; done
 
   secrets:
-    if: (github.event_name != 'schedule' || !github.event.repository.private)
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -86,7 +84,6 @@ jobs:
         run: docker run --rm -v "$PWD:/repo" zricethezav/gitleaks:v8.18.4 detect --source /repo --redact --verbose
 
   words:
-    if: (github.event_name != 'schedule' || !github.event.repository.private)
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -98,7 +95,7 @@ jobs:
         run: python3 tests/plugin/test_rules.py
 
   quality:
-    if: always() && (github.event_name != 'schedule' || !github.event.repository.private)
+    if: always()
     runs-on: ubuntu-24.04
     needs: [tests, secrets, words]
     steps:

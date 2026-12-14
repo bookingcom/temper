@@ -7,7 +7,7 @@ The end-to-end classes of the Maven and Gradle samples repeat the scenarios of t
 starts JVMs. With no flag, they run only where the build tool matters (JAVA_TESTS: the reports of a task run,
 Check, the test command after a repair, the baseline, the bug run). With --all, each copy runs (a release).
 With --quick, none runs; test_samples still builds both samples. A pull request runs --quick. TEMPER_TEST_WORKERS
-sets the number of tests at the same time.
+sets the number of tests at the same time. After a merge, main runs the default suite.
 """
 import os
 import subprocess

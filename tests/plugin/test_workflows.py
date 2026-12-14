@@ -33,30 +33,22 @@ class Workflows(unittest.TestCase):
 
     def test_quality_saves_minutes(self):
         text = read("quality.yml")
-        # A pull request: one cell. The week and a run by hand: the full matrix. No run on the push to main.
-        pr, full = re.search(r"github.event_name == 'pull_request' && '(\[.*?\])' \|\| '(\[.*?\])'", text).groups()
-        self.assertEqual(json.loads(pr), [{"os": "ubuntu-24.04", "python": "3.9"}])
+        # A pull request and a merge to main: one cell. A run by hand: the full matrix. No week.
+        one, full = re.search(r"github.event_name != 'workflow_dispatch' && '(\[.*?\])' \|\| '(\[.*?\])'", text).groups()
+        self.assertEqual(json.loads(one), [{"os": "ubuntu-24.04", "python": "3.9"}])
         self.assertEqual(json.loads(full), [{"os": "ubuntu-24.04", "python": "3.9"},
                                             {"os": "ubuntu-24.04", "python": "3.x"},
                                             {"os": "macos-latest", "python": "3.x"}])
         self.assertNotIn("macos-15-intel", text)  # Intel macOS runners end in 2027
-        self.assertNotRegex(text, r"\n  push:")
-        self.assertIn("schedule:", text)
+        self.assertIn("\n  push:\n    branches: [main]\n", text)  # after the merge of a pull request
+        self.assertNotIn("schedule", text)
         self.assertIn("workflow_dispatch:", text)
-        self.assertIn("cancel-in-progress: true", text)
+        self.assertIn("cancel-in-progress: ${{ github.event_name == 'pull_request' }}", text)  # main runs each merge
         self.assertEqual(text.count("timeout-minutes:"), 3)
-        # A pull request runs --quick; the week and a run by hand run the full suite.
+        # A pull request runs --quick; a merge to main and a run by hand run the default suite.
         self.assertIn("python3 tests/run.py ${{ github.event_name == 'pull_request' && '--quick' || '' }}", text)
         # A pull request of documents only runs the fast tests.
         self.assertIn("steps.scope.outputs.full != 'true'", text)
-
-    def test_the_week_does_not_run_while_the_repository_is_private(self):
-        # A private repository pays for its minutes: the full matrix costs about 660 of them (macOS counts 10 times).
-        text = read("quality.yml")
-        rule = "(github.event_name != 'schedule' || !github.event.repository.private)"
-        for job in ("tests", "secrets", "words", "quality"):
-            block = re.search(r"\n  %s:\n((?:    .*\n|\n)*?)(?=\n  \w|\Z)" % job, text).group(1)
-            self.assertIn(rule, block, job)
 
     def test_release_has_a_time_limit(self):
         self.assertIn("timeout-minutes: 90", read("release.yml"))

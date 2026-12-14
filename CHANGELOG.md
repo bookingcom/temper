@@ -159,6 +159,10 @@ Lessons of a second real run, a passive measure of use, and a review of the plan
   again with a newer time, so it always matches the description that Temper verified.
 - The texts and the videos no longer say "the hold": they say that Temper changes no file of your project until
   you approve the plan, and that from there it may change your files and commit. The hook is "the write guard".
+- The default `tests/run.py` runs a Maven and a Gradle copy only of the end-to-end tests where the build tool
+  matters (`JAVA_TESTS`): about 7.7 minutes, not 17.5. `--all` runs every copy, for a release.
+- The workflow quality runs the default suite on main after each merge of a pull request, and no longer runs each
+  week. A run on main is never cancelled by a newer merge.
 - `tests/run.py` starts the end-to-end tests first and sets `MAVEN_OPTS` for a short JVM start (yours wins): the
   full suite went from about 20 to about 17.5 minutes on 18 cores.
 - The docs, the page, the flow diagram and the two videos show the test reports, the questions of the first run,
