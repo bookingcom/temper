@@ -86,8 +86,8 @@ def decide(data):
     path = os.path.realpath(os.path.join(cwd, target))
     if not inside(path, root) or inside(path, os.path.join(root, ".temper")):
         return None
-    return ("Temper holds the project files of the run %s until your approval, also while the run is stopped. "
-            "Only files in .temper/ can change now. To end the run: /temper:temper abandon" % slug)
+    return ("Temper changes no project file of the run %s until you approve its plan, also while the run is "
+            "stopped. Only files in .temper/ can change now. To end the run: /temper:temper abandon" % slug)
 
 
 def main():

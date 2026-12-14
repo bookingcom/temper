@@ -54,7 +54,7 @@ https://github.com/user-attachments/assets/63a9329b-1d50-42ba-bf0c-442e604e615f
 ━━━━━━
   Approve the plan?     > Approve: new branch   Approve: current branch   Share it   More
                           (More: Change the plan   Review the plan   Grill me or Teach me   Stop)
-                          (the hold lifts here: from now, Temper writes files and commits)
+                          (until here, Temper changed none of your files; from here, it may change them and commit)
 
 ━━ Temper · Build · done ━━             each test failed first, then passed; one commit for each group
 ━━ Temper · Review · done ━━            a second agent read the change: 0 findings

@@ -19,7 +19,7 @@ Claude Code again, so that it loads the hooks of the plugin.
 2. Optional: type `/temper:temper init`. It installs the commit gate and writes the config template
    `.claude/temper.config.yaml`, with the check commands that it finds in your project (for example jacoco,
    checkstyle, ruff or `npm run lint`). Read them and change them. Temper also installs the gate at the approval
-   that lifts the hold.
+   that lets it change your files (the approval of the plan).
 3. Type `/temper:temper "<what you want>"`, for example `/temper:temper "lock an account after five failed
    logins"`.
 4. At the first run in a repository, Temper shows the commands that it found (test, lint, coverage) and asks
@@ -168,5 +168,5 @@ that is too big. It writes findings only. It never passes or blocks the plan: yo
 ## What Temper does not do
 
 Temper is not a sandbox. A shell command can still write a file, and the main conversation is a model. The
-write hold and the commit gate stop the result of a wrong step. Read "What Temper runs and changes" in
+write guard (no change to your files before you approve the plan) and the commit gate stop the result of a wrong step. Read "What Temper runs and changes" in
 `plugin/README.md`.
