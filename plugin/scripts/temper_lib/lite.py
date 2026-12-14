@@ -104,7 +104,7 @@ def prompt(root, state, head, tail):
 
 def agent_action(root, state, head, tail):
     if not state.get("agent_started"):
-        state.update({"agent_started": True, "attempt_tree": repo.dirty(root), "stopped": None, "outputs": {}})
+        state.update({"agent_started": True, "attempt_tree": repo.dirty(root), "stopped": None})
         store.save_state(root, state)
     show = state["show_next"] + [terminal.start_line("Build · T1", "build", build._model("build"))]
     return {"show": "\n".join(show), "action": "agent",
@@ -132,8 +132,7 @@ def after_step(root, state):
         t["how"] = t.get("how") or "red-green"
         state["step"] = "lite-end"
         return
-    output = (state.get("outputs") or {}).get("T1", "")
-    fail(root, state, "\n".join([reason] + build._tail(output)))
+    fail(root, state, "\n".join([reason] + build.run_text(root, t["mark"], "T1")))
 
 
 # The limits, then the one commit
@@ -172,7 +171,7 @@ def end_step(root, state):
     if sha is None:
         t["status"] = "open"
         last = ([line.strip() for line in output.splitlines() if line.strip()] or ["no output"])[-1]
-        fail(root, state, "the commit of T1 failed: %s\n%s" % (last, "\n".join(build._tail(output))))
+        fail(root, state, "the commit of T1 failed: %s\n%s" % (last, "\n".join(build.tail(output))))
         return
     store.record_commit(state, sha, message)
     state["groups"] = [{"id": "G1", "title": "lite", "status": "done", "commit": sha, "files": len(paths)}]

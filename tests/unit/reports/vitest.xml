@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<testsuites name="vitest tests" tests="2" failures="1" errors="0" time="0.01">
+    <testsuite name="src/cart.test.ts" timestamp="2026-12-14T10:00:00.000Z" hostname="h" tests="2" failures="1" errors="0" skipped="0" time="0.01">
+        <testcase classname="src/cart.test.ts" name="cart &gt; limits the quantity" time="0.002">
+            <failure message="expected 11 to be 10 // Object.is equality" type="AssertionError">
+AssertionError: expected 11 to be 10 // Object.is equality
+ ❯ src/cart.test.ts:5:20
+            </failure>
+        </testcase>
+        <testcase classname="src/cart.test.ts" name="cart &gt; adds an item" time="0.001">
+        </testcase>
+    </testsuite>
+</testsuites>

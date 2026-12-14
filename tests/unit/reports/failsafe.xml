@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="shop.ClaimIT" tests="2" failures="0" errors="1" skipped="0">
+  <testcase name="test_ac09" classname="shop.ClaimIT" time="1.2">
+    <error message="Refused[NO_QUOTA]" type="java.lang.IllegalStateException">java.lang.IllegalStateException: Refused[NO_QUOTA]
+	at shop.Claims.claim(Claims.java:88)</error>
+  </testcase>
+  <testcase name="test_ac10" classname="shop.ClaimIT" time="0.4"/>
+</testsuite>

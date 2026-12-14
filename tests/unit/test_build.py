@@ -24,24 +24,18 @@ class BuildChecks(unittest.TestCase):
     def test_no_red_run_fails(self):
         self.assertEqual(build.task_evidence([run("task-green", "T1", 0)], "T1"), "T1 has no task red run")
 
-    def test_a_red_run_that_did_not_build_is_not_a_red(self):
-        red = dict(run("task-red", "T1", 1), no_build=True)
+    def test_a_red_run_with_no_report_is_not_a_red(self):
+        red = dict(run("task-red", "T1", 1), no_report=True)
         reason = build.task_evidence([red, run("task-green", "T1", 0)], "T1")
-        self.assertTrue(reason.startswith("the test of T1 is not a red at task red: it did not build, so no test ran"), reason)
+        self.assertTrue(reason.startswith("the test of T1 is not a red at task red: this run wrote no test report"), reason)
         self.assertIsNone(build.task_evidence([red, run("task-red", "T1", 1), run("task-green", "T1", 0)], "T1"))
 
     def test_the_last_red_run_gives_the_reason(self):
-        """A red run that did not build, then red runs that passed: the test passed before the code (a real run
-        read "it did not build" for a test-only task whose test passed)."""
-        red = dict(run("task-red", "T8", 1), no_build=True)
+        """A red run with no report, then red runs that passed: the test passed before the code, so the person can
+        accept the test (a real run read "it did not build" for a test-only task whose test passed)."""
+        red = dict(run("task-red", "T8", 1), no_report=True)
         self.assertEqual(build.task_evidence([red, run("task-red", "T8", 0), run("task-red", "T8", 0)], "T8"),
                          "the test of T8 passed at task red, before the code")
-
-    def test_the_tail_has_no_frame_of_the_build_tool(self):
-        out = "[ERROR] Tests run: 3, Failures: 1\n\tat com.example.CartTest.add(CartTest.java:42)\n" \
-              "        at org.apache.maven.cli.MavenCli.main (MavenCli.java:207)\n\tat jdk.internal.reflect.X.y (X.java:1)"
-        self.assertEqual(build._tail(out), ["  [ERROR] Tests run: 3, Failures: 1",
-                                            "  \tat com.example.CartTest.add(CartTest.java:42)"])
 
     def test_no_green_run_fails(self):
         self.assertEqual(build.task_evidence([run("task-red", "T1", 1)], "T1"), "T1 has no task green run")
@@ -126,19 +120,6 @@ class RedPassedFirst(unittest.TestCase):
         self.assertEqual(finish._tasks(state, runs), ["- T1: red, then green; red passed first, then failed",
                                                       "- T2: red, then green"])
 
-class FailureText(unittest.TestCase):
-    """A real run (2026-12-07): a failure keeps the lines that say what failed, not the help text of Maven."""
-
-    def test_no_help_text_of_the_build_tool(self):
-        out = ("[ERROR] Failures: \n[ERROR]   GoneTest.test_ac03:35 expected: <[]> but was: <[X.java]>\n[ERROR] \n"
-               "[ERROR] To see the full stack trace of the errors, re-run Maven with the -e switch.\n"
-               "[ERROR] Re-run Maven using the -X switch to enable full debug logging.\n"
-               "[ERROR] [Help 1] http://example.invalid/MojoFailureException\n"
-               "* Try:\n> Run with --stacktrace option to get the stack trace.\n")
-        self.assertEqual(build._tail(out), ["  [ERROR] Failures: ",
-                                            "  [ERROR]   GoneTest.test_ac03:35 expected: <[]> but was: <[X.java]>"])
-
-
 class Stray(unittest.TestCase):
     """A real run (2026-12-08): a file that the run made was in no group, so no commit held it."""
 
@@ -189,22 +170,6 @@ class RepairNote(unittest.TestCase):
         self.assertTrue(note.startswith("Your last attempt stopped: The api test module does not compile. It calls"))
         self.assertIn("run task stop again with it", note)
         self.assertNotIn("git stash", note)
-
-    def test_the_tail_has_no_banner_and_no_warning_of_the_jvm(self):
-        output = "\n".join([
-            "  " + "#" * 92,
-            "  # Thanks for using OpenAPI Generator.                                  #",
-            "  " + "#" * 92,
-            "WARNING: A terminally deprecated method in sun.misc.Unsafe has been called",
-            "WARNING: sun.misc.Unsafe::objectFieldOffset has been called by lombok.permit.Permit",
-            "WARNING: Please consider reporting this to the maintainers of class lombok.permit.Permit",
-            "WARNING: sun.misc.Unsafe::objectFieldOffset will be removed in a future release",
-            "[ERROR] Tests run: 3, Failures: 1",
-            "[ERROR]   NewClaimTest.keepsTheProductType:41 expected: <FLIGHT> but was: <null>"])
-        self.assertEqual(build._tail(output), ["  [ERROR] Tests run: 3, Failures: 1",
-                                               "  [ERROR]   NewClaimTest.keepsTheProductType:41 expected: <FLIGHT> "
-                                               "but was: <null>"])
-
 
 class ApprovedChanges(unittest.TestCase):
     """An acceptance test changes only when a task of the group names it, and each changed helper, in its Files."""
@@ -303,12 +268,14 @@ class StillBuild(unittest.TestCase):
         problems = build.still_build(self.root, {"acceptance": [e]}, self.found, {"id": "G1"})
         self.assertTrue(problems[0].startswith("the acceptance test tests/test_accept.py (AC-01) built at its red run "
                                                "and does not build after G1"), problems)
-        self.assertIn("  E   ImportError: cannot import name find", problems)
+        self.assertEqual(problems[1:], ["This run wrote no test report.",
+                                        "The full output: .temper/logs/acceptance-builds-tests_test_accept.py.log"])
         self.assertEqual(e["where"], "hidden")
         self.assertFalse(os.path.exists(os.path.join(self.root, e["path"])))
 
     def test_a_test_that_is_red_on_its_assertion_is_right(self):
-        e = self.entry("echo 'E   AssertionError: assert 11 == 10'; exit 1")
+        report = os.path.join(ROOT, "tests", "unit", "reports", "pytest.xml")
+        e = self.entry('cp %s "${PYTEST_ADDOPTS##*--junitxml=}"; exit 1' % report)
         self.assertEqual(build.still_build(self.root, {"acceptance": [e]}, self.found, {"id": "G1"}), [])
 
     def test_no_check_for_a_test_that_did_not_build_at_its_red_run_or_that_is_due_now(self):

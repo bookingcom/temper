@@ -8,7 +8,7 @@ import unittest
 from clihelp import ROOT, Project
 
 sys.path.insert(0, os.path.join(ROOT, "plugin", "scripts"))
-from temper_lib import ledger, store  # noqa: E402
+from temper_lib import baseline, ledger, store  # noqa: E402
 
 
 class Ledger(unittest.TestCase):
@@ -47,7 +47,7 @@ class Ledger(unittest.TestCase):
         self.assertEqual(output.strip(), os.environ["HOME"] + "/jdk")
 
     def test_judge_adds_fields_to_the_record(self):
-        record, _ = ledger.run(self.p.path, "task-red", "T1", "exit 1", judge=lambda code, out: {"seen": code})
+        record, _ = ledger.run(self.p.path, "task-red", "T1", "exit 1", judge=lambda code, tests: {"seen": code})
         self.assertEqual(record["seen"], 1)
         self.assertEqual(ledger.records(self.p.path)[0]["seen"], 1)
 
@@ -76,110 +76,142 @@ class Ledger(unittest.TestCase):
 
 
 
+SAMPLES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "reports")
+
+
+def copy(sample, dest):
+    """A part of a command that writes a sample report at dest, as the test tool does."""
+    return "mkdir -p %s && cp %s %s" % (os.path.dirname(dest) or ".", os.path.join(SAMPLES, sample), dest)
+
+
 class Reports(unittest.TestCase):
-    def test_a_failed_run_adds_the_failed_tests_of_the_maven_reports(self):
-        """A real run: mvn -q printed only javadoc warnings and the folder of the reports, and the repair agent
-        changed the javadoc. The failed test of the report is in the output now."""
-        base = tempfile.mkdtemp()
-        self.addCleanup(shutil.rmtree, base)
-        folder = os.path.join(base, "target", "failsafe-reports")
-        os.makedirs(folder)
-        with open(os.path.join(folder, "x.FlightIT.txt"), "w") as f:
-            f.write("---\nTest set: x.FlightIT\n---\nTests run: 9, Failures: 1 <<< FAILURE!\n"
-                    "x.FlightIT.ac09 <<< FAILURE!\njava.lang.AssertionError: expected Accepted\n")
-        with open(os.path.join(folder, "x.OtherIT.txt"), "w") as f:
-            f.write("---\nTest set: x.OtherIT\n---\nTests run: 3, Failures: 0\n")
-        command = "echo 'javadoc: error: unexpected heading'; echo '[ERROR] See %s for the individual test results'; " \
-                  "exit 1" % folder
-        _, text = ledger.run(base, "check", "test", command)
-        self.assertIn("Temper: the failed tests in the reports of this run:\nTests run: 9, Failures: 1 <<< FAILURE!\n"
-                      "x.FlightIT.ac09 <<< FAILURE!\njava.lang.AssertionError: expected Accepted\n", text)
-        self.assertNotIn("x.OtherIT", text)
-        self.assertNotIn("the failed tests", ledger.run(base, "check", "test", command.replace("exit 1", "exit 0"))[1])
-
-if __name__ == "__main__":
-    unittest.main()
-
-
-class NoTest(unittest.TestCase):
-    """A run that exits 0 with each test skipped proves nothing: it is never a pass (a real run, 2026-12-10)."""
+    """The results of a run come from the reports that this run wrote, not from its console text (a real run took a
+    javadoc warning of mvn -q for the failure; the failed test was only in the Failsafe report)."""
 
     def setUp(self):
         self.p = Project()
+        self.addCleanup(self.p.remove)
 
-    def tearDown(self):
-        self.p.remove()
+    def failed(self, command):
+        record, _ = ledger.run(self.p.path, "task-red", "T1", command)
+        return [name for name, _ in record.get("failed", [])]
 
-    def test_the_summary_lines(self):
-        maven = ("[WARNING] Tests run: 4, Failures: 0, Errors: 0, Skipped: 4, Time elapsed: 0.1 s - in a.ClaimIT\n"
-                 "[WARNING] Tests run: 107, Failures: 0, Errors: 0, Skipped: 107\n[INFO] BUILD SUCCESS\n")
-        self.assertTrue(ledger.ran_no_test(maven))
-        self.assertFalse(ledger.ran_no_test(maven.replace("Skipped: 107", "Skipped: 3")))
-        self.assertFalse(ledger.ran_no_test("[INFO] Tests run: 0, Failures: 0, Errors: 0, Skipped: 0\n"))
-        modules = ("[INFO] Tests run: 178, Failures: 0, Errors: 0, Skipped: 0\n[INFO] BUILD SUCCESS api\n"
-                   "[WARNING] Tests run: 107, Failures: 0, Errors: 0, Skipped: 107\n")
-        self.assertFalse(ledger.ran_no_test(modules))  # one module ran its tests
-        self.assertTrue(ledger.ran_no_test("===== 3 skipped in 0.12s =====\n"))
-        self.assertFalse(ledger.ran_no_test("===== 2 passed, 3 skipped in 0.12s =====\n"))
-        self.assertTrue(ledger.ran_no_test("Tests:       2 skipped, 2 total\n"))
-        self.assertFalse(ledger.ran_no_test("Tests:       1 passed, 2 skipped, 3 total\n"))
-        self.assertFalse(ledger.ran_no_test("ok\n"))
-        self.assertFalse(ledger.ran_no_test("===== 5 passed in 1.0s =====\n===== 3 skipped in 0.1s =====\n"))
-        self.assertTrue(ledger.ran_no_test("===== 2 skipped in 1.0s =====\n===== 3 skipped in 0.1s =====\n"))
-        self.assertTrue(ledger.ran_no_test("      Tests  3 skipped (3)\n"))
-        self.assertFalse(ledger.ran_no_test("      Tests  2 passed | 1 skipped (3)\n"))
+    def test_maven_surefire_reports_of_each_module(self):
+        old = os.path.join(self.p.path, "target", "surefire-reports", "TEST-shop.OldTest.xml")
+        os.makedirs(os.path.dirname(old))
+        shutil.copy(os.path.join(SAMPLES, "surefire.xml"), old)
+        os.utime(old, (1, 1))  # a report of an earlier run is not read
+        command = copy("surefire.xml", "api/target/surefire-reports/TEST-shop.CartTest.xml") + "; exit 1"
+        record, _ = ledger.run(self.p.path, "task-red", "T1", command)
+        self.assertEqual(record["failed"], [["shop.CartTest.limitsTheQuantity", "expected: <10> but was: <11>\n"
+                                             "org.opentest4j.AssertionFailedError: expected: <10> but was: <11>\n"
+                                             "\tat shop.CartTest.limitsTheQuantity(CartTest.java:41)"]])
+        self.assertEqual(record["tests"], 3)
 
-    def test_each_test_skipped_is_not_a_pass(self):
-        record, output = ledger.run(self.p.path, "task-green", "T1",
-                                    "echo 'Tests run: 5, Failures: 0, Errors: 0, Skipped: 5'")
-        self.assertEqual((record["exit"], record["no_test"]), (1, True))
-        self.assertIn("Temper: No test ran", output)
-        record, _ = ledger.run(self.p.path, "task-green", "T1", "echo '===== 1 passed in 0.1s ====='")
-        self.assertEqual(record["exit"], 0)
-        self.assertNotIn("no_test", record)
+    def test_maven_failsafe_reports(self):
+        command = "echo 'javadoc: error: unexpected heading'; " + copy(
+            "failsafe.xml", "api/target/failsafe-reports/TEST-shop.ClaimIT.xml") + "; exit 1"
+        self.assertEqual(self.failed(command), ["shop.ClaimIT.test_ac09"])
+
+    def test_gradle_reports_of_each_module(self):
+        command = copy("gradle.xml", "app/build/test-results/test/TEST-shop.CartTest.xml") + "; exit 1"
+        self.assertEqual(self.failed(command), ["shop.CartTest.totalAddsEachItem()"])
+
+    def test_pytest_writes_its_report_where_temper_says(self):
+        os.environ["PYTEST_ADDOPTS"] = "-x"
+        try:
+            command = 'echo "$PYTEST_ADDOPTS"; cp %s "${PYTEST_ADDOPTS##*--junitxml=}"; exit 1' % os.path.join(
+                SAMPLES, "pytest.xml")
+            record, output = ledger.run(self.p.path, "task-red", "T1", command)
+        finally:
+            del os.environ["PYTEST_ADDOPTS"]
+        self.assertTrue(output.startswith("-x --junitxml=%s" % os.path.join(self.p.path, ".temper", "reports")))
+        self.assertEqual([n for n, _ in record["failed"]], ["tests.test_cart.test_the_limit_is_10"])
+
+    def test_jest_json_at_the_path_of_its_flag(self):
+        command = "true --json --outputFile=out/jest.json; " + copy("jest.json", "out/jest.json") + "; exit 1"
+        record, _ = ledger.run(self.p.path, "task-red", "T1", command)
+        self.assertEqual([n for n, _ in record["failed"]], ["cart limits the quantity"])
+        self.assertEqual(record["tests"], 3)
+
+    def test_vitest_junit_at_the_path_of_its_flag(self):
+        command = "true --reporter=junit --outputFile=out/v.xml; " + copy("vitest.xml", "out/v.xml") + "; exit 1"
+        self.assertEqual(self.failed(command), ["src/cart.test.ts.cart > limits the quantity"])
 
 
 class NotRed(unittest.TestCase):
     """One rule says what a red run is, for task red, the evidence of a task, the acceptance tests and lite."""
 
-    def test_only_a_failure_that_built_ran_a_test_and_differs_from_the_baseline_is_a_red(self):
-        self.assertIsNone(ledger.not_red({"exit": 1}))
-        self.assertEqual(ledger.not_red({"exit": 0}), "passed")
-        self.assertEqual(ledger.not_red({"exit": None}), "passed")
-        self.assertEqual(ledger.not_red({"exit": 1, "no_test": True}), "no-test")
-        self.assertEqual(ledger.not_red({"exit": 1, "same_as_baseline": True}), "same")
-        self.assertEqual(ledger.not_red({"exit": 1, "no_build": True}), "no-build")
+    def setUp(self):
+        self.p = Project()
+        self.addCleanup(self.p.remove)
 
-    def test_a_compile_error_is_a_red_only_for_an_acceptance_test(self):
-        self.assertIsNone(ledger.not_red({"exit": 1, "no_build": True}, compile_error_is_red=True))
-        self.assertEqual(ledger.not_red({"exit": 1, "no_build": True, "same_as_baseline": True},
+    def baseline(self, **record):
+        baseline._save(self.p.path, dict({"status": "passed", "exit": 0}, **record))
+        return baseline.judge(self.p.path)
+
+    def test_a_failed_run_whose_reports_show_a_failed_test_is_a_red(self):
+        command = copy("pytest.xml", "r.xml") + "; exit 1 # --outputFile=r.xml"
+        record, _ = ledger.run(self.p.path, "task-red", "T1", command, judge=self.baseline(reports=True))
+        self.assertIsNone(ledger.not_red(record))
+        self.assertEqual(ledger.not_red({"exit": 0, "tests": 2}), "passed")
+
+    def test_each_test_skipped_is_not_a_pass(self):
+        xml = '<testsuite><testcase classname="a" name="b"><skipped/></testcase></testsuite>'
+        record, output = ledger.run(self.p.path, "task-green", "T1", "echo '%s' > r.xml # --outputFile=r.xml" % xml)
+        self.assertEqual((record["exit"], record["no_test"], ledger.not_red(record)), (1, True, "no-test"))
+        self.assertIn("Temper: No test ran", output)
+
+    def test_no_report_is_not_a_red_when_the_baseline_wrote_reports(self):
+        record, _ = ledger.run(self.p.path, "task-red", "T1", "exit 1", judge=self.baseline(reports=True))
+        self.assertEqual(ledger.not_red(record), "no-report")
+        record, _ = ledger.run(self.p.path, "task-red", "T1", "exit 1", judge=self.baseline(reports=False))
+        self.assertIsNone(ledger.not_red(record))  # the tools of the project write no report: the exit code decides
+
+    def test_no_report_is_a_red_for_an_acceptance_test(self):
+        self.assertIsNone(ledger.not_red({"exit": 1, "no_report": True}, compile_error_is_red=True))
+        self.assertEqual(ledger.not_red({"exit": 1, "no_report": True, "same_as_baseline": True},
                                         compile_error_is_red=True), "same")
 
+    def test_the_same_failed_tests_as_the_baseline_are_not_a_red(self):
+        command = copy("pytest.xml", "r.xml") + "; exit 1 # --outputFile=r.xml"
+        judge = self.baseline(status="failed", exit=1, reports=True,
+                              failed_tests=["tests.test_cart.test_the_limit_is_10", "tests.test_cart.other"])
+        self.assertEqual(ledger.not_red(ledger.run(self.p.path, "task-red", "T1", command, judge=judge)[0]), "same")
+        judge = self.baseline(status="failed", exit=1, reports=True, failed_tests=["tests.test_cart.other"])
+        self.assertIsNone(ledger.not_red(ledger.run(self.p.path, "task-red", "T1", command, judge=judge)[0]))
 
-class NoBuild(unittest.TestCase):
-    def test_a_compile_or_import_error_is_a_run_that_did_not_build(self):
-        for text in ("[ERROR] COMPILATION ERROR :\n[ERROR] /a/B.java:[54,14] method find cannot be applied\n",
-                     "[ERROR] Failed to execute goal ...: Compilation failure\n",
-                     "> Task :app:compileTestJava FAILED\nExecution failed for task ':app:compileTestJava'.\n",
-                     "e: file:///a/B.kt:3:5 Unresolved reference: find\n",
-                     "src/a.test.ts(3,1): error TS2554: Expected 2 arguments, but got 1.\n",
-                     "ERROR collecting tests/test_cart.py\nE   ImportError: cannot import name 'limit'\n",
-                     "FAIL\tshop/cart [build failed]\n"):
-            self.assertTrue(ledger.did_not_build(text), text)
 
-    def test_an_assertion_failure_built(self):
-        for text in ("[ERROR] Tests run: 3, Failures: 1, Errors: 0, Skipped: 0\n[ERROR]   CartTest.limit:41 expected: <10> "
-                     "but was: <11>\n",
-                     "E       AssertionError: assert 11 == 10\n===== 1 failed in 0.1s =====\n"):
-            self.assertFalse(ledger.did_not_build(text), text)
+class FailedText(unittest.TestCase):
+    """Temper never states a cause that it did not read: it shows the failed tests of the reports, or that no report
+    was written, and the path of the full output."""
 
-    def test_the_record_of_a_failed_run_that_did_not_build_says_so(self):
-        root = tempfile.mkdtemp()
-        try:
-            record, _ = ledger.run(root, "task-red", "T1", "echo 'COMPILATION ERROR'; exit 1")
-            self.assertTrue(record["no_build"])
-            record, _ = ledger.run(root, "task-red", "T1", "echo 'expected 10 but was 11'; exit 1")
-            self.assertNotIn("no_build", record)
-        finally:
-            shutil.rmtree(root)
+    def setUp(self):
+        self.p = Project()
+        self.addCleanup(self.p.remove)
 
+    def test_the_failed_tests_with_three_lines_of_each_message_and_the_log(self):
+        command = "echo the-full-output; " + copy("surefire.xml", "target/surefire-reports/TEST-a.xml") + \
+            "; " + copy("failsafe.xml", "target/failsafe-reports/TEST-b.xml") + "; exit 1"
+        record, _ = ledger.run(self.p.path, "task-red", "T1", command)
+        self.assertEqual(ledger.failed_text(record), [
+            "2 tests failed:", "  shop.ClaimIT.test_ac09", "    Refused[NO_QUOTA]",
+            "    java.lang.IllegalStateException: Refused[NO_QUOTA]", "    \tat shop.Claims.claim(Claims.java:88)",
+            "  shop.CartTest.limitsTheQuantity", "    expected: <10> but was: <11>",
+            "    org.opentest4j.AssertionFailedError: expected: <10> but was: <11>",
+            "    \tat shop.CartTest.limitsTheQuantity(CartTest.java:41)",
+            "The full output: .temper/logs/task-red-T1.log"])
+        with open(os.path.join(self.p.path, record["log"])) as f:
+            self.assertIn("the-full-output", f.read())
+
+    def test_no_report_says_so_and_names_no_cause(self):
+        record, _ = ledger.run(self.p.path, "task-red", "T1", "echo 'COMPILATION ERROR'; exit 1",
+                               judge=lambda code, tests: {"no_report": True})
+        self.assertEqual(ledger.failed_text(record), ["No test ran: this run wrote no test report.",
+                                                      "The full output: .temper/logs/task-red-T1.log"])
+        self.assertEqual(ledger.failed_text({"exit": 1, "tests": 0, "log": "x.log"}),
+                         ["This run wrote no test report.", "The full output: x.log"])
+
+
+if __name__ == "__main__":
+    unittest.main()

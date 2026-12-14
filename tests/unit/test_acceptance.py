@@ -99,10 +99,11 @@ class Form(unittest.TestCase):
 
     def test_a_test_that_skips_each_case_is_not_a_red(self):
         """Testcontainers with no Docker skips each test and exits 0 (a real run, 2026-12-10)."""
-        tests = [dict(TESTS[0], command="echo 'Tests run: 3, Failures: 0, Errors: 0, Skipped: 3'")]
+        xml = '<testsuite><testcase classname="a" name="b"><skipped/></testcase></testsuite>'
+        tests = [dict(TESTS[0], command="echo '%s' > r.xml # --outputFile=r.xml" % xml)]
         entries, lines = acceptance.record(self.p.path, tests)
         self.assertEqual(entries[0]["result"], acceptance.NO_TEST)
-        self.assertIn("Temper: No test ran", "\n".join(lines))
+        self.assertIn("  No test ran: each test of the reports of this run was skipped", "\n".join(lines))
         self.assertIn("tests/acceptance/ac01.sh is not a red: each test was skipped, so no test ran. "
                       "Make it run here, then run acceptance record", self.problems(tests, entries))
 

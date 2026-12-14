@@ -6,7 +6,6 @@ A and B. At the end of a group: its check command, the acceptance tests that are
 after each group, and the summary of Build after the last one.
 """
 import os
-import re
 import shutil
 import textwrap
 
@@ -225,8 +224,7 @@ def agent_action(root, state, head, tail):
         where = "Build · %s · task %d of %d" % (g["id"], ids.index(state["task"]) + 1, len(ids))
         prompt = task_prompt(root, state, head, tail)
     if first:
-        state.update({"agent_started": True, "attempt_tree": repo.dirty(root), "stopped": None, "needed": [],
-                      "outputs": {}})
+        state.update({"agent_started": True, "attempt_tree": repo.dirty(root), "stopped": None, "needed": []})
         store.save_state(root, state)
     show = state["show_next"] + [terminal.start_line(where, name, _model(name))]
     return {"show": "\n".join(show), "action": "agent", "agent": {"name": name, "prompt": prompt}}
@@ -330,12 +328,11 @@ def unit_after(root, state):
     if not task:
         state["step"] = "group-end"  # the CLI runs the failed commands again
         return
-    t, output = _task(state, unit), ""
+    t = _task(state, unit)
     planned = [x for x in plan.tasks(found) if x["id"] == unit]
     guard = bool(planned and planned[0].get("guard"))
     if state.pop("run_green", False) or state.get("start_kind") == "later":
-        _, output = ledger.run(root, "task-guard" if guard else "task-green", unit, t["test"])
-    output = output or (state.get("outputs") or {}).get(unit, "")
+        ledger.run(root, "task-guard" if guard else "task-green", unit, t["test"])
     reason = task_evidence(ledger.records(root)[t["mark"]:], unit, guard)
     if reason and state.get("lite_paths") and reason.endswith("passed at task red, before the code"):
         _task_done(state, t, "before-plan")  # the code of the lite route was there before the plan
@@ -349,7 +346,7 @@ def unit_after(root, state):
         reason = "%s removes %s, and %s still there: delete %s, as the plan says" % (
             unit, ", ".join(left), "it is" if len(left) == 1 else "they are", "it" if len(left) == 1 else "them")
     if reason:
-        fail(root, state, "\n".join([reason] + ([] if failure.NO_RED.search(reason) else _tail(output))))
+        fail(root, state, "\n".join([reason] + ([] if failure.NO_RED.search(reason) else run_text(root, t["mark"], unit))))
         return
     _task_done(state, t, "guard" if guard else "red-green")
     _advance(state, found)
@@ -611,10 +608,10 @@ def cmd_task(root, state, phase, ident):
               "code. %s" % (ident, failure.NO_RED_STEPS))
         return 1
     judge = baseline.judge(root) if phase == "red" else None
-    record, output = ledger.run(root, "task-" + phase, ident, t["test"], judge=judge)
+    record, _ = ledger.run(root, "task-" + phase, ident, t["test"], judge=judge)
     code = record["exit"]
     kind = ledger.not_red(record) if phase == "red" else None
-    if kind in ("no-test", "same", "no-build"):
+    if kind in ("no-test", "same", "no-report"):
         good, text = False, "It is not a red: %s. Repair the cause, then run task red again." % ledger.WHY_NOT_RED[kind]
     elif phase == "red" and code == 0 and state.get("lite_paths"):
         good, text = True, ("The test passes: the code of the lite route was there before the plan, so the task is "
@@ -634,10 +631,7 @@ def cmd_task(root, state, phase, ident):
         if good and left:
             good, text = False, ("The test passes, but the task removes %s, and it is still there. Delete it, as "
                                  "the plan says, then run task green again." % ", ".join(left))
-    tail = output.rstrip().splitlines()[-30:]
-    state = store.load_state(root)  # the run took time: keep each change of the state since then
-    state.setdefault("outputs", {})[ident] = "\n".join(line[:500] for line in output.rstrip().splitlines()[-15:])
-    store.save_state(root, state)
+    tail = ledger.failed_text(record) if record["exit"] not in (0, None) else []
     print("\n".join(["Temper: task %s %s: exit %s (%s). %s" % (phase, ident, code, t["test"], text)] + tail))
     return 0 if good else 1
 
@@ -773,17 +767,15 @@ def group_start(root, state):
     state["task"], state["step"], state["agent_started"] = rest[0], "task-start", False
 
 
-NOISE = re.compile(r"^\s*(\[ERROR\]\s*)?(To see the full stack trace|Re-run Maven using|For more information about "
-                   r"the errors|\[Help \d+\]|-> \[Help \d+\]|Please refer to|\* Try:|> Run with --(stacktrace|info|"
-                   r"debug|scan)|> Get more help at|Get more help at)|^\s*\[ERROR\]\s*$"
-                   # frames of the build tool, banners of code generators, and warnings of the JVM about its internals
-                   r"|^\s+at (org\.apache\.maven|org\.codehaus|org\.gradle|jdk\.internal|java\.lang\.reflect)\.|^\s*#{10,}\s*$|^\s*#.*#\s*$|^WARNING: (A terminally deprecated method|sun\.misc\.Unsafe::|"
-                   r"Please consider reporting this|sun\.misc\.Unsafe::\w+ will be removed)")
+def tail(output):
+    """The last lines of the output of a commit (a hook of the person), as they are."""
+    return ["  " + line for line in output.rstrip().splitlines()[-15:]]
 
 
-def _tail(output, count=15):
-    """The last lines of a run, with no help text of the build tool (Maven, Gradle): only lines that say what failed."""
-    return ["  " + line for line in [l for l in output.rstrip().splitlines() if not NOISE.search(l)][-count:]]
+def run_text(root, mark, unit):
+    """The text of the last run of the unit since mark, when it failed (ledger.failed_text); else no line."""
+    last = [r for r in ledger.records(root)[mark:] if r["id"] == unit][-1:]
+    return ledger.failed_text(last[0]) if last and last[0]["exit"] not in (0, None) else []
 
 
 def still_build(root, state, found, g):
@@ -797,15 +789,14 @@ def still_build(root, state, found, g):
             continue
         acceptance.bring_back(root, entry)
         try:
-            run, output = ledger.run(root, "acceptance-builds", entry["path"], entry["command"])
+            run, _ = ledger.run(root, "acceptance-builds", entry["path"], entry["command"])
         finally:
             acceptance.hide(root, entry, keep)
-        if run.get("no_build"):
+        if run["exit"] not in (0, None) and not run["tests"]:
             problems += ["the acceptance test %s (%s) built at its red run and does not build after %s: a name "
                          "that it calls changed in this group. Keep that name (for example the old form next to "
                          "the new one), or make the change in a way that the test still builds. The test stays as "
-                         "it is." % (entry["path"], terminal.id_list(entry["criteria"]), g["id"])] + \
-                ["  " + line for line in ledger.build_lines(output)]
+                         "it is." % (entry["path"], terminal.id_list(entry["criteria"]), g["id"])] + ledger.failed_text(run)
     return problems
 
 
@@ -814,20 +805,20 @@ def group_end(root, state):
     _, found = _plan(root, state)
     g = _group_of(found, state["group"])
     state["unit"], problems = g["id"], []
-    check, output = ledger.run(root, "group-check", g["id"], g["check"])
+    check, _ = ledger.run(root, "group-check", g["id"], g["check"])
     if check["exit"] != 0:
         problems += ["the check command of %s failed (%s, exit %s)" % (g["id"], g["check"], check["exit"])] + \
-            _tail(output)
+            ledger.failed_text(check)
     changed, approved = approved_changes(root, state, g)
     if changed:
         problems.append(failure.CHANGED + ": %s. Only a test that a task of %s names in its Files may "
                         "change: the person approves that change with the plan." % (", ".join(changed), g["id"]))
     due = [e for e in state["acceptance"] if e["where"] == "project" and acceptance.due_group(e, found) == g["id"]]
     for entry in due:
-        run, output = ledger.run(root, "acceptance", entry["path"], entry["command"])
+        run, _ = ledger.run(root, "acceptance", entry["path"], entry["command"])
         if run["exit"] != 0:
-            problems += ["the acceptance test %s (%s) failed (%s, exit %s)" % (
-                entry["path"], terminal.id_list(entry["criteria"]), entry["command"], run["exit"])] + _tail(output)
+            problems += ["the acceptance test %s (%s) failed (%s, exit %s)" % (entry["path"], terminal.id_list(
+                entry["criteria"]), entry["command"], run["exit"])] + ledger.failed_text(run)
     problems += still_build(root, state, found, g)
     rows = [("pass", ROW_RED_GREEN), ("fail" if check["exit"] != 0 else "pass", ROW_GROUP_CHECK),
             ("fail" if changed or any(p.startswith("the acceptance test") for p in problems) else "pass",
@@ -862,7 +853,7 @@ def group_end(root, state):
         store.record_commit(state, sha, message)
     if sha is None:
         last = ([line.strip() for line in output.splitlines() if line.strip()] or ["no output"])[-1]
-        fail(root, state, "the commit of %s failed: %s\n%s" % (g["id"], last, "\n".join(_tail(output))))
+        fail(root, state, "the commit of %s failed: %s\n%s" % (g["id"], last, "\n".join(tail(output))))
         return
     done[0].update({"title": g["title"], "status": "done", "commit": sha, "files": len(paths)})
     done[0].setdefault("commits", []).append({"commit": sha, "files": len(paths), "changed": again})

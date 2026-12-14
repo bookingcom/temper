@@ -109,6 +109,17 @@ Lessons of a second real run, a passive measure of use, and a review of the plan
   review of the plan, the limits of lite, skipped tests and the marks of Temper.
 - Intent: a code name in backticks in the section Decision records (for example `isOpen()`) no longer fails the
   check "each section exists". Only a text in backticks that ends with `.md` is the path of a record.
+- Temper never guesses the result of a test run. It reads the test reports that the run wrote (JUnit XML of
+  Maven Surefire and Failsafe and of Gradle in each module, pytest through `PYTEST_ADDOPTS`, the file of a report
+  flag such as `--outputFile` of Jest and Vitest), not the console text. A run is red when it fails and its
+  reports show a failed test. A failed run with no report is not a red when the baseline wrote reports; when the
+  baseline wrote none, the exit code decides. "Same as the baseline" compares the failed tests. The text patterns
+  of the console (the build errors, the summary lines, the help text and the frames of the build tool, and the
+  Maven `.txt` reports) are gone.
+- A failed run shows its failed tests (at most 10, with the first 3 lines of each message) or that it wrote no
+  report, then the path of its full output in `.temper/logs/`. Temper names no cause that it did not read.
+- A task whose files are all test files is no longer a guard by itself: that was a guess from the names of the
+  files. Such a task with no `- Guard:` line ends at the question build-failed with Accept, as before.
 
 ## 0.1.0 (2026-12-09)
 

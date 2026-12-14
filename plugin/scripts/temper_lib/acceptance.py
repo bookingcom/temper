@@ -84,17 +84,17 @@ def record(root, tests):
         if not os.path.isfile(os.path.join(root, t["path"])):
             lines.append("%s: the file does not exist, so it did not run." % t["path"])
             continue
-        result, output = ledger.run(root, "acceptance", t["path"], t["command"], judge=baseline.judge(root))
+        result, _ = ledger.run(root, "acceptance", t["path"], t["command"], judge=baseline.judge(root))
         state = {None: RED, "no-test": NO_TEST, "same": SAME, "passed": ALREADY}[
             ledger.not_red(result, compile_error_is_red=True)]
         entries.append(dict(t, result=state, digest=digest(os.path.join(root, t["path"])), where="project",
-                            built=not result.get("no_build"),
+                            built=bool(result["tests"]),
                             support_digests=dict((p, digest(os.path.join(root, p))) for p in t.get("support") or [])))
         lines.append("%s: exit %s, %s (%s)." % (t["path"], result["exit"], state, t["command"]))
         if state == SAME:
             lines.append("  It is not a red: %s. Repair the cause, then run it again." % ledger.WHY_NOT_RED["same"])
         if state != ALREADY:
-            lines += ["  " + line for line in output.rstrip().splitlines()[-15:]]
+            lines += ["  " + line for line in ledger.failed_text(result)]
     return entries, lines
 
 

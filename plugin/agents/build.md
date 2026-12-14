@@ -31,8 +31,10 @@ commands of Temper for your evidence, and the packs to obey.
 
 Each check that fails gives a message that says what to do. Do not try to go around a check.
 
-- `task red`: the test fails on its assertion. A failure like the baseline, a compile or import error, or a
-  run where each test is skipped is not a red.
+- `task red`: the test fails on its assertion: the test reports of the run show a failed test. The same failed
+  tests as the baseline, a run where each test is skipped, or a run with no test report (where the tests of the
+  project write reports) is not a red. When no test ran, read the full output to find why, for example a compile
+  or import error, and write the signature of the code first.
 - `task green`: the test passes, after a red run.
 - The files: only the files of your group changed, or a file in no group (Temper asks the person about it).
 - No acceptance test changed, unless your task names it on its `- Files:` line.

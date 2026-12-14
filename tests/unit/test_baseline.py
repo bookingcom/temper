@@ -89,8 +89,8 @@ class Output(unittest.TestCase):
     def test_a_run_that_passed_has_no_failing_lines(self):
         """A real run (2026-12-08): the ERROR log lines of a passing suite were kept as its failing lines."""
         text = "12:00 ERROR c.b.Skipper : skip reason=UNREADABLE\nTests run: 9, Failures: 0\n"
-        self.assertEqual(baseline.lines_of_failure(0, text), [])
-        self.assertEqual(baseline.lines_of_failure(1, text), ["12:00 ERROR c.b.Skipper : skip reason=UNREADABLE"])
+        of = lambda code: baseline._of({"exit": code, "seconds": 1, "tests": 0}, text)["failing_lines"]  # noqa: E731
+        self.assertEqual((of(0), of(1)), ([], ["12:00 ERROR c.b.Skipper : skip reason=UNREADABLE"]))
 
     def test_coverage_number(self):
         self.assertEqual(baseline.coverage_number("lines 50%\nTOTAL 71.5 %\n"), 71.5)
@@ -101,31 +101,11 @@ class Output(unittest.TestCase):
 class SameFailure(unittest.TestCase):
     RED = {"status": "failed", "failing_lines": ["[ERROR] Non-resolvable parent POM: 8.0.40", "[ERROR] Help 1"]}
 
-    def test_a_run_with_only_the_lines_of_the_baseline(self):
-        out = "[ERROR] Non-resolvable parent POM: 8.0.40\n[ERROR] Help 1\nother\n"
-        self.assertTrue(baseline.same_failure(self.RED, 1, out))
-
-    def test_a_run_with_a_line_of_its_own_is_a_red(self):
-        out = "[ERROR] Help 1\n[ERROR] CartTest.limit:42 expected 10 but was 11\n"
-        self.assertFalse(baseline.same_failure(self.RED, 1, out))
-
-    def test_a_different_test_number_is_a_different_test(self):
-        record = {"status": "failed", "failing_lines": ["FAILED t.py::test_case_2 - AssertionError"]}
-        self.assertFalse(baseline.same_failure(record, 1, "FAILED t.py::test_case_3 - AssertionError\n"))
-
-    def test_a_run_with_no_failing_line_is_a_red(self):
-        self.assertFalse(baseline.same_failure(self.RED, 1, "expected 10\n"))
-
-    def test_a_baseline_that_passed_or_a_run_that_passed(self):
-        self.assertFalse(baseline.same_failure(dict(self.RED, status="passed"), 1, "[ERROR] Help 1\n"))
-        self.assertFalse(baseline.same_failure(self.RED, 0, "[ERROR] Help 1\n"))
-        self.assertFalse(baseline.same_failure(None, 1, "[ERROR] Help 1\n"))
-
     def test_the_question_says_the_rule(self):
         text = baseline.red_text(dict(self.RED, command="mvn -q test", exit=1))
-        self.assertEqual(text.splitlines()[1], "A test of this run that fails with only these lines is not a red. "
-                                               "If the lines show that the project cannot build here, repair "
-                                               "that first.")
+        self.assertEqual(text.splitlines()[1], "A test run of this run whose failed tests each fail here too is "
+                                               "not a red. If the lines show that the project cannot build here, "
+                                               "repair that first.")
 
 
 class Line(unittest.TestCase):

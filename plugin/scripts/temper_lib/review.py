@@ -657,10 +657,6 @@ def repair_message(slug, n, findings):
     return (head + claim).rstrip(": ") + "\n\n" + "\n".join(lines)
 
 
-def _tail_lines(output, count=15):
-    return ["  " + line for line in output.rstrip().splitlines()[-count:]]
-
-
 def _tests_after(root, state, problems, notes):
     """The test command of the run after a repair or a change. Its pass is kept for Check."""
     from temper_lib import baseline, check  # check reads the rows of this module
@@ -671,7 +667,7 @@ def _tests_after(root, state, problems, notes):
     result, _ = check.judge("test", command, run["exit"], output, record)
     if result == "fail":
         problems.append((None, "the test command of the run failed (%s)" % command))
-        notes += ["%s, exit %s:" % (command, run["exit"])] + _tail_lines(output)
+        notes += ["%s, exit %s:" % (command, run["exit"])] + ledger.failed_text(run)
     elif result == "pass":
         state["green_test"] = {"commit": repo.head_commit(root), "exit": run["exit"], "seconds": run["seconds"],
                                "after": fix_words(state)}
@@ -714,7 +710,7 @@ def repair_after(root, state):
         if sha is None:
             words = ([line.strip() for line in output.splitlines() if line.strip()] or ["no output"])[-1]
             problems.append((None, "the commit of %s %d failed: %s" % (kind, last["n"], words)))
-            notes += _tail_lines(output)
+            notes += build.tail(output)
         elif sha == "":  # the second attempt undid the first: no commit is left of this repair
             state["commits"] = [c for c in state.get("commits", []) if c["commit"] != last["commit"]]
             last["commit"], last["files"] = None, 0
@@ -730,10 +726,10 @@ def repair_after(root, state):
     entries = state.get("acceptance", [])
     problems += [(p, "the acceptance test changed after Build") for p in build.changed_tests(root, entries)]
     for e in entries:
-        run, output = ledger.run(root, "acceptance", e["path"], e["command"])
+        run, _ = ledger.run(root, "acceptance", e["path"], e["command"])
         if run["exit"] != 0:
             problems.append((e["path"], "the acceptance test failed (%s, exit %s)" % (e["command"], run["exit"])))
-            notes += ["%s, exit %s:" % (e["command"], run["exit"])] + _tail_lines(output)
+            notes += ["%s, exit %s:" % (e["command"], run["exit"])] + ledger.failed_text(run)
     _tests_after(root, state, problems, notes)
     if problems and not last.get("retried"):  # one more start of the build agent by rule, with no question
         last["retried"] = True

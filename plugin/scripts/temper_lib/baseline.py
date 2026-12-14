@@ -88,22 +88,20 @@ def compare_form(line):
     return re.sub(r"\d", "", line).strip()
 
 
-def same_failure(record, code, output):
-    """True when a failing run fails the same way as a failed baseline: each of its failing lines is a failing
-    line of the baseline, digits too (a test number is part of the name of the test). Such a run is not a red: the project may not build here."""
-    if code in (0, None) or record is None or record.get("status") != "failed":
-        return False
-    lines = [line.strip() for line in failing_lines(output)]
-    known = set(line.strip() for line in record.get("failing_lines") or [])
-    return bool(lines) and all(line in known for line in lines)
-
-
 def judge(root):
-    """For ledger.run: a failing run that fails the same way as the baseline is marked."""
-    record = load(root)
-    return lambda code, output: {"same_as_baseline": True} if same_failure(record, code, output) else {}
+    """For ledger.run, at a red run. A failed run whose failed tests each failed in the baseline is "same": the
+    project may not build here. A failed run with no report, where the baseline wrote reports, is "no report". When
+    the baseline wrote no report, the tools of the project write none, and the exit code decides."""
+    record = load(root) or {}
 
-
+    def fields(code, tests):
+        failed = set(n for n, r, _ in tests if r in ("failed", "error"))
+        if code in (0, None):
+            return {}
+        if failed and record.get("status") == "failed" and failed <= set(record.get("failed_tests") or []):
+            return {"same_as_baseline": True}
+        return {"no_report": True} if not tests and record.get("reports") else {}
+    return fields
 
 
 def coverage_number(text):
@@ -119,10 +117,12 @@ def coverage_of(root, output, since):
     return number if number is not None else detect.report_coverage(root, since)
 
 
-def lines_of_failure(code, output):
-    """The failing lines of a run that failed. A run that passed has none: its ERROR log lines are not
-    failures, and they would hide a new failure with the same text."""
-    return failing_lines(output) if code not in (0, None) else []
+def _of(result, output):
+    """The fields of a baseline run: its failing lines (a run that passed has none: its ERROR log lines are not
+    failures), whether it wrote a test report, and the tests that failed in its reports."""
+    return {"exit": result["exit"], "seconds": result["seconds"], "reports": result["tests"] > 0,
+            "failing_lines": failing_lines(output) if result["exit"] not in (0, None) else [],
+            "failed_tests": [n for n, _ in result.get("failed", [])]}
 
 
 def _save(root, record):
@@ -205,9 +205,7 @@ def run_here(root):
     _save(root, record)
     start_test = time.time()
     result, output = ledger.run(root, "baseline", "test", record["command"])
-    record.update({"exit": result["exit"], "seconds": result["seconds"],
-                   "failing_lines": lines_of_failure(result["exit"], output),
-                   "status": "passed" if result["exit"] == 0 else "failed"})
+    record.update(_of(result, output), status="passed" if result["exit"] == 0 else "failed")
     if same_command(record):  # one run gives the two: the coverage is in the output or the report of the test run
         record["coverage"] = coverage_of(root, output, start_test)
     elif record.get("coverage_command"):
@@ -267,9 +265,8 @@ def run_now(root, command, limit=WAIT_LIMIT, output_box=None):
     result, output = ledger.run(root, "baseline", "test", command, limit)
     if output_box is not None:
         output_box.append(output)
-    record.update({"pid": None, "command": command, "exit": result["exit"], "seconds": result["seconds"],
-                   "failing_lines": lines_of_failure(result["exit"], output),
-                   "status": "died" if result["exit"] is None else "passed" if result["exit"] == 0 else "failed"})
+    record.update(_of(result, output), pid=None, command=command,
+                  status="died" if result["exit"] is None else "passed" if result["exit"] == 0 else "failed")
     _save(root, record)
     return record
 
@@ -296,7 +293,7 @@ def red_text(record):
     if record["status"] == "died":
         return "The test suite of the project ended with no result (%s)." % record["command"]
     return ("The test suite of the project is red on the code as it is (%s, exit %s, %d failing lines).\n"
-            "A test of this run that fails with only these lines is not a red. If the lines show that the "
+            "A test run of this run whose failed tests each fail here too is not a red. If the lines show that the "
             "project cannot build here, repair that first." % (record["command"], record["exit"],
                                                                len(record["failing_lines"])))
 

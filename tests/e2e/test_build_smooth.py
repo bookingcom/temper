@@ -17,7 +17,8 @@ GUARDED = PLAN.replace("""- Test: `grep -q stays cart/error.txt`
 - Does: the error says that the cart stays as it was.""", """- Test: `grep -q 10 cart/limit.txt`
 - Guard: the limit of G1 does not change
 - Does: a test that keeps the limit of 10.""")
-BROKEN = '{ echo "[ERROR] the parent of the build cannot resolve"; exit 1; }'
+BROKEN = ("{ echo '<testsuite><testcase classname=\"build\" name=\"parent\"><error message=\"the parent of the build "
+          "cannot resolve\"/></testcase></testsuite>' > \"${PYTEST_ADDOPTS##*--junitxml=}\"; exit 1; }")  # the report
 NO_BUILD = PLAN.replace("- Test: `grep -q 10 cart/limit.txt`\n- Does: the limit is 10.",
                         "- Test: `test -f build.ok && grep -q 10 cart/limit.txt || %s`\n- Does: the limit is 10."
                         % BROKEN)
@@ -170,7 +171,7 @@ class BuildSmooth(object):
             play(self.path, fixtures(build, timed), TO_BUILD, request=REQUEST)
         ask = self.question("build-failed")
         self.assertIn("with the same failure as before the last repair", ask["question"])
-        self.assertIn("FAIL the limit, in", ask["question"])
+        self.assertIn("The full output: .temper/logs/task-green-T1.log", ask["question"])
         self.assertEqual([o["label"] for o in ask["options"]], ["Repair again", "Change the plan", "Stop"])
 
     # A guard task
@@ -226,10 +227,10 @@ class BuildSmooth(object):
         answers = [("approval-1", 1), ("baseline", 1), ("approval-2", 2)]
         with self.assertRaises(Unexpected):
             play(self.path, fixtures(build, NO_BUILD), answers, request=REQUEST)
-        self.assertIn("It is not a red: it failed the same way as the baseline, so the project may not build here",
+        self.assertIn("It is not a red: the same tests failed in the baseline, so the project may not build here",
                       build.outputs[0])
         text = self.question("build-failed")["question"]
-        self.assertIn("the test of T1 is not a red at task red: it failed the same way as the baseline, so the "
+        self.assertIn("the test of T1 is not a red at task red: the same tests failed in the baseline, so the "
                       "project may not build here", text)
         with open(os.path.join(self.path, ".temper", "ledger.jsonl"), encoding="utf-8") as f:
             reds = [r for r in map(json.loads, f) if r["kind"] == "task-red"]

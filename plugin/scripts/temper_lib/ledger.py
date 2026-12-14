@@ -6,6 +6,7 @@ import re
 import signal
 import subprocess
 import time
+from xml.etree import ElementTree
 
 from temper_lib import config, store
 
@@ -15,12 +16,15 @@ def path(root):
 
 
 def run(root, kind, ident, command, limit=None, judge=None, cwd=None):
-    """Run a project command in the root, with the environment of the person and the variables of check.env,
-    and record it. After limit seconds the command and its children stop, and the exit is None. judge(exit,
-    output) gives more fields for the record."""
-    begin = time.time()
+    """Run a project command in the root, with the environment of the person and the variables of check.env, and
+    record it with the tests of the reports that this run wrote. After limit seconds the command and its children
+    stop, and the exit is None. judge(exit, tests) gives more fields for the record."""
+    begin, name = time.time(), re.sub(r"[^\w.-]", "_", "%s-%s" % (kind, ident))
     env = dict(os.environ)
     env.update((k, os.path.expandvars(v)) for k, v in config.load(root)["check.env"].items())
+    junit = os.path.join(store.temper_dir(root), "reports", name + ".xml")  # pytest writes its report here
+    env["PYTEST_ADDOPTS"] = (env.get("PYTEST_ADDOPTS", "") + " --junitxml=" + junit).strip()
+    os.makedirs(os.path.dirname(junit), exist_ok=True)
     child = subprocess.Popen(command, shell=True, cwd=cwd or root, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                              stdin=subprocess.DEVNULL, start_new_session=limit is not None, env=env)
     try:
@@ -28,18 +32,19 @@ def run(root, kind, ident, command, limit=None, judge=None, cwd=None):
     except subprocess.TimeoutExpired:
         os.killpg(child.pid, signal.SIGKILL)
         output, code = child.communicate()[0], None
+    text, tests = output.decode("utf-8", "replace"), results(root, begin - 1, command, cwd or root)
     record = {"at": store.now(), "run": _run_slug(root), "kind": kind, "id": ident, "command": command,
-              "exit": code, "seconds": round(time.time() - begin, 1)}
-    text = output.decode("utf-8", "replace")
-    if code == 0 and ran_no_test(text):  # a skipped test proves nothing: never a pass (a real run, 2026-12-10)
-        record.update(exit=1, no_test=True)
+              "exit": code, "seconds": round(time.time() - begin, 1), "tests": len(tests)}
+    failed = [[n, "\n".join(m.splitlines()[:3])] for n, r, m in tests if r in ("failed", "error")]
+    record.update({"failed": failed} if failed else {})
+    if tests and all(r == "skipped" for _, r, _ in tests):  # a skipped test proves nothing (a real run, 2026-12-10)
+        record.update(exit=code or 1, no_test=True)
         text = text.rstrip() + "\nTemper: " + NO_TEST_TEXT + "\n"
-    if code not in (0, None) and did_not_build(text):  # a compile error is not a red: no test ran
-        record["no_build"] = True
-    text += report_lines(text, begin) if code not in (0, None) else ""  # a repair read a javadoc warning as the failure
     if judge is not None:
-        record.update(judge(code, text))
-    os.makedirs(store.temper_dir(root), exist_ok=True)
+        record.update(judge(code, tests))
+    if record["exit"] not in (0, None):  # the record keeps the path of the full output, not the text
+        record["log"] = os.path.join(".temper", "logs", name + ".log")
+        store.write_file(os.path.join(root, record["log"]), text)
     with open(path(root), "a", encoding="utf-8") as f:
         f.write(json.dumps(record, ensure_ascii=False) + "\n")
     return record, text
@@ -47,74 +52,79 @@ def run(root, kind, ident, command, limit=None, judge=None, cwd=None):
 
 def not_red(record, compile_error_is_red=False):
     """The one rule of a red run: why the run is not a red, or None. A run where each test was skipped, a failure
-    like the baseline, a compile or import error, and a pass are not a red. The acceptance tests are written before
-    the code, so for them a compile error is a red (compile_error_is_red)."""
+    like the baseline, a failure with no report in a project whose tests write reports, and a pass are not a red.
+    The acceptance tests are written before the code, so for them a run with no report is a red."""
     if record.get("no_test"):
         return "no-test"
     if record.get("same_as_baseline"):
         return "same"
-    if record.get("no_build") and not compile_error_is_red:
-        return "no-build"
+    if record.get("no_report") and not compile_error_is_red:
+        return "no-report"
     return "passed" if record["exit"] in (0, None) else None
 
 
 WHY_NOT_RED = {
     "no-test": "each test was skipped, so no test ran",
-    "same": "it failed the same way as the baseline, so the project may not build here",
-    "no-build": "it did not build, so no test ran: a compile or import error is not a red. Write the signature of "
-                "the code first (an empty function or class), so that the test fails on its assertion",
+    "same": "the same tests failed in the baseline, so the project may not build here",
+    "no-report": "this run wrote no test report, so no test ran. Read the full output to find why",
     "passed": "it passed before the code"}
 
 
-NO_TEST_TEXT = ("No test ran: the command exited 0, but each of its tests was skipped, so the run proves nothing. "
-                "Make the tests run here (a test that needs Docker skips when Docker is not reachable), then run it "
-                "again.")
-# The summary lines of a test run: Maven (Surefire and Failsafe), pytest, Jest and Vitest.
-_MAVEN = re.compile(r"Tests run: (\d+), Failures: \d+, Errors: \d+, Skipped: (\d+)")
-_PYTEST = re.compile(r"^=+ (.*) in [\d.]+s(?: \([^)]*\))? =+$", re.M)
-_JEST = re.compile(r"^Tests:\s+(.*\d+ total)$", re.M)
-_VITEST = re.compile(r"^\s*Tests\s+(.*)\(\d+\)\s*$", re.M)
+NO_TEST_TEXT = ("No test ran: each test of the reports of this run was skipped, so the run proves nothing. Make the "
+                "tests run here (a test that needs Docker skips when Docker is not reachable), then run it again.")
 
 
-# The lines of a build that stopped before a test ran: Maven, Gradle (Java and Kotlin), the TypeScript compiler,
-# Python (a test file that cannot import or parse) and Go.
-_NO_BUILD = re.compile(r"COMPILATION ERROR|Compilation failure|Compilation failed|Execution failed for task '[^']*:"
-                       r"compile\w*'|^e: file:|error TS\d+:|^E\s+(ImportError|ModuleNotFoundError|SyntaxError)\b|"
-                       r"^(ImportError|ModuleNotFoundError|SyntaxError): |ERROR collecting |\[build failed\]|"
-                       r"^FAIL\s+\S+\s+\[setup failed\]", re.M)
+def failed_text(record):
+    """What Temper shows for a failed run: the failed tests of its reports with the first lines of each message, or
+    that it wrote no report, then the path of its full output. It states no cause that it did not read."""
+    failed = record.get("failed") or []
+    lines = ["%d test%s failed:" % (len(failed), "" if len(failed) == 1 else "s")] if failed else [
+        NO_TEST_TEXT if record.get("no_test") else "No test of the reports of this run failed." if record.get("tests")
+        else "No test ran: this run wrote no test report." if record.get("no_report") else
+        "This run wrote no test report."]
+    for name, message in failed[:10]:
+        lines += ["  " + name] + ["    " + line for line in message.splitlines()]
+    return lines + ["The full output: %s" % record["log"]] if record.get("log") else lines
 
 
-def report_lines(text, since):  # the failed tests of the Maven reports whose folder a -q output names
-    parts = sorted(p for d in set(re.findall(r"See (\S+-reports) for the individual", text))
-                   for p in glob.glob(os.path.join(d, "*.txt")) if os.path.getmtime(p) >= since - 1)
-    found = [line for p in parts for lines in [open(p, encoding="utf-8", errors="replace").read().splitlines()]
-             if any("<<< " in x for x in lines) for line in lines[3:15]]
-    return "\nTemper: the failed tests in the reports of this run:\n%s\n" % "\n".join(found[:40]) if found else ""
+def _report_files(root, command, cwd):
+    """The test reports of Maven and Gradle in each module, the report of pytest, and the file of a report flag."""
+    found = [os.path.join(cwd, p) for p in re.findall(r"--(?:outputFile(?:\.junit)?|test-reporter-destination)[= ]"
+                                                      r"([^\s;&|'\"]+)", command)]
+    found += glob.glob(os.path.join(store.temper_dir(root), "reports", "*.xml"))
+    for folder, dirs, files in os.walk(root):
+        dirs[:] = [d for d in dirs if d not in (".git", ".temper", "node_modules", ".venv", "venv")]
+        parts = folder.split(os.sep)
+        if parts[-1] in ("surefire-reports", "failsafe-reports") or parts[-3:-1] == ["build", "test-results"]:
+            found += [os.path.join(folder, n) for n in files if n.startswith("TEST-") and n.endswith(".xml")]
+    return found
 
 
-def did_not_build(text):
-    """True when the output says that the build or the import of a test stopped before any test ran."""
-    return bool(_NO_BUILD.search(text))
+def results(root, since, command, cwd):
+    """[(name, result, message)] of each test of the reports that a run wrote after since: JUnit XML (Maven,
+    Gradle, pytest, Vitest, node:test) and the JSON of Jest. The result: passed, failed, error or skipped."""
+    out = []
+    for p in _report_files(root, command, cwd):
+        try:
+            if os.path.getmtime(p) < since:
+                continue
+            if p.endswith(".json"):
+                with open(p, encoding="utf-8") as f:
+                    out += [(a.get("fullName") or a.get("title"), SKIPPED.get(a["status"], a["status"]),
+                             "\n".join(a.get("failureMessages") or [])) for s in json.load(f).get("testResults", [])
+                            for a in s.get("assertionResults", [])]
+                continue
+            for case in ElementTree.parse(p).getroot().iter("testcase"):
+                bad = [c for c in case if c.tag in ("failure", "error", "skipped")][:1]
+                message = "\n".join(x for x in [bad and bad[0].get("message"), bad and bad[0].text] if x).strip()
+                out.append((".".join(x for x in (case.get("classname"), case.get("name")) if x),
+                            {"failure": "failed"}.get(bad[0].tag, bad[0].tag) if bad else "passed", message))
+        except (OSError, ValueError, KeyError, AttributeError, ElementTree.ParseError):
+            continue
+    return out
 
 
-def build_lines(text, most=12):
-    """The lines of the output that name a compile or import error, for a reason."""
-    hits = [l.rstrip() for l in text.splitlines() if re.search(r"ERROR|[Ee]rror|error TS|^e: ", l)]
-    return hits[:most]
-
-
-def ran_no_test(text):
-    """True when the output of a test command says that its tests ran, and each one was skipped."""
-    totals = [m for line in text.splitlines() if "Time elapsed" not in line for m in _MAVEN.findall(line)]
-    if totals:  # a line with no time is the total of one module: add the modules (Surefire and Failsafe)
-        run, skipped = sum(int(m[0]) for m in totals), sum(int(m[1]) for m in totals)
-        return run > 0 and run == skipped
-    for pattern, ran in ((_PYTEST, r"\d+ (passed|failed|errors?|xpassed|xfailed)"), (_JEST, r"\d+ (passed|failed)"),
-                         (_VITEST, r"\d+ (passed|failed)")):
-        found = pattern.findall(text)
-        if found:  # a command can print more than one summary: no test ran only when each one says so
-            return all("skipped" in s and not re.search(ran, s) for s in found)
-    return False
+SKIPPED = {"pending": "skipped", "todo": "skipped", "disabled": "skipped"}  # the words of Jest
 
 
 def _run_slug(root):
