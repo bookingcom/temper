@@ -7,6 +7,6 @@ from temper_lib import build, check, fix, intent, lite, plan, review
 AGENTS = ("intent", "plan", "acceptance", "build", "review", "rca", "fix")
 QUESTION_IDS = ("intent-question", "approval-1", "baseline", "approval-2", "agent-failed", "second-start",
                 "abandon", "share", "file-other-group", "file-no-group",
-                "build-failed", "findings", "approval-3", "branch", "lite-limit")
+                "build-failed", "findings", "approval-3", "branch", "lite-limit", "commands")
 
 CHECK_ROWS = intent.ROWS + plan.ROWS + fix.ROWS + build.ROWS + lite.ROWS + review.ROWS + check.ROWS

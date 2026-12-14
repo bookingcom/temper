@@ -120,6 +120,14 @@ Lessons of a second real run, a passive measure of use, and a review of the plan
   report, then the path of its full output in `.temper/logs/`. Temper names no cause that it did not read.
 - A task whose files are all test files is no longer a guard by itself: that was a guess from the names of the
   files. Such a task with no `- Guard:` line ends at the question build-failed with Accept, as before.
+- The first run in a repository asks the question `commands` before any command runs: "Temper found these
+  commands. Use them?", with the test, coverage, lint and security commands of the build files. Use them writes
+  them to `.claude/temper.config.yaml`, so Temper does not ask again there; Change them writes them and stops, so
+  you can change them. For Vitest, Jest and node:test the question gives the flag that writes a report; for a
+  tool that writes none, Temper uses only its exit code. A run with no command found asks nothing new.
+- The test limit of the CLI is 8950 lines: the reader of the test reports, the question about the commands and
+  the verify agent. The end-to-end samples hold a config with their test command, and the task commands of the
+  Maven and Gradle samples write a JUnit report, as their test tools do.
 
 ## 0.1.0 (2026-12-09)
 

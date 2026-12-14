@@ -5,7 +5,7 @@ import re
 import subprocess
 import unittest
 
-from conversation import SAMPLES, cli, file_in_prompt, git_log, make_sample, plan_fixture, play, remove
+from conversation import SAMPLES, cli, file_in_prompt, git_log, make_sample, plan_fixture, play, remove, reported
 from test_start_run import FIXTURES, REQUEST, SLUG
 
 PLAN = """# Plan: the quantity limit
@@ -155,7 +155,7 @@ class Build(object):
         self.assertEqual(self.committed("HEAD~1"), ["cart/limit.txt", "tests/acceptance/ac01.sh", "tests/limit_test.txt"])
         self.assertEqual(self.committed("HEAD"), ["cart/error.txt", "tests/acceptance/ac02.sh"])
         self.assertEqual(git(self.path, "branch", "--show-current"), "main")
-        self.assertEqual(git(self.path, "status", "--porcelain", "--untracked-files=all", "--", ".", ":!.temper"), "")
+        self.assertEqual(git(self.path, "status", "--porcelain", "--untracked-files=all", "--", ".", ":!.temper", ":!.claude"), "")
         kinds = [(r["kind"], r["id"]) for r in ledger(self.path) if r["kind"] in ("group-check", "acceptance")]
         self.assertEqual(kinds[-4:], [("group-check", "G1"), ("acceptance", AC01[0]), ("group-check", "G2"),
                                       ("acceptance", AC02[0])])
@@ -187,7 +187,7 @@ class Build(object):
                      "wait for an answer.",
                      "Do not change these files: cart/limit.txt, tests/limit_test.txt (files of other groups); "
                      "tests/acceptance/ac01.sh, tests/acceptance/ac02.sh (acceptance tests).",
-                     "The test command of your task: grep -q limit cart/error.txt",
+                     "The test command of your task: " + reported(self.path, "- Test: `grep -q limit cart/error.txt`")[9:-1],
                      "The acceptance tests that must pass when G2 ends: tests/acceptance/ac02.sh (AC-01, AC-02).",
                      'task red T2"   (the test must fail)'.replace('"', ""),
                      "Read these packs, and obey their rules for the Build stage: "):

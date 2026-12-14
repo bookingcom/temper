@@ -118,6 +118,9 @@ class Reports(unittest.TestCase):
         self.assertEqual(self.failed(command), ["shop.CartTest.totalAddsEachItem()"])
 
     def test_pytest_writes_its_report_where_temper_says(self):
+        other = os.path.join(self.p.path, ".temper", "reports", "task-red-T9.xml")
+        os.makedirs(os.path.dirname(other))
+        shutil.copy(os.path.join(SAMPLES, "surefire.xml"), other)  # a report of another run, from a second ago
         os.environ["PYTEST_ADDOPTS"] = "-x"
         try:
             command = 'echo "$PYTEST_ADDOPTS"; cp %s "${PYTEST_ADDOPTS##*--junitxml=}"; exit 1' % os.path.join(

@@ -1,5 +1,4 @@
 """ledger.jsonl: one line for each test run that counts. Only the CLI writes it, by running the command."""
-import glob
 import json
 import os
 import re
@@ -25,6 +24,8 @@ def run(root, kind, ident, command, limit=None, judge=None, cwd=None):
     junit = os.path.join(store.temper_dir(root), "reports", name + ".xml")  # pytest writes its report here
     env["PYTEST_ADDOPTS"] = (env.get("PYTEST_ADDOPTS", "") + " --junitxml=" + junit).strip()
     os.makedirs(os.path.dirname(junit), exist_ok=True)
+    if os.path.exists(junit):  # only this run writes the report of this run
+        os.remove(junit)
     child = subprocess.Popen(command, shell=True, cwd=cwd or root, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                              stdin=subprocess.DEVNULL, start_new_session=limit is not None, env=env)
     try:
@@ -32,7 +33,7 @@ def run(root, kind, ident, command, limit=None, judge=None, cwd=None):
     except subprocess.TimeoutExpired:
         os.killpg(child.pid, signal.SIGKILL)
         output, code = child.communicate()[0], None
-    text, tests = output.decode("utf-8", "replace"), results(root, begin - 1, command, cwd or root)
+    text, tests = output.decode("utf-8", "replace"), results(root, begin - 1, command, cwd or root, junit)
     record = {"at": store.now(), "run": _run_slug(root), "kind": kind, "id": ident, "command": command,
               "exit": code, "seconds": round(time.time() - begin, 1), "tests": len(tests)}
     failed = [[n, "\n".join(m.splitlines()[:3])] for n, r, m in tests if r in ("failed", "error")]
@@ -87,11 +88,10 @@ def failed_text(record):
     return lines + ["The full output: %s" % record["log"]] if record.get("log") else lines
 
 
-def _report_files(root, command, cwd):
+def _report_files(root, command, cwd, junit):
     """The test reports of Maven and Gradle in each module, the report of pytest, and the file of a report flag."""
-    found = [os.path.join(cwd, p) for p in re.findall(r"--(?:outputFile(?:\.junit)?|test-reporter-destination)[= ]"
+    found = [junit] + [os.path.join(cwd, p) for p in re.findall(r"--(?:outputFile(?:\.junit)?|test-reporter-destination)[= ]"
                                                       r"([^\s;&|'\"]+)", command)]
-    found += glob.glob(os.path.join(store.temper_dir(root), "reports", "*.xml"))
     for folder, dirs, files in os.walk(root):
         dirs[:] = [d for d in dirs if d not in (".git", ".temper", "node_modules", ".venv", "venv")]
         parts = folder.split(os.sep)
@@ -100,11 +100,11 @@ def _report_files(root, command, cwd):
     return found
 
 
-def results(root, since, command, cwd):
+def results(root, since, command, cwd, junit=""):
     """[(name, result, message)] of each test of the reports that a run wrote after since: JUnit XML (Maven,
     Gradle, pytest, Vitest, node:test) and the JSON of Jest. The result: passed, failed, error or skipped."""
     out = []
-    for p in _report_files(root, command, cwd):
+    for p in _report_files(root, command, cwd, junit):
         try:
             if os.path.getmtime(p) < since:
                 continue

@@ -129,5 +129,49 @@ class Load(unittest.TestCase):
             p.remove()
 
 
+class FirstRun(unittest.TestCase):
+    """At the first run in a repository, Temper asks before it runs the commands that it found."""
+
+    def setUp(self):
+        self.p = Project()
+        self.p.keep_commands = True
+        self.addCleanup(self.p.remove)
+        self.p.write("package.json", '{"scripts": {"test": "vitest run", "lint": "eslint ."}}')
+        self.assertEqual(self.p.run("start", "--stdin", stdin="x").returncode, 0)
+
+    def state(self):
+        import json
+        with open(self.p.file(".temper/state.json")) as f:
+            return json.load(f)
+
+    def test_the_first_run_asks_and_writes_the_commands(self):
+        ask = self.p.next()["ask"]
+        self.assertEqual(ask["id"], "commands")
+        self.assertEqual(ask["question"].splitlines()[:3], ["Temper found these commands. Use them?",
+                                                            "  test: npm test", "  lint: npm run lint"])
+        self.assertIn("Add --reporter=junit --outputFile=<path>", ask["question"])
+        self.assertFalse(os.path.exists(self.p.file(".temper/baseline.json")))  # no command ran before the answer
+        self.assertEqual(self.p.run("answer", "commands", "1").returncode, 0)
+        self.assertEqual(config.load(self.p.path)["check.commands"]["test"], "npm test")
+        self.assertEqual(self.p.next()["agent"]["name"], "intent")
+        self.assertIn(config.REL, self.state()["start_dirty"])  # the config is not a file of the run
+
+    def test_change_them_writes_the_config_and_stops(self):
+        self.p.next()
+        self.assertEqual(self.p.run("answer", "commands", "2").returncode, 0)
+        done = self.p.next()
+        self.assertEqual(done["action"], "done")
+        self.assertIn("Change the commands in %s" % config.REL, done["show"])
+        self.p.write(config.REL, "check.commands:\n  test: npx vitest run --reporter=junit --outputFile=r.xml\n")
+        self.assertEqual(self.p.next()["agent"]["name"], "intent")
+        self.assertEqual(self.state()["test_command"], "npx vitest run --reporter=junit --outputFile=r.xml")
+
+    def test_no_question_when_nothing_is_found(self):
+        q = Project()
+        self.addCleanup(q.remove)
+        self.assertEqual(q.run("start", "--stdin", stdin="x").returncode, 0)
+        self.assertEqual(q.next()["agent"]["name"], "intent")
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -7,7 +7,7 @@ import unittest
 from helpers import ROOT, plugin_files, read
 
 MAX_FILES = 100
-MAX_CLI_LINES = 8600
+MAX_CLI_LINES = 8950  # 0.1.1: the reader of the test reports, the question about the commands and the verify agent
 MAX_AGENTS = 7
 MAX_PROMPT_BYTES = 80000
 MAX_CONFIG_KEYS = 6  # plan.review in 0.1.1: it limits the cost of the review of the plan
@@ -16,7 +16,8 @@ MAX_QUESTION_IDS = 16
 MAX_CHECK_ROWS = 30
 ALLOWED_QUESTION_IDS = {"intent-question", "approval-1", "branch", "baseline", "approval-2",
                      "file-other-group", "file-no-group", "build-failed", "findings", "lite-limit",
-                     "approval-3", "second-start", "abandon", "agent-failed", "share"}
+                     "approval-3", "second-start", "abandon", "agent-failed", "share",
+                        "commands"}
 PROMPT_FOLDERS =("plugin/commands/", "plugin/agents/", "plugin/skills/", "plugin/packs/")
 
 

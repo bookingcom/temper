@@ -47,6 +47,9 @@ class Project:
         result = self.run("next")
         assert result.returncode == 0, result.stderr + result.stdout
         out = json.loads(result.stdout)
+        if out["action"] == "ask" and out["ask"]["id"] == "commands" and not getattr(self, "keep_commands", False):
+            assert self.run("answer", "commands", "1").returncode == 0  # the first run here: Use them
+            return self.next(raw)
         if raw or out["action"] != "show":
             return out
         after = self.run("next")

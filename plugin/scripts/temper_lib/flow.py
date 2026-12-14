@@ -64,9 +64,42 @@ def begin(root, request, route="full"):
     if repo.only_url(request):  # the slug comes from the title of the document, after approval 1
         state["slug_from_title"] = True
         store.save_state(root, state)
-    found = dict((n, c) for n, (c, _) in detect.suggest(root).items() if not commands.get(n))
-    baseline.start(root, facts["test_command"], commands.get("coverage"), facts["base"], found)
+    if not commands.get("test") and facts["test_command"]:  # the first run here: the person sees the commands first
+        state["step"] = "commands-question"
+    else:
+        _commands_go(root, state)
+    store.save_state(root, state)
     return state
+
+
+def _commands_go(root, state):
+    """The commands of the config, then the baseline in the background, then the first agent."""
+    commands = config.load(root)["check.commands"]
+    state["test_command"] = commands.get("test") or state["test_command"]
+    state["start_dirty"] = repo.dirty(root)  # a config that Temper wrote is not a file of the run
+    found = dict((n, c) for n, (c, _) in detect.suggest(root).items() if not commands.get(n))
+    baseline.start(root, state["test_command"], commands.get("coverage"), state["base"], found)
+    state["step"] = state["stage"] + "-agent"
+
+
+def _found(root, state):
+    """[(name, command)]: the test command and each command of the build files that the config does not set."""
+    have = config.load(root)["check.commands"]
+    return [("test", state["test_command"])] + [(n, c) for n, (c, _) in sorted(detect.suggest(root).items())
+                                                if n not in have]
+
+
+def _write_commands(root, state):
+    """The found commands in the config: the template of init when there is no config, else one line under
+    check.commands for each command that it does not set."""
+    path, rows = os.path.join(root, config.REL), (_read(os.path.join(root, config.REL)) or "").splitlines()
+    if not rows:
+        store.write_file(path, install.template(root))
+        return
+    at = [i + 1 for i, line in enumerate(rows) if line.startswith("check.commands:")] or [len(rows)]
+    rows[at[0]:at[0]] = ([] if at[0] < len(rows) or rows[-1:] == ["check.commands:"] else ["check.commands:"]) + [
+        "  %s: %s" % (n, c) for n, c in _found(root, state)]
+    store.write_file(path, "\n".join(rows) + "\n")
 
 
 def interrupt(root, state, qid, request=None, route="full"):
@@ -555,6 +588,13 @@ def current_ask(root, state):
         return _ask("approval-1", "Approve the intent of %s?" % slug, options + [
             ("Share it", "Make a page of the intent for other people. Then this question comes again."),
             ("More", "Change / Grill me / Teach me / Stop")])
+    if step == "commands-question":
+        hint = detect.report_hint(root, state["test_command"])
+        return _ask("commands", "\n".join(["Temper found these commands. Use them?"] + [
+            "  %s: %s" % found for found in _found(root, state)] + ([hint] if hint else [])), [
+            ("Use them", "Temper writes them to %s and runs them. It does not ask again here." % config.REL),
+            ("Change them", "Temper writes them to %s and stops. Change them there, then continue." % config.REL),
+            (STOP["label"], STOP["description"])])
     if step == "baseline-question":
         record = baseline.load(root)
         none = baseline.counts_as_none(record)
@@ -728,7 +768,12 @@ def _proof(validation, reason):
 
 # next
 
-CHECKS = {"intent-checks": _run_checks, "plan-checks": _run_plan_checks, "plan-ready": _plan_ready,
+def _commands_edited(root, state):  # the continue after Change them: the question again with no test command
+    _commands_go(root, state) if config.load(root)["check.commands"].get("test") else state.update(
+        step="commands-question")
+
+
+CHECKS = {"commands-edited": _commands_edited, "intent-checks": _run_checks, "plan-checks": _run_plan_checks, "plan-ready": _plan_ready,
           "rca-checks": _run_rca_checks, "rca-ready": _plan_ready, "fix-start": fix.start_step,
           "fix-task": fix.task_step, "fix-after": fix.after_step, "fix-done": _fix_done,
           "build-start": build.start_step, "group-start": build.group_start, "group-end": build.group_end,
@@ -844,8 +889,9 @@ def _next_action(root, state):
     if step == "stopped":
         state["step"] = state.pop("resume", APPROVAL.get(stage))
         store.save_state(root, state)
-        return {"show": "Temper stopped. The run %s is saved in .temper/. Nothing is removed. "
-                        "Type /temper:temper with no text to continue it." % state["slug"], "action": "done"}
+        return {"show": " ".join([state.pop("stop_note", None) or "Temper stopped.", "The run %s is saved in .temper/. "
+                "Nothing is removed. Type /temper:temper with no text to continue it." % state["slug"]]),
+                "action": "done"}
     if step == "end":
         store.end_run(root)
         return {"show": state["end_text"], "action": "done"}
@@ -1070,13 +1116,13 @@ def _stamp_answer(state, qid, text):
     state.setdefault("answers", []).append({"id": qid, "answer": text, "at": store.now()})
 
 
-def _stop(state, step):
+def _stop(state, step, note=None):
     """Save the run. It continues at the same question; a second menu continues at its first question."""
     resume = {"approval-1-more": "approval-1", "approval-2-more": "approval-2", "approval-3-more": "approval-3",
               "approval-2-learn": "approval-2",
               "findings-pick": "findings"}.get(
         step, step)
-    state["step"], state["resume"], state["waiting"] = "stopped", resume, resume
+    state["step"], state["resume"], state["waiting"], state["stop_note"] = "stopped", resume, resume, note
     state.pop("boxed", None)  # on the continue, the summary comes again before the question
 
 
@@ -1181,6 +1227,10 @@ def _choose(root, state, label, frozen):
             path = doc_path(root, state, "plan")
             store.write_file(path, plan.set_status(_read(path), "approved"))
             build.approve_changed(root, state, path)
+    elif step == "commands-question":
+        _write_commands(root, state)
+        _commands_go(root, state) if label == "Use them" else _stop(state, "commands-edited", "Change the commands "
+                                                                    "in %s, then continue the run." % config.REL)
     elif step == "baseline-question":
         state["summary_pending"] = False
         state["baseline_answer"], state["step"] = "go on", _lifts(state)  # Go on; Stop does not come here

@@ -5,7 +5,8 @@ import re
 import subprocess
 import unittest
 
-from conversation import SAMPLES, changed_paths, cli, file_in_prompt, git_log, make_sample, play, remove, write
+from conversation import (SAMPLES, changed_paths, cli, file_in_prompt, git_log, make_sample, play, remove, reported,
+                          write)
 
 BUG = ("The code SAVE10 can be applied two times to one cart, and then the total is 20% lower. A code must "
        "count one time only.")
@@ -57,7 +58,8 @@ def rcas(*texts):
 
     def fixture(path, prompt):
         prompts.append(prompt)
-        write(path, os.path.relpath(file_in_prompt(prompt), path), queue.pop(0) if len(queue) > 1 else queue[0])
+        write(path, os.path.relpath(file_in_prompt(prompt), path),
+              reported(path, queue.pop(0) if len(queue) > 1 else queue[0]))
     fixture.prompts = prompts
     return fixture
 
@@ -118,18 +120,20 @@ class Fix(object):
     def project_changes(self):
         return [p for p in changed_paths(self.path) if not p.startswith(".temper/")]
 
+    def command(self):
+        """The test command of rca.md as the run shows it (with its report for Maven and Gradle)."""
+        return reported(self.path, "- Test: `test -s cart/fixed.txt`")[9:-1]
+
     def config(self, text):
-        os.makedirs(os.path.join(self.path, ".claude"), exist_ok=True)
-        with open(os.path.join(self.path, ".claude", "temper.config.yaml"), "w", encoding="utf-8") as f:
-            f.write(text)
+        write(self.path, ".claude/temper.config.yaml", text)
 
     def test_bug_run(self):
         t = self.play([("approval-1", 1), ("approval-3", 1)])
         self.assertEqual(self.asks(t)[0], ("approval-1", APPROVAL_1))
         root_cause = self.box(t, "Root cause")
         self.assertIn(" Stage 1 of 5      agent: rca (opus)", root_cause)
-        self.assertIn(" Made      .temper/specs/%s/rca.md: 1 file, test:\n"
-                      "             test -s cart/fixed.txt\n" % SLUG, root_cause)
+        self.assertIn(" Made      .temper/specs/%s/rca.md: 1 file, test:\n             %s\n" % (
+            SLUG, self.command()), root_cause)
         self.assertIn("[pass] rca.md has each section and a title", root_cause)
         self.assertIn("[pass] rca.md names the files and one test command", root_cause)
         self.assertIn(" Cause     cart/cart.py appends the code", root_cause)
@@ -142,7 +146,7 @@ class Fix(object):
         fix = self.box(t, "Fix")
         self.assertIn(" Stage 2 of 5      agent: fix (sonnet)", fix)
         self.assertIn("[pass] each task has a red run then a green run", fix)
-        self.assertIn(" Test      test -s cart/fixed.txt: failed before the fix, then passed", fix)
+        self.assertIn("Test %s: failed before the fix, then passed" % self.command(), " ".join(fix.split()))
         self.assertIn(" Stage 3 of 5      agent: review (opus)", self.box(t, "Review"))
         self.assertIn(" Stage 4 of 5      the CLI, no model", self.box(t, "Check"))
         self.assertIn(" Stage 5 of 5      the CLI, no model", self.box(t, "Finish"))
@@ -220,7 +224,8 @@ class Fix(object):
         prompt = self.fix.prompts[0]
         rca = os.path.join(self.path, ".temper", "specs", SLUG, "rca.md")
         self.assertIn("The approved root cause and fix: %s." % rca, prompt)
-        self.assertIn("The test command of your task: test -s cart/fixed.txt", prompt)
+        self.assertIn("The test command of your task: " + self.command(),
+                      prompt)
         self.assertIn("task red T1", prompt)
         self.assertIn("task green T1", prompt)
 
@@ -295,6 +300,7 @@ class NoTests(unittest.TestCase):
     def setUp(self):
         self.base, self.path = make_sample("python")
         os.remove(os.path.join(self.path, "Makefile"))
+        os.remove(os.path.join(self.path, ".claude", "temper.config.yaml"))
         subprocess.run(["git", "-C", self.path, "commit", "-qam", "no make"], check=True)
 
     def tearDown(self):

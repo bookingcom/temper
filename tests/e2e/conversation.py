@@ -30,6 +30,15 @@ def make_sample(kind):
     base = os.path.realpath(tempfile.mkdtemp(prefix="temper-e2e-"))
     path = os.path.join(base, kind)
     subprocess.run([sys.executable, MAKE, path] + SAMPLES[kind], check=True, capture_output=True)
+    sys.path.insert(0, os.path.join(ROOT, "plugin", "scripts"))
+    from temper_lib import baseline  # the sample has passed its first run: the config holds its test command
+    os.makedirs(os.path.join(path, ".claude"))
+    with open(os.path.join(path, ".claude", "temper.config.yaml"), "w", encoding="utf-8") as f:
+        f.write("check.commands:\n  test: %s\n" % baseline.find_command(path))
+    with open(os.path.join(path, ".git", "info", "exclude"), "a", encoding="utf-8") as f:
+        f.write(".report.sh\n")  # a helper of the tests, outside the commits of the sample
+    with open(os.path.join(path, ".report.sh"), "w", encoding="utf-8") as f:
+        f.write(REPORT_SH)
     return base, path
 
 
@@ -59,7 +68,7 @@ def git_log(path):
 def changed_paths(path):
     out = subprocess.run(["git", "-C", path, "status", "--porcelain", "--untracked-files=all"],
                          capture_output=True, text=True)
-    return sorted(line[3:] for line in out.stdout.splitlines())
+    return sorted(line[3:] for line in out.stdout.splitlines() if line[3:] != ".claude/temper.config.yaml")
 
 
 def file_in_prompt(prompt):
@@ -104,14 +113,39 @@ Limit the quantity of one item in a cart to 10.
 """
 
 
+# The JUnit report of a task test command, as a test tool writes it: the baseline of Maven and Gradle writes
+# reports, so a task test of those samples that wrote none would not be a red.
+REPORT_SH = """code=$1
+f="${PYTEST_ADDOPTS##*--junitxml=}"
+if [ -f "$f" ] && ! grep -q "classname='e2e'" "$f"; then exit "$code"; fi  # the command wrote its own report
+if [ "$code" = 0 ]; then bad=""; else bad="<failure message='exit $code'/>"; fi
+echo "<testsuite><testcase classname='e2e' name='task'>$bad</testcase></testsuite>" > "$f"
+exit "$code"
+"""
+
+
+def reported(path, text):
+    """For the Maven and Gradle samples: each task test command of a plan or rca.md also writes its report."""
+    if os.path.basename(path) not in ("maven", "gradle"):
+        return text
+    return re.sub(r"(- Test: |## Test command\n)`([^`]+)`", r"\1`( \2 ); sh .report.sh $?`", text)
+
+
 def plan_fixture(path, prompt, text=PLAN):
     target = file_in_prompt(prompt)
     os.makedirs(os.path.dirname(target), exist_ok=True)
     with open(target, "w", encoding="utf-8") as f:
-        f.write(text)
+        f.write(reported(path, text))
 
 
 def write(path, rel, text):
+    """Write a file of the project. A config with no test command keeps the test command of the sample, so the
+    first-run question does not come."""
+    if rel == ".claude/temper.config.yaml" and "  test:" not in text:
+        from temper_lib import baseline
+        test = "  test: %s\n" % baseline.find_command(path)
+        text = text.replace("check.commands:\n", "check.commands:\n" + test) if "check.commands:" in text else \
+            text + "check.commands:\n" + test
     target = os.path.join(path, rel)
     os.makedirs(os.path.dirname(target), exist_ok=True)
     with open(target, "w", encoding="utf-8") as f:
@@ -256,6 +290,9 @@ def play(path, fixtures, answers, request=None, limit=60, until=None, questions=
             if not answers and ask["id"] == "approval-3":  # a scenario that ends before Finish: the person stops
                 labels = [o["label"] for o in ask["options"]]
                 answers = [("approval-3", labels.index("Stop" if "Stop" in labels else "More") + 1)]
+            if ask["id"] == "commands" and (answers[:1] or [("",)])[0][0] != "commands":
+                transcript.pop()  # the first run in the sample: Use them, as a person who reads them does
+                answers.insert(0, ("commands", 1))
             if not answers:
                 raise Unexpected("No answer is left for the question %s. Transcript: %r" % (ask["id"], transcript))
             qid, value = answers.pop(0)

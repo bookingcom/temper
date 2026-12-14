@@ -211,6 +211,7 @@ class Baseline(unittest.TestCase):
         self.p.write("Makefile", "test:\n\t@echo 'FAIL one'; exit 1\n")
         result = self.p.run("start", "--stdin", stdin="hello")
         self.assertEqual(result.returncode, 0, result.stdout)
+        self.p.next()  # the first run here asks about the commands first: Use them
         record = wait_for(self.p)
         self.assertEqual((record["command"], record["status"]), ("make test", "failed"))
         with open(self.p.file(".temper/state.json"), encoding="utf-8") as f:

@@ -151,6 +151,17 @@ def suggest(root):
     return out
 
 
+def report_hint(root, command):
+    """The line of the question about the commands for a test tool whose report Temper does not read by itself."""
+    text = command + " " + str(_npm_scripts(root).get("test"))
+    flag = [f for t, f in (("vitest", "--reporter=junit --outputFile=<path>"), ("jest", "--json --outputFile=<path>"),
+                           ("node --test", "--test-reporter=junit --test-reporter-destination=<path>")) if t in text]
+    return None if re.search(r"\bmvn|gradle|pytest|--outputFile|--test-reporter-destination", text) else (
+        "Your test tool writes no report that Temper can read. Add %s to it, so that Temper can read the results."
+        % flag[0] if flag else "If your test tool writes no report that Temper can read (JUnit XML, or the JSON of "
+        "Jest), Temper uses only its exit code.")
+
+
 def how_to_set(root, names):
     """The lines that tell the person how to set each command that is not set, with a proposal when there is one."""
     from temper_lib import baseline  # the baseline reads the coverage of a report file here

@@ -6,7 +6,7 @@ import sys
 import unittest
 
 import conversation
-from conversation import PLAN, ROOT, SAMPLES, changed_paths, cli, git_log, make_sample, plan_fixture, remove
+from conversation import PLAN, ROOT, SAMPLES, changed_paths, cli, git_log, make_sample, plan_fixture, remove, write
 from test_start_run import FIXTURES, REQUEST, SLUG, TYPED
 
 PLAN_LINE = "Temper · Plan · agent: plan (opus) · started"
@@ -261,9 +261,7 @@ class Plan(object):
                       "(REQUESTS.md).", ask["question"])
 
     def test_park_on_touch_named(self):
-        os.makedirs(os.path.join(self.path, ".claude"))
-        with open(os.path.join(self.path, ".claude", "temper.config.yaml"), "w", encoding="utf-8") as f:
-            f.write('autonomy.park-on-touch: ["cart/**"]\n')
+        write(self.path, ".claude/temper.config.yaml", 'autonomy.park-on-touch: ["cart/**"]\n')
         t, ask = self.stopped_at_approval_2()
         self.assertIn(" Protected cart/limit.txt: a path of autonomy.park-on-touch\n", self.summary(t))
         self.assertIn("The plan changes paths of autonomy.park-on-touch: cart/limit.txt.", ask["question"])
@@ -403,9 +401,7 @@ class Plan(object):
         self.assertIn(" Review    not run again for the changed plan. To start it: More >\n", self.plan_boxes(t)[-1])
 
     def config(self, text):
-        os.makedirs(os.path.join(self.path, ".claude"), exist_ok=True)
-        with open(os.path.join(self.path, ".claude", "temper.config.yaml"), "w", encoding="utf-8") as f:
-            f.write(text)
+        write(self.path, ".claude/temper.config.yaml", text)
 
     def test_waits_for_the_baseline(self):
         # The baseline runs during the review of the plan: it ends only after plan-review.json exists.

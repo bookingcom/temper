@@ -21,7 +21,8 @@ the plan and the result.
 Before approval 2, no project file changes, no branch is made and no commit is made. Only files in `.temper/`
 change. A hook denies each other write. This approval "lifts the hold".
 
-- **Baseline.** The CLI runs the test command of your project one time, before any change. A test of the run
+- **Baseline.** At the first run in a repository, the question `commands` shows the commands that Temper
+  found, before any of them runs. The CLI runs the test command of your project one time, before any change. A test of the run
   that fails with only the failing lines of a red baseline is not a red. When the baseline is red or there is
   no test command, the question `baseline` comes before the approval that lifts the hold.
 - **Intent.** The intent agent reads the code and writes `intent.md`: a summary for a reader who is not in the
