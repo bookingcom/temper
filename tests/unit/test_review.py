@@ -171,6 +171,13 @@ class ReviewChecks(unittest.TestCase):
         self.assertEqual(review.tried_lines(state), ["#1: 2 repairs left it open. Repair is not offered for it "
                                                      "again."])
 
+    def test_a_finding_that_a_repair_by_rule_left_open_points_at_the_approach(self):
+        """The question says that the fault of a finding still open after a repair by rule can be in its approach."""
+        state = {"findings": [finding(1), finding(2), finding(3, status="repaired")], "acceptance": [],
+                 "review_repairs": [{"n": 1, "for": [1, 3], "rule": True}, {"n": 2, "for": [2]}]}
+        self.assertEqual(review.rule_lines(state), ["#1 is still open after repair 1 by rule: the fault can be in the "
+                                                    "approach of its task, not only in its code."])
+
     def test_blocking_and_build_findings(self):
         state = {"findings": [finding(1, "high"), finding(2, "low"), finding(3, "low", source="build"),
                               finding(4, "critical", status="repaired")]}

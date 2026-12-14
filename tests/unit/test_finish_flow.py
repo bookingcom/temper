@@ -153,6 +153,16 @@ class Facts(unittest.TestCase):
         self.assertEqual(dict(finish.facts(self.root, dict(state, acceptance=[], agents=[])))["first-pass"], "none")
         self.assertEqual(store.agent_starts({}), "none")
 
+    def test_accepted_not_confirmed_counts_the_accepted_findings_that_verify_did_not_confirm(self):
+        state = {"slug": "run", "route": "full", "request": "r", "findings": [self.found(1, "high")]}
+        self.assertEqual(dict(finish.facts(self.root, state))["accepted-not-confirmed"], "none")
+        state["findings"] = [dict(self.found(1, "high"), verify="not-confirmed", status="accepted"),
+                             dict(self.found(2, "high"), verify="not-confirmed"),
+                             dict(self.found(3, "high"), verify="proven", status="accepted")]
+        facts = finish.facts(self.root, state)
+        self.assertEqual(dict(facts)["accepted-not-confirmed"], 1)
+        self.assertEqual([k for k, _ in facts].index("accepted-not-confirmed"), [k for k, _ in facts].index("verify") + 1)
+
     def test_fixes_temper_says_when_the_fix_changes_a_line_of_a_run_of_temper(self):
         import subprocess
 

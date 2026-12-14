@@ -713,7 +713,10 @@ def facts(root, state, part=None):
             ("acceptance-changes", len(state.get("acceptance_changes") or [])),
             ("choices", choices(state)),
             ("loops", ",".join("%s:%d" % a for a in sorted((state.get("loops") or {}).items())) or "none"),
-            ("verify", verify.facts(state)), ("repair-new", repair_new(state)),
+            ("verify", verify.facts(state)),
+            ("accepted-not-confirmed", "none" if verify.facts(state) == "none" else len(
+                [f for f in found if f.get("status") == "accepted" and f.get("verify") == "not-confirmed"])),
+            ("repair-new", repair_new(state)),
             ("tasks", len(state.get("tasks") or [])), ("first-pass", first_pass(root, state)),
             ("agents", store.agent_starts(state)),
             ("agent-failures", len([t for t in state.get("times") or [] if t.get("event") == "asked agent-failed"])),

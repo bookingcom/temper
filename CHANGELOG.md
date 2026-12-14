@@ -146,6 +146,10 @@ Lessons of a second real run, a passive measure of use, and a review of the plan
   no repair in Build), `agents` (the runs of each agent with its model, for example `build-sonnet:9`) and, for a
   bug run, `fixes-temper` (the fix changes a line that a commit of a Temper run made). The line of an abandoned
   run in `.temper/runs.jsonl` adds `tasks`, `agents` and `loops`.
+- The facts add `accepted-not-confirmed`: the count of accepted findings that verify did not confirm (`none` when
+  verify did not run).
+- The question findings says when a finding is still open after a repair by rule: the fault can be in the approach
+  of its task, not only in its code. Only the words change: from Review, the flow has no way back to the plan.
 - A section Risk in `report.md` and `merge-request.md`, from the state, git and the config, with no model: the
   changed files of `autonomy.park-on-touch`, the count of changed files that are not a test that this run knows
   (the acceptance tests, the proof tests of verify, a file or a class that the test command of a task names, and a test file that a

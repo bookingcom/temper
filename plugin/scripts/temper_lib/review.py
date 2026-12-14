@@ -329,6 +329,13 @@ def tried_lines(state):
             and not _locked(state, f) and tries(state, f) >= TRIES]
 
 
+def rule_lines(state):
+    """Each open finding that a repair by rule took and left open: the fault can be in the approach of its task."""
+    return ["#%d is still open after repair %d by rule: the fault can be in the approach of its task, not only in its "
+            "code." % (k, r["n"]) for r in state.get("review_repairs") or [] if r.get("rule") for k in r["for"]
+            if (_find(state, k) or {}).get("status") == "open"]
+
+
 def scope_lines(state):
     """Each open finding that leaves a part of the intent out: only the person can accept it."""
     return ["#%d: a part of the intent is out of scope, the agent says. Only you can accept it, with a reason: Repair "
@@ -843,7 +850,7 @@ def _findings_ask(root, state):
         lines += ["The agent: %s" % line for line in (repairs[-1].get("stopped") or "").splitlines()]
     lines += protected_lines(state)
     lines += scope_lines(state)
-    lines += tried_lines(state)
+    lines += tried_lines(state) + rule_lines(state)
     can = repairable(state, listed)
     rewrite = [f for f in locked if f["status"] == "open"]
     options = [(WRITE, "The acceptance agent writes %s again, from the intent and %s. Then Temper commits it, runs "
