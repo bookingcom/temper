@@ -16,6 +16,9 @@ from concurrent.futures import ThreadPoolExecutor
 
 sys.dont_write_bytecode = True
 os.environ["PYTHONDONTWRITEBYTECODE"] = "1"
+# Many Maven JVMs start at the same time: each one compiles with several threads at its start, so they fight for
+# the CPU. These options halve the time of 18 runs at the same time (measured 12 s -> 6 s). Your MAVEN_OPTS wins.
+os.environ.setdefault("MAVEN_OPTS", "-XX:TieredStopAtLevel=1 -XX:+UseSerialGC -XX:CICompilerCount=1")
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 FOLDERS = ("unit", "plugin", "e2e")
@@ -81,6 +84,7 @@ def parallel(quick=False):
             name = "%s.%s.%s" % (type(case).__module__, type(case).__name__, case._testMethodName)
             if (folder, name) not in jobs:
                 jobs.append((folder, name))
+    jobs.sort(key=lambda job: os.path.basename(job[0]) != "e2e")  # the slow tests first: no long tail at the end
     begin, failed, times = time.time(), [], []
     workers = int(os.environ.get("TEMPER_TEST_WORKERS") or max(2, os.cpu_count() or 2))
     with ThreadPoolExecutor(max_workers=workers) as pool:
