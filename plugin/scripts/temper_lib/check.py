@@ -25,9 +25,10 @@ def commands(root, state):
     return [(n, state.get("test_command") if n == "test" else found.get(n)) for n in NAMES]
 
 
-def judge(name, command, code, output, record, number=None):
-    """(result, detail) of one command. record: the baseline. A failed command has its claim as the detail.
-    number: the coverage that a report file of the coverage command gives, when its output has none."""
+def judge(name, command, code, output, record, number=None, run=None):
+    """(result, detail) of one command. record: the baseline; run: the ledger record of the command. A failed
+    command has its claim as the detail. number: the coverage that a report file of the coverage command gives,
+    when its output has none. Against a red baseline, the failed tests of the reports decide, never console text."""
     if not command:
         return "not measured", "not set"
     if name == "test" and baseline.counts_as_none(record):
@@ -36,11 +37,14 @@ def judge(name, command, code, output, record, number=None):
         return "fail", "the command %s ended with no result (%s)" % (name, command)
     failed = "the command %s failed (%s, exit %s)" % (name, command, code)
     if name == "test" and code != 0 and record and record["status"] == "failed":
-        old = set(baseline.compare_form(line) for line in record["failing_lines"])
-        new = [line for line in baseline.failing_lines(output) if baseline.compare_form(line) not in old]
+        names = [n for n, _ in (run or {}).get("failed") or []]
+        if not (record.get("reports") and names):
+            return "not measured", ("the baseline failed too, and the reports of this run name no failed test: "
+                                    "Temper cannot tell a new failure from an old one (%s, exit %s)" % (command, code))
+        new = [n for n in names if n not in set(record.get("failed_tests") or [])]
         if not new:
-            return "pass", "each failing line was a failing line of the baseline"
-        return "fail", "%s, with a failing line that was not red in the baseline: %s" % (failed, new[0].strip())
+            return "pass", "each failed test failed in the baseline"
+        return "fail", "%s, with a failed test that did not fail in the baseline: %s" % (failed, new[0])
     if code != 0:
         return "fail", failed
     if name != "coverage":
@@ -103,7 +107,7 @@ def run(root, state, record):
     clean = "start_dirty" not in state or not left_over(root, state)  # a pass on a work tree with files that no commit holds proves nothing
     test_run = None  # (command, exit, output, start) of a test command that ran in this Check
     for name, command in commands(root, state):
-        code, seconds, output, reused, number, shared = None, None, "", None, None, False
+        code, seconds, output, reused, number, shared, done = None, None, "", None, None, False, None
         if name == "test" and command and green and green["commit"] == head and clean:  # passed on this commit
             code, seconds, reused = green["exit"], green["seconds"], green["after"]
         elif name == "coverage" and command and test_run and test_run[0] == command:  # one run gives the two
@@ -117,18 +121,18 @@ def run(root, state, record):
                 test_run = (command, code, output, since)
             if name == "coverage":
                 number = detect.report_coverage(root, since)
-        result, detail = judge(name, command, code, output, record, number)
+        result, detail = judge(name, command, code, output, record, number, done)
         if shared:
             detail += "; from the test run, the same command"
         if reused:
-            result, detail = "pass", "exit 0" if code == 0 else "each failing line was a failing line of the baseline"
+            result, detail = "pass", "exit 0" if code == 0 else "each failed test failed in the baseline"
         results.append({"name": name, "command": command, "exit": code, "seconds": seconds, "result": result,
                         "detail": detail, "reused": reused})
     results += guards(root, state)
     state["check_results"] = results
     mine = [f for f in state["findings"] if f["source"] == "check"]
     for r in results:
-        kept = [f for f in mine if f["check"] == r["name"] and f["status"] != "repaired"]
+        kept = [f for f in mine if f["check"] == r["name"] and f["status"] not in ("repaired", "replanned")]
         if r["result"] != "fail":
             for f in kept:
                 if f["status"] == "open":

@@ -7,8 +7,8 @@ import unittest
 from helpers import ROOT, plugin_files, read
 
 MAX_FILES = 100
-MAX_CLI_LINES = 9050  # 0.1.1: the reader of the test reports, the questions of the first run, the verify agent and
-# the review guidelines
+MAX_CLI_LINES = 9100  # 0.1.1: the reader of the test reports, the questions of the first run, the verify agent,
+# the review guidelines and the way back to the plan from Review
 MAX_AGENTS = 8  # 0.1.1: the verify agent proves a blocking finding with a test before a repair by rule
 MAX_PROMPT_BYTES = 80000
 MAX_CONFIG_KEYS = 7  # 0.1.1: plan.review limits the cost of the review of the plan; review.guidelines adds the

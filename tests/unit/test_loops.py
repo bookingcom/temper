@@ -167,6 +167,16 @@ class Verify(unittest.TestCase):
         self.assertEqual(self.state["loops"], {"verify": 1})
         self.assertNotIn("verify", open(os.path.join(ROOT, "plugin", "scripts", "temper_lib", "planreview.py")).read())
 
+    def test_the_test_folders_of_the_prompt_come_from_the_tests_that_the_run_knows(self):
+        """A bug run has no acceptance test: the folders come from the test files that the reports named."""
+        verify.start(self.state, self.state["findings"])
+        prompt = lambda: verify.agent_action(self.root, self.state, [], [])["agent"]["prompt"]  # noqa: E731
+        self.assertIn("The test folders of the project: none known yet; find them in the project.", prompt())
+        store.write_file(os.path.join(self.root, ".temper", "ledger.jsonl"), json.dumps(
+            {"kind": "task-red", "id": "T1", "exit": 1, "files": ["tests/unit/test_cart.py"]}) + "\n")
+        self.state["acceptance"] = [{"path": "tests/acceptance/test_limit.py"}]
+        self.assertIn("The test folders of the project: tests/acceptance, tests/unit.", prompt())
+
     def test_one_test_file_for_each_finding_and_one_run_or_two_with_no_report(self):
         verify.start(self.state, self.state["findings"])
         self.run_test(1, "tests/test_proof.py", "exit 1")  # no report: one more run

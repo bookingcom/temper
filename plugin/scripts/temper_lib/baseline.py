@@ -15,8 +15,6 @@ import time
 
 from temper_lib import ledger, store
 
-MARKERS = ("FAIL", "ERROR", "not ok", "✗", "✕")
-MAX_LINES = 200
 START_GRACE = 30
 WAIT_LIMIT = 9 * 60
 FOUND_LIMIT = 5 * 60
@@ -79,12 +77,8 @@ def not_run(root, command):
     return []
 
 
-def failing_lines(text):
-    return [line.rstrip() for line in text.splitlines() if any(m in line for m in MARKERS)][:MAX_LINES]
-
-
 def compare_form(line):
-    """A failing line with its digits removed, for a compare."""
+    """A line of a reason with its digits removed, for a compare."""
     return re.sub(r"\d", "", line).strip()
 
 
@@ -118,11 +112,10 @@ def coverage_of(root, output, since):
 
 
 def _of(result, output):
-    """The fields of a baseline run: its failing lines (a run that passed has none: its ERROR log lines are not
-    failures), whether it wrote a test report, and the tests that failed in its reports."""
+    """The fields of a baseline run: whether it wrote a test report, the tests that failed in its reports, and the
+    path of its full output. Temper reads no console text."""
     return {"exit": result["exit"], "seconds": result["seconds"], "reports": result["tests"] > 0,
-            "failing_lines": failing_lines(output) if result["exit"] not in (0, None) else [],
-            "failed_tests": [n for n, _ in result.get("failed", [])]}
+            "failed_tests": [n for n, _ in result.get("failed", [])], "log": result.get("log")}
 
 
 def _save(root, record):
@@ -180,7 +173,7 @@ def counts_as_none(record):
 
 def _blank(command, coverage, commit, status):
     return {"pid": None, "status": status, "commit": commit, "command": command, "coverage_command": coverage,
-            "exit": None, "seconds": None, "failing_lines": [], "coverage": None, "started": time.time()}
+            "exit": None, "seconds": None, "failed_tests": [], "coverage": None, "started": time.time()}
 
 
 def start(root, command, coverage, commit, found=None):
@@ -292,10 +285,18 @@ def red_text(record):
         return "No test command was found in your project."
     if record["status"] == "died":
         return "The test suite of the project ended with no result (%s)." % record["command"]
-    return ("The test suite of the project is red on the code as it is (%s, exit %s, %d failing lines).\n"
-            "A test run of this run whose failed tests each fail here too is not a red. If the lines show that the "
-            "project cannot build here, repair that first." % (record["command"], record["exit"],
-                                                               len(record["failing_lines"])))
+    return ("The test suite of the project is red on the code as it is (%s, exit %s, %s).\n"
+            "A test run of this run whose failed tests each fail here too is not a red. If its full output%s shows "
+            "that the project cannot build here, repair that first." % (
+                record["command"], record["exit"], failed_words(record),
+                " (%s)" % record["log"] if record.get("log") else ""))
+
+
+def failed_words(record):
+    """The failed tests of a red baseline, from its reports: Temper counts no console line."""
+    n = len(record.get("failed_tests") or [])
+    return "%d failed test%s in its reports" % (n, "" if n == 1 else "s") if record.get("reports") \
+        else "no test report"
 
 
 def line(record):
@@ -311,8 +312,8 @@ def line(record):
     if record["status"] == "passed":
         text = "your project's tests passed before any change (%s, %d s)" % (command, seconds)
     else:
-        text = ("your project's tests failed before any change (%s, exit %s, %d failing lines)"
-                % (command, record["exit"], len(record["failing_lines"])))
+        text = ("your project's tests failed before any change (%s, exit %s, %s)"
+                % (command, record["exit"], failed_words(record)))
     if record.get("coverage") is not None:
         text += ", coverage %g%%" % record["coverage"]
     good = ["%s (%s)" % (n, f["command"]) for n, f in sorted((record.get("found") or {}).items()) if f.get("exit") == 0]

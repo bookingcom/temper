@@ -625,7 +625,7 @@ def current_ask(root, state):
         return _ask("baseline", baseline.red_text(record) + "\nOr type the test command of your project (for "
                     "example: mvn -q test): it is kept for this run.", [
             ("Go on", "Each check that needs a test run is not measured, never passed." if none
-             else "These failing lines are not a fault of this run."),
+             else "These failed tests are not a fault of this run."),
             (STOP["label"], STOP["description"])])
     if step == "approval-2-learn":
         return _ask("approval-2", "Grill me or Teach me, for %s of %s?" % (word, slug), [

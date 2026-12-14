@@ -20,6 +20,7 @@ def run_id(message):
 
 TO_REVIEW = [("approval-1", 1), ("approval-2", 2)]
 OPTIONS = ["Repair these findings", "Accept a finding", "Stop"]
+AFTER_RULE = ["Repair these findings", "Accept a finding", "Change the plan", "Stop"]  # a repair by rule left it open
 WRITE = "Write the test again"
 REVIEW_LINE = "Temper · Review · agent: review (opus) · started"
 AUTO = "Temper · Review · repair by rule: each finding can be repaired."
@@ -273,8 +274,8 @@ class Review(object):
         build = builder(repairs=[[("cart/limit.txt", "10, for each user\n")]])
         still = lambda prompt: clean_review(prompt, answers=[{"number": 1, "still_open": True,  # noqa: E731
                                                               "reason": "admin users still skip the check"}])
-        t = self.play(reviewer([LIMIT], still), [("findings", 3)], build=build)
-        self.assertEqual(self.asks(t)[2:], [("findings", OPTIONS)])  # repair 1 started by rule, with no question
+        t = self.play(reviewer([LIMIT], still), [("findings", 4)], build=build)
+        self.assertEqual(self.asks(t)[2:], [("findings", AFTER_RULE)])  # repair 1 started by rule, with no question
         self.assertIn(AUTO, " ".join(self.shows(t)))
         sha = git(self.path, "rev-parse", "--short", "HEAD")
         question = self.questions()[-1]
@@ -292,7 +293,7 @@ class Review(object):
                                                               "reason": "admin users still skip the check"}])
         t = self.play(reviewer([LIMIT], still, still), [("findings", 1), ("findings", 1),
                                                         ("findings", "admins have no limit")], build=build)
-        self.assertEqual(self.asks(t)[2:4], [("findings", OPTIONS), ("findings", ["Accept a finding", "Stop"])])
+        self.assertEqual(self.asks(t)[2:4], [("findings", AFTER_RULE), ("findings", ["Accept a finding", "Change the plan", "Stop"])])
         self.assertIn(AUTO, " ".join(self.shows(t)))
         self.assertIn("  Review after repair 1: still open: admin users still skip the check", build.prompts[-1])
         self.assertIn("A change that does not do what a finding asks is not a repair", build.prompts[-1])
@@ -308,8 +309,8 @@ class Review(object):
         self.assertEqual(t[-1], ("done",))
         self.assertEqual([a for a, _ in self.asks(t)].count("findings"), 5)
         self.assertEqual(self.asks(t)[-5:], [
-            ("findings", OPTIONS), ("findings", ["#1 [high] cart/limit.txt:1", "#2 [high] cart/error.txt:1"]),
-            ("findings", None), ("findings", OPTIONS), ("findings", None)])
+            ("findings", AFTER_RULE), ("findings", ["#1 [high] cart/limit.txt:1", "#2 [high] cart/error.txt:1"]),
+            ("findings", None), ("findings", AFTER_RULE), ("findings", None)])
         self.assertEqual(self.questions()[-3], "Why do you accept #2? Type the reason.\n"
                                                "  #2 [high, confirmed]  cart/error.txt:1   the error does not name the\n      item")
         self.assertTrue(self.questions()[-2].startswith("Review found 1 finding that blocks:\n  #1 [high, confirmed]"))
@@ -328,7 +329,7 @@ class Review(object):
         build = builder(repairs=[[("cart/limit.txt", "10, for each user\n")]])
         t = self.play(reviewer(six, keep_open(*range(1, 7))), [
             ("findings", 2), ("findings", "#4"), ("findings", "known"), ("findings", 2), ("findings", "#9"),
-            ("findings", "4"), ("findings", "3"), ("findings", "known too"), ("findings", 3)], build=build)
+            ("findings", "4"), ("findings", "3"), ("findings", "known too"), ("findings", 4)], build=build)
         self.assertIn(AUTO, " ".join(self.shows(t)))  # the question comes after repair 1
         self.assertEqual(self.questions()[1], "Type the number of the finding to accept, for example #2.\n"
                                               + "\n".join("  #%d [high, confirmed]  cart/limit.txt:%d   claim %d" % (n, n, n)
@@ -337,7 +338,7 @@ class Review(object):
         self.assertIn(("refused", "Finding 4 is accepted already. The question waits."), t)
         self.assertIn("Review found 5 findings that block:", self.questions()[3])
         self.assertIn("Review found 4 findings that block:", self.questions()[-1])
-        self.assertEqual(self.asks(t)[-1], ("findings", OPTIONS))
+        self.assertEqual(self.asks(t)[-1], ("findings", AFTER_RULE))
         self.assertNotIn("#4 [high]", self.questions()[3])
 
     def test_low_finding(self):
@@ -437,7 +438,7 @@ class Review(object):
         build = builder(repairs=[[("cart/limit.txt", "10, for each user\n")]])
         t = self.play(reviewer([LIMIT], keep_open(1)), [("findings", 2), ("findings", "Accept a finding"),
                                                        ("findings", "admins have no limit")], build=build)
-        self.assertEqual(self.asks(t)[2], ("findings", OPTIONS))  # the question after repair 1 by rule
+        self.assertEqual(self.asks(t)[2], ("findings", AFTER_RULE))  # the question after repair 1 by rule
         self.assertIn(("refused", "Temper: type why you accept #1, not the name of an option. The question waits."),
                       t)
         self.assertEqual(t[-1], ("done",))
@@ -460,10 +461,10 @@ class Review(object):
             prompts.append(prompt)
             out = cli(path, "task", "stop", "R1", stdin="#1 needs a change to an acceptance test.\nI changed nothing.")
             self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
-        t = self.play(reviewer([LIMIT]), [("findings", 2)], build=build)
+        t = self.play(reviewer([LIMIT]), [("findings", 3)], build=build)
         self.assertIn(AUTO, " ".join(self.shows(t)))
         self.assertIn("task stop R1", prompts[0])
-        self.assertEqual(self.asks(t)[2], ("findings", ["Accept a finding", "Stop"]))
+        self.assertEqual(self.asks(t)[2], ("findings", ["Accept a finding", "Change the plan", "Stop"]))
         question = self.questions()[0]
         self.assertIn("Repair 1 changed no file: the build agent could not repair #1.\n"
                       "The agent: #1 needs a change to an acceptance test.\nThe agent: I changed nothing.", question)
@@ -473,7 +474,7 @@ class Review(object):
         t = self.play(review, [("findings", 1), ("findings", "it is not a fault")])
         self.assertEqual(len(review.prompts), 1)
         self.assertIn(AUTO, " ".join(self.shows(t)))
-        self.assertEqual(self.asks(t)[2:], [("findings", ["Accept a finding", "Stop"]), ("findings", None)])
+        self.assertEqual(self.asks(t)[2:], [("findings", ["Accept a finding", "Change the plan", "Stop"]), ("findings", None)])
         question = self.questions()[0]
         self.assertIn("Repair 1 changed no file: the build agent could not repair #1.", question)
         self.assertNotIn("Tried:", question)

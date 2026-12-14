@@ -30,8 +30,8 @@ Lessons of a second real run, a passive measure of use, and a review of the plan
 - A commit that takes each changed path (lite, the bug run, a repair, a change) leaves out a file that was
   changed before the run and that the run did not touch.
 - A commit after an agent ran `git rm` no longer fails.
-- A `task red` that stops on a compile or import error (Maven, Gradle, Kotlin, TypeScript, Python, Go) is not a
-  red: the agent writes the signature of the code first, so that the test fails on its assertion.
+- A `task red` that fails with no test report (for example on a compile or import error) is not a red: the agent
+  reads the full output and writes the signature of the code first, so that the test fails on its assertion.
 - At the end of each group, each acceptance test that a later group needs, and that built at its red run, comes
   back for one run of its command. When it no longer builds, the group fails there, with the compile lines: its
   repair keeps the name that the test calls. Before, a group could change such a name unseen, and the break
@@ -75,11 +75,6 @@ Lessons of a second real run, a passive measure of use, and a review of the plan
   "AC-06 is marked complete while the wire is", the opposite of the finding.
 - When no red run of a task is a red, the last red run gives the reason. A real test-only task first failed to
   build, then its test passed at each red run; Temper said "it did not build", so it offered no Accept.
-- The output in a failure leaves out the stack frames of Maven, Gradle and the JDK; a frame of a test stays.
-- A task whose files are all test files is a guard by itself. A real plan had a task that wrote a test only, over
-  the code of earlier tasks, with no guard line: its test could never fail first, and each repair asked again.
-- A failed run adds the failed tests of the Maven reports that its output names. A real run with mvn -q showed
-  only javadoc warnings, and the repair agent changed the javadoc of a file outside the plan.
 - The question `baseline` takes the test command as typed text. The option "Give a command" and its second
   step are gone.
 - One form for each question (`terminal.ask`) in the place of three copies.
@@ -92,8 +87,8 @@ Lessons of a second real run, a passive measure of use, and a review of the plan
   it one time, not two times, and read the coverage from that run.
 - In lite, a request that is only a URL gives a commit title from the title of the intent, not the URL.
 - A test command that exits 0 with each test skipped (for example Testcontainers with no Docker) is never a pass,
-  a red or "already true". Temper reads each summary line of Maven, pytest, Jest and Vitest, and says that no test
-  ran only when each one says so.
+  a red or "already true". Temper reads the test reports of the run, and says that no test ran when each test of
+  the reports was skipped.
 - Temper does not offer lite when the intent adds a decision record or has more than 8 criteria, even when the
   intent agent wrote `simple`. The summary of Intent says why.
 - The intent agent runs `temper.py check intent` before it ends: the checks of the CLI, with no write. In a real
@@ -118,15 +113,13 @@ Lessons of a second real run, a passive measure of use, and a review of the plan
   Maven `.txt` reports) are gone.
 - A failed run shows its failed tests (at most 10, with the first 3 lines of each message) or that it wrote no
   report, then the path of its full output in `.temper/logs/`. Temper names no cause that it did not read.
-- A task whose files are all test files is no longer a guard by itself: that was a guess from the names of the
-  files. Such a task with no `- Guard:` line ends at the question build-failed with Accept, as before.
 - The first run in a repository asks the question `commands` before any command runs: "Temper found these
   commands. Use them?", with the test, coverage, lint and security commands of the build files. Use them writes
   them to `.claude/temper.config.yaml`, so Temper does not ask again there; Change them writes them and stops, so
   you can change them. For Vitest, Jest and node:test the question gives the flag that writes a report; for a
   tool that writes none, Temper uses only its exit code. A run with no command found asks nothing new.
-- The test limit of the CLI is 8950 lines: the reader of the test reports, the question about the commands and
-  the verify agent. The end-to-end samples hold a config with their test command, and the task commands of the
+- The test limit of the CLI is 9100 lines: the reader of the test reports, the questions of the first run, the
+  verify agent, the review guidelines and the way back to the plan from Review. The end-to-end samples hold a config with their test command, and the task commands of the
   Maven and Gradle samples write a JUnit report, as their test tools do.
 - A finding of the review at a level of `review.block-on` must name its file and its line. The CLI refuses a
   `review.json` with a blocking finding with no place, as each other form fault: one more start of the review
@@ -149,7 +142,27 @@ Lessons of a second real run, a passive measure of use, and a review of the plan
 - The facts add `accepted-not-confirmed`: the count of accepted findings that verify did not confirm (`none` when
   verify did not run).
 - The question findings says when a finding is still open after a repair by rule: the fault can be in the approach
-  of its task, not only in its code. Only the words change: from Review, the flow has no way back to the plan.
+  of its task, not only in its code. In a full run, with a blocking finding of Review open, it then offers Change the plan: each open finding closes (the
+  report says "closed: you chose Change the plan"), the plan agent gets them, and after your approval of the plan,
+  Build, Review and Check run again with no old finding.
+- A failed run whose reports show no failed test is not a red: another step failed (for example a lint goal after
+  the tests).
+- Check reads no console text: against a red baseline, the failed tests of the reports decide. When the reports
+  name no failed test, the test row is not measured, with the reason. The baseline counts its failed tests from
+  its reports, not its "failing lines".
+- The verify agent gets the folders of the tests that the run knows (the acceptance tests and the test files of
+  the reports), or "none known yet".
+- The facts add `push` (`none`, `one` or `stack`) and `parks` (the count of changed files of
+  `autonomy.park-on-touch`).
+- The reader of the test reports reads the folders and the files in one sorted order on each system.
+- After a push, `merge-request.md` stays the text that the server got: the end of the run no longer writes it
+  again with a newer time, so it always matches the description that Temper verified.
+- The texts and the videos no longer say "the hold": they say that Temper changes no file of your project until
+  you approve the plan, and that from there it may change your files and commit. The hook is "the write guard".
+- `tests/run.py` starts the end-to-end tests first and sets `MAVEN_OPTS` for a short JVM start (yours wins): the
+  full suite went from about 20 to about 17.5 minutes on 18 cores.
+- The docs, the page, the flow diagram and the two videos show the test reports, the questions of the first run,
+  the verify agent, the facts, the section Risk and the review guidelines.
 - The review guidelines of the project: the config key `review.guidelines`, a list of files or folders relative to
   the root (each `.md` file of a folder). The review of the code and the review of the plan get their paths and
   read each one whole, with the packs (`packs: []` leaves only your guidelines). A guideline adds review rules; it

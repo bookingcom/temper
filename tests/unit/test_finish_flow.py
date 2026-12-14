@@ -171,6 +171,41 @@ class Facts(unittest.TestCase):
         self.assertEqual(dict(finish.facts(self.root, state))["guidelines"], 2)
         self.assertIn("- Review guidelines: REVIEW.md, rules/api.md\n", finish.report(self.root, state, "finished"))
 
+    def test_the_push_and_the_parks_of_the_run(self):
+        import subprocess
+
+        def git(*args):
+            return subprocess.run(["git", "-C", self.root, "-c", "user.name=T", "-c", "user.email=t@example.invalid"]
+                                  + list(args), capture_output=True, text=True, check=True).stdout.strip()
+        git("init", "-q")
+        store.write_file(os.path.join(self.root, "a.py"), "a\n")
+        git("add", "-A")
+        git("commit", "-q", "-m", "base")
+        base = git("rev-parse", "HEAD")
+        store.write_file(os.path.join(self.root, ".claude", "temper.config.yaml"), 'autonomy.park-on-touch: ["auth/**"]\n')
+        for rel in ("auth/login.py", "auth/token.py", "cart.py"):
+            store.write_file(os.path.join(self.root, rel), "x\n")
+        git("add", "auth", "cart.py")
+        git("commit", "-q", "-m", "change")
+        state = {"slug": "run", "route": "full", "request": "r", "findings": [], "base": base}
+        facts = dict(finish.facts(self.root, state))
+        self.assertEqual((facts["push"], facts["parks"]), ("none", 2))
+        self.assertEqual(dict(finish.facts(self.root, dict(state, push=True)))["push"], "one")
+        self.assertEqual(dict(finish.facts(self.root, dict(state, push=True, stacked=True)))["push"], "stack")
+
+    def test_after_a_push_the_text_of_the_request_stays_the_text_that_the_server_got(self):
+        """A real flake showed it: the end of the run wrote merge-request.md again, with one more minute."""
+        from unittest import mock
+        text = os.path.join(store.spec_dir(self.root, "run"), finish.TEXT)
+        store.write_file(text, "the text of the draft\n")
+        with mock.patch.object(finish, "merge_text", return_value="a newer text\n"), \
+                mock.patch.object(finish, "summary", return_value="the summary"), \
+                mock.patch.object(store, "mark_reported"):
+            finish._end(self.root, {"slug": "run", "push": True, "times": []})
+            self.assertEqual(open(text).read(), "the text of the draft\n")
+            finish._end(self.root, {"slug": "run", "times": []})  # no push: the text of the end
+            self.assertEqual(open(text).read(), "a newer text\n")
+
     def test_fixes_temper_says_when_the_fix_changes_a_line_of_a_run_of_temper(self):
         import subprocess
 

@@ -17,11 +17,9 @@ NO_RED_STEPS = ("Keep your test. Undo the code of your task for a moment (for ex
 
 
 def form(text):
-    """The first line of a reason and its failing lines, with the digits removed: the times and counts of a run
-    do not make it a new failure. With no failing line, each line."""
-    lines = (text or "").splitlines()
-    failing = baseline.failing_lines("\n".join(lines[1:]))
-    return [baseline.compare_form(line) for line in lines[:1] + (failing if failing else lines[1:])]
+    """Each line of a reason, with the digits removed: the times and counts of a run do not make it a new
+    failure."""
+    return [baseline.compare_form(line) for line in (text or "").splitlines()]
 
 
 def record(root, state, unit, reason, **more):

@@ -46,6 +46,8 @@ def run(root, kind, ident, command, limit=None, judge=None, cwd=None):
     if tests and all(r == "skipped" for _, r, _ in tests):  # a skipped test proves nothing (a real run, 2026-12-10)
         record.update(exit=code or 1, no_test=True)
         text = text.rstrip() + "\nTemper: " + NO_TEST_TEXT + "\n"
+    elif tests and not failed and code not in (0, None):  # the exit code comes from another step: no test failed
+        record["no_failed_test"] = True
     if judge is not None:
         record.update(judge(code, tests))
     if record["exit"] not in (0, None):  # the record keeps the path of the full output, not the text
@@ -58,7 +60,8 @@ def run(root, kind, ident, command, limit=None, judge=None, cwd=None):
 
 def not_red(record, compile_error_is_red=False):
     """The one rule of a red run: why the run is not a red, or None. A run where each test was skipped, a failure
-    like the baseline, a failure with no report in a project whose tests write reports, and a pass are not a red.
+    like the baseline, a failure with no report in a project whose tests write reports, a failure whose reports show
+    no failed test, and a pass are not a red.
     The acceptance tests are written before the code, so for them a run with no report is a red."""
     if record.get("no_test"):
         return "no-test"
@@ -66,6 +69,8 @@ def not_red(record, compile_error_is_red=False):
         return "same"
     if record.get("no_report") and not compile_error_is_red:
         return "no-report"
+    if record.get("no_failed_test") and not compile_error_is_red:
+        return "no-failed-test"
     return "passed" if record["exit"] in (0, None) else None
 
 
@@ -73,6 +78,8 @@ WHY_NOT_RED = {
     "no-test": "each test was skipped, so no test ran",
     "same": "the same tests failed in the baseline, so the project may not build here",
     "no-report": "this run wrote no test report, so no test ran. Read the full output to find why",
+    "no-failed-test": "its reports show that no test failed, so another step failed. Read the full output to find "
+                      "why",
     "passed": "it passed before the code"}
 
 

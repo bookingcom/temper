@@ -74,23 +74,15 @@ class FindCommand(unittest.TestCase):
 
 
 class Output(unittest.TestCase):
-    def test_failing_lines(self):
-        text = "ok 1\nnot ok 2 - x\nFAIL: test_a\nall fine\nERROR in b\n✗ c\n✕ d\n"
-        self.assertEqual(baseline.failing_lines(text),
-                         ["not ok 2 - x", "FAIL: test_a", "ERROR in b", "✗ c", "✕ d"])
-
-    def test_at_most_200_failing_lines_are_kept(self):
-        self.assertEqual(len(baseline.failing_lines("FAIL x\n" * 300)), 200)
-
     def test_compare_ignores_digits(self):
         self.assertEqual(baseline.compare_form("FAIL test_a (0.12 s) line 42"),
                          baseline.compare_form("FAIL test_a (3.40 s) line 7"))
 
-    def test_a_run_that_passed_has_no_failing_lines(self):
+    def test_a_baseline_keeps_no_console_line(self):
         """A real run (2026-12-08): the ERROR log lines of a passing suite were kept as its failing lines."""
         text = "12:00 ERROR c.b.Skipper : skip reason=UNREADABLE\nTests run: 9, Failures: 0\n"
-        of = lambda code: baseline._of({"exit": code, "seconds": 1, "tests": 0}, text)["failing_lines"]  # noqa: E731
-        self.assertEqual((of(0), of(1)), ([], ["12:00 ERROR c.b.Skipper : skip reason=UNREADABLE"]))
+        of = baseline._of({"exit": 1, "seconds": 1, "tests": 2, "failed": [["t.a", "x"]]}, text)
+        self.assertEqual((of["failed_tests"], of["reports"], "UNREADABLE" in str(of)), (["t.a"], True, False))
 
     def test_coverage_number(self):
         self.assertEqual(baseline.coverage_number("lines 50%\nTOTAL 71.5 %\n"), 71.5)
@@ -99,23 +91,23 @@ class Output(unittest.TestCase):
 
 
 class SameFailure(unittest.TestCase):
-    RED = {"status": "failed", "failing_lines": ["[ERROR] Non-resolvable parent POM: 8.0.40", "[ERROR] Help 1"]}
+    RED = {"status": "failed", "reports": False, "log": ".temper/logs/baseline.log"}
 
     def test_the_question_says_the_rule(self):
         text = baseline.red_text(dict(self.RED, command="mvn -q test", exit=1))
         self.assertEqual(text.splitlines()[1], "A test run of this run whose failed tests each fail here too is "
-                                               "not a red. If the lines show that the project cannot build here, "
-                                               "repair that first.")
+                                               "not a red. If its full output (.temper/logs/baseline.log) shows "
+                                               "that the project cannot build here, repair that first.")
 
 
 class Line(unittest.TestCase):
     def test_the_line_says_what_the_baseline_is(self):
-        passed = {"status": "passed", "command": "make test", "seconds": 1.2, "exit": 0, "failing_lines": [],
+        passed = {"status": "passed", "command": "make test", "seconds": 1.2, "exit": 0, "failed_tests": [],
                   "coverage": None}
         self.assertEqual(baseline.line(passed), "your project's tests passed before any change (make test, 1 s)")
-        failed = dict(passed, status="failed", exit=2, failing_lines=["a", "b", "c"], coverage=71.0)
+        failed = dict(passed, status="failed", exit=2, reports=True, failed_tests=["a", "b", "c"], coverage=71.0)
         self.assertEqual(baseline.line(failed), "your project's tests failed before any change "
-                                                "(make test, exit 2, 3 failing lines), coverage 71%")
+                                                "(make test, exit 2, 3 failed tests in its reports), coverage 71%")
         self.assertEqual(baseline.line(None), "no test command was found in your project")
         self.assertIn("run now", baseline.line(dict(passed, status="running")))
 
@@ -143,19 +135,19 @@ class Baseline(unittest.TestCase):
         self.assertEqual(record["status"], "passed")
         self.assertGreaterEqual(record["seconds"], 2)
 
-    def test_a_red_suite_keeps_the_exit_code_and_the_failing_lines(self):
+    def test_a_red_suite_keeps_the_exit_code_and_no_console_line(self):
         baseline.start(self.p.path, "echo 'FAIL test_a'; echo fine; exit 3", None, "abc")
         record = wait_for(self.p)
         self.assertEqual(record["status"], "failed")
         self.assertEqual(record["exit"], 3)
-        self.assertEqual(record["failing_lines"], ["FAIL test_a"])
+        self.assertEqual((record["failed_tests"], record["reports"]), ([], False))
         self.assertEqual(record["commit"], "abc")
         self.assertEqual(record["command"], "echo 'FAIL test_a'; echo fine; exit 3")
 
     def test_baseline_json_holds_each_field(self):
         baseline.start(self.p.path, "true", "echo 'TOTAL 64%'", "abc")
         record = wait_for(self.p)
-        for key in ("pid", "status", "commit", "command", "exit", "seconds", "failing_lines", "coverage"):
+        for key in ("pid", "status", "commit", "command", "exit", "seconds", "failed_tests", "coverage"):
             self.assertIn(key, record)
         self.assertEqual(record["coverage"], 64.0)
 
@@ -254,14 +246,15 @@ class Wait(unittest.TestCase):
         baseline.start(self.p.path, None, None, "abc")
         record = baseline.run_now(self.p.path, "echo 'FAIL one'; exit 3")
         self.assertEqual((record["status"], record["exit"], record["command"]), ("failed", 3, "echo 'FAIL one'; exit 3"))
-        self.assertEqual(record["failing_lines"], ["FAIL one"])
+        self.assertEqual(record["failed_tests"], [])
         self.assertEqual(record["commit"], "abc")
         self.assertEqual(baseline.run_now(self.p.path, "true")["status"], "passed")
 
     def test_the_question_text_for_each_status(self):
-        red = {"status": "failed", "command": "npm test", "exit": 1, "failing_lines": ["a", "b", "c"]}
+        red = {"status": "failed", "command": "npm test", "exit": 1, "reports": True, "failed_tests": ["a", "b", "c"]}
         self.assertEqual(baseline.red_text(red).splitlines()[0], "The test suite of the project is red on the "
-                                                                 "code as it is (npm test, exit 1, 3 failing lines).")
+                                                                 "code as it is (npm test, exit 1, 3 failed tests in "
+                                                                 "its reports).")
         self.assertEqual(baseline.red_text({"status": "none", "command": None}),
                          "No test command was found in your project.")
         self.assertEqual(baseline.red_text({"status": "died", "command": "mvn -q test"}),

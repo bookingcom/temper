@@ -92,9 +92,10 @@ def _repairs(state):
     for r in state.get("repairs") or []:
         count[r["unit"]] = count.get(r["unit"], 0) + 1
         lines.append("- Build, %s repair %d (%s): %s" % (r["unit"], count[r["unit"]], r["why"], r["reason"]))
-    for r in state.get("review_repairs") or []:
+    for before, r in [(True, r) for r in state.get("replanned_repairs") or []] + [
+            (False, r) for r in state.get("review_repairs") or []]:
         claims = "; ".join(" ".join(review.finding_line(review._find(state, k)).split()).rstrip(".") for k in r["for"])
-        lines.append("- Review, repair %d (%s, %s): %s" % (r["n"], r["commit"] or "no commit",
+        lines.append("- Review%s, repair %d (%s, %s): %s" % (" before the new plan" if before else "", r["n"], r["commit"] or "no commit",
                                                            _plural(r["files"], "file"), claims))
     for c in state.get("changes") or []:
         lines.append("- Finish, change %d (%s, %s): %s" % (c["n"], c["commit"] or "no commit",
@@ -128,8 +129,9 @@ def loop_lines(state):
                             else "again after a failed check") for agent, n in sorted((state.get("loops") or {}).items())]
     if state.get("repairs"):
         lines.append("Build: %s" % _plural(len(state["repairs"]), "repair"))
-    if state.get("review_repairs"):
-        lines.append("Review: %s" % _plural(len(state["review_repairs"]), "repair"))
+    if state.get("review_repairs") or state.get("replanned_repairs"):
+        lines.append("Review: %s" % _plural(len(state.get("review_repairs") or []) + len(
+            state.get("replanned_repairs") or []), "repair"))
     again = len([r for r in state.get("plan_reviews") or [] if r.get("round", 1) > 1])
     if again:
         lines.append("Plan: %s again after the review of the plan" % _plural(again, "start"))
@@ -171,13 +173,17 @@ def tests_changed(state):
             % (c["path"], c["group"], ", ".join(c["files"])) for c in state.get("acceptance_changes") or []]
 
 
+def _changed_files(root, state):
+    out = repo.git(root, "diff", "--name-only", "--diff-filter=d", "%s..HEAD" % state.get("base"))
+    return out.stdout.split() if out.returncode == 0 and state.get("base") else []
+
+
 def risk_lines(root, state):
     """The section Risk, from the state, git and the config, with no model: the changed files of
     autonomy.park-on-touch, the changed files that are not a test that this run knows (the acceptance tests, the
     proof tests, a file or class that the test command of a task names, a test file that a report names), the open and accepted
     findings, the checks that were not measured, and the acceptance tests that changed."""
-    out = repo.git(root, "diff", "--name-only", "--diff-filter=d", "%s..HEAD" % state.get("base"))
-    changed = out.stdout.split() if out.returncode == 0 else []
+    changed = _changed_files(root, state)
     known = {e["path"] for e in state.get("acceptance") or []} | {f["proof"]["path"] for f in state.get("findings")
                                                                     or [] if f.get("proof")}
     known |= {p for r in ledger.records(root) for p in r.get("files") or []}
@@ -611,7 +617,9 @@ def push_step(root, state):
 def _end(root, state):
     """The summary of Finish, with the flow and the path of report.md."""
     store.stamp(state, "finish-done")
-    store.write_file(os.path.join(store.spec_dir(root, state["slug"]), TEXT), merge_text(root, state))
+    text = os.path.join(store.spec_dir(root, state["slug"]), TEXT)
+    if not (state.get("push") and os.path.exists(text)):  # after a push, the text stays the text that the server got
+        store.write_file(text, merge_text(root, state))
     store.mark_reported(root)  # the stopped runs are in this text: the next one does not count them again
     state["end_text"], state["step"] = summary(root, state), "end"
 
@@ -704,7 +712,8 @@ def facts(root, state, part=None):
             ("findings", ",".join("%s%d" % (l[0], len([f for f in found if f.get("level") == l])) for l in LEVELS)),
             ("accepted", len([f for f in found if f.get("status") == "accepted"])),
             ("repaired", len([f for f in found if f.get("status") == "repaired"])),
-            ("repairs", len(state.get("review_repairs") or [])), ("changes", len(state.get("changes") or [])),
+            ("repairs", len(state.get("review_repairs") or []) + len(state.get("replanned_repairs") or [])), ("changes", len(state.get("changes") or [])),
+            ("parks", len(plan.protected(root, _changed_files(root, state)))),
             ("plan-review", len(state.get("plan_reviews") or [])), ("plan-review-start", planreview.start(state)),
             ("plan-findings", ",".join("%s%d" % (l[0], len([f for r in state.get("plan_reviews") or []
                                                              for f in r["findings"] if f.get("level") == l]))
@@ -724,6 +733,7 @@ def facts(root, state, part=None):
             ("agent-failures", len([t for t in state.get("times") or [] if t.get("event") == "asked agent-failed"])),
             ("check", "failed" if any(r["result"] == "fail" for r in results) else
              "passed" if any(r["exit"] is not None for r in results) else "not-measured"),
+            ("push", "stack" if state.get("push") and state.get("stacked") else "one" if state.get("push") else "none"),
             ("stopped", len(stopped))]
     if state.get("route") == "bug":
         out.append(("fixes-temper", fixes_temper(root, state)))

@@ -19,7 +19,8 @@ the plan and the result.
 ```
 
 Before approval 2, no project file changes, no branch is made and no commit is made. Only files in `.temper/`
-change. A hook denies each other write. This approval "lifts the hold".
+change. A hook (the write guard) denies each other write. From this approval on, Temper may change your files
+and commit.
 
 - **Baseline.** At the first run in a repository, the question `commands` shows the commands that Temper
   found, before any of them runs. Use them writes them under `check.commands` of `.claude/temper.config.yaml`,
@@ -30,8 +31,8 @@ change. A hook denies each other write. This approval "lifts the hold".
   the question `guidelines` asks if the review gets them: Use them writes their paths under
   `review.guidelines`; No writes `review.guidelines: []`. Temper does not ask again, and never uses a guideline
   that you did not choose. The CLI runs the test command of your project one time, before any change. A test of the run
-  that fails with only the failing lines of a red baseline is not a red. When the baseline is red or there is
-  no test command, the question `baseline` comes before the approval that lifts the hold.
+  whose failed tests (from its reports) each failed in a red baseline is not a red. When the baseline is red or there is
+  no test command, the question `baseline` comes before the approval that lets Temper change your files.
 - **Intent.** The intent agent reads the code and writes `intent.md`: a summary for a reader who is not in the
   run (what, who, why, how, done when), the problem, the users, the entry points (the functions or commands
   that a caller uses; the plan and the acceptance tests use them), the acceptance criteria (`AC-01` ...), the
@@ -96,7 +97,9 @@ change. A hook denies each other write. This approval "lifts the hold".
   the agent fails two times, each finding goes on as before and `report.md` says that verify did not run. When
   you accept a proven finding, its test is removed and `report.md` names it.
 - **Check.** The CLI runs each command of `check.commands`: `test`, `coverage`, `lint`, `security`. A command
-  passes when it exits 0. Coverage passes when it is not below the baseline. Two more rows: each file that the
+  passes when it exits 0. Against a red baseline, the failed tests of the reports decide `test`: a test that did
+  not fail in the baseline fails it, and with no failed test named in the reports it is not measured. Coverage
+  passes when it is not below the baseline. Two more rows: each file that the
   run made is in a commit, and no test of the project was deleted, lost a test, skips more tests or has fewer
   assertions (a task with `Removes:` can delete one). git and a count decide these rows, with no model. A command that is not set and that the build files show (for example spotless, JaCoCo, npm audit) runs at the
   baseline: when it passes there, Check runs it; when it fails there, the summaries of Intent and Plan say so,
@@ -109,7 +112,7 @@ change. A hook denies each other write. This approval "lifts the hold".
   verify, each repair, each answer of yours, the commits, the times, and the loops: each start of an agent again after a failed check, each
   repair and each move back to an earlier stage. Finish makes no commit: the documents of the run stay in `.temper/`, which git
   ignores. Each commit of the run has the trailers `Made-with` and `Temper-Run`, and `merge-request.md` ends with
-  "Made with Temper" and the facts of the run in an HTML comment: counts, times, the loops of each agent (`loops=plan:1,build:2`), how often you chose each option, the tasks, `first-pass`, the runs of each agent with its model (`agents=build-sonnet:3,review-opus:1`), the results of verify (`verify=proven:1,confirmed:0,not:0`), the accepted findings that verify did not confirm (`accepted-not-confirmed`), the count of review guidelines (`guidelines`), the new findings after a repair by rule (`repair-new=low:1`) and, for a bug run, `fixes-temper`; no name, no path and no text of yours.
+  "Made with Temper" and the facts of the run in an HTML comment: counts, times, the loops of each agent (`loops=plan:1,build:2`), how often you chose each option, the tasks, `first-pass`, the runs of each agent with its model (`agents=build-sonnet:3,review-opus:1`), the results of verify (`verify=proven:1,confirmed:0,not:0`), the accepted findings that verify did not confirm (`accepted-not-confirmed`), the count of review guidelines (`guidelines`), the new findings after a repair by rule (`repair-new=low:1`), the push (`push=none`, `one` or `stack`), the count of changed files of `autonomy.park-on-touch` (`parks`) and, for a bug run, `fixes-temper`; no name, no path and no text of yours.
   The section Risk of `report.md` and `merge-request.md` comes from the state, git and the config, with no
   model: the changed files of `autonomy.park-on-touch`, the count of changed files that are not a test that the
   run knows, the open and accepted findings by level, the checks that were not measured, and the acceptance tests
@@ -133,7 +136,7 @@ no path of `autonomy.park-on-touch`. Above a limit, the question `lite-limit` of
 ## The bug run
 
 `/temper:fix "<bug>"`: Baseline, **Root cause** (agent rca: `rca.md`, the cause with its evidence and the
-proposed fix), approval 1 with the branch (it lifts the hold), **Fix** (agent fix: one test that fails because
+proposed fix), approval 1 with the branch (from here, Temper may change your files), **Fix** (agent fix: one test that fails because
 of the bug, then the fix), Review, Check, Finish. A red baseline is recorded and not asked: a failing test can
 be the bug.
 
@@ -156,7 +159,7 @@ counts as "Change", and text that starts with "Share it" shares the document.
 | `file-other-group` | A task needs a file of a different group | Allow / Change the plan / Stop |
 | `file-no-group` | A task changed a file that is in no group | Allow / Remove the change and go on / Change the plan / Stop |
 | `build-failed` | A step failed after its one repair | Repair again / Change the plan / Stop (and Accept the task as done, when its red run passed) |
-| `findings` | Review or Check found a fault | Repair these findings / Accept a finding / Stop (and Write the test again, or Go on) |
+| `findings` | Review or Check found a fault | Repair these findings / Accept a finding / Stop (and Write the test again, Go on, or Change the plan after a repair by rule left a finding open) |
 | `lite-limit` | Lite went above a limit | Make a plan / Stop |
 | `approval-3` | Check is done | Finish / Finish and push / Change / More: Teach me, Stop |
 | `agent-failed` | An agent left work of the wrong form two times | Try again / Stop; for the review of the plan also Go on with no review |
@@ -174,7 +177,9 @@ counts as "Change", and text that starts with "Share it" shares the document.
   `autonomy.park-on-touch`, the first repair starts with no question, also for a `medium` or `low` finding:
   a finding repaired now is not a comment on the merge request later. Else, and for each finding that stays
   open after a repair, Review asks `findings`. A finding that stays open after a repair by rule gets a line:
-  the fault can be in the approach of its task, not only in its code. A repair is one start of the build agent, then one commit `fix(<slug>): <the first finding>`. Then the checks of Build, Review and Check
+  the fault can be in the approach of its task, not only in its code. In a full run, with a blocking finding of
+  Review open, `findings` then offers Change the plan: each open finding closes, the plan agent changes the plan for them, and after your approval
+  of the plan, Build, Review and Check run again with no old finding. A repair is one start of the build agent, then one commit `fix(<slug>): <the first finding>`. Then the checks of Build, Review and Check
   run again. When a repair puts a file back as it was before an earlier repair, the repairs go back and forth:
   Temper stops the repairs of that finding and asks you.
 - **Stop** saves the run. `/temper:temper` with no text continues at the same question.

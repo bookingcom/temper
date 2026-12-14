@@ -10,9 +10,9 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from clihelp import Project  # noqa: E402
 from temper_lib import check, gates  # noqa: E402
 
-PASSED = {"status": "passed", "command": "make test", "failing_lines": [], "coverage": 70.0}
-RED = {"status": "failed", "command": "make test", "failing_lines": ["FAIL: test_old (12 s)"], "coverage": None}
-NONE = {"status": "none", "command": None, "failing_lines": [], "coverage": None}
+PASSED = {"status": "passed", "command": "make test", "failed_tests": [], "coverage": 70.0}
+RED = {"status": "failed", "command": "make test", "reports": True, "failed_tests": ["t.old"], "coverage": None}
+NONE = {"status": "none", "command": None, "failed_tests": [], "coverage": None}
 
 
 class Check(unittest.TestCase):
@@ -47,11 +47,14 @@ class Check(unittest.TestCase):
         self.assertEqual(detail, "the command security failed (bandit -r ., exit 1)")
 
     def test_red_baseline_compare(self):
-        same = check.judge("test", "make test", 1, "ok\nFAIL: test_old (3 s)\n", RED)
-        self.assertEqual(same, ("pass", "each failing line was a failing line of the baseline"))
-        new = check.judge("test", "make test", 1, "FAIL: test_old (3 s)\nFAIL: test_new\n", RED)
-        self.assertEqual(new, ("fail", "the command test failed (make test, exit 1), with a failing line that was "
-                                       "not red in the baseline: FAIL: test_new"))
+        """The failed tests of the reports decide, never the console text."""
+        same = check.judge("test", "make test", 1, "FAIL: test_new\n", RED, run={"tests": 3, "failed": [["t.old", "x"]]})
+        self.assertEqual(same, ("pass", "each failed test failed in the baseline"))
+        new = check.judge("test", "make test", 1, "", RED, run={"tests": 3, "failed": [["t.old", "x"], ["t.new", "y"]]})
+        self.assertEqual(new, ("fail", "the command test failed (make test, exit 1), with a failed test that did not "
+                                       "fail in the baseline: t.new"))
+        for record, run in ((dict(RED, reports=False), {"tests": 0}), (RED, {"tests": 3})):  # no name: no guess
+            self.assertEqual(check.judge("test", "make test", 1, "FAIL: x\n", record, run=run)[0], "not measured")
         self.assertEqual(check.judge("test", "make test", 1, "FAIL: test_old\n", PASSED)[0], "fail")
 
     def test_coverage(self):

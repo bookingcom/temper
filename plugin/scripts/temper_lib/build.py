@@ -611,7 +611,7 @@ def cmd_task(root, state, phase, ident):
     record, _ = ledger.run(root, "task-" + phase, ident, t["test"], judge=judge)
     code = record["exit"]
     kind = ledger.not_red(record) if phase == "red" else None
-    if kind in ("no-test", "same", "no-report"):
+    if kind in ("no-test", "same", "no-report", "no-failed-test"):
         good, text = False, "It is not a red: %s. Repair the cause, then run task red again." % ledger.WHY_NOT_RED[kind]
     elif phase == "red" and code == 0 and state.get("lite_paths"):
         good, text = True, ("The test passes: the code of the lite route was there before the plan, so the task is "

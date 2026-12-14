@@ -62,8 +62,8 @@ def init_text(root, state):
     if os.path.exists(path):
         lines.append("The config %s is there. Temper did not change it." % config.REL)
     elif state is not None and state.get("hold"):
-        lines.append("The config template is not written: the run %s holds the project files until your "
-                     "approval." % state["slug"])
+        lines.append("The config template is not written: the run %s changes no project file until you approve "
+                     "its plan." % state["slug"])
     else:
         store.write_file(path, install.template(root))
         lines.append("Temper wrote the config template %s, with the check commands that it found in your "

@@ -178,6 +178,33 @@ class ReviewChecks(unittest.TestCase):
         self.assertEqual(review.rule_lines(state), ["#1 is still open after repair 1 by rule: the fault can be in the "
                                                     "approach of its task, not only in its code."])
 
+    def test_change_the_plan_after_a_repair_by_rule_closes_the_findings_and_starts_the_plan_agent(self):
+        """A finding still open after a repair by rule: the person can go back to the plan. Each open finding closes
+        as replanned, so that the next Review starts clean; the plan agent gets the findings."""
+        import shutil
+        import tempfile
+        root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, root)
+        repair = {"n": 1, "for": [1], "rule": True, "commit": "abc", "files": 1, "stage": "review"}
+        state = {"slug": "run", "route": "full", "stage": "review", "step": "findings", "acceptance": [],
+                 "findings": [finding(1), finding(2, "low")], "review_repairs": [dict(repair)],
+                 "groups": [{"id": "G1", "commit": "c1"}], "last_fix": "repair"}
+        labels = [o["label"] for o in review._findings_ask(root, state)["options"]]
+        self.assertIn(review.REPLAN, labels)
+        self.assertNotIn(review.REPLAN, [o["label"] for o in review._findings_ask(root, dict(
+            state, route="lite"))["options"]])  # lite and the bug run have no plan
+        check = dict(state, findings=[finding(1, source="check"), finding(2, "low")])
+        self.assertNotIn(review.REPLAN, [o["label"] for o in review._findings_ask(root, check)["options"]])
+        self.assertEqual(review.rule_lines(check), [])  # a failed command of Check has no approach of a task
+        review.choose(root, state, review.REPLAN)
+        self.assertEqual([f["status"] for f in state["findings"]], ["replanned", "replanned"])
+        self.assertEqual((state["stage"], state["step"], state["replans"]), ("plan", "plan-agent", 1))
+        self.assertIn("claim 1", state["agent_note"])
+        self.assertIn("a new id", state["agent_note"])
+        self.assertEqual(state["replanned_repairs"], [repair])
+        self.assertEqual(review._status(state["findings"][0], ["critical", "high"]),
+                         "closed: you chose Change the plan")
+
     def test_blocking_and_build_findings(self):
         state = {"findings": [finding(1, "high"), finding(2, "low"), finding(3, "low", source="build"),
                               finding(4, "critical", status="repaired")]}

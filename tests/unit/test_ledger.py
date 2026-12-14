@@ -186,6 +186,15 @@ class NotRed(unittest.TestCase):
         record, _ = ledger.run(self.p.path, "task-red", "T1", "exit 1", judge=self.baseline(reports=False))
         self.assertIsNone(ledger.not_red(record))  # the tools of the project write no report: the exit code decides
 
+    def test_a_failed_run_whose_reports_show_no_failed_test_is_not_a_red(self):
+        """The exit code comes from another step (for example a lint goal after the tests): no test failed."""
+        xml = '<testsuite><testcase classname="a" name="b"/></testsuite>'
+        record, _ = ledger.run(self.p.path, "task-red", "T1", "echo '%s' > r.xml; exit 1 # --outputFile=r.xml" % xml,
+                               judge=self.baseline(reports=True))
+        self.assertEqual(ledger.not_red(record), "no-failed-test")
+        self.assertIn("no test failed", ledger.WHY_NOT_RED["no-failed-test"])
+        self.assertIsNone(ledger.not_red(record, compile_error_is_red=True))  # an acceptance test keeps its rule
+
     def test_no_report_is_a_red_for_an_acceptance_test(self):
         self.assertIsNone(ledger.not_red({"exit": 1, "no_report": True}, compile_error_is_red=True))
         self.assertEqual(ledger.not_red({"exit": 1, "no_report": True, "same_as_baseline": True},
