@@ -213,6 +213,11 @@ class Agents(unittest.TestCase):
         self.assertIn("An assertion on each item of a list first checks its size, or that it is not empty",
                       " ".join(read("plugin/packs/tdd.md").split()))
 
+    def test_a_new_method_of_a_port_puts_each_implementation_in_the_task(self):
+        """A real run (2026-12-15): the plan missed a test double of a changed port, so the task asked question B."""
+        self.assertIn("A task that adds a method to an interface, a port or an abstract class has each class that "
+                      "implements it, the test doubles too", " ".join(read("plugin/agents/plan.md").split()))
+
     def test_the_entry_points_join_the_plan_and_the_acceptance_tests(self):
         self.assertIn("- **Entry points:** each function, class, command or endpoint that a caller uses for this "
                       "change, new or existing, with its file: `- <name> in <file> (new | existing)`.",

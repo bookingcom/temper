@@ -74,6 +74,9 @@ Rules for the files:
   it. The summary of Plan marks a task with more than 12 files as large.
 - A task that removes or renames a name (a function, a field, a constant, a type, a value of an enum) has each
   file that uses it. Search the code for each use, the tests too.
+- A task that adds a method to an interface, a port or an abstract class has each class that implements it, the
+  test doubles too (fakes, stubs, in-memory versions in the test folders). Search the code for each
+  implementation.
 - A file that a new file must be registered in (an index, a list of tests, a list of modules, a route table)
   is a file of the group that needs it first. Find such files in the project instructions.
 - Each existing test that the change breaks (a caller of a changed method, a test of a changed behavior) is a
