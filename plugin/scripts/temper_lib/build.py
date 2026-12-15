@@ -7,7 +7,6 @@ after each group, and the summary of Build after the last one.
 """
 import os
 import shutil
-import textwrap
 
 from temper_lib import acceptance, baseline, failure, filerule, gates, intent, ledger, plan, repo, store, terminal
 
@@ -704,7 +703,7 @@ def cmd_need(root, state, unit, path, why):
     other, none = filerule.sort(found, state["group"], state.get("allowed", []), [rel])
     if not none and not other:
         raise store.Stop("%s is a file of your group %s. You can change it." % (rel, state["group"]), 2)
-    why = " ".join((why or "").split())[:400]
+    why = store.reason_text(root, " ".join((why or "").split()), "need-" + unit)
     if not why:
         raise store.Stop("Give the reason on standard input: %s." % (
             "why your work needs a change to this file" if none else "what in the file stops you"), 2)
@@ -725,10 +724,10 @@ def cmd_stop(root, state, unit, why):
     """`temper task stop <unit>`: the reason of an agent that stops. The question build-failed shows it."""
     if not _unit_now(state, unit):
         raise store.Stop("No task or repair %s runs now." % unit, 2)
-    lines = [line.strip() for line in (why or "").splitlines() if line.strip()][:6]
+    lines = [line.strip() for line in (why or "").splitlines() if line.strip()]
     if not lines:
         raise store.Stop("Give the reason on standard input.", 2)
-    state["stopped"] = "\n".join(part for line in lines for part in textwrap.wrap(line, 300)[:3])  # whole words
+    state["stopped"] = store.reason_text(root, "\n".join(lines), "stop-" + unit)  # whole words, or "…" and a file
     store.save_state(root, state)
     return "Temper: your reason is recorded. Stop now."
 

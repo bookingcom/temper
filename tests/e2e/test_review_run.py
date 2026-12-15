@@ -496,6 +496,28 @@ class Review(object):
         self.assertIn("Repair 1 changed no file: the build agent could not repair #1.\n"
                       "The agent: #1 needs a change to an acceptance test.\nThe agent: I changed nothing.", question)
 
+    def test_a_long_reason_ends_with_a_mark_and_a_file(self):
+        """A real run (2026-12-15): the line "The agent:" stopped in the middle of a path, with no mark."""
+        words = ("#1 needs a change to the acceptance test src/test/java/com/example/cart/insurance/"
+                 "CartInsuranceContractIT.java because the class name breaks the rule of the record. ")
+        reason = (words * 4)[:400]
+
+        def build(path, prompt):
+            if "Your repair: repair 1 " not in prompt:
+                return builder()(path, prompt)
+            self.assertEqual(cli(path, "task", "stop", "R1", stdin=reason).returncode, 0)
+        self.play(reviewer([LIMIT]), [("findings", 3)], build=build)
+        question = self.questions()[0]  # the question wraps its lines: compare the words
+        begin = question.index("The agent: ") + len("The agent: ")
+        line = " ".join(question[begin:question.index(")", begin) + 1].split())
+        shown, mark, rest = line.partition("… (the full text: ")
+        self.assertTrue(mark, question)
+        self.assertTrue(reason.startswith(shown) and reason[len(shown)] == " ", line)
+        rel = rest.rstrip(")")
+        self.assertEqual(rel, ".temper/reasons/stop-R1-1.txt")
+        with open(os.path.join(self.path, rel), encoding="utf-8") as f:
+            self.assertEqual(f.read(), reason.strip() + "\n")
+
     def test_a_repair_that_changes_no_file(self):
         review = reviewer([LIMIT])
         t = self.play(review, [("findings", 1), ("findings", "it is not a fault")])

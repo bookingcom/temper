@@ -171,7 +171,8 @@ def begin_run(root, request, slug, facts, route="full"):
     return state
 
 
-LAST_RUN_FILES = ("gates.json", "acceptance")  # a finished run keeps them for its report; a new run starts clean
+# A finished run keeps them for its report; a new run starts clean.
+LAST_RUN_FILES = ("gates.json", "acceptance", "reasons")
 
 
 def _clear_last_run(root):
@@ -274,6 +275,23 @@ def keep_show(root, action, where=None):
     where (where the run is) come under it, on the screen only."""
     if action.get("show"):
         write_file(os.path.join(temper_dir(root), "show.txt"), "\n".join([action["show"]] + list(where or [])))
+
+
+REASON_LIMIT = 300  # the characters of the reason of an agent that a question shows
+
+
+def reason_text(root, text, name):
+    """The reason of an agent for a question: the whole text when it is short. Else the text up to the last space
+    before REASON_LIMIT, then "…" and the path of a file under .temper/reasons/ that holds the whole text."""
+    if len(text) <= REASON_LIMIT:
+        return text
+    folder = os.path.join(temper_dir(root), "reasons")
+    n = len(os.listdir(folder)) + 1 if os.path.isdir(folder) else 1
+    rel = os.path.join(".temper", "reasons", "%s-%d.txt" % (re.sub(r"[^\w.-]", "_", name), n))
+    write_file(os.path.join(root, rel), text + "\n")
+    cut = text[:REASON_LIMIT + 1]
+    space = max(cut.rfind(" "), cut.rfind("\n"))
+    return (cut[:space] if space > 0 else text[:REASON_LIMIT]).rstrip() + "… (the full text: %s)" % rel
 
 
 def end_run(root):

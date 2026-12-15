@@ -74,6 +74,32 @@ class State(unittest.TestCase):
         self.assertEqual(os.listdir(os.path.dirname(path)), ["y.txt"])
 
 
+class ReasonText(unittest.TestCase):
+    """A real run (2026-12-15): the reason of an agent stopped in the middle of a path, with no mark."""
+
+    def setUp(self):
+        self.p = Project()
+
+    def tearDown(self):
+        self.p.remove()
+
+    def test_a_short_reason_is_whole(self):
+        self.assertEqual(store.reason_text(self.p.path, "a b c", "stop-T1"), "a b c")
+        self.assertFalse(os.path.exists(os.path.join(self.p.path, ".temper", "reasons")))
+
+    def test_a_reason_of_400_characters_ends_at_a_word_with_a_mark_and_a_file(self):
+        text = ("word src/main/java/com/example/insurance/Claim.java " * 10)[:400]
+        out = store.reason_text(self.p.path, text, "stop-R1")
+        shown, mark, rest = out.partition("… (the full text: ")
+        self.assertTrue(mark)
+        self.assertLessEqual(len(shown), store.REASON_LIMIT)
+        self.assertEqual(text[len(shown)], " ")
+        self.assertTrue(text.startswith(shown))
+        self.assertEqual(rest, ".temper/reasons/stop-R1-1.txt)")
+        with open(os.path.join(self.p.path, ".temper", "reasons", "stop-R1-1.txt"), encoding="utf-8") as f:
+            self.assertEqual(f.read(), text + "\n")
+
+
 class NewRun(unittest.TestCase):
     """A new run starts with no check and no acceptance test of the last run."""
 
