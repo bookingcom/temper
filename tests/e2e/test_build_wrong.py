@@ -450,7 +450,8 @@ class BuildWrong(object):
         def plan(path, prompt):
             prompts.append(prompt)
             plan_fixture(path, prompt, plans[min(len(prompts), 2) - 1])
-        kinds = dict(fixtures(builder(work=work)), plan=plan, acceptance=acceptance_fixture(tests=(wrong, AC02)))
+        build = builder(work=work)
+        kinds = dict(fixtures(build), plan=plan, acceptance=acceptance_fixture(tests=(wrong, AC02)))
         with self.assertRaises(Unexpected):
             play(self.path, kinds, TO_BUILD, request=REQUEST)
         with open(os.path.join(self.path, ".temper", "ask.json"), encoding="utf-8") as f:
@@ -470,6 +471,12 @@ class BuildWrong(object):
         with open(os.path.join(self.path, ".temper", "state.json"), encoding="utf-8") as f:
             changes = json.load(f)["acceptance_changes"]
         self.assertEqual([(c["group"], c["path"]) for c in changes], [("G1", AC01[0])])
+        # A real run (2026-12-15): the prompt of the task still said "do not change" for the approved test.
+        task = [p for _, p in build.starts if "Your task: T4 " in p][-1]
+        self.assertIn("Change these acceptance tests as the plan says: the person approved the change with the plan, "
+                      "and they are files of your task: %s." % AC01[0], task)
+        keep = [line for line in task.splitlines() if line.startswith("Do not change these files:")]
+        self.assertNotIn(AC01[0], " ".join(keep))
 
 
 for _kind in SAMPLES:

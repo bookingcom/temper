@@ -152,7 +152,8 @@ def task_prompt(root, state, head, tail):
     g = _group_of(found, state["group"])
     t = [x for x in g["tasks"] if x["id"] == state["task"]][0]
     others = [f for f in plan.files(found) if f not in g["files"]]
-    tests = [e["path"] for e in state["acceptance"]]
+    mine = [e["path"] for e in state["acceptance"] if e["path"] in t["files"]]  # approved with the plan
+    tests = [e["path"] for e in state["acceptance"] if e["path"] not in mine]
     due = ["%s (%s)" % (e["path"], terminal.id_list(e["criteria"])) for e in state["acceptance"]
            if acceptance.due_group(e, found) == g["id"]]
     keep = ([", ".join(others) + " (files of other groups)"] if others else []) + \
@@ -168,6 +169,10 @@ def task_prompt(root, state, head, tail):
         % (g["id"], ", ".join(g["files"]), _command("task", "need", t["id"], "<path>"))]
     if keep:
         lines.append("Do not change these files: %s." % "; ".join(keep))
+    if mine:  # a real run (2026-12-15): the prompt said "do not change" for a test that the approved plan named
+        lines.append("Change these acceptance tests as the plan says: the person approved the change with the plan, "
+                     "and they are files of your task: %s. Keep each assertion; change only what the plan names (a "
+                     "value, a name)." % ", ".join(mine))
     lines.append("The test command of your task: %s" % t["test"])
     if t.get("removes"):
         lines.append("Your task removes these files: %s. Delete each one: task green fails while one is still there."
@@ -194,7 +199,9 @@ def group_repair_prompt(root, state, head, tail):
     g = _group_of(found, state["group"])
     mine = set(g["files"]) | set(a["path"] for a in state.get("allowed", []) if a["group"] == g["id"])
     others = [f for f in plan.files(found) if f not in mine]
-    tests = [e["path"] for e in state["acceptance"]]
+    named = set(f for x in g["tasks"] for f in x["files"])  # a test that a task names: approved with the plan
+    approved = [e["path"] for e in state["acceptance"] if e["path"] in named]
+    tests = [e["path"] for e in state["acceptance"] if e["path"] not in named]
     keep = ([", ".join(others) + " (files of other groups)"] if others else []) + \
            ([", ".join(tests) + " (acceptance tests)"] if tests else [])
     lines = head + [
@@ -207,6 +214,9 @@ def group_repair_prompt(root, state, head, tail):
         % (g["id"], ", ".join(sorted(mine)), _command("task", "need", g["id"], "<path>"))]
     if keep:
         lines.append("Do not change these files: %s." % "; ".join(keep))
+    if approved:
+        lines.append("Change these acceptance tests as the plan says: the person approved the change with the plan: "
+                     "%s. Keep each assertion; change only what the plan names (a value, a name)." % ", ".join(approved))
     lines += ["The check command of the group: %s" % g["check"],
               "Do not run task red or task green. When you are done, the CLI runs the end of the group again."]
     return "\n".join(lines + _tell(g["id"]) + tail)

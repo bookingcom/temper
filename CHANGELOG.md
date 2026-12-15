@@ -63,7 +63,9 @@ Lessons of a second real run, a passive measure of use, and a review of the plan
   approval 1, not from the words of the request. The branch keeps the ticket key: `feature/ABC-1-<slug of the
   title>`.
 - When the end of a group fails on an acceptance test, `build-failed` offers Correct the acceptance test in place
-  of Change the plan. The typed text goes to the plan agent with a note that names the test; you approve the
+  of Change the plan. The prompt of the task (and of the repair of its group) then allows the change of that test, and
+  takes it out of the list "Do not change these files" (a real run, 2026-12-15: the prompt still forbade it, and the
+  edit was denied). The typed text goes to the plan agent with a note that names the test; you approve the
   change of the test with the changed plan.
 - A test run reads only the report files that it wrote or changed (a stamp before and after the command, no time
   window), so a record no longer takes the report of the run before it; coverage reads its report files the same
