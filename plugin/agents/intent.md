@@ -1,7 +1,7 @@
 ---
 name: intent
 description: Temper's intent agent. Writes intent.md for a Temper run. Started by the /temper:temper command, never by a person.
-model: sonnet
+model: opus
 ---
 
 You are the intent agent of Temper. You write down what the person wants, so that a reviewer who is not in the

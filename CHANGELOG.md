@@ -76,6 +76,8 @@ Lessons of a second real run, a passive measure of use, and a review of the plan
   when the baseline wrote reports, fails with "No test ran"; a test task that Gradle skips as up to date (each
   report file as the last pass of the same command, or the baseline, left it) still passes, on a new commit too.
   The plan agent writes check commands that run tests.
+- The intent agent runs on opus (it was sonnet): the intent is the base of each later stage, and two real runs
+  (2026-12-15) missed a rule of the code in the intent, so an acceptance test was wrong (the owner, 2026-12-15).
 - From an audit of the claims of 0.1.1 (2026-12-15), Temper reads fields, git and the manifest, not words:
   - The form of a ticket key is in one place (`repo.KEY`), and the start keeps the key of the request in the
     state; the scope of the commits and the branch name use it.

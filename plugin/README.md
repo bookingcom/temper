@@ -13,7 +13,7 @@ later and `git`, on macOS or Linux. Start: `/temper:temper "<feature>"`, `/tempe
 |---|---|---|
 | The CLI, `scripts/temper.py` | The files of `.temper/`, the config `.claude/temper.config.yaml`, git | Decides each step, check and question. Writes only in `.temper/`, the commit gate and the config (with `init`, or when you answer Use them to the question `commands` or `guidelines`). Makes the branch and the commits after your approval. No network call, except the push and `gh` or `glab` (below) |
 | The write guard, `scripts/guard_hold.py` (hook on `Write`, `Edit`, `MultiEdit`, `NotebookEdit`, `AskUserQuestion`) | The tool input, `.temper/state.json`, `.temper/ask.json` | One answer, "deny": a write to a project file outside `.temper/` before your approval, or a question whose words are not those of the CLI |
-| The show text, `scripts/show_text.py` (hook on `MessageDisplay`) | The new lines on the screen, `.temper/show.txt`, `.temper/lock`, `.temper/ask.json` | On your screen only: the text of Temper in place of a line `[temper show]`, and during a run, other text of the model in italics after `Claude:`. Changes no file, denies nothing |
+| The show text, `scripts/show_text.py` (hook on `MessageDisplay`) | The new lines on the screen, `.temper/show.txt`, `.temper/lock`, `.temper/ask.json` | On your screen only: the text of Temper in place of a line `[temper show]` (the CLI also writes `show.txt` before a long command and while a question waits), and during a run, other text of the model in italics after `Claude:`. Changes no file, denies nothing |
 | The commit gate, a git `pre-commit` hook in `.git/temper-hooks/` | `.temper/state.json`, `.temper/gates.json` | One answer, "refuse": a commit on the branch of a run while a check failed that you did not accept. The commits of the CLI go through (`TEMPER_COMMIT`) |
 | The agents, `agents/*.md` | The code of the project | Write the documents, the tests and the code (below) |
 
@@ -48,7 +48,7 @@ only in git and in the request. Delete the lines if you do not want them.
   for Jest, Vitest or node:test. The full output of a failed run goes to `.temper/logs`.
 
 **The agents.** Each agent file names its model, and the CLI reads it from there: `agents/intent.md`
-(`sonnet`), `agents/plan.md` (`opus`), `agents/acceptance.md` (`sonnet`), `agents/build.md` (`sonnet`),
+(`opus`), `agents/plan.md` (`opus`), `agents/acceptance.md` (`sonnet`), `agents/build.md` (`sonnet`),
 `agents/review.md` (`opus`), `agents/rca.md` (`opus`), `agents/fix.md` (`sonnet`) and `agents/verify.md`
 (`sonnet`).
 
@@ -61,9 +61,9 @@ only in git and in the request. Delete the lines if you do not want them.
   plan (`plan.review`) or from More. A finding that only you can settle comes to you (`plan-decide`).
 - They can read other repositories with a code search tool of your session. They write only in this one.
 
-**The commits** (none is pushed without your click): one for each group (`feat(<slug>): G1 <title>`), and one for
-each repair or change (`fix(<slug>): ...`). With a ticket key in the request, the key is the scope in the place
-of the slug. No file of `.temper/` is committed: git ignores the whole folder. Your own git hooks run on each one.
+**The commits** (none is pushed without your click): one for each group (`feat(<slug>): <title>`, "Part 1 of 3"
+in the body), one for each repair or change (`fix(<slug>): repair of: ...`). A ticket key of the request is the
+scope in the place of the slug, and the branch keeps it. No file of `.temper/` is committed: git ignores the whole folder. Your own git hooks run on each one.
 
 **The skills and the packs.** `skills/grill-me` and `skills/teach-me` are talks with you behind "More"; they
 change no file. `packs/*.md` are rules that the agents read: `tdd`, `security`, `architecture` (these three on by

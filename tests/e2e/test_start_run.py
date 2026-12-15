@@ -12,7 +12,7 @@ from conversation import SAMPLES, changed_paths, cli, file_in_prompt, git_log, m
 REQUEST = ("Limit the quantity of one item in a cart to 10. To add more than 10 of one item must fail "
            "with a clear error, and the cart must stay as it was.")
 SLUG = "limit-the-quantity-of-one"
-START_LINE = "Temper · Intent · agent: intent (sonnet) · started"
+START_LINE = "Temper · Intent · agent: intent (opus) · started"
 APPROVAL_1 = ["Approve the intent", "Share it", "More"]
 LEARN = "Grill me, Teach me or Stop"
 MORE_1 = ["Change", LEARN, "Back to the approval"]
@@ -130,7 +130,7 @@ class StartRun(object):
         self.assertEqual(t[4], ("ask", "approval-1", APPROVAL_1))
         self.assertEqual(t[-1], ("agent", "acceptance"))
         summary = self.summary_of(t)
-        for part in ("━━ Temper · Intent · done ", " Stage 1 of 6 ", "agent: intent (sonnet)",
+        for part in ("━━ Temper · Intent · done ", " Stage 1 of 6 ", "agent: intent (opus)",
                      " Made      .temper/specs/%s/intent.md" % SLUG, " Checks    [pass] each section exists",
                      " Baseline  "):
             self.assertIn(part, summary)

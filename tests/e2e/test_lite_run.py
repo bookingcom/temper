@@ -9,7 +9,7 @@ from conversation import (SAMPLES, acceptance_fixture, changed_paths, cli, file_
                           play, remove, reported, reported_body, write)
 from test_start_run import INTENT, REQUEST, SLUG, STOP_1
 
-INTENT_LINE = "Temper · Intent · agent: intent (sonnet) · started"
+INTENT_LINE = "Temper · Intent · agent: intent (opus) · started"
 BUILD_LINE = "Temper · Build · T1 · agent: build (sonnet) · started"
 NEW, CURRENT = "Approve: new branch", "Approve: current branch"
 LITE_APPROVAL_1 = [NEW, CURRENT, "Share it", "More"]
@@ -173,7 +173,7 @@ class Lite(object):
             "branch. Nothing is pushed." % SLUG), self.questions[0])
         self.assertNotIn(("agent", "plan"), t)
         intent = self.box(t, "Intent")
-        self.assertIn(" Stage 1 of 5      agent: intent (sonnet)", intent)
+        self.assertIn(" Stage 1 of 5      agent: intent (opus)", intent)
         self.assertIn(" Next      Your approval of the intent and the branch", intent)
         self.assertIn(BUILD_LINE, "\n".join(self.shows(t)))
         build = self.box(t, "Build")

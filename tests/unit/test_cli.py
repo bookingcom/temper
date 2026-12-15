@@ -57,7 +57,7 @@ not simple
 Why: one file and two criteria.
 """
 TRICKY = 'it\'s "quoted" $(touch /tmp/temper-pwned) `id` and \'single\'\nsecond line'
-START_LINE = "Temper · Intent · agent: intent (sonnet) · started"
+START_LINE = "Temper · Intent · agent: intent (opus) · started"
 APPROVAL_1 = ["Approve the intent", "Share it", "More"]
 MORE_1 = ["Change", "Grill me, Teach me or Stop", "Back to the approval"]
 LEARN_1 = ["Grill me", "Teach me", "Back to the approval", "Stop"]
@@ -137,7 +137,7 @@ class IntentRun(unittest.TestCase):
         """The CLI keeps the last show that is not empty in .temper/show.txt, with the rows of where under the
         start line of an agent: on the screen only, the JSON of the model has the start line alone."""
         with open(self.p.file(".temper/show.txt"), encoding="utf-8") as f:
-            self.assertEqual(f.read(), "\n".join(["Temper · Intent · agent: intent (sonnet) · started",
+            self.assertEqual(f.read(), "\n".join(["Temper · Intent · agent: intent (opus) · started",
                                                   " Path      Intent \u25b6 \u203a Plan \u203a Build \u203a Review "
                                                   "\u203a Check \u203a Finish",
                                                   " Intent    write \u25b6 \u203a checks \u203a your approval"]))
@@ -265,7 +265,7 @@ class IntentRun(unittest.TestCase):
         self.assertTrue(summary.endswith("\n━━━━━━"))
         self.assertIn(" Next      Your approval of the intent", summary)
         self.assertEqual(self.p.next(raw=True), out)  # the same question again, with no summary
-        for part in (" Stage 1 of 6 ", "agent: intent (sonnet)", " Made ", " Checks    [pass]",
+        for part in (" Stage 1 of 6 ", "agent: intent (opus)", " Made ", " Checks    [pass]",
                      "intent.md: 1 criterion\n", " Criteria  AC-01 it says hello (proved by a unit test)\n",
                      " Baseline  no test command was found in your project\n"):
             self.assertIn(part, summary)
@@ -293,7 +293,7 @@ class IntentRun(unittest.TestCase):
         self.assertTrue(all(len(l) <= terminal.WIDTH for l in lines))
 
     def test_a_short_agent_time_is_in_seconds(self):
-        self.assertRegex(self.to_approval()["show"].splitlines()[1], r"agent: intent \(sonnet\)      \d+ s$")
+        self.assertRegex(self.to_approval()["show"].splitlines()[1], r"agent: intent \(opus\)      \d+ s$")
 
     def test_no_lite_option_when_not_simple(self):
         labels = [o["label"] for o in self.to_approval()["ask"]["options"]]
@@ -495,7 +495,7 @@ class IntentRun(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         out = self.p.next()
         self.assertEqual(out["action"], "agent")
-        self.assertEqual(out["show"], "Temper · Intent · change for your text · agent: intent (sonnet) · started")
+        self.assertEqual(out["show"], "Temper · Intent · change for your text · agent: intent (opus) · started")
         self.assertIn("<<<\n%s\n>>>" % TRICKY, out["agent"]["prompt"])
         self.assertFalse(os.path.exists("/tmp/temper-pwned"))
         self.assertEqual(self.p.run("agent-done", "intent").returncode, 0)
