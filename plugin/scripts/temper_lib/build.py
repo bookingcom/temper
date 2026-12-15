@@ -284,7 +284,8 @@ def task_start(root, state):
         store.stamp(state, "%s-start" % t["id"])
     state["start_kind"] = "first"
     if _valid_red(ledger.records(root)[t["mark"]:], t["id"]):
-        record, _ = ledger.run(root, "task-green", t["id"], t["test"])
+        record, _ = ledger.run(root, "task-green", t["id"], t["test"],
+                               show="Build · %s · %s · task green" % (state["group"], t["id"]))
         planned = [x for x in plan.tasks(_plan(root, state)[1]) if x["id"] == t["id"]]
         if record["exit"] == 0 and not (planned and _left(root, planned[0])):
             _task_done(state, t, "earlier")
@@ -337,7 +338,8 @@ def unit_after(root, state):
     planned = [x for x in plan.tasks(found) if x["id"] == unit]
     guard = bool(planned and planned[0].get("guard"))
     if state.pop("run_green", False) or state.get("start_kind") == "later":
-        ledger.run(root, "task-guard" if guard else "task-green", unit, t["test"])
+        ledger.run(root, "task-guard" if guard else "task-green", unit, t["test"],
+                   show="Build · %s · %s · %s" % (gid, unit, "guard run" if guard else "task green"))
     records = ledger.records(root)[t["mark"]:]
     reason, kind = task_evidence(records, unit, guard), evidence_kind(records, unit, guard)
     if reason and state.get("lite_paths") and kind == "red-passed":
@@ -834,7 +836,8 @@ def still_build(root, state, found, g):
             continue
         acceptance.bring_back(root, entry)
         try:
-            run, _ = ledger.run(root, "acceptance-builds", entry["path"], entry["command"])
+            run, _ = ledger.run(root, "acceptance-builds", entry["path"], entry["command"],
+                                show="Build · %s · acceptance test builds" % g["id"])
         finally:
             acceptance.hide(root, entry, keep)
         if run["exit"] not in (0, None) and not run["tests"]:
@@ -850,7 +853,7 @@ def group_end(root, state):
     _, found = _plan(root, state)
     g = _group_of(found, state["group"])
     state["unit"], problems = g["id"], []
-    check, _ = ledger.run(root, "group-check", g["id"], g["check"])
+    check, _ = ledger.run(root, "group-check", g["id"], g["check"], show="Build · %s · group check" % g["id"])
     if check["exit"] != 0:
         problems += ["the check command of %s failed (%s, exit %s)" % (g["id"], g["check"], check["exit"])] + \
             ledger.failed_text(check)
@@ -861,7 +864,8 @@ def group_end(root, state):
                         "change: the person approves that change with the plan." % (", ".join(changed), g["id"]))
     due = [e for e in state["acceptance"] if e["where"] == "project" and acceptance.due_group(e, found) == g["id"]]
     for entry in due:
-        run, _ = ledger.run(root, "acceptance", entry["path"], entry["command"])
+        run, _ = ledger.run(root, "acceptance", entry["path"], entry["command"],
+                            show="Build · %s · acceptance test" % g["id"])
         if run["exit"] != 0:
             failed_tests.append(entry["path"])
             problems += ["the acceptance test %s (%s) failed (%s, exit %s)" % (entry["path"], terminal.id_list(

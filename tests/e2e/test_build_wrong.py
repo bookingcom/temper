@@ -350,6 +350,16 @@ class BuildWrong(object):
                       "\n".join(e[1] for e in t if e[0] == "show"))
         self.assertEqual(self.committed("HEAD~1"), ["cart/limit.txt", AC01[0], "tests/limit_test.txt"])
 
+    def test_the_screen_shows_the_group_check_while_it_runs(self):
+        seen = "cp .temper/show.txt .temper/seen.txt && "
+        check = "test -f tests/limit_test.txt && grep -q 10 cart/limit.txt"
+        plan = PLAN.replace("- Check: `%s`" % check, "- Check: `%s%s`" % (seen, check))
+        t = play(self.path, fixtures(builder(), plan), TO_BUILD, request=REQUEST)
+        self.assertEqual(t[-1], ("done",))
+        shown = self.read(".temper/seen.txt")
+        self.assertTrue(shown.startswith("Temper · Build · G1 · group check · %s%s · started " % (seen, check)),
+                        shown)
+
     # Change the plan after Build started
 
     def change_the_plan(self, after):

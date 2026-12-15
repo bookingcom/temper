@@ -147,7 +147,7 @@ def task_step(root, state):
         t["mark"] = len(ledger.records(root))
     state["start_kind"] = "first"
     if build._valid_red(ledger.records(root)[t["mark"]:], "T1"):
-        record, _ = ledger.run(root, "task-green", "T1", t["test"])
+        record, _ = ledger.run(root, "task-green", "T1", t["test"], show="Fix · T1 · task green")
         if record["exit"] == 0:
             _commit(root, state)
             return
@@ -195,7 +195,7 @@ def after_step(root, state):
     """The evidence of T1 (a red run, then a green run), then the one commit."""
     t = state["tasks"][0]
     if state.get("start_kind") == "later":
-        ledger.run(root, "task-green", "T1", t["test"])
+        ledger.run(root, "task-green", "T1", t["test"], show="Fix · T1 · task green")
     reason = build.task_evidence(ledger.records(root)[t["mark"]:], "T1")
     if reason:
         fail(root, state, "\n".join([reason] + build.run_text(root, t["mark"], "T1")))

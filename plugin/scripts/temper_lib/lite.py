@@ -72,7 +72,7 @@ def task_step(root, state):
     """A later start of T1 (a repair) begins with a run of its test: if it passes, T1 is done."""
     t = state["tasks"][0]
     if state.get("failure"):
-        record, _ = ledger.run(root, "task-green", "T1", t["test"])
+        record, _ = ledger.run(root, "task-green", "T1", t["test"], show="Build · T1 · task green")
         if record["exit"] == 0:
             t["how"], state["step"] = "earlier", "lite-end"
             return
@@ -121,7 +121,7 @@ def after_step(root, state):
     """The evidence of T1: a last task green run that passed; each acceptance test unchanged."""
     t = state["tasks"][0]
     if state.pop("run_green", False):  # Check again: the files as the person left them
-        ledger.run(root, "task-green", "T1", t["test"])
+        ledger.run(root, "task-green", "T1", t["test"], show="Build · T1 · task green")
     runs = [r for r in ledger.records(root)[t["mark"]:] if r["id"] == "T1" and r["kind"] == "task-green"]
     changed = build.changed_tests(root, state["acceptance"])
     kind = "changed" if changed else "other"

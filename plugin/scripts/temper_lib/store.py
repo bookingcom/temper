@@ -282,6 +282,13 @@ def end_run(root):
             os.remove(path)
 
 
+def show_running(root, where, command):
+    """Before a long command of the CLI: one line in show.txt, so the screen shows the command that runs now and
+    not the start line of the last agent."""
+    write_file(os.path.join(temper_dir(root), "show.txt"),
+               "Temper · %s · %s · started %s\n" % (where, command, time.strftime("%H:%M")))
+
+
 def digest(path):
     """The sha256 of a file, or None when it is not a file."""
     if not os.path.isfile(path):

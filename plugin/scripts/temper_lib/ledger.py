@@ -17,10 +17,13 @@ def path(root):
     return os.path.join(store.temper_dir(root), "ledger.jsonl")
 
 
-def run(root, kind, ident, command, limit=None, judge=None, cwd=None):
+def run(root, kind, ident, command, limit=None, judge=None, cwd=None, show=None):
     """Run a project command in the root, with the environment of the person and the variables of check.env, and
     record it with the tests of the reports that this run wrote. After limit seconds the command and its children
-    stop, and the exit is None. judge(exit, tests) gives more fields for the record."""
+    stop, and the exit is None. judge(exit, tests) gives more fields for the record. show: where the run is (for
+    example "Build · G3 · group check"); the screen shows it with the command before the command starts."""
+    if show:
+        store.show_running(root, show, command)
     begin, name = time.time(), re.sub(r"[^\w.-]", "_", "%s-%s" % (kind, ident))
     env = dict(os.environ)
     env.update((k, os.path.expandvars(v)) for k, v in config.load(root)["check.env"].items())

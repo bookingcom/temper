@@ -46,6 +46,15 @@ class Ledger(unittest.TestCase):
         _, output = ledger.run(self.p.path, "task-red", "T1", "echo $TEMPER_SAMPLE_VAR")
         self.assertEqual(output.strip(), os.environ["HOME"] + "/jdk")
 
+    def test_the_screen_shows_the_command_before_it_runs(self):
+        """A real run (2026-12-15): for 40 minutes of a guard run and a group check, the screen showed only the
+        start line of the last agent."""
+        command = "cp .temper/show.txt seen.txt"
+        ledger.run(self.p.path, "group-check", "G3", command, show="Build · G3 · group check")
+        with open(os.path.join(self.p.path, "seen.txt"), encoding="utf-8") as f:
+            self.assertRegex(f.read(), r"^Temper · Build · G3 · group check · cp \.temper/show\.txt seen\.txt · "
+                                       r"started [0-2][0-9]:[0-5][0-9]\n$")
+
     def test_judge_adds_fields_to_the_record(self):
         record, _ = ledger.run(self.p.path, "task-red", "T1", "exit 1", judge=lambda code, tests: {"seen": code})
         self.assertEqual(record["seen"], 1)
