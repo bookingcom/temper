@@ -269,10 +269,11 @@ def same_command(record):
     return bool(record.get("coverage_command")) and record.get("coverage_command") == record.get("command")
 
 
-def run_now(root, command, limit=WAIT_LIMIT, output_box=None):
-    """The baseline again, in the foreground, with a command that the person typed."""
+def run_now(root, command, limit=WAIT_LIMIT, output_box=None, show="Baseline · the tests of your project"):
+    """The baseline again, in the foreground, with a command that the person typed. The screen shows it while it
+    runs (a real run, 2026-12-15: 204 s with the line of the last question on the screen)."""
     record = load(root) or _blank(None, None, None, "none")
-    result, output = ledger.run(root, "baseline", "test", command, limit)
+    result, output = ledger.run(root, "baseline", "test", command, limit, show=show)
     if output_box is not None:
         output_box.append(output)
     record.update(_of(result, output), pid=None, command=command,
@@ -284,7 +285,7 @@ def run_now(root, command, limit=WAIT_LIMIT, output_box=None):
 def again(root, command, commit, limit=WAIT_LIMIT):
     """The baseline again, in the foreground, on the commit where the branch starts. It only replaces the record."""
     start_test, box = coverage_before(root), []
-    record = run_now(root, command, limit, box)
+    record = run_now(root, command, limit, box, show="Baseline · runs again on the start of the branch")
     record["commit"] = commit
     if same_command(record) and record["status"] != "died":
         record["coverage"] = coverage_of(root, box[0], start_test)

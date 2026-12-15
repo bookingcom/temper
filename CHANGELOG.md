@@ -87,7 +87,8 @@ Lessons of a second real run, a passive measure of use, and a review of the plan
   - The end of a stage counts one time, and the question of typed text after Change the plan has its own time
     event: the report counts each question once, and the time of Build pairs its starts and ends.
   - `acceptance record` does not run again a test that did not change since its last record.
-  - During a long command of the CLI (a group check, an acceptance test, a task green or guard run), the screen
+  - During a long command of the CLI (a group check, an acceptance test, a task green or guard run, the baseline
+    again at the start of Build), the screen
     shows `Temper · Build · G3 · group check · <command> · started 08:37`.
   - Question B (`file-no-group`) shows the size of each change from git (`+10 -1`, `new file`, `deleted`) and the
     reason that the agent declared with `task need`, or "The agent gave no reason".

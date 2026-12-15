@@ -233,6 +233,21 @@ class Baseline(unittest.TestCase):
             self.assertEqual(json.load(f)["test_command"], "make test")
 
 
+class AgainOnScreen(unittest.TestCase):
+    def test_the_baseline_again_shows_its_line_while_it_runs(self):
+        """A real run (2026-12-15): the baseline ran again for 204 s at the start of Build, and the screen kept the
+        line of the last question."""
+        p = Project()
+        try:
+            os.makedirs(p.file(".temper"), exist_ok=True)
+            baseline.again(p.path, "cp .temper/show.txt seen.txt", "abc")
+            with open(p.file("seen.txt"), encoding="utf-8") as f:
+                self.assertTrue(f.read().startswith("Temper · Baseline · runs again on the start of the branch · "
+                                                    "cp .temper/show.txt seen.txt · started "))
+        finally:
+            p.remove()
+
+
 if __name__ == "__main__":
     unittest.main()
 
