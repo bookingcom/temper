@@ -65,9 +65,8 @@ def begin(root, request, route="full"):
              "test_command": commands.get("test") or baseline.find_command(root),
              "start_dirty": repo.dirty(root)}
     state = store.begin_run(root, request, repo.unique_slug(root, request), facts, route)
-    if repo.only_url(request):  # the slug comes from the title of the document, after approval 1
-        state["slug_from_title"] = True
-        store.save_state(root, state)
+    state["slug_from_title"] = True  # the first check of the document gives the slug from its title
+    store.save_state(root, state)
     if not commands.get("test") and facts["test_command"]:  # the first run here: the person sees the commands first
         state["step"] = "commands-question"
     else:
@@ -1300,13 +1299,14 @@ def _intent_again(root, state, text):
 
 
 def _title_slug(root, state):
-    """For a request that is only a URL: the slug from the title of intent.md (or rca.md), else None."""
+    """Before the first title: the slug from the title of intent.md (or rca.md), else None. The words of the
+    request give only the first name of the folder."""
     if not state.get("slug_from_title"):
         return state["slug"]
     doc = _read(doc_path(root, state, "rca" if state.get("route") == "bug" else "intent")) or ""
     title = next((re.sub(r"^(intent|bug|root cause|rca)\s*:\s*", "", line[2:].strip(), flags=re.I)
                   for line in doc.splitlines() if line.startswith("# ")), "")
-    return None if repo.make_slug(title) == "run" else repo.unique_slug(root, title)
+    return None if repo.make_slug(title) == "run" else repo.unique_slug(root, title, own=state["slug"])
 
 
 def _rename_slug(root, state):

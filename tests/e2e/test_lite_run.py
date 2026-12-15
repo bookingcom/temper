@@ -22,7 +22,7 @@ MANY = ["cart/f%02d.txt" % n for n in range(1, 12)]
 
 
 def intent_text(complexity=SIMPLE):
-    text = INTENT.format(title="the quantity limit", request=REQUEST)
+    text = INTENT.format(title="Limit the quantity of one item", request=REQUEST)
     return text[:text.index("## Complexity")] + complexity
 
 

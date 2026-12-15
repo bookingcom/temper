@@ -82,7 +82,7 @@ def intent_fixture(path, prompt):
     target = file_in_prompt(prompt)
     os.makedirs(os.path.dirname(target), exist_ok=True)
     with open(target, "w", encoding="utf-8") as f:
-        f.write(INTENT.format(title="the quantity limit", request=REQUEST))
+        f.write(INTENT.format(title="Limit the quantity of one item", request=REQUEST))
 
 
 def broken_intent_fixture(path, prompt):

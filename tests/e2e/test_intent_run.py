@@ -64,7 +64,7 @@ class Intent(object):
 
     def setUp(self):
         self.base, self.path = make_sample(self.kind)
-        self.intent = os.path.join(self.path, ".temper", "specs", "make-the-cart-better-for", "intent.md")
+        self.intent = os.path.join(self.path, ".temper", "specs", "the-cart", "intent.md")
 
     def tearDown(self):
         remove(self.base)

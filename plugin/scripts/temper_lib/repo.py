@@ -80,7 +80,7 @@ def make_slug(text):
 
 
 def only_url(text):
-    """True when the request is only a URL (and a ticket key): the slug then comes from the title of intent.md."""
+    """True when the request is only a URL (and a ticket key): the commit subject then takes the title."""
     return bool(URL.search(text)) and not re.findall(r"[A-Za-z0-9]", _plain(text))
 
 
@@ -90,10 +90,11 @@ def scope(state):
     return match.group(0) if match else state["slug"]
 
 
-def unique_slug(root, text):
+def unique_slug(root, text, own=None):
+    """A slug that no folder of .temper/specs has, except the folder `own` of this run."""
     base = make_slug(text)
     slug, n = base, 1
-    while os.path.exists(os.path.join(root, ".temper", "specs", slug)):
+    while slug != own and os.path.exists(os.path.join(root, ".temper", "specs", slug)):
         n += 1
         slug = "%s-%d" % (base, n)
     return slug

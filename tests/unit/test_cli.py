@@ -92,6 +92,29 @@ class UrlRequest(unittest.TestCase):
         self.assertIn(".temper/specs/limit-the-cart-to-ten/plan.md", self.p.next()["agent"]["prompt"])
 
 
+class WordsRequest(unittest.TestCase):
+    """A request of words: the slug comes from the title of intent.md too, not from the words (a real run,
+    2026-12-15)."""
+
+    def setUp(self):
+        self.p = Project()
+        result = self.p.run("start", "--stdin", stdin="implement ABC-1 (don't look at the other branch)")
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+
+    def tearDown(self):
+        self.p.remove()
+
+    def test_the_slug_comes_from_the_title_not_the_words(self):
+        self.assertIn(".temper/specs/implement-don-t-look-at/intent.md", self.p.next()["agent"]["prompt"])
+        text = INTENT.replace("# Intent: hello", "# Intent: Limit the cart to ten items")
+        self.p.write(".temper/specs/implement-don-t-look-at/intent.md", text)
+        self.assertEqual(self.p.run("agent-done", "intent").returncode, 0)
+        ask = self.p.next()["ask"]
+        self.assertEqual((ask["id"], ask["question"].splitlines()[0]),
+                         ("approval-1", "Approve the intent of limit-the-cart-to-ten?"))
+        self.assertFalse(os.path.exists(self.p.file(".temper/specs/implement-don-t-look-at")))
+
+
 class IntentRun(unittest.TestCase):
     def setUp(self):
         self.p = Project()
