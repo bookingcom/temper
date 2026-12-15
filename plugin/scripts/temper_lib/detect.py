@@ -165,8 +165,10 @@ def _toml_tables(root, name):
     that are only a table header (the form of TOML)."""
     data = _toml(root, name)
     if data is None:
-        return set(m.group(1).replace('"', "") for m in (re.match(r"^\[([\w.\-\"]+)\]\s*$", line.strip())
-                                                         for line in _read(os.path.join(root, name)).splitlines()) if m)
+        heads = [m.group(1).replace('"', "") for m in (re.match(r"^\[([\w.\-\"]+)\]\s*$", line.strip())
+                                                       for line in _read(os.path.join(root, name)).splitlines()) if m]
+        # [a.b.c] also makes the tables a and a.b, as the parser gives them
+        return set(".".join(h.split(".")[:n]) for h in heads for n in range(1, len(h.split(".")) + 1))
     out = set()
 
     def walk(prefix, table):

@@ -1,7 +1,9 @@
 """detect.py: the check commands that the build files of a project show, and the coverage of a report file."""
+import builtins
 import os
 import sys
 import unittest
+from unittest import mock
 
 from clihelp import ROOT, Project
 
@@ -51,6 +53,19 @@ class Suggest(unittest.TestCase):
         found = detect.suggest(self.p.path)
         self.assertEqual(found["coverage"][0], "python3 -m pytest -q --cov --cov-report=xml")
         self.assertEqual(found["lint"][0], "make lint")
+
+    def test_a_python_with_no_toml_parser_reads_the_table_headers(self):
+        # Python 3.9 and 3.10 have no tomllib: [tool.coverage.run] also makes the table tool.coverage
+        self.p.write("pyproject.toml", "[tool.ruff]\n[tool.coverage.run]\n")
+        real = builtins.__import__
+
+        def no_tomllib(name, *args, **kwargs):
+            if name == "tomllib":
+                raise ImportError(name)
+            return real(name, *args, **kwargs)
+        with mock.patch("builtins.__import__", no_tomllib):
+            found = detect.suggest(self.p.path)
+        self.assertEqual(found["coverage"][0], "python3 -m pytest -q --cov --cov-report=xml")
 
     def test_how_to_set_names_the_file_and_the_command(self):
         self.p.write("go.mod", "module x\n")
