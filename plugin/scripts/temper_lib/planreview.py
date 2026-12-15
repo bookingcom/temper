@@ -168,7 +168,8 @@ def box(root, state, findings, next_text):
     """The box of a review of the plan: its findings, the blocking ones first, then what comes next."""
     blocks = blocking(root, findings)
     notes = [f for f in findings if f not in blocks]
-    title = "review of the plan" if len(state.get("plan_reviews") or []) < 2 else "second review of the plan"
+    last = (state.get("plan_reviews") or [{}])[-1]  # the round of this review, not the count of all reviews: after
+    title = "second review of the plan" if last.get("round", 1) > 1 else "review of the plan"  # a new plan it is 1
     lines = ["━━ Temper · Plan · %s · %s ━━" % (title, _count(len(findings), "finding"))]
     if not findings:
         lines += terminal.row("Found", ["no finding"])

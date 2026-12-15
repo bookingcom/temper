@@ -65,6 +65,8 @@ Lessons of a second real run, a passive measure of use, and a review of the plan
   - The end of a stage counts one time, and the question of typed text after Change the plan has its own time
     event: the report counts each question once, and the time of Build pairs its starts and ends.
   - `acceptance record` does not run again a test that did not change since its last record.
+  - The box of a review of the plan names the round of that review: after Change the intent, the first review of
+    the new plan no longer says "second review".
 - The review of the plan: before your approval of the plan, the review agent reads `plan.md` against the
   intent. A finding that blocks gives the plan agent one more start, then a second review. The Review row of
   the Plan summary shows each finding of the last review, "no finding", or why the review did not run; you

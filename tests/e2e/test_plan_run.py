@@ -148,6 +148,46 @@ class Plan(object):
         with open(os.path.join(self.path, ".temper", "state.json"), encoding="utf-8") as f:
             self.assertEqual(json.load(f)["plan_reviews"][0]["decided"], "Change the intent")
 
+    def test_the_first_review_of_a_new_plan_is_not_the_second_and_go_to_my_approval_goes_on(self):
+        """After Change the intent, the new plan has its own first review: its box says "review of the plan", as its
+        start line does, not "second review" (the count of all reviews was 2). Go to my approval goes to approval 2
+        with no agent start; Stop at plan-decide saves the run at that question."""
+        fixtures, prompts = plans(PLAN, PLAN)
+        person = {"level": "high", "section": "G1", "title": "only you can settle it", "claim": "choose A or B",
+                  "decide": "person"}
+        fixtures.update({"plan-review": lambda path, prompt: conversation.plan_review_fixture(path, prompt, [person]),
+                         "intent": FIXTURES["intent"]})
+        self.config("plan.review: always\n")
+        t = play(self.path, fixtures, TO_PLAN + [("plan-decide", 1), ("plan-decide", "choose A"), ("approval-1", 1),
+                                                  ("plan-decide", "Go to my approval"), ("approval-2", "More"),
+                                                  ("approval-2", "Grill me, Teach me or Stop"), ("approval-2", "Stop")],
+                 request=REQUEST)
+        boxes = [e[1].splitlines()[0] for e in t if e[0] == "show" and "━━ Temper · Plan · " in e[1]
+                 and "review of the plan · " in e[1].splitlines()[0]]
+        self.assertEqual(boxes, ["━━ Temper · Plan · review of the plan · 1 finding ━━"] * 2)
+        starts = [e[1] for e in t if e[0] == "show" and "agent: review (opus) · started" in e[1]]
+        self.assertEqual(starts, ["Temper · Plan · review of the plan · agent: review (opus) · started"] * 2)
+        agents = [e[1] for e in t if e[0] == "agent"]
+        self.assertEqual(agents, ["intent", "plan", "plan-review", "intent", "plan", "plan-review"])  # no more start
+        self.assertEqual([e[1] for e in t if e[0] == "ask"][-3:], ["approval-2"] * 3)
+        with open(os.path.join(self.path, ".temper", "state.json"), encoding="utf-8") as f:
+            state = json.load(f)
+        self.assertEqual(state["times"][-1]["event"], "stopped approval-2")
+        self.assertEqual(state["plan_reviews"][-1]["decided"], "Go to my approval")
+
+    def test_stop_at_plan_decide_keeps_the_question(self):
+        fixtures, _ = plans(PLAN)
+        person = {"level": "high", "section": "G1", "title": "only you", "claim": "choose", "decide": "person"}
+        fixtures["plan-review"] = lambda path, prompt: conversation.plan_review_fixture(path, prompt, [person])
+        self.config("plan.review: always\n")
+        play(self.path, fixtures, TO_PLAN + [("plan-decide", "Stop")], request=REQUEST)
+        with open(os.path.join(self.path, ".temper", "state.json"), encoding="utf-8") as f:
+            state = json.load(f)
+        self.assertEqual(state["times"][-1]["event"], "stopped plan-decide")
+        t = play(self.path, fixtures, [("plan-decide", "Go to my approval"), ("approval-2", "More"),
+                                       ("approval-2", "Grill me, Teach me or Stop"), ("approval-2", "Stop")])
+        self.assertEqual([e[1] for e in t if e[0] == "ask"], ["plan-decide"] + ["approval-2"] * 3)
+
     def test_let_the_plan_agent_choose_writes_the_choice_and_the_summary_shows_it_first(self):
         """Let the plan agent choose: the plan agent gets the blocking findings and the rule to write each choice in
         the section Choices; the summary of Plan has the row Decide first."""

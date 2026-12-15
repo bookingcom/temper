@@ -168,6 +168,17 @@ class PlanReviewDecide(unittest.TestCase):
         self.assertEqual(state["plan_reviews"][-1]["decided"], planreview.CHOOSE)
         self.assertTrue(planreview.decided(self.root, state, planreview.TO_APPROVAL))
 
+    def test_the_box_names_the_round_of_its_review(self):
+        """A review of a new plan (after Change the intent) is a first review, also when an older review is in the
+        state: the box and the start line agree."""
+        state = {"slug": "run", "plan_round": 1, "plan_reviews": [{"n": 1, "round": 1, "findings": [self.LOW]}]}
+        planreview.done(self.root, state, {"findings": [self.HIGH]})
+        self.assertEqual(state["plan_box"].splitlines()[0], "━━ Temper · Plan · review of the plan · 1 finding ━━")
+        state = {"slug": "run", "plan_round": 2, "plan_reviews": [{"n": 1, "round": 1, "findings": [self.HIGH]}]}
+        planreview.done(self.root, state, {"findings": [dict(self.HIGH, decide="person")]})
+        self.assertEqual(state["plan_box"].splitlines()[0],
+                         "━━ Temper · Plan · second review of the plan · 1 finding ━━")
+
     def test_decide_has_two_values(self):
         self.assertEqual(planreview.form_problems({"findings": [dict(self.HIGH, decide="maybe")]}),
                          ["finding 1 of plan-review.json has a decide that is not plan or person"])
