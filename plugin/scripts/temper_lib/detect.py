@@ -9,6 +9,8 @@ import os
 import re
 import xml.etree.ElementTree as ElementTree
 
+from temper_lib import store
+
 SKIP = {".git", ".temper", "node_modules", "target", "build", "dist", ".venv", "venv", "__pycache__", ".gradle"}
 DEPTH = 3  # the module poms and build files of a multi-module project, not the whole tree
 
@@ -352,22 +354,32 @@ def _istanbul(path):
 READERS = {"jacoco": _jacoco, "cobertura": _cobertura, "lcov": _lcov, "istanbul": _istanbul}
 
 
-def report_coverage(root, since):
-    """The line coverage in percent of each report file written after `since` (a time), added up; else None."""
-    names = dict(REPORTS)
-    covered = total = 0
+def coverage_files(root):
+    """The path of each coverage report file in the project, in one order."""
+    names, found = dict(REPORTS), []
     for folder, dirs, files in os.walk(root):
-        dirs[:] = [d for d in dirs if d not in (".git", ".temper", "node_modules", ".venv", "venv")]
-        for n in files:
-            path = os.path.join(folder, n)
-            if n not in names:
-                continue
-            try:
-                if os.path.getmtime(path) < since:
-                    continue
-                found = READERS[names[n]](path)
-            except (OSError, ValueError, KeyError, TypeError, ElementTree.ParseError):
-                continue
-            if found:
-                covered, total = covered + found[0], total + found[1]
+        dirs[:] = sorted(d for d in dirs if d not in (".git", ".temper", "node_modules", ".venv", "venv"))
+        found += [os.path.join(folder, n) for n in sorted(files) if n in names]
+    return found
+
+
+def coverage_stamps(root):
+    """The stamps of the coverage report files before a command (store.stamps), for report_coverage."""
+    return store.stamps(coverage_files(root))
+
+
+def report_coverage(root, before):
+    """The line coverage in percent of each report file that a command wrote or changed, added up; else None.
+    before: the stamps of coverage_stamps before the command. A file with the same stamp is from an earlier run."""
+    names, now = dict(REPORTS), coverage_stamps(root)
+    covered = total = 0
+    for path in coverage_files(root):
+        if path not in now or before.get(path) == now[path]:
+            continue
+        try:
+            found = READERS[names[os.path.basename(path)]](path)
+        except (OSError, ValueError, KeyError, TypeError, ElementTree.ParseError):
+            continue
+        if found:
+            covered, total = covered + found[0], total + found[1]
     return round(100.0 * covered / total, 1) if total else None

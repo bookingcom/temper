@@ -318,6 +318,19 @@ def digest(path):
     return h.hexdigest()
 
 
+def stamps(paths):
+    """{path: [mtime_ns, size]} of each file of paths that is there. A report file that a command wrote or changed
+    has a new stamp: Temper compares stamps, not times, so no time window decides."""
+    out = {}
+    for p in paths:
+        try:
+            s = os.stat(p)
+        except OSError:
+            continue
+        out[p] = [s.st_mtime_ns, s.st_size]
+    return out
+
+
 def record_commit(state, sha, message, kind):
     """Each commit of the CLI, in the order that it made them, with its title (the report lists them, 6.8) and its
     kind: group, lite, fix, repair or change."""

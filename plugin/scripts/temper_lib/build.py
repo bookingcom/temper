@@ -877,7 +877,7 @@ def group_end(root, state):
                         "change: the person approves that change with the plan." % (", ".join(changed), g["id"]))
     due = [e for e in state["acceptance"] if e["where"] == "project" and acceptance.due_group(e, found) == g["id"]]
     for entry in due:
-        run, _ = ledger.run(root, "acceptance", entry["path"], entry["command"],
+        run, _ = ledger.run(root, "acceptance", entry["path"], entry["command"], passing=True,
                             show="Build · %s · acceptance test" % g["id"])
         if run["exit"] != 0:
             failed_tests.append(entry["path"])

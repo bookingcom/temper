@@ -847,7 +847,7 @@ def repair_after(root, state):
     owner = dict((f["proof"]["path"], f["number"]) for f in verify.proven(root, state)
                  if f["status"] != "open" or f["number"] in mine)
     for e in entries + [p for p in proofs if p["path"] in owner]:
-        run, _ = ledger.run(root, "acceptance", e["path"], e["command"])
+        run, _ = ledger.run(root, "acceptance", e["path"], e["command"], passing=True)
         if run["exit"] != 0:
             problems.append((e["path"], "%s failed (%s, exit %s)" % (what(e), e["command"], run["exit"])))
             notes += ["%s, exit %s:" % (e["command"], run["exit"])] + ledger.failed_text(run)

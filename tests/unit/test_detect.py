@@ -1,7 +1,6 @@
 """detect.py: the check commands that the build files of a project show, and the coverage of a report file."""
 import os
 import sys
-import time
 import unittest
 
 from clihelp import ROOT, Project
@@ -140,20 +139,27 @@ class Coverage(unittest.TestCase):
         self.p.remove()
 
     def test_a_jacoco_report_written_after_the_command_started(self):
-        since = time.time() - 1
+        before = detect.coverage_stamps(self.p.path)
         self.p.write("api/target/site/jacoco/jacoco.xml", JACOCO)
-        self.assertEqual(detect.report_coverage(self.p.path, since), 75.0)
-        self.assertIsNone(detect.report_coverage(self.p.path, time.time() + 60))
+        self.assertEqual(detect.report_coverage(self.p.path, before), 75.0)
+        self.assertIsNone(detect.report_coverage(self.p.path, detect.coverage_stamps(self.p.path)))
+
+    def test_a_report_of_an_earlier_run_is_left_out_with_no_time_window(self):
+        """A real run (2026-12-15): a report one second older than the start counted. Temper compares stamps."""
+        self.p.write("coverage/lcov.info", "LF:10\nLH:1\nend_of_record\n")
+        before = detect.coverage_stamps(self.p.path)
+        self.p.write("coverage.xml", '<coverage lines-valid="10" lines-covered="10"/>')
+        self.assertEqual(detect.report_coverage(self.p.path, before), 100.0)
 
     def test_lcov_and_cobertura_add_up(self):
-        since = time.time() - 1
+        before = detect.coverage_stamps(self.p.path)
         self.p.write("coverage/lcov.info", "LF:10\nLH:5\nend_of_record\n")
         self.p.write("coverage.xml", '<coverage lines-valid="10" lines-covered="10"/>')
-        self.assertEqual(detect.report_coverage(self.p.path, since), 75.0)
+        self.assertEqual(detect.report_coverage(self.p.path, before), 75.0)
 
     def test_a_broken_report_is_left_out(self):
         self.p.write("jacoco.xml", "<report")
-        self.assertIsNone(detect.report_coverage(self.p.path, 0))
+        self.assertIsNone(detect.report_coverage(self.p.path, {}))
 
 
 if __name__ == "__main__":

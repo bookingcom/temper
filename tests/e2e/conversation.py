@@ -127,10 +127,18 @@ exit "$code"
 
 
 def reported(path, text):
-    """For the Maven and Gradle samples: each task test command of a plan or rca.md also writes its report."""
+    """For the Maven and Gradle samples: each task test command and check command of a plan or rca.md also writes
+    its report (the tests of these samples write reports, so a run that must pass must write one)."""
     if os.path.basename(path) not in ("maven", "gradle"):
         return text
-    return re.sub(r"(- Test: |## Test command\n)`([^`]+)`", r"\1`( \2 ); sh .report.sh $?`", text)
+    return re.sub(r"(- Test: |- Check: |## Test command\n)`([^`]+)`", r"\1`( \2 ); sh .report.sh $?`", text)
+
+
+def reported_body(path, text):
+    """For the Maven and Gradle samples: the text of a shell acceptance test that also writes its report."""
+    if os.path.basename(path) not in ("maven", "gradle"):
+        return text
+    return "( %s\n); sh .report.sh $?\n" % text.rstrip("\n")
 
 
 def plan_fixture(path, prompt, text=PLAN):
@@ -157,7 +165,7 @@ def write(path, rel, text):
 def acceptance_fixture(path, prompt):
     """One acceptance test for the two criteria of the intent, red before the code."""
     rel = "tests/acceptance_limit.sh"
-    write(path, rel, "test -s cart/limit.txt\n")
+    write(path, rel, reported_body(path, "test -s cart/limit.txt\n"))
     write(path, ".temper/acceptance/manifest.json", json.dumps(
         {"tests": [{"path": rel, "criteria": ["AC-01", "AC-02"], "command": "sh " + rel}]}))
     assert cli(path, "acceptance", "record").returncode == 0

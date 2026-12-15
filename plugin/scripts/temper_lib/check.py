@@ -4,7 +4,6 @@ Each command of check.commands that is set runs one time. The command `test` is 
 . A failed command is a finding with the source `check`: the question findings asks about it.
 """
 import os
-import time
 
 from temper_lib import (baseline, build, config, detect, gates, intent, ledger, plan, repo, review, store, terminal,
                         testguard)
@@ -171,7 +170,7 @@ def run(root, state, record):
             code, seconds, output, shared = test_run[1], 0, test_run[2], True
             number = detect.report_coverage(root, test_run[3])
         elif command and not (name == "test" and baseline.counts_as_none(record)):
-            since = time.time()
+            since = detect.coverage_stamps(root)  # the coverage files before the run
             done, output = ledger.run(root, "check", name, command)
             code, seconds = done["exit"], done["seconds"]
             if name == "test":

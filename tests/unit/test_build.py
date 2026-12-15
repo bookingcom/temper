@@ -303,7 +303,7 @@ class StillBuild(unittest.TestCase):
         self.assertTrue(problems[0].startswith("the acceptance test tests/test_accept.py (AC-01) built at its red run "
                                                "and does not build after G1"), problems)
         self.assertEqual(problems[1:], ["This run wrote no test report.",
-                                        "The full output: .temper/logs/acceptance-builds-tests_test_accept.py.log"])
+                                        "The full output: .temper/logs/1-acceptance-builds-tests_test_accept.py.log"])
         self.assertEqual(e["where"], "hidden")
         self.assertFalse(os.path.exists(os.path.join(self.root, e["path"])))
 

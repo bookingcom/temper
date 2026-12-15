@@ -96,12 +96,18 @@ def judge(root):
     return fields
 
 
-def coverage_of(root, output, since):
-    """The coverage of a run of the coverage command: the line coverage of the report files that it wrote (JaCoCo,
-    Cobertura, lcov, Istanbul). Temper reads no percent of the console: with no report, the coverage is not
-    measured. output stays for the callers."""
+def coverage_of(root, output, before):
+    """The coverage of a run of the coverage command: the line coverage of the report files that it wrote or
+    changed (JaCoCo, Cobertura, lcov, Istanbul). before: the stamps of coverage_before. Temper reads no percent of
+    the console: with no report, the coverage is not measured. output stays for the callers."""
     from temper_lib import detect
-    return detect.report_coverage(root, since)
+    return detect.report_coverage(root, before)
+
+
+def coverage_before(root):
+    """The stamps of the coverage report files before a command, for coverage_of."""
+    from temper_lib import detect
+    return detect.coverage_stamps(root)
 
 
 def _of(result, output):
@@ -190,20 +196,20 @@ def run_here(root):
         record = json.load(f)
     record["pid"] = os.getpid()
     _save(root, record)
-    start_test = time.time()
+    start_test = coverage_before(root)
     result, output = ledger.run(root, "baseline", "test", record["command"])
     record.update(_of(result, output), status="passed" if result["exit"] == 0 else "failed")
     if same_command(record):  # one run gives the two: the coverage is in the output or the report of the test run
         record["coverage"] = coverage_of(root, output, start_test)
     elif record.get("coverage_command"):
-        since = time.time()
+        since = coverage_before(root)
         _, cov_output = ledger.run(root, "baseline", "coverage", record["coverage_command"])
         record["coverage"] = coverage_of(root, cov_output, since)
     record["pid"] = None
     _save(root, record)
     _gradle_tasks(root, record)
     for name in sorted(record.get("found") or {}):  # after the result of the tests: they never wait for these
-        since = time.time()
+        since = coverage_before(root)
         result, output = ledger.run(root, "baseline", name, record["found"][name]["command"], limit=FOUND_LIMIT)
         record = load(root)
         if not record or name not in (record.get("found") or {}):
@@ -277,13 +283,13 @@ def run_now(root, command, limit=WAIT_LIMIT, output_box=None):
 
 def again(root, command, commit, limit=WAIT_LIMIT):
     """The baseline again, in the foreground, on the commit where the branch starts. It only replaces the record."""
-    start_test, box = time.time(), []
+    start_test, box = coverage_before(root), []
     record = run_now(root, command, limit, box)
     record["commit"] = commit
     if same_command(record) and record["status"] != "died":
         record["coverage"] = coverage_of(root, box[0], start_test)
     elif record.get("coverage_command") and record["status"] != "died":
-        since = time.time()
+        since = coverage_before(root)
         _, output = ledger.run(root, "baseline", "coverage", record["coverage_command"], limit)
         record["coverage"] = coverage_of(root, output, since)
     _save(root, record)

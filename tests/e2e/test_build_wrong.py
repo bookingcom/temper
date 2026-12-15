@@ -5,7 +5,8 @@ import re
 import subprocess
 import unittest
 
-from conversation import SAMPLES, Unexpected, cli, git_log, make_sample, plan_fixture, play, remove, write
+from conversation import (SAMPLES, Unexpected, cli, git_log, make_sample, plan_fixture, play, remove, reported,
+                          reported_body, write)
 from test_build_run import AC01, AC02, PLAN, TITLES, WORK, acceptance_fixture
 from test_start_run import FIXTURES, REQUEST, SLUG
 
@@ -167,7 +168,7 @@ class BuildWrong(object):
         t = play(self.path, fixtures(builder({"T1": [t1]})), TO_BUILD + [("file-no-group", 1)], request=REQUEST)
         self.assertEqual(t[-1], ("done",))
         self.assertEqual(self.asks(t)[2], ("file-no-group", QUESTION_B[1:]))
-        self.assertEqual(self.read(AC01[0]), AC01[2])
+        self.assertEqual(self.read(AC01[0]), reported_body(self.path, AC01[2]))
 
     def test_files_changed_before(self):
         write(self.path, "REQUESTS.md", "changed by the person\n")
@@ -345,8 +346,8 @@ class BuildWrong(object):
         t = play(self.path, fixtures(build), TO_BUILD, request=REQUEST)
         self.assertEqual(t[-1], ("done",))
         self.assertEqual(self.units(build), ["T1", "G1", "T2", "T3"])
-        self.assertIn("the check command of G1 failed (test -f tests/limit_test.txt && grep -q 10 cart/limit.txt, "
-                      "exit 1)", build.starts[1][1])
+        check = reported(self.path, "- Check: `test -f tests/limit_test.txt && grep -q 10 cart/limit.txt`")[10:-1]
+        self.assertIn("the check command of G1 failed (%s, exit 1)" % check, build.starts[1][1])
         self.assertIn("Temper · Build · G1 · repair · agent: build (sonnet) · started",
                       "\n".join(e[1] for e in t if e[0] == "show"))
         self.assertEqual(self.committed("HEAD~1"), ["cart/limit.txt", AC01[0], "tests/limit_test.txt"])
@@ -360,6 +361,20 @@ class BuildWrong(object):
         shown = self.read(".temper/seen.txt")
         self.assertTrue(shown.startswith("Temper · Build · G1 · group check · %s%s · started " % (seen, check)),
                         shown)
+
+    def test_group_check_that_skips_each_test_fails(self):
+        """A check with exit 0 whose JUnit report shows each test skipped ran no test: the row fails."""
+        report = '<testsuite><testcase classname="shop.CartIT" name="limit"><skipped/></testcase></testsuite>'
+        skips = PLAN.replace("- Check: `test -f tests/limit_test.txt && grep -q 10 cart/limit.txt`",
+                             "- Check: `grep -q 10 cart/limit.txt && printf '%s' > \"${PYTEST_ADDOPTS##*--junitxml=}\"`"
+                             % report)
+        self.to_question(builder(), plan=skips)
+        ask = self.question("build-failed")
+        self.assertIn("the check command of G1 failed", ask)
+        self.assertIn("No test ran: each test of the reports of this run was skipped", " ".join(ask.split()))
+        with open(os.path.join(self.path, ".temper", "gates.json"), encoding="utf-8") as f:
+            rows = [(r["check"], r["result"]) for r in json.load(f)["rows"] if r["stage"] == "build G1"]
+        self.assertIn(("the check command of the group passes", "fail"), rows)
 
     # Change the plan after Build started
 

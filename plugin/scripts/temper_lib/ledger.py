@@ -1,4 +1,5 @@
 """ledger.jsonl: one line for each test run that counts. Only the CLI writes it, by running the command."""
+import hashlib
 import json
 import os
 import re
@@ -11,17 +12,20 @@ from temper_lib import config, store
 
 
 SUITE_KINDS = ("baseline", "check", "repair-test")  # the runs of the test command of the run, whole
+PASS_KINDS = ("group-check", "task-green", "task-guard")  # runs that must pass: they must run a test
 
 
 def path(root):
     return os.path.join(store.temper_dir(root), "ledger.jsonl")
 
 
-def run(root, kind, ident, command, limit=None, judge=None, cwd=None, show=None):
+def run(root, kind, ident, command, limit=None, judge=None, cwd=None, passing=False, show=None):
     """Run a project command in the root, with the environment of the person and the variables of check.env, and
-    record it with the tests of the reports that this run wrote. After limit seconds the command and its children
-    stop, and the exit is None. judge(exit, tests) gives more fields for the record. show: where the run is (for
-    example "Build · G3 · group check"); the screen shows it with the command before the command starts."""
+    record it with the tests of the reports that this run wrote or changed. After limit seconds the command and its
+    children stop, and the exit is None. judge(exit, tests) gives more fields for the record. A run of PASS_KINDS,
+    or with passing, must pass: pass_fields gives the one rule. The log of a failed run has the line number of its
+    record, so a second run of the same kind and id keeps the log of the first. show: where the run is (for example
+    "Build · G3 · group check"); the screen shows it with the command before the command starts."""
     if show:
         store.show_running(root, show, command)
     begin, name = time.time(), re.sub(r"[^\w.-]", "_", "%s-%s" % (kind, ident))
@@ -32,6 +36,7 @@ def run(root, kind, ident, command, limit=None, judge=None, cwd=None, show=None)
     os.makedirs(os.path.dirname(junit), exist_ok=True)
     if os.path.exists(junit):  # only this run writes the report of this run
         os.remove(junit)
+    before = store.stamps(_report_files(root, command, cwd or root, junit))  # a report of an earlier run stays out
     child = subprocess.Popen(command, shell=True, cwd=cwd or root, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                              stdin=subprocess.DEVNULL, start_new_session=limit is not None, env=env)
     try:
@@ -40,7 +45,7 @@ def run(root, kind, ident, command, limit=None, judge=None, cwd=None, show=None)
         os.killpg(child.pid, signal.SIGKILL)
         output, code = child.communicate()[0], None
     named = {"files": set()}  # the test files that the reports name, and "jest" when a report has no failure kind
-    text, tests = output.decode("utf-8", "replace"), results(root, begin - 1, command, cwd or root, junit, named)
+    text, tests = output.decode("utf-8", "replace"), results(root, before, command, cwd or root, junit, named)
     record = {"at": store.now(), "run": _run_slug(root), "kind": kind, "id": ident, "command": command,
               "exit": code, "seconds": round(time.time() - begin, 1), "tests": len(tests)}
     failed = [[n, "\n".join(m.splitlines()[:3])] for n, r, m in tests if r in ("failed", "error")]
@@ -57,14 +62,55 @@ def run(root, kind, ident, command, limit=None, judge=None, cwd=None, show=None)
         text = text.rstrip() + "\nTemper: " + NO_TEST_TEXT + "\n"
     elif tests and not failed and code not in (0, None):  # the exit code comes from another step: no test failed
         record["no_failed_test"] = True
+    if (passing or kind in PASS_KINDS) and code == 0 and not record.get("no_test"):
+        seen = _seen(root, command, cwd or root, junit)
+        record.update(pass_fields(root, command, len(tests), seen))
+        if record.get("no_report"):
+            record["exit"] = 1
+            text = text.rstrip() + "\nTemper: " + NO_REPORT_TEXT + "\n"
     if judge is not None:
         record.update(judge(code, tests))
     if record["exit"] not in (0, None):  # the record keeps the path of the full output, not the text
-        record["log"] = os.path.join(".temper", "logs", name + ".log")
+        record["log"] = os.path.join(".temper", "logs", "%d-%s.log" % (_count(root) + 1, name))
         store.write_file(os.path.join(root, record["log"]), text)
     with open(path(root), "a", encoding="utf-8") as f:
         f.write(json.dumps(record, ensure_ascii=False) + "\n")
     return record, text
+
+
+def pass_fields(root, command, tests, seen):
+    """The one rule of a pass, for a run with exit 0 that must pass: the fields that it adds to the record.
+    A run whose reports show tests: its place (seen, tree), so that a later run can find it. A run that wrote or
+    changed no report, in a project whose tests write reports (the baseline wrote reports), ran no test: no_report.
+    The one case of no new report that passes: the report files are as an earlier pass of the same command left
+    them, on the same commit and the same work tree. That is a test task that Gradle skips as up to date: its
+    inputs did not change, so its last result stands (reports_of: the line number of that record).
+    When the baseline wrote no report, the tools of the project write none, and the exit code decides."""
+    from temper_lib import baseline, repo  # baseline reads this module
+    if not tests and not (baseline.load(root) or {}).get("reports"):
+        return {}
+    tree = hashlib.sha256(json.dumps([repo.head_commit(root), sorted(repo.dirty(root).items())])
+                          .encode("utf-8")).hexdigest()
+    if tests:
+        return {"seen": seen, "tree": tree}
+    for n, r in reversed(list(enumerate(records(root), 1))):
+        if r.get("command") == command and r.get("seen") == seen and r.get("tree") == tree and r["exit"] == 0:
+            return {"reports_of": n}
+    return {"no_report": True}
+
+
+def _seen(root, command, cwd, junit):
+    """One digest of the stamps of each report file after a run."""
+    stamps = store.stamps(_report_files(root, command, cwd, junit))
+    return hashlib.sha256(json.dumps(sorted(stamps.items())).encode("utf-8")).hexdigest()
+
+
+def _count(root):
+    """The number of records in the ledger."""
+    if not os.path.exists(path(root)):
+        return 0
+    with open(path(root), encoding="utf-8") as f:
+        return sum(1 for line in f if line.strip())
 
 
 def not_red(record, compile_error_is_red=False):
@@ -90,6 +136,10 @@ WHY_NOT_RED = {
     "no-failed-test": "its reports show that no test failed, so another step failed. Read the full output to find "
                       "why",
     "passed": "it passed before the code"}
+
+
+NO_REPORT_TEXT = ("No test ran: this run passed but wrote no test report, and the tests of this project write reports "
+                  "(the baseline wrote them). Make the command run its tests, then run it again.")
 
 
 NO_TEST_TEXT = ("No test ran: each test of the reports of this run was skipped, so the run proves nothing. Make the "
@@ -121,15 +171,17 @@ def _report_files(root, command, cwd, junit):
     return found
 
 
-def results(root, since, command, cwd, junit, named):
-    """[(name, result, message)] of each test of the reports that a run wrote after since: JUnit XML (Maven,
-    Gradle, pytest, Vitest, node:test) and the JSON of Jest. The result: passed, failed, error or skipped. named
+def results(root, before, command, cwd, junit, named):
+    """[(name, result, message)] of each test of the reports that a run wrote or changed: the files that are not in
+    before (the stamps of store.stamps before the run) or that have a new stamp. JUnit XML (Maven, Gradle, pytest,
+    Vitest, node:test) and the JSON of Jest. The result: passed, failed, error or skipped. named
     gets each test file that a report names, and jest when a report gives no kind of failure."""
-    out = []
-    for p in _report_files(root, command, cwd, junit):
+    out, files = [], _report_files(root, command, cwd, junit)
+    now = store.stamps(files)
+    for p in files:
+        if p not in now or before.get(p) == now[p]:  # not there, or as an earlier run left it
+            continue
         try:
-            if os.path.getmtime(p) < since:
-                continue
             if p.endswith(".json"):
                 with open(p, encoding="utf-8") as f:
                     suites = json.load(f).get("testResults", [])

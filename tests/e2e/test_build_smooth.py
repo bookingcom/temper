@@ -177,7 +177,7 @@ class BuildSmooth(object):
             play(self.path, fixtures(build, timed), TO_BUILD, request=REQUEST)
         ask = self.question("build-failed")
         self.assertIn("with the same failure as before the last repair", ask["question"])
-        self.assertIn("The full output: .temper/logs/task-green-T1.log", ask["question"])
+        self.assertRegex(ask["question"], r"The full output: \.temper/logs/[0-9]+-task-green-T1\.log")
         self.assertEqual([o["label"] for o in ask["options"]], ["Repair again", "Change the plan", "Check again", "Stop"])
 
     # A guard task

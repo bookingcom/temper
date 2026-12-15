@@ -5,7 +5,8 @@ import re
 import subprocess
 import unittest
 
-from conversation import SAMPLES, cli, file_in_prompt, git_log, make_sample, plan_fixture, play, remove, reported
+from conversation import (SAMPLES, cli, file_in_prompt, git_log, make_sample, plan_fixture, play, remove, reported,
+                          reported_body)
 from test_start_run import FIXTURES, REQUEST, SLUG
 
 PLAN = """# Plan: the quantity limit
@@ -79,7 +80,7 @@ def acceptance_fixture(tests=(AC01, AC02), record=True, also=None):
     def fixture(path, prompt):
         prompts.append(prompt)
         for rel, _, text in tests:
-            write(path, rel, text)
+            write(path, rel, reported_body(path, text))
         for rel, text in (also or {}).items():
             write(path, rel, text)
         manifest = {"tests": [{"path": rel, "criteria": crit, "command": "sh " + rel} for rel, crit, _ in tests]}

@@ -108,7 +108,7 @@ class Output(unittest.TestCase):
         self.assertFalse(hasattr(baseline, "coverage_number"))
         p = Project()
         try:
-            self.assertIsNone(baseline.coverage_of(p.path, "TOTAL 80%", time.time() - 5))
+            self.assertIsNone(baseline.coverage_of(p.path, "TOTAL 80%", {}))
         finally:
             p.remove()
 

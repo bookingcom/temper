@@ -166,6 +166,96 @@ class Reports(unittest.TestCase):
         self.assertEqual(record["files"], ["src/cart.test.ts", "tests/test_cart.py", "web/cart.test.js"])
 
 
+class Snapshot(unittest.TestCase):
+    """A run reads only the report files that it wrote or changed: a stamp (mtime_ns, size) before and after the
+    command, no time window (a real run, 2026-12-15: a report of the run one second before counted)."""
+
+    def setUp(self):
+        self.p = Project()
+        self.addCleanup(self.p.remove)
+
+    def test_a_report_of_the_run_before_stays_out(self):
+        self.p.write("target/surefire-reports/TEST-A.xml", FAILED_A)
+        command = "mkdir -p target/surefire-reports && printf '%s' > target/surefire-reports/TEST-B.xml" % PASSED_B
+        record, _ = ledger.run(self.p.path, "task-green", "T1", command)
+        self.assertEqual((record["tests"], record["exit"], record.get("failed")), (1, 0, None))
+
+    def test_a_changed_report_counts(self):
+        self.p.write("target/surefire-reports/TEST-B.xml", PASSED_B)
+        command = "printf '%s' > target/surefire-reports/TEST-B.xml; exit 1" % FAILED_A
+        record, _ = ledger.run(self.p.path, "task-red", "T1", command)
+        self.assertEqual([n for n, _ in record["failed"]], ["shop.ATest.a"])
+
+
+FAILED_A = '<testsuite><testcase classname="shop.ATest" name="a"><failure message="no"/></testcase></testsuite>'
+PASSED_B = '<testsuite><testcase classname="shop.BTest" name="b"/></testsuite>'
+SKIPPED_B = '<testsuite><testcase classname="shop.BTest" name="b"><skipped/></testcase></testsuite>'
+
+
+class Logs(unittest.TestCase):
+    def setUp(self):
+        self.p = Project()
+        self.addCleanup(self.p.remove)
+
+    def test_each_record_points_to_its_own_log(self):
+        """A real run (2026-12-15): the second task red T2 wrote over the log of the first."""
+        first, _ = ledger.run(self.p.path, "task-red", "T2", "echo first-output; exit 1")
+        second, _ = ledger.run(self.p.path, "task-red", "T2", "echo second-output; exit 1")
+        self.assertEqual((first["log"], second["log"]), (".temper/logs/1-task-red-T2.log",
+                                                         ".temper/logs/2-task-red-T2.log"))
+        self.assertEqual([r["log"] for r in ledger.records(self.p.path)], [first["log"], second["log"]])
+        for record, word in ((first, "first-output"), (second, "second-output")):
+            with open(os.path.join(self.p.path, record["log"])) as f:
+                self.assertEqual(f.read().strip(), word)
+
+
+class NotPassed(unittest.TestCase):
+    """One rule says what a pass is, for a group check, task green, task guard and an acceptance run."""
+
+    def setUp(self):
+        self.p = Project()
+        self.addCleanup(self.p.remove)
+        self.p.write("cart.txt", "10\n")
+        baseline._save(self.p.path, {"status": "passed", "exit": 0, "reports": True})
+
+    def write_b(self, report):
+        return "mkdir -p build/test-results/test && printf '%s' > build/test-results/test/TEST-B.xml" % report
+
+    def test_each_test_skipped_is_not_a_pass(self):
+        record, text = ledger.run(self.p.path, "group-check", "G1", self.write_b(SKIPPED_B))
+        self.assertEqual((record["exit"], record["no_test"]), (1, True))
+        self.assertEqual(ledger.failed_text(record)[0], ledger.NO_TEST_TEXT)
+
+    def test_no_report_is_not_a_pass_when_the_baseline_wrote_reports(self):
+        for kind in ledger.PASS_KINDS:
+            record, text = ledger.run(self.p.path, kind, "T1", "true")
+            self.assertEqual((record["exit"], record["no_report"]), (1, True), kind)
+            self.assertIn(ledger.NO_REPORT_TEXT, text)
+            self.assertEqual(ledger.failed_text(record)[0], "No test ran: this run wrote no test report.")
+        record, _ = ledger.run(self.p.path, "acceptance", "tests/a.sh", "true", passing=True)
+        self.assertEqual(record["exit"], 1)
+
+    def test_the_exit_code_decides_when_the_baseline_wrote_no_report(self):
+        baseline._save(self.p.path, {"status": "passed", "exit": 0, "reports": False})
+        self.assertEqual(ledger.run(self.p.path, "task-green", "T1", "true")[0]["exit"], 0)
+
+    def test_an_acceptance_run_at_red_is_not_judged_as_a_pass(self):
+        self.assertEqual(ledger.run(self.p.path, "acceptance", "tests/a.sh", "true")[0]["exit"], 0)
+
+    def test_a_test_task_that_gradle_skips_as_up_to_date_passes(self):
+        """The reports are as the last pass of the same command left them, on the same tree: its result stands."""
+        command = "test -f build/test-results/test/TEST-B.xml || { %s; }" % self.write_b(PASSED_B)
+        first, _ = ledger.run(self.p.path, "task-green", "T1", command)
+        again, _ = ledger.run(self.p.path, "task-guard", "T1", command)
+        self.assertEqual((first["exit"], first["tests"], again["exit"], again["reports_of"]), (0, 1, 0, 1))
+        self.p.write("cart.txt", "11\n")  # the work tree changed: an up-to-date skip is not possible
+        self.assertEqual(ledger.run(self.p.path, "task-green", "T1", command)[0]["no_report"], True)
+
+    def test_another_command_does_not_take_the_reports_of_a_pass(self):
+        ledger.run(self.p.path, "task-green", "T1", self.write_b(PASSED_B))
+        self.assertEqual(ledger.run(self.p.path, "task-green", "T2", "true")[0]["exit"], 1)
+
+
 class NotRed(unittest.TestCase):
     """One rule says what a red run is, for task red, the evidence of a task, the acceptance tests and lite."""
 
@@ -236,7 +326,7 @@ class FailedText(unittest.TestCase):
             "  shop.CartTest.limitsTheQuantity", "    expected: <10> but was: <11>",
             "    org.opentest4j.AssertionFailedError: expected: <10> but was: <11>",
             "    \tat shop.CartTest.limitsTheQuantity(CartTest.java:41)",
-            "The full output: .temper/logs/task-red-T1.log"])
+            "The full output: .temper/logs/1-task-red-T1.log"])
         with open(os.path.join(self.p.path, record["log"])) as f:
             self.assertIn("the-full-output", f.read())
 
@@ -244,7 +334,7 @@ class FailedText(unittest.TestCase):
         record, _ = ledger.run(self.p.path, "task-red", "T1", "echo 'COMPILATION ERROR'; exit 1",
                                judge=lambda code, tests: {"no_report": True})
         self.assertEqual(ledger.failed_text(record), ["No test ran: this run wrote no test report.",
-                                                      "The full output: .temper/logs/task-red-T1.log"])
+                                                      "The full output: .temper/logs/1-task-red-T1.log"])
         self.assertEqual(ledger.failed_text({"exit": 1, "tests": 0, "log": "x.log"}),
                          ["This run wrote no test report.", "The full output: x.log"])
 

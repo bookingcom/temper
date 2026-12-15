@@ -6,7 +6,7 @@ import subprocess
 import unittest
 
 from conversation import (SAMPLES, clean_review, cli, file_in_prompt, git_log, make_sample, plan_fixture, play,
-                          prompt_list, remove, write)
+                          prompt_list, remove, reported_body, write)
 from test_build_run import PLAN, TITLES, WORK, acceptance_fixture
 from test_start_run import FIXTURES, REQUEST, SLUG
 
@@ -95,7 +95,7 @@ def rewriter(text="grep -q 10 cart/limit.txt && test -s cart/limit.txt\n", chang
             return base(path, prompt)
         prompts.append(prompt)
         if change:
-            write(path, "tests/acceptance/ac01.sh", text)
+            write(path, "tests/acceptance/ac01.sh", reported_body(path, text))
     fixture.prompts = prompts
     return fixture
 

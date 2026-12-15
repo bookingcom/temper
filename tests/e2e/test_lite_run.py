@@ -6,7 +6,7 @@ import subprocess
 import unittest
 
 from conversation import (SAMPLES, acceptance_fixture, changed_paths, cli, file_in_prompt, git_log, make_sample,
-                          play, remove, write)
+                          play, remove, reported, reported_body, write)
 from test_start_run import INTENT, REQUEST, SLUG, STOP_1
 
 INTENT_LINE = "Temper · Intent · agent: intent (sonnet) · started"
@@ -55,7 +55,7 @@ def builder(works=(True,), files=("cart/limit.txt",)):
 def true_acceptance(path, prompt):
     """An acceptance test that passes before the code: already true."""
     rel = "tests/acceptance_true.sh"
-    write(path, rel, "exit 0\n")
+    write(path, rel, reported_body(path, "exit 0\n"))
     write(path, ".temper/acceptance/manifest.json", json.dumps(
         {"tests": [{"path": rel, "criteria": ["AC-01", "AC-02"], "command": "sh " + rel}]}))
     assert cli(path, "acceptance", "record").returncode == 0
@@ -110,7 +110,7 @@ def planner(*file_lists):
         files = file_lists[min(len(prompts), len(file_lists) - 1)]
         prompts.append(prompt)
         write(path, os.path.relpath(file_in_prompt(prompt), path),
-              PLAN.format(files=", ".join("`%s`" % f for f in files)))
+              reported(path, PLAN.format(files=", ".join("`%s`" % f for f in files))))
     fixture.prompts = prompts
     return fixture
 
