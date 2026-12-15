@@ -104,6 +104,14 @@ class Rows(unittest.TestCase):
         self.assertEqual((coverage["result"], coverage["detail"]),
                          ("pass", "72% (baseline 70%); from the test run, the same command"))
 
+    def test_a_test_run_that_ran_no_test_fails(self):
+        """The Check run of the test command follows the rule of the runs that must pass (the owner, 2026-12-15)."""
+        self.assertEqual(check.judge("test", "make test", 1, "", PASSED, run={"exit": 1, "no_report": True}),
+                         ("fail", "the command test ran no test (make test): it wrote no new test report, and the "
+                                  "baseline wrote reports"))
+        self.assertEqual(check.judge("test", "make test", 1, "", PASSED, run={"exit": 1, "no_test": True})[1],
+                         "the command test ran no test (make test): each test was skipped")
+
     def test_a_failed_command_that_fails_again_keeps_its_finding(self):
         state = self.state()
         check.run(self.project.path, state, PASSED)

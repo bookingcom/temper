@@ -36,6 +36,9 @@ def judge(name, command, code, output, record, number=None, run=None):
         return "not measured", "the baseline has no result, and you chose Go on"
     if code is None:
         return "fail", "the command %s ended with no result (%s)" % (name, command)
+    if name == "test" and (run or {}).get("no_test") or name == "test" and (run or {}).get("no_report"):
+        return "fail", "the command test ran no test (%s): %s" % (command, "each test was skipped" if (
+            run or {}).get("no_test") else "it wrote no new test report, and the baseline wrote reports")
     failed = "the command %s failed (%s, exit %s)" % (name, command, code)
     if name == "test" and code != 0 and record and record["status"] == "failed":
         names = [n for n, _ in (run or {}).get("failed") or []]
@@ -171,7 +174,7 @@ def run(root, state, record):
             number = detect.report_coverage(root, test_run[3])
         elif command and not (name == "test" and baseline.counts_as_none(record)):
             since = detect.coverage_stamps(root)  # the coverage files before the run
-            done, output = ledger.run(root, "check", name, command)
+            done, output = ledger.run(root, "check", name, command, passing=name == "test")  # a test run must run a test
             code, seconds = done["exit"], done["seconds"]
             if name == "test":
                 test_run = (command, code, output, since)

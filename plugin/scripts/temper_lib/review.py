@@ -760,7 +760,7 @@ def _tests_after(root, state, problems, notes):
     command, record = state.get("test_command"), baseline.load(root)
     if not command or baseline.counts_as_none(record):
         return
-    run, output = ledger.run(root, "repair-test", fix_words(state), command)
+    run, output = ledger.run(root, "repair-test", fix_words(state), command, passing=True)
     result, _ = check.judge("test", command, run["exit"], output, record, run=run)
     if result == "fail":
         problems.append((None, "%s (%s)" % (SUITE_FAILED, command)))
