@@ -164,7 +164,9 @@ def task_prompt(root, state, head, tail):
         "Your task: %s %s, in the group %s %s." % (t["id"], t["title"], g["id"], g["title"]),
         "The files of your task: %s." % ", ".join(t["files"]),
         "The files of the group %s: %s. Change these. A file that is in no group: change it when your work needs it, "
-        "and go on: Temper asks the person after you (question B). Do not wait for an answer." % (g["id"], ", ".join(g["files"]))]
+        "and go on: Temper asks the person after you (question B). Give the reason for the person: run %s   (why "
+        "your work needs the file, on standard input). Do not wait for an answer."
+        % (g["id"], ", ".join(g["files"]), _command("task", "need", t["id"], "<path>"))]
     if keep:
         lines.append("Do not change these files: %s." % "; ".join(keep))
     lines.append("The test command of your task: %s" % t["test"])
@@ -201,7 +203,9 @@ def group_repair_prompt(root, state, head, tail):
         "Your repair: %s %s. The end of the group failed. There is no task: repair the code of the group so that "
         "its end passes." % (g["id"], g["title"]),
         "The files of the group %s: %s. Change these. A file that is in no group: change it when your work needs it, "
-        "and go on: Temper asks the person after you (question B). Do not wait for an answer." % (g["id"], ", ".join(sorted(mine)))]
+        "and go on: Temper asks the person after you (question B). Give the reason for the person: run %s   (why "
+        "your work needs the file, on standard input). Do not wait for an answer."
+        % (g["id"], ", ".join(sorted(mine)), _command("task", "need", g["id"], "<path>"))]
     if keep:
         lines.append("Do not change these files: %s." % "; ".join(keep))
     lines += ["The check command of the group: %s" % g["check"],
@@ -229,7 +233,8 @@ def agent_action(root, state, head, tail):
         where = "Build · %s · task %d of %d" % (g["id"], ids.index(state["task"]) + 1, len(ids))
         prompt = task_prompt(root, state, head, tail)
     if first:
-        state.update({"agent_started": True, "attempt_tree": repo.dirty(root), "stopped": None, "needed": []})
+        state.update({"agent_started": True, "attempt_tree": repo.dirty(root), "stopped": None, "needed": [],
+                      "outside": {}})
         store.save_state(root, state)
     show = state["show_next"] + [terminal.start_line(where, name, _model(name), state=state)]
     return {"show": "\n".join(show), "action": "agent", "agent": {"name": name, "prompt": prompt}}
@@ -330,6 +335,7 @@ def unit_after(root, state):
         return
     if none:
         _file_question(state, "file-no-group", none)
+        state["file_question"]["why"] = dict((p, w) for p, w in (state.get("outside") or {}).items() if p in none)
         return
     if not task:
         state["step"] = "group-end"  # the CLI runs the failed commands again
@@ -466,9 +472,12 @@ def current_ask(root, state):
                     "it" if len(paths) == 1 else "them"))
     else:
         paths = q["paths"]
+        why = q.get("why") or {}
         lines = ["%s changed %s that %s in no group:" % (
-            _who(state), "a file" if len(paths) == 1 else "files", "is" if len(paths) == 1 else "are")] + \
-            ["  " + p for p in paths]
+            _who(state), "a file" if len(paths) == 1 else "files", "is" if len(paths) == 1 else "are")]
+        for p in paths:
+            lines += ["  %s (%s)" % (p, repo.diff_stat(root, p)),
+                      "    The agent: %s" % why[p] if why.get(p) else "    The agent gave no reason."]
         if q.get("stray"):
             lines = ["The run made or changed %s that no commit holds and no group names:" % (
                 "a file" if len(paths) == 1 else "files")] + ["  " + p for p in paths] + [
@@ -679,7 +688,8 @@ def _unit_now(state, unit):
 
 def cmd_need(root, state, unit, path, why):
     """`temper task need <unit> <path>`: the agent cannot go on without a change to a file of another group.
-    After the agent, the person gets question A at once."""
+    After the agent, the person gets question A at once. For a file in no group, the agent declares why its work
+    changes the file: question B shows that reason next to the size of the change."""
     if not _unit_now(state, unit):
         raise store.Stop("No task or repair %s runs now." % unit, 2)
     if state["step"] in ("fix-agent", "lite-agent"):
@@ -692,14 +702,18 @@ def cmd_need(root, state, unit, path, why):
         raise store.Stop("%s is an acceptance test: no task changes it. If your task cannot pass with it, run %s "
                          "with the reason." % (rel, _command("task", "stop", unit)), 2)
     other, none = filerule.sort(found, state["group"], state.get("allowed", []), [rel])
-    if none:
-        raise store.Stop("%s is in no group. Change it now, if your work needs it, and go on: after you, Temper asks the "
-                         "person to keep or remove the change (question B). Do not wait for an answer." % rel, 2)
-    if not other:
+    if not none and not other:
         raise store.Stop("%s is a file of your group %s. You can change it." % (rel, state["group"]), 2)
     why = " ".join((why or "").split())[:400]
     if not why:
-        raise store.Stop("Give the reason on standard input: what in the file stops you.", 2)
+        raise store.Stop("Give the reason on standard input: %s." % (
+            "why your work needs a change to this file" if none else "what in the file stops you"), 2)
+    if none:  # the person sees the reason at question B, next to the change
+        state.setdefault("outside", {})[rel] = why
+        store.save_state(root, state)
+        return ("Temper: %s is in no group; your reason is recorded. Change it now and go on: after you, Temper "
+                "asks the person to keep or remove the change (question B), with your reason. Do not wait for an "
+                "answer." % rel)
     state.setdefault("needed", [])
     state["needed"] = [n for n in state["needed"] if n[0] != rel] + [[rel, other[0][1], why]]
     store.save_state(root, state)

@@ -64,10 +64,11 @@ When the test passes at `task red` before you wrote code, stop: write no code, a
 When a change needs a file of a different group, do not change it: run the command `task need` of the prompt
 with that file, give the reason on standard input (what in the file stops you), then stop. Temper asks the
 person. When a change needs a file that is in no group (for example a file that an acceptance test calls),
-change it, and go on: after you, Temper asks the person to keep or remove the change. Do not wait for an
-answer. When you stop for a different reason, run `task stop` of the prompt with the reason on
-standard input, then stop. A test that fails the same way as the baseline is not a red: the project may not
-build. Say what the output shows, run `task stop`, and stop.
+run the same command `task need` with that file and the reason on standard input (why your work needs the
+file), change it, and go on: after you, Temper asks the person to keep or remove the change, and shows your
+reason. Do not wait for an answer. When you stop for a different reason, run `task stop` of the prompt with
+the reason on standard input, then stop. A test that fails the same way as the baseline is not a red: the
+project may not build. Say what the output shows, run `task stop`, and stop.
 
 A task with "Your task is a guard" in the prompt: write its test and no other code, then run `task guard`. The
 test must pass on the code as it is.

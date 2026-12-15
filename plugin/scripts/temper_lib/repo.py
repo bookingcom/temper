@@ -170,6 +170,20 @@ def tracked(root, path):
     return git(root, "ls-files", "--error-unmatch", "--", path).returncode == 0
 
 
+def diff_stat(root, path):
+    """The size of the change of one file, from git: "+10 -1", "new file, +12" or "deleted"."""
+    if not os.path.exists(os.path.join(root, path)):
+        return "deleted"
+    if not tracked(root, path):
+        try:
+            with open(os.path.join(root, path), "rb") as f:
+                return "new file, +%d" % f.read().count(b"\n")
+        except OSError:
+            return "new file"
+    parts = git(root, "diff", "--numstat", "HEAD", "--", path).stdout.split("\t")
+    return "+%s -%s" % (parts[0], parts[1]) if len(parts) >= 3 else "no change from HEAD"
+
+
 def changed_since(root, before):
     """The paths that were there at the moment of before (repo.dirty) and changed since: a changed digest, a
     tracked file that changed, or a change that was undone."""

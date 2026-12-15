@@ -183,8 +183,10 @@ class Build(object):
         prompt = builder.prompts[1]
         for part in ("Your task: T2 the error names the limit, in the group G2 the error text.",
                      "The files of the group G2: cart/error.txt. Change these. A file that is in no group: change "
-                     "it when your work needs it, and go on: Temper asks the person after you (question B). Do not "
-                     "wait for an answer.",
+                     "it when your work needs it, and go on: Temper asks the person after you (question B). Give the "
+                     "reason for the person: run ",
+                     "task need T2 <path>   (why your work needs the file, on standard input). Do not wait for an "
+                     "answer.",
                      "Do not change these files: cart/limit.txt, tests/limit_test.txt (files of other groups); "
                      "tests/acceptance/ac01.sh, tests/acceptance/ac02.sh (acceptance tests).",
                      "The test command of your task: " + reported(self.path, "- Test: `grep -q limit cart/error.txt`")[9:-1],

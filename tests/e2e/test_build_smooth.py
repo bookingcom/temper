@@ -101,13 +101,19 @@ class BuildSmooth(object):
         self.assertIn("cart/error.txt is a file of your group G2. You can change it.\n", build.outputs)
 
     def test_need_for_a_file_in_no_group_says_change_it_now(self):
-        """The agent read the old line as 'wait for the person', and changed nothing."""
-        build = builder({"T2": [["red", ("need", "cart/new.txt", WHY)] + WORK["T2"] + ["green"]]})
-        play(self.path, fixtures(build), TO_BUILD, request=REQUEST)
-        self.assertTrue(any(o.startswith("cart/new.txt is in no group. Change it now, if your work needs it, and "
-                                         "go on: after you, Temper asks the person to keep or remove the change "
-                                         "(question B). Do not wait for an answer.") for o in build.outputs),
-                        build.outputs)
+        """The agent read the old line as 'wait for the person', and changed nothing. A real run (2026-12-15): the
+        person allowed a change with no reason and no size; question B shows both now."""
+        work = ["red", ("need", "cart/new.txt", WHY), ("cart/new.txt", "a\nb\n")] + WORK["T2"] + ["green"]
+        build = builder({"T2": [work]})
+        with self.assertRaises(Unexpected):
+            play(self.path, fixtures(build), TO_BUILD, request=REQUEST)
+        self.assertTrue(any(o.startswith("Temper: cart/new.txt is in no group; your reason is recorded. Change it "
+                                         "now and go on: after you, Temper asks the person to keep or remove the "
+                                         "change (question B), with your reason. Do not wait for an answer.")
+                            for o in build.outputs), build.outputs)
+        with open(os.path.join(self.path, ".temper", "ask.json"), encoding="utf-8") as f:
+            question = json.load(f)["question"]
+        self.assertIn("  cart/new.txt (new file, +2)\n    The agent: %s" % WHY, question)
 
     def test_need_refuses_an_acceptance_test(self):
         build = builder({"T1": [["red", ("need", AC01[0], WHY)] + WORK["T1"] + ["green"]]})

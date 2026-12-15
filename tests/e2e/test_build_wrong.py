@@ -147,7 +147,8 @@ class BuildWrong(object):
         t1 = ["red"] + WORK["T1"] + [("tests/list.txt", "limit\n"), "green"]
         self.to_question(builder({"T1": [t1]}))
         self.assertTrue(self.question("file-no-group").startswith(
-            "Task T1 (group G1) changed a file that is in no group:\n  tests/list.txt"))
+            "Task T1 (group G1) changed a file that is in no group:\n  tests/list.txt (new file, +1)\n"
+            "    The agent gave no reason."), self.question("file-no-group"))
 
     def test_remove_the_change_and_go_on(self):
         t1 = ["red"] + WORK["T1"] + [("tests/list.txt", "limit\n"), "green"]

@@ -236,6 +236,32 @@ class DefaultBranch(unittest.TestCase):
             p.remove()
 
 
+class DiffStat(unittest.TestCase):
+    """The size of the change of a file that is in no group, for question B (a real run, 2026-12-15)."""
+
+    def setUp(self):
+        self.p = Project()
+        with open(os.path.join(self.p.path, "a.txt"), "w") as f:
+            f.write("one\ntwo\n")
+        env = dict(os.environ, GIT_AUTHOR_NAME="T", GIT_AUTHOR_EMAIL="t@example.invalid", GIT_COMMITTER_NAME="T",
+                   GIT_COMMITTER_EMAIL="t@example.invalid")
+        subprocess.run(["git", "-C", self.p.path, "add", "."], check=True, env=env)
+        subprocess.run(["git", "-C", self.p.path, "commit", "-qm", "start"], check=True, env=env)
+
+    def tearDown(self):
+        self.p.remove()
+
+    def test_a_changed_a_new_and_a_deleted_file(self):
+        with open(os.path.join(self.p.path, "a.txt"), "w") as f:
+            f.write("one\n2\nthree\n")
+        with open(os.path.join(self.p.path, "b.txt"), "w") as f:
+            f.write("x\ny\nz\n")
+        self.assertEqual(repo.diff_stat(self.p.path, "a.txt"), "+2 -1")
+        self.assertEqual(repo.diff_stat(self.p.path, "b.txt"), "new file, +3")
+        os.remove(os.path.join(self.p.path, "a.txt"))
+        self.assertEqual(repo.diff_stat(self.p.path, "a.txt"), "deleted")
+
+
 class Commits(unittest.TestCase):
     """A real run (2026-12-10): an agent ran `git rm`, and each commit of the CLI then failed."""
 
