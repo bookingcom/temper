@@ -15,10 +15,18 @@ NEW_RECORD = re.compile(r"^[-*]\s+New decision record:\s*(\S.*)$", re.I)
 SUMMARY = ("What:", "Who:", "Why:", "How:", "Done when:")
 SOURCE = re.compile(r"https?://|(?<![A-Za-z0-9])(?:[A-Z][A-Z0-9]*-[0-9]+|#[0-9]+)(?![A-Za-z0-9])")
 DEFERRED_LINES = ("Why the work can go on:", "Needed by:")
-# A deferred question that is needed before the approval of the intent is a blocking question (a real run,
-# 2026-12-14: "Needed by: before the intent is accepted" passed the row of the blocking questions).
-NEEDED_NOW = re.compile(r"before\s+(?:the\s+|this\s+|your\s+)?(?:approval\s+(?:1|of\s+the\s+intent)|intent\s+is\s+"
-                        r"(?:accepted|approved))", re.I)
+# Needed by of a deferred question is a closed tag. Nothing before Build is a value: such a question is a blocking
+# question (a real run, 2026-12-14: "Needed by: before the intent is accepted" passed the row of the questions).
+NEEDED = ("build", "review", "merge", "after merge")
+NEEDED_TAG = re.compile(r"^Needed by:\s*\[(%s)\](?:\s|$)" % "|".join(NEEDED))
+# A line of the section Decision records: a record by its path with a closed tag, a new record, or None apply. The
+# tag says what the change does to the record; Temper never reads it from the words of the line (a real run,
+# 2026-12-15: "is kept ... with no schema change" counted as a change because of the word "change").
+RECORD_TAGS = ("obeys", "changes", "supersedes")
+RECORD_LINE = re.compile(r"^`([^`]+\.md)`\s+\[(%s)\]:\s*\S" % "|".join(RECORD_TAGS))
+NONE_APPLY = re.compile(r"^None apply:\s*\S")
+RECORD_FORM = ("- `<path>` [obeys|changes|supersedes]: <how>, - New decision record: <title>, or None apply: "
+               "<reason>.")
 LEVELS = ("unit test", "integration test", "end-to-end test", "by hand")
 VALIDATION = re.compile(r"\[(unit test|integration test|end-to-end test|by hand)\]", re.I)
 NO_TEST = re.compile(r"No test because:\s*(.*)$", re.I)
@@ -196,10 +204,10 @@ def problems(text):
         for line in DEFERRED_LINES:
             if not any(a.startswith(line) and a[len(line):].strip() for a in q["answers"]):
                 out.append((ROW_QUESTIONS, "the deferred question \"%s\" has no line `%s`" % (q["question"], line)))
-        if any(a.startswith("Needed by:") and NEEDED_NOW.search(a) for a in q["answers"]):
-            out.append((ROW_QUESTIONS, "the deferred question \"%s\" is needed before the intent is accepted, so it "
-                        "is a blocking question: write it as `- Blocking:` with two or three ready answers, or give "
-                        "a later Needed by" % q["question"]))
+        if any(a.startswith("Needed by:") and not NEEDED_TAG.match(a) for a in q["answers"]):
+            out.append((ROW_QUESTIONS, "the deferred question \"%s\" needs `Needed by: [%s]`. A question that is "
+                        "needed before Build is a blocking question: write it as `- Blocking:` with two or three "
+                        "ready answers" % (q["question"], "|".join(NEEDED))))
     for q in open_questions(text):
         if not 2 <= len(q["answers"]) <= 3:
             out.append((ROW_QUESTIONS, "the open question \"%s\" has %d ready answers, not two or three"
@@ -207,31 +215,45 @@ def problems(text):
     return out
 
 
-def named_records(text):
-    """The paths in backticks of the section Decision records, in order, one time. A record is a Markdown file, so
-    only a text in backticks that ends with .md is a path: a code name such as `isOpen()` is not (a real run,
-    2026-12-10)."""
-    out = []
-    for line in section(text, "Decision records") or []:
-        for path in re.findall(r"`([^`]+\.md)`", line):
-            if path not in out and not NEW_RECORD.match(line.strip()):
-                out.append(path)
+def needed_by(question):
+    """The tag of the line Needed by of a deferred question, or None."""
+    found = [NEEDED_TAG.match(a) for a in question["answers"]]
+    return next((m.group(1) for m in found if m), None)
+
+
+def record_tags(text, name="Decision records"):
+    """{path: tag} of the lines ``- `<path>` [obeys|changes|supersedes]: <how>`` of the section, in order."""
+    out = {}
+    for head, _ in _items(section(text, name)):
+        match = RECORD_LINE.match(head)
+        if match and match.group(1) not in out:
+            out[match.group(1)] = match.group(2)
     return out
 
 
-CHANGES_RECORD = re.compile(r"\b(replac|amend|chang|supersed|revers|updat)", re.I)
+def record_form_problems(text, name="Decision records", doc="intent.md"):
+    """Each line of the section that is not in the form of RECORD_FORM: a line with no tag or another tag."""
+    out = []
+    for line in section(text, name) or []:
+        plain = line.strip()
+        if not plain or line.startswith((" ", "\t")):
+            continue
+        item = plain[2:].strip() if plain.startswith("- ") else None
+        if item is not None and (RECORD_LINE.match(item) or NEW_RECORD.match(plain)) or NONE_APPLY.match(plain):
+            continue
+        out.append("the line \"%s\" of the section %s of %s is not in the form %s" % (plain, name, doc,
+                                                                                     RECORD_FORM))
+    return out
+
+
+def named_records(text):
+    """The records that the section Decision records names by their path, in order."""
+    return list(record_tags(text))
 
 
 def records_changed(text):
-    """The paths of the section Decision records whose line says that the change replaces or amends a decision
-    of the record (not only that the change obeys it)."""
-    out = []
-    for line in section(text, "Decision records") or []:
-        for path in re.findall(r"`([^`]+\.md)`", line):
-            rest = line.split("`%s`" % path, 1)[1]
-            if path not in out and CHANGES_RECORD.search(rest):
-                out.append(path)
-    return out
+    """The records that the change changes or supersedes: their tag says so."""
+    return [p for p, tag in record_tags(text).items() if tag in ("changes", "supersedes")]
 
 
 LITE_CRITERIA = 8  # more criteria than this is too much work for one build agent with no plan
@@ -259,8 +281,9 @@ def new_records(text):
 def record_problems(text, records):
     """The failed rows about the decision records of the project: the section is there when the project has
     records, and each path that it names is a record of the project."""
+    form = [(ROW_SECTIONS, reason) for reason in record_form_problems(text)]
     if not records:
-        return []
+        return form
     if section(text, "Decision records") is None:
         return [(ROW_SECTIONS, "the project has decision records (%s ...), so intent.md needs the section Decision "
                                "records: each record that touches the change, by its path, or `None apply: "
@@ -269,8 +292,8 @@ def record_problems(text, records):
     if not body:
         return [(ROW_SECTIONS, "the section Decision records is empty: name each record that touches the change, "
                                "or write `None apply: <reason>.`")]
-    return [(ROW_SECTIONS, "the section Decision records names %s, which is not a decision record of the project"
-             % p) for p in named_records(text) if p not in records]
+    return form + [(ROW_SECTIONS, "the section Decision records names %s, which is not a decision record of the "
+                                  "project" % p) for p in named_records(text) if p not in records]
 
 
 def rows(text):

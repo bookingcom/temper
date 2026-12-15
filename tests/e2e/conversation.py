@@ -111,7 +111,7 @@ Limit the quantity of one item in a cart to 10.
   - Test: `true`
 
 ## Sources
-- cart/: the cart and its tests
+- cart/ [confirmed]: the cart and its tests
 """
 
 

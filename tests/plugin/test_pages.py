@@ -166,7 +166,8 @@ class Agents(unittest.TestCase):
                 "Leave the header as the template gives it: the CLI writes Created, Author, Ticket and Status.",
                 "`- Blocking: <question>`: the work cannot be accepted without the answer.",
                 "`- Deferred: <question>`: the work can start without the answer. Below it, the lines "
-                "` - Why the work can go on: <why>` and ` - Needed by: <when>`. Nobody is asked now.",
+                "` - Why the work can go on: <why>` and ` - Needed by: [build|review|merge|after merge]` (one of the "
+                "four tags). Nobody is asked now.",
                 "- **Business Outcome** (only when there is one): the result after the release, its metric, how it "
                 "is measured and its owner. Never invent a number: write `baseline not yet measured`.",
                 "- **Source Traceability** (when the request names a ticket or a document): one list item for each "

@@ -71,11 +71,10 @@ def decision_problems(data, records):
             given[d["file"]] = d["obeyed"]
     out += ["decisions in review.json has no entry for %s" % r for r in records if r not in given]
     findings = [f for f in data.get("findings") or [] if isinstance(f, dict) and f.get("level") in ("critical", "high")]
-    for path, obeyed in given.items():
-        name = os.path.basename(path)
-        if not obeyed and not any(name in "%s %s" % (f.get("file") or "", f.get("claim") or "") for f in findings):
+    for path, obeyed in given.items():  # the finding declares the record in a field: Temper reads no claim text
+        if not obeyed and not any(f.get("record") == path for f in findings):
             out.append("decisions says that the change does not obey %s: write a finding at the level high or "
-                       "critical that names %s" % (path, name))
+                       "critical with \"record\": \"%s\"" % (path, path))
     return out
 
 

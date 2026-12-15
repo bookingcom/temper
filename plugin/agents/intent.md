@@ -106,15 +106,18 @@ writes Created, Author, Ticket and Status.
   service mesh), config and secrets, performance (the calls for each request, calls in sequence, a cache,
   timeouts, rate limits), log and metric fields (what to log, and what never to log), rollout and fallback.
 - **Decision records:** one line for each record of the prompt that touches the change:
-  ``- `<path>`: <how the change obeys it, or which decision of it the change replaces>``. Give the path, never
-  only the number: two records can have the same number. A new decision (a new source of data, a new outside
-  service, a change to a decision of a record) adds a line `- New decision record: <title>`. When no record
-  applies, write `None apply: <reason>.`
+  ``- `<path>` [obeys|changes|supersedes]: <how>``. The tag says what the change does to the record: `obeys`
+  (the record stays as it is), `changes` (a decision of the record changes), `supersedes` (a new record replaces
+  it). Temper reads only the tag, never the words after it. Give the path, never only the number: two records
+  can have the same number. A new decision (a new source of data, a new outside service, a change to a decision
+  of a record) adds a line `- New decision record: <title>`. When no record applies, write `None apply:
+  <reason>.` A line in another form fails the check.
 - **Open questions:** only a decision that the code cannot answer and that only the person can make, or `None.`
   - `- Blocking: <question>`: the work cannot be accepted without the answer. At most four. Below it, two or
     three ready answers, each on a line `  - <answer>`, the best first. The CLI asks them.
   - `- Deferred: <question>`: the work can start without the answer. Below it, the lines
-    `  - Why the work can go on: <why>` and `  - Needed by: <when>`. Nobody is asked now.
+    `  - Why the work can go on: <why>` and `  - Needed by: [build|review|merge|after merge]` (one of the four
+    tags). Nobody is asked now. A question that is needed before Build is a blocking question.
 - **Business Outcome** (only when there is one): the result after the release, its metric, how it is measured
   and its owner. Never invent a number: write `baseline not yet measured`. A result after the release is never
   a criterion.

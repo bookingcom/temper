@@ -169,6 +169,35 @@ class Guards(unittest.TestCase):
         check.run(self.project.path, self.state, PASSED)
         self.assertEqual(self.rows()[check.ROW["tests"]], "fail")
 
+    def test_a_changed_decision_record_needs_its_tag(self):
+        """Git is the truth for files: each record that the commits change, and each record that a new record
+        supersedes (its header Supersedes:), needs the tag changes or supersedes in plan.md."""
+        self.project.write("docs/decisions/0009-bind.md", "# 9\n")
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "record")
+        state = dict(self.state, base=self.git("rev-parse", "HEAD"), route="full")
+        intent = "## Decision records\n- `docs/decisions/0009-bind.md` [obeys]: x\n- New decision record: y\n"
+        self.project.write(".temper/specs/s/intent.md", intent)
+        self.project.write(".temper/specs/s/plan.md", "## Groups\n")
+        self.assertEqual(check.record_problems(self.project.path, state), [])
+        self.project.write("docs/decisions/0020-new.md", "# 20\n\n- Supersedes: `docs/decisions/0009-bind.md`\n")
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "new")
+        self.assertEqual(check.record_problems(self.project.path, state), [
+            "docs/decisions/0009-bind.md: the run changes this decision record, and plan.md does not tag it "
+            "[changes] or [supersedes]"])
+        check.run(self.project.path, state, PASSED)
+        self.assertEqual(self.rows()[check.ROW["records"]], "fail")
+        self.project.write(".temper/specs/s/plan.md", "## Decision records\n- `docs/decisions/0009-bind.md` "
+                                                       "[supersedes]: the new record replaces it\n")
+        self.assertEqual(check.record_problems(self.project.path, state), [])
+        self.project.write("docs/decisions/0021-more.md", "# 21\n")
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "more")
+        self.assertEqual(check.record_problems(self.project.path, state), [
+            "the run adds 2 decision record(s) (docs/decisions/0020-new.md, docs/decisions/0021-more.md), and the "
+            "intent asks for 1 (New decision record:)"])
+
     def test_a_command_that_is_not_set_says_why_and_how(self):
         check.run(self.project.path, self.state, PASSED)
         text = check.summary(self.project.path, self.state)

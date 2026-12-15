@@ -276,7 +276,7 @@ class OpenQuestions(unittest.TestCase):
   - "Too many items"
   - Each of the two texts""", """- Deferred: Does the limit change for business customers?
   - Why the work can go on: the cart has no business customers today.
-  - Needed by: the first business customer.""")
+  - Needed by: [after merge]""")
         self.assertEqual([q["question"] for q in intent.open_questions(text)],
                          ["Is the limit for each item or for the whole cart?"])
         self.assertEqual([q["question"] for q in intent.deferred(text)],
@@ -293,18 +293,21 @@ class OpenQuestions(unittest.TestCase):
         self.assertIn(("no blocking question is left", "the deferred question \"Who owns the limit?\" has no line "
                        "`Why the work can go on:`"), intent.problems(text))
 
-    def test_a_deferred_question_needed_before_the_intent_is_accepted_is_a_blocking_question(self):
-        """A real run, 2026-12-14: "Needed by: before the intent is accepted" passed the row of the questions."""
+    def test_needed_by_is_a_closed_tag(self):
+        """A real run, 2026-12-14: "Needed by: before the intent is accepted" passed the row of the questions.
+        Needed by is one of four tags; nothing before Build is a value, so such a question is a blocking one."""
         answered = intent.decide(intent.decide(GOOD, 0, "a", D), 0, "b", D)
-        for when in ("before the intent is accepted", "Before approval 1", "before the approval of the intent"):
-            text = answered.replace("## Open questions\nNone.", "## Open questions\n- Deferred: Who reviews?\n"
-                                    "  - Why the work can go on: it does not change the scope.\n  - Needed by: %s."
-                                    % when)
-            self.assertIn("no blocking question is left", [row for row, _ in intent.problems(text)], when)
-        later = answered.replace("## Open questions\nNone.", "## Open questions\n- Deferred: Who reviews?\n"
-                                 "  - Why the work can go on: it does not change the scope.\n  - Needed by: before "
-                                 "the release.")
-        self.assertEqual(intent.problems(later), [])
+
+        def deferred(line):
+            return answered.replace("## Open questions\nNone.", "## Open questions\n- Deferred: Who reviews?\n"
+                                    "  - Why the work can go on: it does not change the scope.\n  - %s" % line)
+        for tag in intent.NEEDED:  # valid tags, with and without words after them
+            for line in ("Needed by: [%s]" % tag, "Needed by: [%s] the first release" % tag):
+                self.assertEqual(intent.problems(deferred(line)), [], line)
+                self.assertEqual(intent.needed_by(intent.deferred(deferred(line))[0]), tag)
+        for line in ("Needed by: before the intent is accepted", "Needed by: May.", "Needed by: [intent]",
+                     "Needed by: [approval 1]", "Needed by: build", "Needed by: [Build]"):  # missing or wrong tags
+            self.assertEqual([r for r, _ in intent.problems(deferred(line))], [intent.ROW_QUESTIONS], line)
 
     def test_source_traceability_when_the_request_names_a_ticket_or_a_url(self):
         answered = intent.decide(intent.decide(GOOD, 0, "a", D), 0, "b", D)
@@ -350,14 +353,14 @@ class DecisionRecords(unittest.TestCase):
         records = ["docs/decisions/0003-a-failed-read-fails-the-request.md"]
         self.assertEqual(intent.record_problems("# Intent\n", []), [])
         self.assertEqual([r for r, _ in intent.record_problems("# Intent\n", records)], [intent.ROW_SECTIONS])
-        good = ("# Intent\n\n## Decision records\n- `docs/decisions/0003-a-failed-read-fails-the-request.md`: an "
+        good = ("# Intent\n\n## Decision records\n- `docs/decisions/0003-a-failed-read-fails-the-request.md` [obeys]: an "
                 "outage of the payment service fails the request\n- New decision record: base the credit on the payment service\n")
         self.assertEqual(intent.record_problems(good, records), [])
         self.assertEqual(intent.named_records(good), records)
         self.assertEqual(intent.new_records(good), ["base the credit on the payment service"])
 
     def test_a_record_that_the_project_does_not_have(self):
-        text = "# Intent\n\n## Decision records\n- `docs/decisions/0013.md`: obeyed\n"
+        text = "# Intent\n\n## Decision records\n- `docs/decisions/0013.md` [obeys]: obeyed\n"
         self.assertIn("names docs/decisions/0013.md, which is not a decision record of the project",
                       intent.record_problems(text, ["docs/decisions/0013-a.md", "docs/decisions/0013-b.md"])[0][1])
         none = "# Intent\n\n## Decision records\nNone apply: the change is a text fix.\n"
@@ -366,14 +369,35 @@ class DecisionRecords(unittest.TestCase):
     def test_a_code_name_in_backticks_is_not_a_record(self):
         """A real run (2026-12-10): the intent named `isOpen()` on the line of a record, and the check failed it."""
         records = ["docs/decisions/0018-one-gate-for-each-order.md"]
-        text = ("# Intent\n\n## Decision records\n- `docs/decisions/0018-one-gate-for-each-order.md`: the change "
+        text = ("# Intent\n\n## Decision records\n- `docs/decisions/0018-one-gate-for-each-order.md` [changes]: the change "
                 "replaces the gate `isOpen()` and keeps `NOT_FOUND`\n")
         self.assertEqual(intent.record_problems(text, records), [])
         self.assertEqual(intent.named_records(text), records)
-        bad = "# Intent\n\n## Decision records\n- `docs/decisions/0099-gone.md`: the gate `isOpen()`\n"
+        bad = "# Intent\n\n## Decision records\n- `docs/decisions/0099-gone.md` [obeys]: the gate `isOpen()`\n"
         self.assertEqual([m for _, m in intent.record_problems(bad, records)],
                          ["the section Decision records names docs/decisions/0099-gone.md, which is not a decision "
                           "record of the project"])
+
+    def test_the_tag_of_a_record_is_closed(self):
+        """A real run (2026-12-15): "the rule ... is kept ... with no schema change" counted as a change because of
+        the word "change". Temper reads only the tag: valid tags, missing tags and wrong tags."""
+        path = "docs/decisions/0009-bind.md"
+
+        def doc(line):
+            return "# Intent\n\n## Decision records\n%s\n" % line
+        for tag in intent.RECORD_TAGS:
+            text = doc("- `%s` [%s]: the rule is kept, with no schema change" % (path, tag))
+            self.assertEqual(intent.record_problems(text, [path]), [], tag)
+            self.assertEqual(intent.record_tags(text), {path: tag})
+            self.assertEqual(intent.records_changed(text), [] if tag == "obeys" else [path])
+        for line in ("- `%s`: the change obeys it" % path, "- `%s`: the change supersedes it" % path,
+                     "- `%s` [amends]: x" % path, "- `%s` [obeys] x" % path, "- `%s` [Changes]: x" % path,
+                     "- %s [obeys]: x" % path, "the change obeys `%s`" % path, "- New record: x"):
+            found = intent.record_problems(doc(line), [path])
+            self.assertEqual([r for r, _ in found], [intent.ROW_SECTIONS], line)
+            self.assertIn("is not in the form - `<path>` [obeys|changes|supersedes]: <how>", found[0][1])
+            self.assertEqual(intent.records_changed(doc(line)), [], line)
+        self.assertEqual(intent.record_problems(doc("- New decision record: the claim gate"), [path]), [])
 
     def test_none_apply(self):
         none = "# Intent\n\n## Decision records\nNone apply: the change is a text fix.\n"

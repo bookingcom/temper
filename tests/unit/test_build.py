@@ -143,6 +143,22 @@ class Stray(unittest.TestCase):
             p.remove()
 
 
+class AcceptancePrompt(unittest.TestCase):
+    def test_the_acceptance_agent_reads_the_records_of_the_intent(self):
+        """A real run (2026-12-15): an acceptance test broke the naming rule of a decision record that the intent
+        named, and the acceptance agent never read it."""
+        p = Project()
+        try:
+            p.write(".temper/specs/s/intent.md", "# Intent\n\n## Acceptance criteria\n- AC-01 [required] "
+                                                  "[unit test]: x\n  - Why: y\n\n## Decision records\n"
+                                                  "- `docs/decisions/0007-pact.md` [obeys]: Pact tests are *PactTest\n")
+            text = build.acceptance_prompt(p.path, {"slug": "s", "route": "full"}, [], [])
+            self.assertIn("The decision records that the intent names: docs/decisions/0007-pact.md. Read each one "
+                          "whole", text)
+        finally:
+            p.remove()
+
+
 if __name__ == "__main__":
     unittest.main()
 
@@ -283,4 +299,3 @@ class StillBuild(unittest.TestCase):
         self.assertEqual(build.still_build(self.root, {"acceptance": [e]}, self.found, {"id": "G1"}), [])
         e["built"] = True
         self.assertEqual(build.still_build(self.root, {"acceptance": [e]}, self.found, {"id": "G2"}), [])
-

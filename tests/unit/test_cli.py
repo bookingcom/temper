@@ -324,12 +324,12 @@ class IntentRun(unittest.TestCase):
     def test_a_deferred_question_is_not_asked_and_is_in_the_summary(self):
         self.p.next()
         text = INTENT.replace("## Open questions\nNone.", "## Open questions\n- Deferred: Does it say hello in "
-                              "French?\n  - Why the work can go on: all users read English.\n  - Needed by: May.")
+                              "French?\n  - Why the work can go on: all users read English.\n  - Needed by: [after merge]")
         self.p.write(".temper/specs/hello/intent.md", text)
         self.assertEqual(self.p.run("agent-done", "intent").returncode, 0)
         out = self.p.next()
         self.assertEqual(out["ask"]["id"], "approval-1")
-        self.assertIn("\n Deferred  Does it say hello in French? (needed by: May)\n", out["show"])
+        self.assertIn("\n Deferred  Does it say hello in French? (needed by: after merge)\n", out["show"])
 
     def test_next_gives_the_same_question_until_answer(self):
         self.assertEqual(self.to_approval()["ask"], self.p.next()["ask"])

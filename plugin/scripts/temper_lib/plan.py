@@ -2,7 +2,7 @@
 import re
 import textwrap
 
-from temper_lib.intent import section, without_section
+from temper_lib.intent import record_form_problems, record_tags, section, without_section
 
 ROW_TASKS = "each task has files and a test command"
 ROW_CRITERIA = "each criterion has a scenario and a group"
@@ -10,13 +10,17 @@ ROW_FILES = "each file is in one group"
 ROW_CHECK = "each group has a check command"
 ROWS = (ROW_TASKS, ROW_CRITERIA, ROW_FILES, ROW_CHECK)
 ROW_SOURCES = "each source of the plan is confirmed"
-ROW_RECORDS = "each new decision record of the intent has a task"
+ROW_RECORDS = "each decision record of the plan has its tag and its task"
 # A record that the plan changes and the intent only obeys: the person decides at approval 2, the plan agent does
 # not start again (a real run, 2026-12-14: the plan amended ADR 0009 that the intent obeyed, and every row passed).
 ROW_CHANGED = "each decision record that the plan changes, the intent changes too"
-UNCONFIRMED = re.compile(r"\b(missing|unconfirmed|not confirmed)\b", re.I)
+# Each line of Sources and of Choices has a closed tag: Temper reads the tag, never the words of the line.
+SOURCE_LINE = re.compile(r"^-\s+(.+?)\s+\[(confirmed|unconfirmed)\]:\s*\S")
+CHOICE_KINDS = ("design", "record", "cost", "note")
+SHOWN_KINDS = ("design", "record", "cost")  # the row Decide of the Plan summary; a note stays in plan.md
+CHOICE_LINE = re.compile(r"^-\s+\[(%s)\]:\s*(\S.*)$" % "|".join(CHOICE_KINDS))
 SECTIONS = ("Request", "Groups", "Scenarios")
-OPTIONAL = ("Design", "Choices", "Other repositories", "Sources")
+OPTIONAL = ("Design", "Choices", "Decision records", "Other repositories", "Sources")
 BY_HAND = "by hand"
 
 GROUP = re.compile(r"^###\s+(G\d+)\s*[:.]?\s*(.*)$")
@@ -131,6 +135,22 @@ def form_problems(text):
             out.append("%s has no task (#### T1: <title>)" % group["id"])
     if section(text, "Scenarios") is not None and not any(c["scenarios"] for c in found["criteria"].values()):
         out.append("plan.md has no scenario (### AC-01: completed by G<n>, then - S1: <name>)")
+    return out + tag_problems(text)
+
+
+def _lines(text, name):
+    return [line.strip() for line in section(text, name) or [] if line.strip() and not line.startswith((" ", "\t"))]
+
+
+def tag_problems(text):
+    """Each line of Decision records, Sources and Choices with no closed tag or another tag."""
+    out = record_form_problems(text, "Decision records", "plan.md")
+    out += ["the line \"%s\" of the section Sources of plan.md is not in the form - <source> "
+            "[confirmed|unconfirmed]: <what for>" % line for line in _lines(text, "Sources")
+            if not SOURCE_LINE.match(line)]
+    out += ["the line \"%s\" of the section Choices of plan.md is not in the form - [%s]: <the choice and its "
+            "reason>" % (line, "|".join(CHOICE_KINDS)) for line in _lines(text, "Choices")
+            if not CHOICE_LINE.match(line) and line.rstrip(".").lower() != "none"]
     return out
 
 
@@ -200,16 +220,24 @@ def rows(found, criteria, entries=()):
     return [("fail" if row in failed else "pass", row) for row in ROWS]
 
 
-def text_problems(text, found, new_records, folders):
-    """The failed rows of the text of the plan: a source that is not confirmed (code built on a guess about a
-    contract), and a new decision record of the intent with no task that writes it in a decision folder."""
+def text_problems(text, found, new_records, folders, records=()):
+    """The failed rows of the text of the plan: a source tagged unconfirmed (code built on a guess about a
+    contract), a new decision record of the intent with no task that writes it in a decision folder, and a record
+    of the project that a group edits with no tag changes or supersedes in the section Decision records of the
+    plan."""
     out = []
-    for line in section(text or "", "Sources") or []:
-        if line.strip() and UNCONFIRMED.search(line):
+    for line in _lines(text or "", "Sources"):
+        match = SOURCE_LINE.match(line)
+        if match and match.group(2) == "unconfirmed":
             out.append((ROW_SOURCES, "Sources has a source that is not confirmed: \"%s\". Code may not rest on a "
                         "guess about a contract: give its source (a file, a link, a sample), or take it out of the plan "
-                        "and ask the person to answer it in the intent" % line.strip().lstrip("-* ")))
-    places = [f for f in files(found) if any(f.startswith(d + "/") for d in folders)]
+                        "and ask the person to answer it in the intent" % match.group(1)))
+    tags = record_tags(text or "")
+    for path in files(found):
+        if path in records and tags.get(path) not in ("changes", "supersedes"):
+            out.append((ROW_RECORDS, "a group edits the decision record %s: tag it `[changes]` or `[supersedes]` in "
+                        "the section Decision records of plan.md" % path))
+    places = [f for f in files(found) if any(f.startswith(d + "/") for d in folders) and f not in records]
     if len(places) < len(new_records):
         out.append((ROW_RECORDS, "the intent asks for %d new decision record(s) (%s), and the groups have %d file(s) "
                     "in a decision folder (%s)" % (len(new_records), "; ".join(new_records), len(places),
@@ -217,10 +245,13 @@ def text_problems(text, found, new_records, folders):
     return out
 
 
-def changed_records(found, records, intent_changes):
-    """The decision records of the project that a group of the plan changes, and that the intent does not say it
-    changes (intent.records_changed). A new record is not in records, so it is not here."""
-    return [f for f in files(found) if f in records and f not in intent_changes]
+def changed_records(text, intent_text):
+    """The decision records that the plan tags changes or supersedes, and that the intent does not tag so: the
+    two documents declare it, and Temper compares the tags (a real run, 2026-12-15: a plan that superseded a
+    record that the intent obeyed passed, because the plan edited no file of that record)."""
+    wanted = ("changes", "supersedes")
+    intent_tags = record_tags(intent_text or "")
+    return [p for p, tag in record_tags(text or "").items() if tag in wanted and intent_tags.get(p) not in wanted]
 
 
 def text_rows(problems_found):
@@ -298,10 +329,11 @@ def design(text, most=2):
     return items[:most] + (["and %d more in plan.md" % (len(items) - most)] if len(items) > most else [])
 
 
-def choices(text):
-    """The items of the section Choices: each choice of the plan that the intent does not make."""
-    items = [line[2:].strip() for line in section(text or "", "Choices") or [] if line.startswith("- ")]
-    return [i for i in items if i.rstrip(".").lower() not in ("none", "")]
+def choices(text, kinds=SHOWN_KINDS):
+    """The choices of the section Choices of the kinds asked: each choice of the plan that the intent does not make.
+    A note (the order of the build, a hint) stays in plan.md."""
+    found = (CHOICE_LINE.match(line) for line in _lines(text or "", "Choices"))
+    return [m.group(2).strip() for m in found if m and m.group(1) in kinds]
 
 
 def mermaid(found):

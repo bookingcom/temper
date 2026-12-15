@@ -6,16 +6,18 @@ Each command of check.commands that is set runs one time. The command `test` is 
 import os
 import time
 
-from temper_lib import baseline, build, config, detect, gates, ledger, plan, repo, review, store, terminal, testguard
+from temper_lib import (baseline, build, config, detect, gates, intent, ledger, plan, repo, review, store, terminal,
+                        testguard)
 
 NAMES = ("test", "coverage", "lint", "security")
-GUARDS = ("committed", "tests")  # the CLI judges them, with no command of the project
+GUARDS = ("committed", "tests", "records")  # the CLI judges them, with no command of the project
 ROW = {"test": "the tests of your project pass (test)",
        "coverage": "coverage is not below the baseline (coverage)",
        "lint": "the lint command passes (lint)",
        "security": "the security command passes (security)",
        "committed": "each file that the run changed is in a commit",
-       "tests": "no test of the project was deleted or lost a test"}
+       "tests": "no test of the project was deleted or lost a test",
+       "records": "each decision record that the run changed has its tag"}
 ROWS = tuple(ROW[n] for n in NAMES + GUARDS)
 
 
@@ -78,6 +80,51 @@ def removes(root, state):
     return plan.removed(plan.parse(text)) if text and state.get("route") == "full" else []
 
 
+SUPERSEDES = "Supersedes:"  # the header field of a new record that names the record it replaces
+HEADER_LINES = 30
+
+
+def _supersedes(root, path, records):
+    """The records of the project that the header field Supersedes: of a new record names, by path or by file
+    name (with or without .md)."""
+    try:
+        with open(os.path.join(root, path), encoding="utf-8", errors="replace") as f:
+            head = [next(f, "") for _ in range(HEADER_LINES)]
+    except OSError:
+        return []
+    values = " ".join(line.split(SUPERSEDES, 1)[1] for line in head if line.lstrip("-*# ").startswith(SUPERSEDES))
+    tokens = set(values.replace("`", " ").replace(",", " ").replace("[", " ").replace("]", " ").split())
+    return [r for r in records if r in tokens or os.path.basename(r) in tokens
+            or os.path.splitext(os.path.basename(r))[0] in tokens]
+
+
+def record_problems(root, state):
+    """Git is the truth: each record of the project that the commits of the run change or remove, and each record
+    that a new record supersedes (its header Supersedes:), has the tag changes or supersedes in plan.md (intent.md in
+    lite); the new records are not more than the lines New decision record: of the intent."""
+    spec = store.spec_dir(root, state["slug"])
+    doc = "intent.md" if state.get("route") == "lite" else "plan.md"
+    tags = intent.record_tags(build._read(os.path.join(spec, doc)) or "")
+    new_lines = intent.new_records(build._read(os.path.join(spec, "intent.md")) or "")
+    records = repo.decision_records(root, state["base"])
+    out = repo.git(root, "diff", "--name-status", "--no-renames", state["base"], "HEAD", "--",
+                   *repo.DECISION_FOLDERS)
+    touched, new = [], []
+    for line in out.stdout.splitlines() if out.returncode == 0 else []:
+        status, _, path = line.partition("\t")
+        if path in records:
+            touched.append(path)
+        elif status.startswith("A") and repo.is_record(path):
+            new.append(path)
+            touched += [r for r in _supersedes(root, path, records) if r not in touched]
+    problems = ["%s: the run changes this decision record, and %s does not tag it [changes] or [supersedes]"
+                % (p, doc) for p in touched if tags.get(p) not in ("changes", "supersedes")]
+    if len(new) > len(new_lines):
+        problems.append("the run adds %d decision record(s) (%s), and the intent asks for %d (New decision record:)"
+                        % (len(new), ", ".join(new), len(new_lines)))
+    return problems
+
+
 def guards(root, state):
     """The rows that the CLI judges with git only: the commits hold the change, and no test was lost. A state
     with no record of the work tree at its start (a run of an earlier version) has no row committed."""
@@ -97,6 +144,11 @@ def guards(root, state):
                     "detail": ("a test of the project is gone: %s. A test can pin a decision record; put it back, "
                                "or change only its expected value when the behaviour changes on purpose"
                                % "; ".join(lost)) if lost else "each test file of the project has its tests"})
+    if state.get("base") and state.get("route") != "bug":
+        found = record_problems(root, state)
+        out.append({"name": "records", "command": None, "guard": True, "exit": None, "seconds": None,
+                    "reused": None, "result": "fail" if found else "pass",
+                    "detail": "; ".join(found) if found else "each changed decision record has its tag"})
     return out
 
 

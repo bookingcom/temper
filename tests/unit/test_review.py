@@ -278,10 +278,13 @@ class Decisions(unittest.TestCase):
     def test_a_record_that_is_not_obeyed_needs_a_high_finding(self):
         bad = dict(GOOD, decisions=[{"file": self.RECORD, "obeyed": False, "reason": "an outage lists nothing"}])
         self.assertIn("decisions says that the change does not obey %s: write a finding at the level high or "
-                      "critical that names 0003-a-failed-read-fails-the-request.md" % self.RECORD,
+                      "critical with \"record\": \"%s\"" % (self.RECORD, self.RECORD),
                       review.form_problems(bad, False, [], False, [self.RECORD]))
-        found = dict(bad, findings=[{"level": "high", "file": "Search.java", "line": 1,
+        named = dict(bad, findings=[{"level": "high", "file": "Search.java", "line": 1,
                                      "claim": "breaks 0003-a-failed-read-fails-the-request.md"}])
+        self.assertEqual(len(review.form_problems(named, False, [], False, [self.RECORD])), 1)  # words do not count
+        found = dict(bad, findings=[{"level": "high", "file": "Search.java", "line": 1, "claim": "x",
+                                     "record": self.RECORD}])
         self.assertEqual(review.form_problems(found, False, [], False, [self.RECORD]), [])
 
 

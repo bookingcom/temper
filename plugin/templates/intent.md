@@ -46,7 +46,7 @@ fact (you read it in the code, a ticket or a document: say where) and what is an
 - <network access, config and secrets, performance, log and metric fields, rollout and fallback: each that applies>
 
 ## Decision records
-- `<the path of a decision record that touches the change>`: <how the change obeys it, or which decision of it the change replaces>
+- `<the path of a decision record that touches the change>` [obeys|changes|supersedes]: <how the change obeys it, or which decision of it the change changes or replaces>
 - New decision record: <title>   (only when the change makes a new decision)
 <or None apply: <reason>.>
 
@@ -59,7 +59,7 @@ fact (you read it in the code, a ticket or a document: say where) and what is an
   - <another ready answer>
 - Deferred: <a decision that can come later>
   - Why the work can go on: <why>
-  - Needed by: <when>
+  - Needed by: [build|review|merge|after merge]
 <or None.>
 
 ## Decisions

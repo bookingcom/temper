@@ -151,7 +151,7 @@ class Plan(object):
     def test_let_the_plan_agent_choose_writes_the_choice_and_the_summary_shows_it_first(self):
         """Let the plan agent choose: the plan agent gets the blocking findings and the rule to write each choice in
         the section Choices; the summary of Plan has the row Decide first."""
-        chosen = PLAN.replace("## Scenarios", "## Choices\n- One guard for each order and product: the intent "
+        chosen = PLAN.replace("## Scenarios", "## Choices\n- [design]: One guard for each order and product: the intent "
                                                "leaves it open.\n\n## Scenarios")
         fixtures, prompts = plans(PLAN, chosen)
         person = {"level": "high", "section": "G1", "title": "two designs", "claim": "choose a guard key",
@@ -219,17 +219,17 @@ class Plan(object):
 
     def test_a_source_that_is_not_confirmed_goes_back_to_the_plan_agent(self):
         """A real run (2026-12-08): the plan listed a field of an outside API as missing, and the code used a guess."""
-        gap = PLAN + "- missing: the ticket CART-12 (no access) - needed for: the error text that support wants\n"
+        gap = PLAN + "- the ticket CART-12 [unconfirmed]: the error text that support wants (no access)\n"
         fixtures, prompts = plans(gap, PLAN)
         t = play(self.path, fixtures, TO_PLAN + [("approval-2", 2)], request=REQUEST)
         self.assertEqual(len(prompts), 2)
-        self.assertIn("Sources has a source that is not confirmed: \"missing: the ticket CART-12 (no access)",
+        self.assertIn("Sources has a source that is not confirmed: \"the ticket CART-12\"",
                       prompts[1])
         self.assertIn("[pass] each source of the plan is confirmed", self.summary(t))
 
     def test_a_source_that_stays_unconfirmed_asks_after_two_starts(self):
         """The loop is bounded: two starts of the plan agent, then the question agent-failed."""
-        gap = PLAN + "- unconfirmed: the shape of the rates field - needed for: the cap\n"
+        gap = PLAN + "- the shape of the rates field [unconfirmed]: needed for the cap\n"
         fixtures, prompts = plans(gap)
         t = play(self.path, fixtures, TO_PLAN + [("agent-failed", "Stop")], request=REQUEST)
         self.assertEqual(len(prompts), 2)

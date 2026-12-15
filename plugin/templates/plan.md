@@ -44,10 +44,15 @@
 <Optional. Only a decision that a reviewer must see: a new type, a changed interface, a stored format.>
 
 ## Choices
-- <Optional. Each choice of the plan that the intent does not make, and its reason: a design between two options, a change to a decision record that the intent obeys, a cost that the intent does not name. Else leave out this section.>
+- [design|record|cost|note]: <Optional. Each choice of the plan that the intent does not make, and its reason: design (one of two designs), record (a change to a decision record), cost (a cost that the intent does not name), note (the order of the build, a hint: it stays in plan.md). Else leave out this section.>
+
+## Decision records
+- `<the path of a decision record that the plan touches>` [obeys|changes|supersedes]: <how>
+- New decision record: <title>
+<Optional. Each record that a group edits or that the plan changes or supersedes. Else leave out this section.>
 
 ## Other repositories
 <Only when you read code of another repository: each repository, and why. Else leave out this section.>
 
 ## Sources
-- <a folder, a document or a ticket that you used>: <what you used it for>
+- <a folder, a document or a ticket that you used> [confirmed|unconfirmed]: <what you used it for>

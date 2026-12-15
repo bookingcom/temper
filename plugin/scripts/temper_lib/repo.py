@@ -105,8 +105,20 @@ DECISION_FOLDERS = ("docs/decisions", "docs/adr", "doc/adr", "adr", "docs/archit
                     "architecture/decisions")
 
 
-def decision_records(root):
-    """The paths of the decision records of the project (Markdown files of its decision folders), sorted."""
+def is_record(path):
+    folder, name = os.path.split(path)
+    return folder in DECISION_FOLDERS and name.endswith(".md") and name.lower() not in ("readme.md", "index.md",
+                                                                                         "template.md")
+
+
+def decision_records(root, rev=None):
+    """The paths of the decision records of the project (Markdown files of its decision folders), sorted. With rev,
+    the records of that commit, from git: a record that the run writes is not a record of the project (a real
+    run, 2026-12-15: the new record of G1 counted as a record that the intent only obeys)."""
+    if rev:
+        out = git(root, "ls-tree", "-r", "--name-only", rev, "--", *DECISION_FOLDERS)
+        if out.returncode == 0:
+            return sorted(p for p in out.stdout.splitlines() if is_record(p))
     out = []
     for folder in DECISION_FOLDERS:
         path = os.path.join(root, folder)

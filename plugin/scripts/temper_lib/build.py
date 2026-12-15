@@ -121,6 +121,10 @@ def acceptance_prompt(root, state, head, tail):
         "The criteria with a test validation: %s." % ", ".join(tested)]
     if by_hand:
         lines.append("The criteria by hand, with no test: %s." % ", ".join(by_hand))
+    records = intent.named_records(_read(path) or "")
+    if records:  # a real run (2026-12-15): an acceptance test broke the naming rule of a record that it did not read
+        lines.append("The decision records that the intent names: %s. Read each one whole: each test obeys them (the "
+                     "names, the kinds and the places of tests too)." % ", ".join(records))
     removed = _removed(root, state)
     if removed:
         lines.append("The change removes these files: %s. A test may not name them (%s): it would keep their code "

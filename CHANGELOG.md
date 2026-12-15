@@ -12,6 +12,23 @@ Lessons of a second real run, a passive measure of use, and a review of the plan
   with no Allow offers Remove the change and go on; the More menus offer Back to the approval, and Grill me,
   Teach me and Stop are in one submenu; each question of typed text takes the answer Back. A table test lists each
   question in each state that asks it.
+- Temper never decides by a free string search (a real run, 2026-12-15). The document form of 0.1.1 changes, and
+  an old document with no tags fails its check:
+  - Each line of Decision records in `intent.md` and `plan.md` has a closed tag: ``- `<path>`
+    [obeys|changes|supersedes]: <how>``, `- New decision record: <title>`, or `None apply: <reason>.` The words of
+    a line never count ("with no schema change" counted as a change).
+  - `Needed by:` of a deferred question is `[build|review|merge|after merge]`; a question needed before Build is
+    a blocking question.
+  - Each line of Sources in `plan.md` is `[confirmed|unconfirmed]`, and each line of Choices is
+    `[design|record|cost|note]`; the row Decide of the Plan summary shows only design, record and cost.
+  - The plan row "each decision record that the plan changes, the intent changes too" compares the tags of the
+    plan with the tags of the intent. A record that a group edits needs the tag changes or supersedes.
+  - The records of the project come from git at the base of the run: a record that the run writes is not a
+    record that the intent only obeys.
+  - Check has the new row "each decision record that the run changed has its tag", from git: a changed record, or
+    a record that a new record supersedes (its header `Supersedes:`), needs its tag.
+  - A record that the review says the change does not obey needs a high finding with the field `record`.
+  - The acceptance agent reads each decision record of the intent.
 - The review of the plan: before your approval of the plan, the review agent reads `plan.md` against the
   intent. A finding that blocks gives the plan agent one more start, then a second review. The Review row of
   the Plan summary shows each finding of the last review, "no finding", or why the review did not run; you

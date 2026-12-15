@@ -52,6 +52,7 @@ class Check(object):
                      " Checks    [pass] the tests of your project pass (test)\n"
                      "           [pass] each file that the run changed is in a commit\n"
                      "           [pass] no test of the project was deleted or lost a test\n"
+                     "           [pass] each decision record that the run changed has its tag\n"
                      "           [not measured] coverage, lint, security: not run, because\n"
                      "             .claude/temper.config.yaml has no such command\n"
                      "             (check.commands)\n",
