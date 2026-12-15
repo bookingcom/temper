@@ -12,7 +12,9 @@ from temper_lib import finish, store, words  # noqa: E402
 
 
 def t(event, epoch):
-    return {"event": event, "epoch": epoch, "at": "2026-12-04T10:00:00+0100"}
+    """A time event as stamp writes it: "asked approval-1" gives {event: asked, id: approval-1}."""
+    kind, _, ident = event.partition(" ")
+    return dict({"event": kind, "epoch": epoch, "at": "2026-12-04T10:00:00+0100"}, **({"id": ident} if ident else {}))
 
 
 class Flow(unittest.TestCase):

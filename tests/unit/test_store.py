@@ -130,10 +130,10 @@ class StoppedRuns(unittest.TestCase):
         self.p.remove()
 
     def test_how_a_run_ended(self):
-        stop = {"stage": "plan", "step": "approval-2", "times": [{"event": "asked approval-2"},
-                                                                 {"event": "stopped approval-2"},
-                                                                 {"event": "asked second-start"},
-                                                                 {"event": "answer second-start"}]}
+        stop = {"stage": "plan", "step": "approval-2", "times": [{"event": "asked", "id": "approval-2"},
+                                                                 {"event": "stopped", "id": "approval-2"},
+                                                                 {"event": "asked", "id": "second-start"},
+                                                                 {"event": "answer", "id": "second-start"}]}
         self.assertEqual(store.how_it_ended(stop), ("stop", "approval-2"))
         self.assertEqual(store.how_it_ended({"stage": "intent", "step": "agent-failed", "times": []}),
                          ("agent-failure", None))
@@ -142,7 +142,7 @@ class StoppedRuns(unittest.TestCase):
 
     def test_each_stopped_run_counts_one_time(self):
         store.record_end(self.p.path, {"stage": "plan", "step": "approval-2", "run_id": "t-00000001",
-                                       "times": [{"event": "stopped approval-2"}]})
+                                       "times": [{"event": "stopped", "id": "approval-2"}]})
         store.record_end(self.p.path, {"stage": "build", "step": "task-agent", "times": []})
         runs = store.stopped_runs(self.p.path)
         self.assertEqual([(r["stage"], r["end"], r["question"]) for r in runs],
@@ -174,10 +174,17 @@ class TimeEvents(unittest.TestCase):
             s.stamp(state, event)
         self.assertEqual([t["event"] for t in state["times"]],
                          ["plan-start", "plan-done", "build-start", "build-done", "build-start", "build-done"])
-        state["times"] = [{"event": e, "at": "", "epoch": n} for e, n in (
+        state["times"] = [time_event(e, n) for e, n in (
             ("build-start", 0), ("asked build-failed", 10), ("answer build-failed", 20), ("build-done", 30),
             ("build-start", 100), ("build-done", 130))]
         self.assertEqual(s.stage_seconds(state, "build"), 50)  # 30 - 10 of wait, then 30
+
+
+
+def time_event(text, epoch):
+    """A time event as stamp writes it: "asked build-failed" gives {event: asked, id: build-failed}."""
+    kind, _, ident = text.partition(" ")
+    return dict({"event": kind, "at": "", "epoch": epoch}, **({"id": ident} if ident else {}))
 
 
 class StageSpan(unittest.TestCase):
@@ -185,7 +192,7 @@ class StageSpan(unittest.TestCase):
         """A real run (2026-12-15): the update after the answers stamped a new intent-start, and the box said 3 min
         with no time for the answers."""
         from temper_lib import store as s
-        state = {"times": [{"event": e, "at": "", "epoch": n} for e, n in (
+        state = {"times": [time_event(e, n) for e, n in (
             ("intent-start", 0), ("intent-done", 135), ("asked intent-question", 138),
             ("answer intent-question", 297), ("intent-start", 300), ("intent-done", 331))]}
         self.assertEqual(s.stage_span(state, "intent"), 331)

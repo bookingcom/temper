@@ -928,7 +928,7 @@ def _next_action(root, state):
     if state.get("interrupt"):
         ask = current_ask(root, state)
         if state.get("asked") != "interrupt":
-            store.stamp(state, "asked %s" % ask["id"])
+            store.stamp(state, "asked", ask["id"])
             state["asked"] = "interrupt"
             store.save_state(root, state)
         return {"show": "", "action": "ask", "ask": ask}
@@ -1002,7 +1002,7 @@ def _next_action(root, state):
             store.save_state(root, state)
             return {"show": show, "action": "show"}
         if state.get("asked") != step:  # the step, not the id: a question of typed text can reuse the id of its menu
-            store.stamp(state, "asked %s" % (step if step in ASKED_BY_STEP else ask["id"]))
+            store.stamp(state, "asked", step if step in ASKED_BY_STEP else ask["id"])
             state["asked"], state["waiting"] = step, ask["id"]
             store.save_state(root, state)
         return {"show": "", "action": "ask", "ask": ask}
@@ -1113,7 +1113,7 @@ def _answer_tabs(root, state, ask, numbers, text):
         if number is None and not typed:
             raise store.Stop("The answer of %s is empty. The questions wait." % tab["header"], 2)
         chosen.append(labels[number - 1] if number else typed)
-    store.stamp(state, "answer intent-question")
+    store.stamp(state, "answer", "intent-question")
     state["asked"], state["waiting"] = None, None
     path = intent_path(root, state)
     text_now = _read(path)
@@ -1262,7 +1262,7 @@ def _stamp_answer(state, qid, text, kind=None):
     state.pop("note", None)
     state.pop("wait_line", None)
     state.pop("boxed", None)  # the next question shows its own text
-    store.stamp(state, ("stopped %s" if text == "Stop" else "answer %s") % qid)  # a Stop does not end the wait
+    store.stamp(state, "stopped" if text == "Stop" else "answer", qid)  # a Stop does not end the wait
     state["asked"], state["waiting"] = None, None
     kind = kind or ("finding" if state.get("step") == "findings-pick" else "option")  # the report reads the kind
     state.setdefault("answers", []).append({"id": qid, "answer": text, "at": store.now(), "kind": kind})

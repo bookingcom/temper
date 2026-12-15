@@ -76,10 +76,11 @@ def save_state(root, state):
     write_file(state_path(root), json.dumps(state, indent=2, ensure_ascii=False) + "\n")
 
 
-def stamp(state, event):
-    """One time event. The end of a stage counts one time: a second `<stage>-done` with no start between moves
-    the end that is there (a real run, 2026-12-15: plan-done came twice, and the times of the stage moved by one
-    pair)."""
+def stamp(state, event, ident=None):
+    """One time event: {event, id} for a question (asked, answer, stopped and the id of the question), else
+    {event} (start, <stage>-start, <stage>-done). Temper reads the fields, not the words of an event. The end of
+    a stage counts one time: a second `<stage>-done` with no start between moves the end that is there (a real
+    run, 2026-12-15: plan-done came twice, and the times of the stage moved by one pair)."""
     times = state.setdefault("times", [])
     if event.endswith("-done"):
         name = event[:-len("-done")]
@@ -87,7 +88,7 @@ def stamp(state, event):
         if last is not None and last["event"] == event:
             last.update({"at": now(), "epoch": time.time()})
             return
-    times.append({"event": event, "at": now(), "epoch": time.time()})
+    times.append(dict({"event": event, "at": now(), "epoch": time.time()}, **({"id": ident} if ident else {})))
 
 
 def waits(state, end=None):
@@ -95,9 +96,9 @@ def waits(state, end=None):
     wait: the run waits until the next answer."""
     spans, asked = [], None
     for t in state.get("times") or []:
-        if t["event"].startswith("asked ") and asked is None:
+        if t["event"] == "asked" and asked is None:
             asked = t["epoch"]
-        elif t["event"].startswith("answer ") and asked is not None:
+        elif t["event"] == "answer" and asked is not None:
             spans.append((asked, t["epoch"]))
             asked = None
     if asked is not None:
@@ -208,12 +209,11 @@ RUNS = "runs.jsonl"  # one line for each run that ended before Finish: its stage
 def how_it_ended(state):
     """How a run that did not reach Finish ended: stop (at a named question), agent-failure, check-failed, or
     left (the person went away at a question or an agent)."""
-    events = [t.get("event", "") for t in state.get("times") or []]
-    last = next((e for e in reversed(events) if not e.endswith((" abandon", " second-start"))), "")
-    if last.startswith("stopped "):
-        return "stop", last.split(" ", 1)[1]
-    asked = next((e.split(" ", 1)[1] for e in reversed(events) if e.startswith("asked ")
-                  and not e.endswith((" abandon", " second-start"))), None)
+    events = [t for t in state.get("times") or [] if t.get("id") not in ("abandon", "second-start")]
+    last = events[-1] if events else {}
+    if last.get("event") == "stopped":
+        return "stop", last.get("id")
+    asked = next((t.get("id") for t in reversed(events) if t.get("event") == "asked"), None)
     seen = (state.get("ended_at"), state.get("step"), state.get("waiting"), state.get("resume"), asked)
     if "agent-failed" in seen:
         return "agent-failure", None

@@ -724,7 +724,8 @@ def facts(root, state, part=None):
             ("tasks", len(state.get("tasks") or [])), ("first-pass", first_pass(root, state)),
             ("agents", store.agent_starts(state)),
             ("guidelines", len(state.get("guidelines") or []) or "none"),
-            ("agent-failures", len([t for t in state.get("times") or [] if t.get("event") == "asked agent-failed"])),
+            ("agent-failures", len([t for t in state.get("times") or []
+                                    if (t.get("event"), t.get("id")) == ("asked", "agent-failed")])),
             ("check", "failed" if any(r["result"] == "fail" for r in results) else
              "passed" if any(r["exit"] is not None for r in results) else "not-measured"),
             ("push", "stack" if state.get("push") and state.get("stacked") else "one" if state.get("push") else "none"),

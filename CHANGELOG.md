@@ -81,6 +81,9 @@ Lessons of a second real run, a passive measure of use, and a review of the plan
     state; the scope of the commits and the branch name use it.
   - A push with the draft options that fails runs again with none, and its exit code decides; Temper does not
     read the words of git.
+- A time event of a question keeps its kind and the id of the question in two fields (`{"event": "asked", "id":
+  "build-failed"}`); the waits, the report and runs.jsonl read the fields, not the words of the event (an audit
+  of the claims of 0.1.1, 2026-12-15).
 - The plan agent puts each class that implements a changed interface or port, the test doubles too, in the task
   that adds the method (a real run, 2026-12-15: a missed test double made the task ask question B).
 - The Check run of the test command in a Gradle project passes when Gradle skips its test task as up to date:

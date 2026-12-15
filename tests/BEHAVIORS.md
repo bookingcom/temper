@@ -415,3 +415,4 @@ is `built`.
 | B444 | The plan agent puts each implementation of an interface or a port that a task changes, the test doubles too, in that task | plugin/test_pages.py::Agents.test_a_new_method_of_a_port_puts_each_implementation_in_the_task | built |
 | B445 | The start keeps the ticket key of the request in the state (one form, repo.KEY); the scope of the commits and the branch name use it | unit/test_repo.py::BranchName.test_the_start_keeps_the_key_and_the_commits_and_the_branch_use_it | built |
 | B446 | A push with the draft options that fails runs again with none, and the exit code of each push decides, with no read of the words of git | unit/test_finish_flow.py::Push.test_a_refused_push_with_options_runs_again_with_none_and_its_exit_decides | built |
+| B447 | A time event of a question has the fields event (asked, answer, stopped) and id; the waits and how a run ended read the fields | unit/test_store.py::StoppedRuns.test_how_a_run_ended | built |
