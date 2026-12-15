@@ -192,8 +192,8 @@ class BuildWrong(object):
     def test_one_repair_then_question(self):
         bad = ["red", ("cart/limit.txt", "11\n"), "green"]
         build = builder({"T1": [bad, [("cart/limit.txt", "12\n")]]})
-        t = play(self.path, fixtures(build), TO_BUILD + [("build-failed", 3)], request=REQUEST)
-        self.assertEqual(self.asks(t)[2], ("build-failed", ["Repair again", "Change the plan", "Stop"]))
+        t = play(self.path, fixtures(build), TO_BUILD + [("build-failed", "Stop")], request=REQUEST)
+        self.assertEqual(self.asks(t)[2], ("build-failed", ["Repair again", "Change the plan", "Check again", "Stop"]))
         self.assertEqual(self.units(build), ["T1", "T1"])
         self.assertIn("Temper · Build · G1 · T1 failed: the test of T1 failed at task green (exit 1) · one "
                       "repair by rule", "\n".join(e[1] for e in t if e[0] == "show"))
@@ -206,6 +206,21 @@ class BuildWrong(object):
         self.assertIn(" Repairs   T1 repair 1 (by rule): the test of T1 failed at task green\n", g1)
         self.assertIn("T1 repair 2 (your answer): the test of T1 failed at task green", " ".join(g1.split()))
         self.assertEqual(git_log(self.path), TITLES)
+
+    def test_check_again_after_your_own_repair(self):
+        """T1 fails two times. You write the code of T1 yourself and choose Check again. The same checks pass with
+        no start of the build agent for T1, and the task is done."""
+        bad = ["red", ("cart/limit.txt", "11\n"), "green"]
+        build = builder({"T1": [bad, [("cart/limit.txt", "12\n")]]})
+        play(self.path, fixtures(build), TO_BUILD + [("build-failed", "Stop")], request=REQUEST)
+        self.assertEqual(self.units(build), ["T1", "T1"])
+        for rel, text in WORK["T1"]:  # the work of T1, by hand
+            write(self.path, rel, text)
+        again = play(self.path, fixtures(build), [("build-failed", "Check again")])
+        self.assertEqual(again[-1], ("done",))
+        self.assertEqual(self.units(build), ["T1", "T1", "T2", "T3"])  # no third start for T1
+        self.assertEqual(git_log(self.path), TITLES)
+        self.assertEqual(self.read("cart/limit.txt"), "10\n")
 
     # A task that deletes files
 
@@ -255,7 +270,7 @@ class BuildWrong(object):
     def test_failure_keeps_code(self):
         bad = ["red", ("cart/error.txt", "nothing\n"), "green"]
         t = play(self.path, fixtures(builder({"T2": [bad, [("cart/error.txt", "nothing again\n")]]})),
-                 TO_BUILD + [("build-failed", 3)], request=REQUEST)
+                 TO_BUILD + [("build-failed", "Stop")], request=REQUEST)
         self.assertIn("Temper stopped.", t[-2][1])
         self.assertEqual(git_log(self.path), [G1, "The sample project"])
         self.assertEqual(self.read("cart/error.txt"), "nothing again\n")
@@ -282,7 +297,7 @@ class BuildWrong(object):
 - Files: `cart/error.txt`, `README.md`
 - Removes: `README.md`""")
         build = builder({"T2": [["red"], ["red"]]})
-        t = play(self.path, fixtures(build, passes), TO_BUILD + [("build-failed", 3)], request=REQUEST)
+        t = play(self.path, fixtures(build, passes), TO_BUILD + [("build-failed", "Stop")], request=REQUEST)
         self.assertNotIn("Accept the task as done", self.asks(t)[2][1])
 
     def test_a_red_that_passes_on_earlier_work_asks_at_once(self):
@@ -376,10 +391,12 @@ class BuildWrong(object):
         with open(os.path.join(self.path, ".temper", "state.json"), encoding="utf-8") as f:
             self.assertFalse(json.load(f)["hold"])
         work = dict(WORK, T4=[("cart/limit.txt", "10 max\n")])
-        t = play(self.path, fixtures(builder(work=work), CHANGED), [("approval-2", 3), ("approval-2", 4)])
+        t = play(self.path, fixtures(builder(work=work), CHANGED), [("approval-2", "More"), ("approval-2", "Grill me, Teach me or Stop"),
+                                                                   ("approval-2", "Stop")])
         self.assertEqual(self.asks(t), [("approval-2", ["Approve the changed plan", "Share it", "More"]),
-                                        ("approval-2", ["Change the plan", "Review the plan", "Grill me or Teach me",
-                                                        "Stop"])])  # a changed plan is not reviewed by itself
+                                        ("approval-2", ["Change the plan", "Review the plan", "Grill me, Teach me or Stop",
+                                                        "Back to the approval"]),
+                                        ("approval-2", ["Grill me", "Teach me", "Back to the approval", "Stop"])])  # a changed plan is not reviewed by itself
         self.assertIn("Temper stopped.", t[-2][1])
         t = play(self.path, fixtures(builder(work=work), CHANGED), [("approval-2", 1)])
         self.assertEqual(t[-1], ("done",))

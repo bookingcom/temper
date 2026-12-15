@@ -13,6 +13,7 @@ from temper_lib import (check, detect, gates, host, intent, ledger, plan, planre
 
 QUESTIONS = ("approval-3", "approval-3-more", "approval-3-change", "approval-3-push", "push-failed")
 FINISH, PUSH, CHANGE, MORE, TEACH = "Finish", "Finish and push", "Change", "More", "Teach me"
+BACK = "Back to the approval"
 AGAIN, NO_PUSH = "Push again", "Finish with no push"
 ONE, STACKED = "One branch", "One branch for each group"
 TEXT = "merge-request.md"  # the text of the merge request, not committed
@@ -350,7 +351,8 @@ def current_ask(root, state):
         return _ask("approval-3", "What must change in the result of %s? Type it." % state["slug"])
     if state["step"] == "approval-3-more":
         return _ask("approval-3", "More for the result of %s" % state["slug"], [
-            (TEACH, "A walk through the finished change. Then this question comes again."), stop])
+            (TEACH, "A walk through the finished change. Then this question comes again."),
+            (BACK, "The approval of the result comes again. Nothing changes."), stop])
     branch = state["branch"]
     if state["step"] == "approval-3-push":
         found = parts(root, state)
@@ -396,7 +398,7 @@ def current_ask(root, state):
 def choose(root, state, label):
     state["summary_pending"] = False
     if state["step"] == "approval-3-more":
-        state["step"] = "teach-me"
+        state["step"] = "approval-3" if label == BACK else "teach-me"
     elif state["step"] == "push-failed":
         state["step"] = "push" if label == AGAIN else "end"
         if label == NO_PUSH:

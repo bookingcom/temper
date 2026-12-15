@@ -7,13 +7,16 @@ import unittest
 
 import conversation
 from conversation import PLAN, ROOT, SAMPLES, changed_paths, cli, git_log, make_sample, plan_fixture, remove, write
-from test_start_run import FIXTURES, REQUEST, SLUG, TYPED
+from test_start_run import FIXTURES, LEARN, REQUEST, SLUG, TYPED
 
 PLAN_LINE = "Temper · Plan · agent: plan (opus) · started"
 NEW = "Approve: new branch"
 CURRENT = "Approve: current branch"
-MORE_2 = ["Change the plan", "Grill me", "Teach me", "Stop"]
-MORE_REVIEW = ["Change the plan", "Review the plan", "Grill me or Teach me", "Stop"]  # no review ran
+BACK = "Back to the approval"
+MORE_2 = ["Change the plan", LEARN, BACK]
+MORE_REVIEW = ["Change the plan", "Review the plan", LEARN, BACK]  # no review ran
+LEARN_2 = ["Grill me", "Teach me", BACK, "Stop"]
+STOP_2 = [("approval-2", "More"), ("approval-2", LEARN), ("approval-2", "Stop")]  # Stop is in the second menu
 SMALL = (" Review    not run: a small plan (1 task, 1 group; plan.review auto).\n"
          "           To start it: More > Review the plan.\n")
 TO_PLAN = [("approval-1", 1)]
@@ -64,9 +67,9 @@ class Plan(object):
         self.assertEqual(len(shows), 1)
         return shows[0]
 
-    def stopped_at_approval_2(self, more=4):
+    def stopped_at_approval_2(self):
         """Play to approval 2, stop there, and return the question that waits."""
-        t = play(self.path, FIXTURES, TO_PLAN + [("approval-2", more), ("approval-2", 4)], request=REQUEST)
+        t = play(self.path, FIXTURES, TO_PLAN + STOP_2, request=REQUEST)
         self.assertIn("Temper stopped", tail(t))
         return t, json.loads(cli(self.path, "next").stdout)["ask"]
 
@@ -179,8 +182,8 @@ class Plan(object):
                 f.write('{"findings": "none"}')
         fixtures = dict(FIXTURES, **{"plan-review": review})
         self.config("plan.review: always\n")
-        t = play(self.path, fixtures, TO_PLAN + [("agent-failed", 2), ("approval-2", 2)], request=REQUEST)
-        self.assertIn(("ask", "agent-failed", ["Try again", "Go on with no review", "Stop"]), t)
+        t = play(self.path, fixtures, TO_PLAN + [("agent-failed", "Go on with no review"), ("approval-2", 2)], request=REQUEST)
+        self.assertIn(("ask", "agent-failed", ["Try again", "Go on with no review", "Check my changed files", "Stop"]), t)
         self.assertIn(("ask", "approval-2", [NEW, CURRENT, "Share it", "More"]), t)
 
     def test_summary_and_approval_2(self):
@@ -228,9 +231,9 @@ class Plan(object):
         """The loop is bounded: two starts of the plan agent, then the question agent-failed."""
         gap = PLAN + "- unconfirmed: the shape of the rates field - needed for: the cap\n"
         fixtures, prompts = plans(gap)
-        t = play(self.path, fixtures, TO_PLAN + [("agent-failed", 2)], request=REQUEST)
+        t = play(self.path, fixtures, TO_PLAN + [("agent-failed", "Stop")], request=REQUEST)
         self.assertEqual(len(prompts), 2)
-        self.assertIn(("ask", "agent-failed", ["Try again", "Stop"]), t)
+        self.assertIn(("ask", "agent-failed", ["Try again", "Check my changed files", "Stop"]), t)
         self.assertNotIn("approval-2", [e[1] for e in t if e[0] == "ask"])
 
     def test_the_overview_in_plan_md(self):
@@ -319,7 +322,7 @@ class Plan(object):
     def test_dirty_tree(self):
         with open(os.path.join(self.path, "REQUESTS.md"), "a", encoding="utf-8") as f:
             f.write("\nA change of the person.\n")
-        _, ask = self.stopped_at_approval_2(more=3)
+        _, ask = self.stopped_at_approval_2()
         self.assertEqual(self.labels(ask), [CURRENT, "Share it", "More"])
         self.assertEqual(ask["options"][0]["description"],
                          "Build on the current branch main. Temper makes its commits on main.")
@@ -375,7 +378,7 @@ class Plan(object):
 
     def test_change_the_plan(self):
         fixtures, prompts = plans(PLAN)
-        t = play(self.path, fixtures, TO_PLAN + [("approval-2", 4), ("approval-2", 1), ("approval-2", TYPED),
+        t = play(self.path, fixtures, TO_PLAN + [("approval-2", "More"), ("approval-2", "Change the plan"), ("approval-2", TYPED),
                                                  ("approval-2", 2)], request=REQUEST)
         asks = [e for e in t if e[0] == "ask"]
         self.assertEqual(asks[1:4], [("ask", "approval-2", [NEW, CURRENT, "Share it", "More"]),
@@ -391,8 +394,8 @@ class Plan(object):
         self.assertIn("Split G1 in two groups.", prompts[1])
 
     def test_share_and_skills_then_the_same_approval(self):
-        t = play(self.path, FIXTURES, TO_PLAN + [("approval-2", 3), ("share", 2), ("approval-2", 4),
-                                                 ("approval-2", 3), ("approval-2", 1), ("approval-2", 2)],
+        t = play(self.path, FIXTURES, TO_PLAN + [("approval-2", "Share it"), ("share", 2), ("approval-2", "More"),
+                                                 ("approval-2", LEARN), ("approval-2", "Grill me"), ("approval-2", 2)],
                  request=REQUEST)
         share = t.index(("share", ".temper/saved/share/%s-plan.md" % SLUG))
         self.assertIn("The page of the plan: ", t[share + 1][1])
@@ -410,7 +413,7 @@ class Plan(object):
 
     def test_a_small_plan_has_no_review_by_itself(self):
         """plan.review auto: a plan of 1 task and 1 group goes to approval 2 with no start of the review agent."""
-        t = play(self.path, self.counted(), TO_PLAN + [("approval-2", 4), ("approval-2", 4)], request=REQUEST)
+        t = play(self.path, self.counted(), TO_PLAN + STOP_2, request=REQUEST)
         self.assertNotIn("plan-review", self.agents(t))
         self.assertIn(SMALL, self.summary(t))
         self.assertIn(("ask", "approval-2", MORE_REVIEW), t)
@@ -418,7 +421,7 @@ class Plan(object):
 
     def test_a_plan_with_a_protected_path_has_a_review_by_itself(self):
         self.config('autonomy.park-on-touch: ["cart/**"]\n')
-        t = play(self.path, self.counted(), TO_PLAN + [("approval-2", 4), ("approval-2", 4)], request=REQUEST)
+        t = play(self.path, self.counted(), TO_PLAN + STOP_2, request=REQUEST)
         self.assertIn("plan-review", self.agents(t))
         self.assertIn(" Review    the review agent read the plan: no finding\n", self.summary(t))
         self.assertIn(("ask", "approval-2", MORE_2), t)  # the review ran: More has no Review the plan
@@ -437,7 +440,7 @@ class Plan(object):
                                                              "title": "the docs folder is not named",
                                                              "claim": "name the folder docs/"}])
         fixtures = dict(FIXTURES, **{"plan-review": review})
-        t = play(self.path, fixtures, TO_PLAN + [("approval-2", 4), ("approval-2", 2), ("approval-2", 2)],
+        t = play(self.path, fixtures, TO_PLAN + [("approval-2", "More"), ("approval-2", "Review the plan"), ("approval-2", 2)],
                  request=REQUEST)
         self.assertEqual(self.agents(t)[self.agents(t).index("plan"):], ["plan", "plan-review", "acceptance"])
         first, second = self.plan_boxes(t)
@@ -449,9 +452,9 @@ class Plan(object):
                                      ("ask", "approval-2", [NEW, CURRENT, "Share it", "More"])])
 
     def test_grill_me_or_teach_me(self):
-        t = play(self.path, self.counted(), TO_PLAN + [("approval-2", 4), ("approval-2", 3), ("approval-2", 2),
-                                                 ("approval-2", 4), ("approval-2", 4)], request=REQUEST)
-        self.assertIn(("ask", "approval-2", ["Grill me", "Teach me"]), t)
+        t = play(self.path, self.counted(), TO_PLAN + [("approval-2", "More"), ("approval-2", LEARN),
+                                                 ("approval-2", "Teach me")] + STOP_2, request=REQUEST)
+        self.assertIn(("ask", "approval-2", LEARN_2), t)
         self.assertIn(("skill", "teach-me"), t)
         self.assertNotIn("plan-review", self.agents(t))
 
@@ -460,7 +463,7 @@ class Plan(object):
         self.config("plan.review: always\n")
         fixtures, prompts = plans(PLAN)
         fixtures["plan-review"] = conversation.plan_review_fixture
-        t = play(self.path, fixtures, TO_PLAN + [("approval-2", 4), ("approval-2", 1), ("approval-2", TYPED),
+        t = play(self.path, fixtures, TO_PLAN + [("approval-2", "More"), ("approval-2", "Change the plan"), ("approval-2", TYPED),
                                                  ("approval-2", 2)], request=REQUEST)
         self.assertEqual(self.agents(t)[self.agents(t).index("plan"):],
                          ["plan", "plan-review", "plan", "acceptance"])
@@ -514,8 +517,8 @@ class Plan(object):
 
     def test_a_plan_that_fails_two_times_asks_agent_failed(self):
         fixtures, _ = plans(NO_CHECK)
-        t = play(self.path, fixtures, TO_PLAN + [("agent-failed", 2)], request=REQUEST)
-        self.assertIn(("ask", "agent-failed", ["Try again", "Stop"]), t)
+        t = play(self.path, fixtures, TO_PLAN + [("agent-failed", "Stop")], request=REQUEST)
+        self.assertIn(("ask", "agent-failed", ["Try again", "Check my changed files", "Stop"]), t)
         self.assertNotIn("approval-2", [e[1] for e in t if e[0] == "ask"])
         self.assert_nothing_changed_outside_temper()
 

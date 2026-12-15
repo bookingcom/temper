@@ -213,10 +213,13 @@ def id_list(ids):
 QUESTION_WIDTH = 74
 
 
+BACK_LINE = "Or type Back: the question before comes again, and nothing changes."
+
+
 def ask(qid, question, options=None):
     """The one form of a question: options as (label, description), or typed text with no options."""
     if options is None:
-        return {"id": qid, "header": "Temper", "question": question, "free_text": True}
+        return {"id": qid, "header": "Temper", "question": question + "\n" + BACK_LINE, "free_text": True}
     return {"id": qid, "header": "Temper", "question": question,
             "options": [{"label": l, "description": d} for l, d in options], "free_text": False}
 

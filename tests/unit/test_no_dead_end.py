@@ -1,0 +1,172 @@
+"""No dead end: each question id, in each state that can ask it, has an option that goes on with no agent start.
+
+The table lists each question id of catalog.QUESTION_IDS and each question step of build.py, review.py,
+planreview.py, lite.py, fix.py and finish.py, with a state that asks it. tests/unit/forward.py holds the rule."""
+import copy
+import json
+import os
+import sys
+import unittest
+
+from clihelp import ROOT, Project
+from forward import problems
+from test_cli import INTENT, PLAN
+
+sys.path.insert(0, os.path.join(ROOT, "plugin", "scripts"))
+from temper_lib import build, catalog, finish, lite, planreview, review  # noqa: E402
+
+FAILURE = {"unit": "T1", "reason": "the test of T1 failed (exit 1)", "repairs": 1, "red_passed": False,
+           "protected": [], "stopped": None, "same": False, "leftover": []}
+FINDING = {"number": 1, "level": "high", "file": "hello.py", "line": 1, "claim": "it says hi", "title": "hi",
+           "status": "open", "source": "review"}
+PERSON = {"level": "high", "claim": "only you can settle it", "decide": "person", "file": None, "title": "x"}
+
+
+REVIEW = {"review_repairs": [], "review_runs": 1, "changes": [], "review_decisions": [], "by_hand": []}
+
+
+def agent_failed(agent):
+    return {"step": "agent-failed", "failed_agent": agent, "failed_reasons": ["a check failed"], "attempts": 2}
+
+
+def build_failed(**more):
+    return dict({"stage": "build", "step": "build-failed", "unit": "T1", "group": "G1",
+                 "failure": dict(FAILURE)}, **more)
+
+
+def file_question(qid, paths, acceptance=()):
+    return {"stage": "build", "step": qid, "unit": "T1", "group": "G1",
+            "acceptance": [{"path": p, "criteria": ["AC-01"]} for p in acceptance],
+            "file_question": {"id": qid, "paths": paths}}
+
+
+# (name, the question id, the change of the state at approval 2)
+CASES = [
+    ("approval-2", "approval-2", {}),
+    ("approval-2-more", "approval-2", {"step": "approval-2-more"}),
+    ("approval-2-more with the review offered", "approval-2",
+     {"step": "approval-2-more", "plan_review_skipped": "not run"}),
+    ("approval-2-learn", "approval-2", {"step": "approval-2-learn"}),
+    ("approval-2-change", "approval-2", {"step": "approval-2-change"}),
+    ("approval-1", "approval-1", {"stage": "intent", "step": "approval-1"}),
+    ("approval-1-more", "approval-1", {"stage": "intent", "step": "approval-1-more"}),
+    ("approval-1-learn", "approval-1", {"stage": "intent", "step": "approval-1-learn"}),
+    ("approval-1-change", "approval-1", {"stage": "intent", "step": "approval-1-change"}),
+    ("share-question", "share", {"step": "share-question"}),
+    ("share-where", "share", {"step": "share-where"}),
+    ("commands", "commands", {"step": "commands-question", "test_command": "python3 -m unittest"}),
+    ("guidelines", "guidelines", {"step": "guidelines-question"}),
+    ("baseline", "baseline", {"step": "baseline-question"}),
+    ("abandon", "abandon", {"interrupt": {"id": "abandon", "request": None, "route": "full"}}),
+    ("second-start", "second-start", {"interrupt": {"id": "second-start", "request": "x", "route": "full"}}),
+] + [("agent-failed of %s" % a, "agent-failed", dict(agent_failed(a), stage=s)) for a, s in (
+    ("intent", "intent"), ("plan", "plan"), ("rca", "rca"), ("acceptance", "build"), ("rewrite", "review"),
+    ("review", "review"), ("plan-review", "plan"))] + [
+    ("build-failed", "build-failed", build_failed()),
+    ("build-failed, test passed before the code", "build-failed",
+     build_failed(failure=dict(FAILURE, red_passed=True))),
+    ("build-failed of a changed acceptance test", "build-failed",
+     build_failed(failure=dict(FAILURE, reason="an acceptance test changed: test_hello.py"))),
+    ("build-failed of lite", "build-failed", build_failed(route="lite")),
+    ("build-failed of the bug run", "build-failed", build_failed(route="bug", stage="fix")),
+    ("lite-limit", "lite-limit", {"route": "lite", "stage": "build", "step": "lite-limit", "lite_over": ["x"]}),
+    ("file-other-group", "file-other-group", file_question("file-other-group", [["b.py", "G2"]])),
+    ("file-other-group of an acceptance test", "file-other-group",
+     file_question("file-other-group", [["test_hello.py", "G2"]], ["test_hello.py"])),
+    ("file-no-group", "file-no-group", file_question("file-no-group", ["c.py"])),
+    ("build-change", "build-failed", dict(build_failed(), step="build-change", change_id="build-failed")),
+    ("findings", "findings", dict(REVIEW, stage="review", step="findings", findings=[dict(FINDING)])),
+    ("findings below the block level", "findings",
+     dict(REVIEW, stage="review", step="findings", findings=[dict(FINDING, level="low")])),
+    ("findings-pick", "findings", {"stage": "review", "step": "findings-pick", "findings": [dict(FINDING)]}),
+    ("findings-number", "findings", {"stage": "review", "step": "findings-number", "findings": [dict(FINDING)]}),
+    ("findings-reason", "findings",
+     {"stage": "review", "step": "findings-reason", "accepting": 1, "findings": [dict(FINDING)]}),
+    ("plan-decide", planreview.DECIDE_ID, {"step": planreview.DECIDE_ID, "plan_round": 1,
+                                          "plan_reviews": [{"findings": [PERSON]}]}),
+    ("plan-decide after one more start", planreview.DECIDE_ID,
+     {"step": planreview.DECIDE_ID, "plan_round": 2, "plan_reviews": [{"findings": [PERSON]}]}),
+    ("plan-decide-intent", planreview.DECIDE_ID, {"step": planreview.DECIDE_ID + "-intent",
+                                                  "plan_reviews": [{"findings": [PERSON]}]}),
+    ("approval-3", "approval-3", dict(REVIEW, stage="finish", step="approval-3", branch="main", findings=[])),
+    ("approval-3-more", "approval-3", {"stage": "finish", "step": "approval-3-more", "branch": "main"}),
+    ("approval-3-change", "approval-3", {"stage": "finish", "step": "approval-3-change", "branch": "main"}),
+    ("push-failed", "approval-3", {"stage": "finish", "step": "push-failed", "branch": "main",
+                                   "push_output": "rejected"}),
+]
+STEPS = set(catalog.QUESTION_IDS) | set(build.QUESTIONS) | set(review.QUESTIONS) | set(lite.QUESTIONS) | \
+    set(finish.QUESTIONS) | {planreview.DECIDE_ID, planreview.DECIDE_ID + "-intent"}
+# The steps that the table does not set by name: approval-3-push needs two groups with commits, and branch two
+# possible branches (tests/e2e plays both, and check_ask applies the same rule); each tab of intent-question has
+# ready answers.
+ELSEWHERE = {"approval-3-push", "intent-question", "branch"}
+
+
+class NoDeadEnd(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.p = Project()
+        p = cls.p
+        p.run("start", "--stdin", stdin="hello")
+        p.next()
+        p.write(".temper/specs/hello/intent.md", INTENT)
+        p.run("agent-done", "intent")
+        p.next()
+        p.run("answer", "approval-1", "1")
+        p.next()
+        p.write(".temper/specs/hello/plan.md", PLAN)
+        p.run("agent-done", "plan")
+        p.next()
+        p.run("answer", "baseline", "1")
+        assert p.next()["ask"]["id"] == "approval-2"
+        with open(p.file(".temper/state.json"), encoding="utf-8") as f:
+            cls.state = json.load(f)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.p.remove()
+
+    def ask(self, change):
+        state = copy.deepcopy(self.state)
+        state.update(change)
+        state.pop("frozen", None)
+        with open(self.p.file(".temper/state.json"), "w", encoding="utf-8") as f:
+            json.dump(state, f)
+        for _ in range(3):
+            result = self.p.run("next")
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            out = json.loads(result.stdout)
+            if out["action"] == "ask":
+                return out["ask"]
+        self.fail("no question: %s" % out)
+
+    def test_each_question_has_a_way_on(self):
+        for name, qid, change in CASES:
+            with self.subTest(name):
+                ask = self.ask(change)
+                self.assertEqual(ask["id"], qid)
+                self.assertEqual(problems(ask), [])
+
+    def test_the_table_has_each_question(self):
+        named = {c.get("step") or ("interrupt" if "interrupt" in c else "approval-2") for _, _, c in CASES}
+        ids = {qid for _, qid, _ in CASES}
+        self.assertEqual(sorted(set(catalog.QUESTION_IDS) - ids - ELSEWHERE), [])
+        self.assertEqual(sorted(STEPS - named - set(catalog.QUESTION_IDS) - ELSEWHERE), [])
+
+    def test_try_again_and_stop_alone_is_a_dead_end(self):
+        ask = {"id": "agent-failed", "free_text": False,
+               "options": [{"label": "Try again", "description": ""}, {"label": "Stop", "description": ""}]}
+        self.assertEqual(problems(ask), ["the question agent-failed has no option that goes on with no agent "
+                                         "start: Try again, Stop"])
+
+    def test_typed_text_takes_back(self):
+        ask = self.ask({"step": "approval-2-change"})
+        self.assertTrue(ask["question"].endswith("Or type Back: the question before comes again, and nothing "
+                                                 "changes."), ask["question"])
+        self.assertEqual(self.p.run("answer", "approval-2", "--stdin", stdin="Back").returncode, 0)
+        with open(self.p.file(".temper/state.json"), encoding="utf-8") as f:
+            self.assertEqual(json.load(f)["step"], "approval-2")
+
+
+if __name__ == "__main__":
+    unittest.main()

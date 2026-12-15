@@ -242,13 +242,15 @@ def _repair(state, why):
 
 def current_ask(state):
     f = state["failure"]
-    return failure.ask(f, failure.head(f, "The fix (T1)"), [REPAIR, failure.STOP])
+    return failure.ask(f, failure.head(f, "The fix (T1)"), [REPAIR, failure.CHECK, failure.STOP])
 
 
 def choose(state, label):
     state["show_next"] = []
     if label == REPAIR[0]:
         _repair(state, "your answer")
+    elif label == failure.CHECK[0]:  # the person changed the files: the evidence of T1 again, with a green run
+        state["start_kind"], state["step"] = "later", "fix-after"
 
 
 def _seconds(state):

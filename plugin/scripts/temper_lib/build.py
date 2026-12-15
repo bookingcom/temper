@@ -416,9 +416,10 @@ def _failed_ask(state):
     head = failure.head(f, who, why)
     change = (CHANGE, "Type what must change. The plan agent changes the plan; the commits of finished groups "
                       "stay.")
-    options = [("Accept the task as done", "An earlier task built it. The report lists it.")] \
-        if f["red_passed"] else []
-    return failure.ask(f, head, options + [failure.REPAIR, change, failure.STOP], CHANGE)
+    if f["red_passed"]:
+        return failure.ask(f, head, [("Accept the task as done", "An earlier task built it. The report lists it."),
+                                     failure.REPAIR, change, failure.STOP], CHANGE)
+    return failure.ask(f, head, [failure.REPAIR, change, failure.CHECK, failure.STOP], CHANGE)
 
 
 def current_ask(root, state):
@@ -463,7 +464,7 @@ def current_ask(root, state):
     options = [] if no_allow else [allow]
     if no_allow:
         lines.append("Allow is not offered: %s." % "; ".join(no_allow))
-    if step == "file-no-group":
+    if step == "file-no-group" or no_allow:  # with no Allow, the undo is the way on with no agent start
         options.append((REMOVE, "Temper puts %s back as %s at the start, and runs the check again."
                         % ("it" if len(paths) == 1 else "them", "it was" if len(paths) == 1 else "they were")))
     options += [(CHANGE, "Type what must change. The plan agent changes the plan; the commits of finished "
@@ -482,6 +483,10 @@ def choose(root, state, label):
     if state["step"] == "build-failed":
         if label == "Repair again":
             _repair(root, state, "your answer")
+            return
+        if label == failure.CHECK[0]:  # the person changed the files: the file rule and the evidence again
+            state["run_green"] = not state["unit"].startswith("G")
+            state.update({"step": "unit-after", "agent_started": False, "needed": []})
             return
         t = _task(state, state["unit"])
         _task_done(state, t, "accepted")

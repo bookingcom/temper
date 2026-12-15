@@ -263,8 +263,8 @@ class Build(object):
 
     def test_acceptance_that_fails_two_times_asks_agent_failed(self):
         accept = acceptance_fixture(tests=(("README.md", ["AC-01", "AC-02"], "# Cart\n"),))
-        t = play(self.path, fixtures(accept=accept), TO_BUILD + [("agent-failed", 2)], request=REQUEST)
-        self.assertIn(("ask", "agent-failed", ["Try again", "Stop"]), t)
+        t = play(self.path, fixtures(accept=accept), TO_BUILD + [("agent-failed", "Stop")], request=REQUEST)
+        self.assertIn(("ask", "agent-failed", ["Try again", "Check my changed files", "Stop"]), t)
         self.assertEqual(git_log(self.path), ["The sample project"])
         self.assertIn("The checks of agent-done acceptance fail now. Repair each one, then run this command again:\n"
                       "- README.md is a file that was there before you started: write new files only",
@@ -354,9 +354,9 @@ class Build(object):
 
     def test_fail_rows_of_a_group(self):
         careless = build_fixture(work=dict(WORK, T1=[("cart/limit.txt", "10\n"), (AC01[0], "true\n")]))
-        t = play(self.path, fixtures(builder=careless), TO_BUILD + [("file-no-group", 1), ("build-failed", 3)],
+        t = play(self.path, fixtures(builder=careless), TO_BUILD + [("file-no-group", 1), ("build-failed", "Stop")],
                  request=REQUEST)
-        self.assertIn(("ask", "build-failed", ["Repair again", "Change the plan", "Stop"]), t)
+        self.assertIn(("ask", "build-failed", ["Repair again", "Change the plan", "Check again", "Stop"]), t)
         with open(os.path.join(self.path, ".temper", "gates.json"), encoding="utf-8") as f:
             rows = [(r["check"], r["result"]) for r in json.load(f)["rows"] if r["stage"] == "build G1"]
         self.assertEqual(rows, [("each task has a red run then a green run", "pass"),

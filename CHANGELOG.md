@@ -6,6 +6,12 @@
 
 Lessons of a second real run, a passive measure of use, and a review of the plan before you approve it.
 
+- No dead end, from a real run (2026-12-15): each question has an option that goes on with no agent start.
+  `agent-failed` offers Check my changed files (you correct the file, the same checks run again); `build-failed`
+  of each route and `lite-limit` offer Check again (you change the files, the checks run again); a file question
+  with no Allow offers Remove the change and go on; the More menus offer Back to the approval, and Grill me,
+  Teach me and Stop are in one submenu; each question of typed text takes the answer Back. A table test lists each
+  question in each state that asks it.
 - The review of the plan: before your approval of the plan, the review agent reads `plan.md` against the
   intent. A finding that blocks gives the plan agent one more start, then a second review. The Review row of
   the Plan summary shows each finding of the last review, "no finding", or why the review did not run; you

@@ -310,7 +310,8 @@ class Finish(object):
         build, review = changer([("cart/error.txt", "pen: the limit is 10, the cart stays\n")]), reviewer()
         t = self.play([("approval-3", 2), ("approval-3", CHANGE_TEXT), ("approval-3", 1)], build=build, review=review)
         self.assertEqual(self.asks(t)[-3:], [("approval-3", NO_ORIGIN), ("approval-3", None), ("approval-3", NO_ORIGIN)])
-        self.assertEqual(self.questions[-2], "What must change in the result of %s? Type it." % SLUG)
+        self.assertEqual(self.questions[-2], "What must change in the result of %s? Type it.\nOr type Back: the question before comes again, "
+                                                "and nothing changes." % SLUG)
         log = git_log(self.path)
         self.assertEqual(log[0], "fix(%s): change 1" % SLUG)
         self.assertEqual(git(self.path, "show", "--name-only", "--format=", "HEAD"), "cart/error.txt")
@@ -368,9 +369,9 @@ class Finish(object):
         self.assertIn("The CLI committed your work and ran the tests, and a step failed.", build.prompts[1])
 
     def test_teach_me_and_stop(self):
-        t = self.play([("approval-3", 3), ("approval-3", 1), ("approval-3", 3), ("approval-3", 2)])
+        t = self.play([("approval-3", "More"), ("approval-3", "Teach me"), ("approval-3", "More"), ("approval-3", "Stop")])
         self.assertIn(("skill", "teach-me"), t)
-        self.assertEqual(self.asks(t)[3], ("approval-3", ["Teach me", "Stop"]))
+        self.assertEqual(self.asks(t)[3], ("approval-3", ["Teach me", "Back to the approval", "Stop"]))
         self.assertEqual(t[-1], ("done",))
         self.assertIn("Temper stopped.", self.shows(t)[-1])
         t = self.play(FINISH, request=None)

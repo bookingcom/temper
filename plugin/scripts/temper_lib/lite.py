@@ -120,6 +120,8 @@ def red_text(state):
 def after_step(root, state):
     """The evidence of T1: a last task green run that passed; each acceptance test unchanged."""
     t = state["tasks"][0]
+    if state.pop("run_green", False):  # Check again: the files as the person left them
+        ledger.run(root, "task-green", "T1", t["test"])
     runs = [r for r in ledger.records(root)[t["mark"]:] if r["id"] == "T1" and r["kind"] == "task-green"]
     changed = build.changed_tests(root, state["acceptance"])
     if changed:
@@ -200,15 +202,20 @@ def current_ask(root, state):
                  "test files, and no path of autonomy.park-on-touch:" % (state["slug"], LIMIT)]
         lines += ["  " + line for line in state["lite_over"]]
         lines.append("Nothing is committed. The work stays in the files.")
-        return terminal.ask("lite-limit", "\n".join(lines), [MAKE_PLAN, failure.STOP])
+        return terminal.ask("lite-limit", "\n".join(lines), [MAKE_PLAN, failure.CHECK, failure.STOP])
     f = state["failure"]
-    return failure.ask(f, failure.head(f, "Build (T1)"), [failure.REPAIR, MAKE_PLAN, failure.STOP], MAKE_PLAN[0])
+    return failure.ask(f, failure.head(f, "Build (T1)"), [failure.REPAIR, MAKE_PLAN, failure.CHECK, failure.STOP],
+                       MAKE_PLAN[0])
 
 
 def choose(root, state, label):
     state["show_next"] = []
     if label == failure.REPAIR[0]:
         _repair(state, "your answer")
+    elif label == failure.CHECK[0] and state["step"] == "lite-limit":
+        state["step"] = "lite-end"  # the limits again, with the files as the person left them
+    elif label == failure.CHECK[0]:
+        state["run_green"], state["step"] = True, "lite-after"
     elif label == MAKE_PLAN[0]:
         make_plan(root, state)
 

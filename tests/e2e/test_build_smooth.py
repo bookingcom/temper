@@ -159,7 +159,7 @@ class BuildSmooth(object):
         ask = self.question("build-failed")
         self.assertTrue(ask["question"].startswith("Task T1 (group G1) failed again after one repair, with the "
                                                    "same failure as before the last repair:\n"), ask["question"])
-        self.assertEqual([o["label"] for o in ask["options"]], ["Repair again", "Change the plan", "Stop"])
+        self.assertEqual([o["label"] for o in ask["options"]], ["Repair again", "Change the plan", "Check again", "Stop"])
 
     def test_the_same_failure_with_other_times(self):
         timed = PLAN.replace("- Test: `grep -q 10 cart/limit.txt`\n- Does: the limit is 10.",
@@ -172,7 +172,7 @@ class BuildSmooth(object):
         ask = self.question("build-failed")
         self.assertIn("with the same failure as before the last repair", ask["question"])
         self.assertIn("The full output: .temper/logs/task-green-T1.log", ask["question"])
-        self.assertEqual([o["label"] for o in ask["options"]], ["Repair again", "Change the plan", "Stop"])
+        self.assertEqual([o["label"] for o in ask["options"]], ["Repair again", "Change the plan", "Check again", "Stop"])
 
     # A guard task
 

@@ -11,6 +11,7 @@ NO_RED = re.compile(r"has no task red run$")
 CHANGED = "an acceptance test changed"
 REPAIR = ("Repair again", "One more start of the build agent with the failing output.")
 STOP = ("Stop", "Save the run and stop. Nothing is removed.")
+CHECK = ("Check again", "Change the files yourself first. Then Temper runs the same checks again. No agent starts.")
 NO_RED_STEPS = ("Keep your test. Undo the code of your task for a moment (for example git stash push -- <the files "
                 "of your code, not the test>), run task red: the test must fail on its assertion. Then restore your "
                 "code (git stash pop) and run task green.")

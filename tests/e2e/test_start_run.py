@@ -14,7 +14,9 @@ REQUEST = ("Limit the quantity of one item in a cart to 10. To add more than 10 
 SLUG = "limit-the-quantity-of-one"
 START_LINE = "Temper · Intent · agent: intent (sonnet) · started"
 APPROVAL_1 = ["Approve the intent", "Share it", "More"]
-MORE_1 = ["Change", "Grill me", "Teach me", "Stop"]
+LEARN = "Grill me, Teach me or Stop"
+MORE_1 = ["Change", LEARN, "Back to the approval"]
+STOP_1 = [("approval-1", "More"), ("approval-1", LEARN), ("approval-1", "Stop")]  # Stop is in the second menu
 TYPED = 'Use "MAX_QUANTITY" = 10; it\'s $(not run) and `not run` either.\nSecond line.'
 
 INTENT = """# Intent: {title}
@@ -147,7 +149,7 @@ class StartRun(object):
 
     def test_more_then_change_with_typed_text(self):
         prompts = []
-        t = play(self.path, recording(prompts), [("approval-1", 3), ("approval-1", 1), ("approval-1", TYPED),
+        t = play(self.path, recording(prompts), [("approval-1", "More"), ("approval-1", "Change"), ("approval-1", TYPED),
                                                  ("approval-1", 1), ("approval-2", 2)], request=REQUEST,
                  until="acceptance")
         asks = [e for e in t if e[0] == "ask" and e[1] == "approval-1"]
@@ -171,14 +173,14 @@ class StartRun(object):
         self.assertEqual(t[share + 2], ("ask", "approval-1", APPROVAL_1))
 
     def test_stop_then_continue_at_the_same_question(self):
-        t = play(self.path, FIXTURES, [("approval-1", 3), ("approval-1", 4)], request=REQUEST)
+        t = play(self.path, FIXTURES, STOP_1, request=REQUEST)
         self.assertIn("Temper stopped", t[-2][1])
         again = play(self.path, FIXTURES, [("approval-1", 1), ("approval-2", 2)])
         self.assertEqual(again[0], ("ask", "approval-1", APPROVAL_1))
         self.assertEqual(again[-1], ("done",))
 
     def test_status_and_report_during_the_run(self):
-        t = play(self.path, FIXTURES, [("approval-1", 3), ("approval-1", 4)], request=REQUEST)
+        t = play(self.path, FIXTURES, STOP_1, request=REQUEST)
         summary = self.summary_of(t)
         status = json.loads(cli(self.path, "start", "--stdin", stdin="status").stdout)["show"]
         self.assertIn(summary, status)
@@ -187,16 +189,16 @@ class StartRun(object):
         self.assertIn("approval-1: Stop", report)
 
     def test_an_agent_that_fails_two_times_asks_agent_failed(self):
-        t = play(self.path, {"intent": broken_intent_fixture}, [("agent-failed", 2)], request=REQUEST)
+        t = play(self.path, {"intent": broken_intent_fixture}, [("agent-failed", "Stop")], request=REQUEST)
         self.assertEqual([e for e in t if e[0] == "agent-done"],
                          [("agent-done", "intent", 1), ("agent-done", "intent", 1)])
-        self.assertIn(("ask", "agent-failed", ["Try again", "Stop"]), t)
+        self.assertIn(("ask", "agent-failed", ["Try again", "Check my changed files", "Stop"]), t)
         self.assertNotIn("approval-1", [e[1] for e in t if e[0] == "ask"])
         self.assertIn("Temper stopped", t[-2][1])
         self.assert_nothing_changed_outside_temper()
 
     def test_a_second_request_while_a_run_is_active(self):
-        play(self.path, FIXTURES, [("approval-1", 3), ("approval-1", 4)], request=REQUEST)
+        play(self.path, FIXTURES, STOP_1, request=REQUEST)
         t = play(self.path, FIXTURES, [("second-start", 3)],
                  request="Make the cart better for customers who come back often.")
         self.assertEqual(t[0], ("ask", "second-start", ["Continue the run %s" % SLUG,
@@ -204,7 +206,7 @@ class StartRun(object):
         self.assertIn("Temper stopped", t[-2][1])
 
     def test_abandon_then_a_new_run(self):
-        play(self.path, FIXTURES, [("approval-1", 3), ("approval-1", 4)], request=REQUEST)
+        play(self.path, FIXTURES, STOP_1, request=REQUEST)
         t = play(self.path, FIXTURES, [("abandon", 1)], request="abandon")
         self.assertIn("is abandoned", t[-2][1])
         self.assert_nothing_changed_outside_temper()

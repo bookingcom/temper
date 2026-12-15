@@ -25,7 +25,10 @@ AGAIN = "Approve the changed plan"
 CURRENT_BRANCH = "Approve: current branch"
 LITE = "Approve: no plan (lite)"
 NO_PLAN_REVIEW = "Go on with no review"
-LEARN = "Grill me or Teach me"
+LEARN = "Grill me, Teach me or Stop"
+CHECK_FILES = "Check my changed files"
+BACK = "Back to the approval"
+BACK_WORD = "back"  # a typed answer of a question with no options: back to its menu, with no agent start
 BRANCH_NEW, BRANCH_CURRENT = "Build: new branch", "Build: current branch"
 
 
@@ -361,9 +364,26 @@ def _failed(state, reasons, agent=None, what=None):
     loops[agent] = loops.get(agent, 0) + 1  # each start again after a failed check, for the report
     state["agent_note"] = ("Your last attempt failed these checks. Repair each one in %s:\n" % (what or DOCS[agent])
                            + "\n".join("- " + r for r in reasons))
-    state["failed_reasons"], state["failed_agent"] = reasons, agent
+    state["failed_reasons"], state["failed_agent"], state["failed_what"] = reasons, agent, what or DOCS.get(agent)
     state["step"] = "agent-failed" if state["attempts"] >= 2 else agent + "-agent"
     state["agent_started"] = False
+
+
+AGENT_STEP = {"acceptance": ("acceptance-agent", "acceptance"), "rewrite": ("rewrite-agent", "acceptance"),
+              "review": ("review-agent", "review"), "plan-review": ("plan-review-agent", "review")}
+
+
+def _check_files(root, state):
+    """Check my changed files, at agent-failed: the person corrected the files of the agent. The same checks run, with
+    no agent start. A check that fails again asks agent-failed again, with the new reasons."""
+    agent = state.get("failed_agent") or state["stage"]
+    step, name = AGENT_STEP.get(agent, (agent + "-agent", agent))
+    state.update({"step": step, "attempts": 1, "agent_started": True})
+    state.pop("agent_began", None)  # no agent ran: no agent time
+    try:
+        agent_done(root, state, name)
+    except store.Stop:
+        pass  # agent-failed comes again: its question shows the new reasons
 
 
 def _passed(state, approval):
@@ -642,24 +662,21 @@ def current_ask(root, state):
             ("Go on", "Each check that needs a test run is not measured, never passed." if none
              else "These failed tests are not a fault of this run."),
             (STOP["label"], STOP["description"])])
-    if step == "approval-2-learn":
-        return _ask("approval-2", "Grill me or Teach me, for %s of %s?" % (word, slug), [
+    if step in ("approval-1-learn", "approval-2-learn"):
+        return _ask(APPROVAL[stage], "Grill me or Teach me, for %s of %s?" % (word, slug), [
             ("Grill me", "Hard questions about %s, one at a time. Then the approval comes again." % word),
-            ("Teach me", "A walk through %s. Then the approval comes again." % word)])
-    if step == "approval-2-more" and _review_offered(state):
-        return _ask("approval-2", "More for %s of %s" % (word, slug), [
-            ("Change the plan", "Type what must change. The plan agent runs again."),
-            (planreview.ASK, "The review agent (opus) reads the plan against the intent. Then the approval "
-                             "comes again, with its findings."),
-            (LEARN, "Hard questions about the plan, or a walk through it."),
+            ("Teach me", "A walk through %s. Then the approval comes again." % word),
+            (BACK, "The approval comes again. Nothing changes."),
             (STOP["label"], STOP["description"])])
     if step in ("approval-1-more", "approval-2-more"):
+        offered = [(planreview.ASK, "The review agent (opus) reads the plan against the intent. Then the approval "
+                                   "comes again, with its findings.")] \
+            if step == "approval-2-more" and _review_offered(state) else []
         return _ask(APPROVAL[stage], "More for %s of %s" % (word, slug), [
             ("Change the plan" if stage == "plan" else "Change",
-             "Type what must change. The %s agent runs again." % stage),
-            ("Grill me", "Hard questions about %s, one at a time. Then this question comes again." % word),
-            ("Teach me", "A walk through %s. Then this question comes again." % word),
-            (STOP["label"], STOP["description"])])
+             "Type what must change. The %s agent runs again." % stage)] + offered + [
+            (LEARN, "Hard questions about %s, a walk through it, or Stop." % word),
+            (BACK, "The approval comes again. Nothing changes.")])
     if step == "share-question":
         return _ask("share", "How do you want to share the page of %s of %s?" % (word, slug), [
             ("Publish it", "You say where in the next step: an artifact, a wiki, a page tool of your company."),
@@ -686,10 +703,13 @@ def current_ask(root, state):
         reasons, agent = state.get("failed_reasons") or [], state.get("failed_agent") or stage
         skip = [(NO_PLAN_REVIEW, "Go to your approval of the plan. The review of the plan only advises.")] \
             if agent == "plan-review" else []
+        what = state.get("failed_what") or DOCS.get(agent, "the files")
         agent = {"rewrite": "acceptance", "plan-review": "review"}.get(agent, agent)
         return _ask("agent-failed", "The %s agent failed two times:\n%s"
                     % (agent, "\n".join("  " + r for r in reasons)), [
                         ("Try again", "Start the %s agent one more time, with the reason." % agent)] + skip + [
+                        (CHECK_FILES, "Correct %s yourself first. Then Temper runs the same checks again. No agent "
+                                      "starts." % what),
                         (STOP["label"], STOP["description"])])
     return None
 
@@ -1106,6 +1126,11 @@ def answer(root, state, qid, numbers=None, text=None):
     if ask["free_text"]:
         if text is None or not text.strip():
             raise store.Stop("This question needs typed text on standard input (--stdin).", 2)
+        if text.strip().rstrip(".").lower() == BACK_WORD:
+            _stamp_answer(state, qid, BACK)
+            state["step"], state["summary_pending"] = _back(state, state["step"]), False
+            store.save_state(root, state)
+            return
         _stamp_answer(state, qid, "typed text: " + text.strip().splitlines()[0])
         if state["step"] == "share-where":
             state["step"], state["share_where"] = "share", text.strip()
@@ -1151,6 +1176,14 @@ def answer(root, state, qid, numbers=None, text=None):
     store.save_state(root, state)
 
 
+def _back(state, step):
+    """The menu that a sub-menu or a question of typed text comes from: Back goes there with no agent start."""
+    if step == "build-change":
+        return state.pop("change_id", None) or "build-failed"
+    return {"share-where": "share-question", planreview.DECIDE_ID + "-intent": planreview.DECIDE_ID,
+            "findings-reason": "findings", "findings-number": "findings"}.get(step, "-".join(step.split("-")[:2]))
+
+
 def _branch_name(state, qid, frozen, name, root):
     """`branch: <name>` at the approval that lifts the hold: the CLI checks the name, then asks again with it in
     the option of the new branch. A name that fails the check is refused; the question waits."""
@@ -1189,7 +1222,7 @@ def _stamp_answer(state, qid, text):
 def _stop(state, step, note=None):
     """Save the run. It continues at the same question; a second menu continues at its first question."""
     resume = {"approval-1-more": "approval-1", "approval-2-more": "approval-2", "approval-3-more": "approval-3",
-              "approval-2-learn": "approval-2",
+              "approval-1-learn": "approval-1", "approval-2-learn": "approval-2",
               "findings-pick": "findings"}.get(
         step, step)
     state["step"], state["resume"], state["waiting"], state["stop_note"] = "stopped", resume, resume, note
@@ -1331,9 +1364,11 @@ def _choose(root, state, label, frozen):
     elif step == "approval-2-more" and label == planreview.ASK:  # the person asks for the review of the plan
         state["plan_review_skipped"], state["plan_round"], state["plan_review_asked"] = None, 1, True
         state["step"], state["agent_started"], state["summary_pending"] = "plan-review-agent", False, False
-    elif step == "approval-2-more" and label == LEARN:
-        state["step"] = "approval-2-learn"
-    elif step in ("approval-1-more", "approval-2-more", "approval-2-learn"):
+    elif step in ("approval-1-more", "approval-2-more", "approval-1-learn", "approval-2-learn") and label == BACK:
+        state["step"] = _back(state, step)
+    elif step in ("approval-1-more", "approval-2-more") and label == LEARN:
+        state["step"] = step[:-len("more")] + "learn"
+    elif step in ("approval-1-more", "approval-2-more", "approval-1-learn", "approval-2-learn"):
         base = step.rsplit("-", 1)[0]
         state["step"] = {"Grill me": "grill-me", "Teach me": "teach-me"}.get(label, base + "-change")
     elif step == planreview.DECIDE_ID:
@@ -1343,6 +1378,8 @@ def _choose(root, state, label, frozen):
         elif planreview.decided(root, state, label):  # Go to my approval
             state["plan_round"] = 0
             _passed(state, "plan-ready")
+    elif step == "agent-failed" and label == CHECK_FILES:
+        _check_files(root, state)
     elif step == "agent-failed" and label == NO_PLAN_REVIEW:  # the review of the plan only advises
         store.stamp(state, "plan-done")
         state["plan_round"], state["agent_note"] = 0, None

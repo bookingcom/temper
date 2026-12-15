@@ -16,7 +16,9 @@ RCA_LINE = "Temper · Root cause · agent: rca (opus) · started"
 FIX_LINE = "Temper · Fix · agent: fix (sonnet) · started"
 NEW, CURRENT = "Approve: new branch", "Approve: current branch"
 APPROVAL_1 = [NEW, CURRENT, "Share it", "More"]
-MORE_1 = ["Change", "Grill me", "Teach me", "Stop"]
+MORE_1 = ["Change", "Grill me, Teach me or Stop", "Back to the approval"]
+LEARN_1 = ["Grill me", "Teach me", "Back to the approval", "Stop"]
+STOP_1 = [("approval-1", "More"), ("approval-1", "Grill me, Teach me or Stop"), ("approval-1", "Stop")]
 
 RCA = """# {title}
 
@@ -182,8 +184,8 @@ class Fix(object):
         self.assertEqual(t[-1], ("done",))
 
     def test_nothing_changes_before_the_click(self):
-        t = self.play([("approval-1", 4), ("approval-1", 4)])
-        self.assertEqual(self.asks(t), [("approval-1", APPROVAL_1), ("approval-1", MORE_1)])
+        t = self.play(STOP_1)
+        self.assertEqual(self.asks(t), [("approval-1", APPROVAL_1), ("approval-1", MORE_1), ("approval-1", LEARN_1)])
         self.assertEqual(self.project_changes(), [])
         self.assertEqual(git_log(self.path), self.log)
         with open(os.path.join(self.path, ".temper", "state.json"), encoding="utf-8") as f:
@@ -214,7 +216,7 @@ class Fix(object):
         self.assertEqual([a for a, _ in self.asks(t)], ["approval-1", "approval-3"])
 
     def test_two_test_commands_fail_the_check(self):
-        t = self.play([("agent-failed", 2)], rca=rcas(rca_text(test="make a`\n`make b")))
+        t = self.play([("agent-failed", "Stop")], rca=rcas(rca_text(test="make a`\n`make b")))
         self.assertEqual(len(self.rca.prompts), 2)
         self.assertIn("the section Test command of rca.md must hold one command line", self.rca.prompts[1])
         self.assertEqual([a for a, _ in self.asks(t)], ["agent-failed"])
@@ -230,10 +232,10 @@ class Fix(object):
         self.assertIn("task green T1", prompt)
 
     def test_a_repair_by_rule_then_build_failed(self):
-        t = self.play([("approval-1", 2), ("build-failed", 2)], fix=fixer(works=(False,)))
+        t = self.play([("approval-1", 2), ("build-failed", "Stop")], fix=fixer(works=(False,)))
         self.assertEqual(len(self.fix.prompts), 2)
         self.assertIn("Your last attempt failed", self.fix.prompts[1])
-        self.assertEqual(self.asks(t)[-1], ("build-failed", ["Repair again", "Stop"]))
+        self.assertEqual(self.asks(t)[-1], ("build-failed", ["Repair again", "Check again", "Stop"]))
         question = self.questions[-1]
         self.assertTrue(question.startswith("The fix (T1) failed again after one repair"), question)
         self.assertIn("Temper · Fix · T1 failed: the test of T1 failed at task green", "\n".join(self.shows(t)))
@@ -280,12 +282,12 @@ class Fix(object):
         self.assertEqual(git(self.path, "branch", "--show-current"), "fix/save10-once")
 
     def test_status_counts_five_stages(self):
-        self.play([("approval-1", 4), ("approval-1", 4)])
+        self.play(STOP_1)
         out = cli(self.path, "start", "--stdin", stdin="status")
         self.assertIn(" Stage     Root cause (1 of 5)", json.loads(out.stdout)["show"])
 
     def test_second_start_with_fix_starts_a_bug_run(self):
-        self.play([("approval-1", 4), ("approval-1", 4)])
+        self.play(STOP_1)
         out = cli(self.path, "start", "--fix", "--stdin", stdin="The total is wrong with SAVE25 and a pen.")
         self.assertEqual(json.loads(out.stdout)["ask"]["id"], "second-start")
         cli(self.path, "answer", "second-start", "2")

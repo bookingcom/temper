@@ -11,7 +11,8 @@ from conversation import Unexpected, check_ask  # noqa: E402
 
 
 def options(n):
-    return [{"label": "o%d" % i, "description": "d"} for i in range(n)]
+    """n options, the first one a way on (tests/unit/forward.py)."""
+    return [{"label": "Go on" if i == 0 else "Stop", "description": "d"} for i in range(n)]
 
 
 class Questions(unittest.TestCase):

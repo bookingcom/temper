@@ -7,7 +7,7 @@ import unittest
 
 from conversation import (SAMPLES, acceptance_fixture, changed_paths, cli, file_in_prompt, git_log, make_sample,
                           play, remove, write)
-from test_start_run import INTENT, REQUEST, SLUG
+from test_start_run import INTENT, REQUEST, SLUG, STOP_1
 
 INTENT_LINE = "Temper · Intent · agent: intent (sonnet) · started"
 BUILD_LINE = "Temper · Build · T1 · agent: build (sonnet) · started"
@@ -243,10 +243,10 @@ class Lite(object):
         self.assertEqual(git(self.path, "show", "--name-only", "--format=", "HEAD"), "tests/acceptance_true.sh")
 
     def test_a_repair_by_rule_then_build_failed(self):
-        t = self.play([("approval-1", 2), ("build-failed", 3)], build=builder(works=(False,)))
+        t = self.play([("approval-1", 2), ("build-failed", "Stop")], build=builder(works=(False,)))
         self.assertEqual(len(self.build.prompts), 2)
         self.assertIn("Your last attempt failed", self.build.prompts[1])
-        self.assertEqual(self.asks(t)[-1], ("build-failed", ["Repair again", "Make a plan", "Stop"]))  # the same failure
+        self.assertEqual(self.asks(t)[-1], ("build-failed", ["Repair again", "Make a plan", "Check again", "Stop"]))  # the same failure
         self.assertTrue(self.questions[-1].startswith("Build (T1) failed again after one repair, with the same "
                                                       "failure as before the last repair"), self.questions[-1])
         self.assertEqual(git_log(self.path), self.log)
@@ -264,7 +264,7 @@ class Lite(object):
         t = self.play([("approval-1", 2), ("lite-limit", 1), ("approval-2", 1), ("approval-3", 1)],
                       build=builder(files=files), plan=plan)
         self.assertEqual([a for a, _ in self.asks(t)], ["approval-1", "lite-limit", "approval-2", "approval-3"])
-        self.assertEqual(self.asks(t)[1], ("lite-limit", ["Make a plan", "Stop"]))
+        self.assertEqual(self.asks(t)[1], ("lite-limit", ["Make a plan", "Check again", "Stop"]))
         question = self.questions[1]
         self.assertIn("12 changed files that are not test files", question)
         self.assertIn("at most 10", question)
@@ -286,8 +286,8 @@ class Lite(object):
 
     def test_a_protected_path_is_above_the_limit(self):
         self.config('autonomy.park-on-touch: ["cart/**"]\n')
-        t = self.play([("approval-1", 2), ("lite-limit", 2)])
-        self.assertEqual(self.asks(t)[-1], ("lite-limit", ["Make a plan", "Stop"]))
+        t = self.play([("approval-1", 2), ("lite-limit", "Stop")])
+        self.assertEqual(self.asks(t)[-1], ("lite-limit", ["Make a plan", "Check again", "Stop"]))
         self.assertIn("cart/limit.txt: a path of autonomy.park-on-touch", self.questions[-1])
         self.assertEqual(git_log(self.path), self.log)
 
@@ -312,7 +312,7 @@ class Lite(object):
         self.assertEqual((state["route"], state["slug"], state["request"]), ("lite", SLUG, REQUEST))
 
     def test_status_counts_five_stages(self):
-        self.play([("approval-1", 4), ("approval-1", 4)])
+        self.play(STOP_1)
         out = cli(self.path, "start", "--stdin", stdin="status")
         self.assertIn(" Stage     Intent (1 of 5)", json.loads(out.stdout)["show"])
 
@@ -330,7 +330,7 @@ class Lite(object):
         self.assertEqual(git_log(self.path)[0], TITLE)
 
     def test_no_lite_option_when_not_simple(self):
-        t = self.play([("approval-1", 3), ("approval-1", 4)], request=REQUEST, complexity=NOT_SIMPLE)
+        t = self.play(STOP_1, request=REQUEST, complexity=NOT_SIMPLE)
         self.assertEqual(self.asks(t)[0], ("approval-1", ["Approve the intent", "Share it", "More"]))
 
     def test_one_branch_only_no_branch_question(self):

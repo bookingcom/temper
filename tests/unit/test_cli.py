@@ -59,7 +59,8 @@ Why: one file and two criteria.
 TRICKY = 'it\'s "quoted" $(touch /tmp/temper-pwned) `id` and \'single\'\nsecond line'
 START_LINE = "Temper · Intent · agent: intent (sonnet) · started"
 APPROVAL_1 = ["Approve the intent", "Share it", "More"]
-MORE_1 = ["Change", "Grill me", "Teach me", "Stop"]
+MORE_1 = ["Change", "Grill me, Teach me or Stop", "Back to the approval"]
+LEARN_1 = ["Grill me", "Teach me", "Back to the approval", "Stop"]
 
 
 class UrlRequest(unittest.TestCase):
@@ -126,6 +127,17 @@ class IntentRun(unittest.TestCase):
         result = self.p.run("answer", qid, str(n))
         self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
 
+    def say(self, qid, label):
+        """An answer by the label of an option, as typed text: it stays right when the options move."""
+        result = self.p.run("answer", qid, "--stdin", stdin=label)
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+
+    def to_agent_failed(self):
+        self.p.next()
+        self.p.run("agent-done", "intent")
+        self.p.run("agent-done", "intent")
+        return self.p.next()
+
     def test_start_makes_the_run_files(self):
         for rel in (".temper/state.json", ".temper/lock", ".temper/.gitignore"):
             self.assertTrue(os.path.exists(self.p.file(rel)), rel)
@@ -166,7 +178,7 @@ class IntentRun(unittest.TestCase):
         self.p.run("agent-done", "intent")
         ask = self.p.next()["ask"]
         self.assertEqual(ask["id"], "agent-failed")
-        self.assertEqual([o["label"] for o in ask["options"]], ["Try again", "Stop"])
+        self.assertEqual([o["label"] for o in ask["options"]], ["Try again", "Check my changed files", "Stop"])
         self.assertIn("intent.md does not exist", ask["question"])
 
     def test_the_second_start_gets_the_reason(self):
@@ -197,9 +209,20 @@ class IntentRun(unittest.TestCase):
         self.p.run("agent-done", "intent")
         self.p.run("agent-done", "intent")
         self.p.next()
-        self.answer("agent-failed", 2)
+        self.say("agent-failed", "Stop")
         self.assertEqual(self.p.next()["action"], "done")
         self.assertEqual(self.p.next()["ask"]["id"], "agent-failed")
+
+    def test_check_my_changed_files_goes_to_approval_1_with_no_agent(self):
+        """The intent agent failed two times. You write a correct intent.md and choose Check my changed files. The
+        same checks pass. No agent starts. The run goes to approval 1."""
+        self.to_agent_failed()
+        self.p.write(".temper/specs/hello/intent.md", INTENT)
+        self.say("agent-failed", "Check my changed files")
+        out = self.p.next()
+        self.assertEqual(out["action"], "ask")
+        self.assertEqual(out["ask"]["id"], "approval-1")
+        self.assertEqual(out["ask"]["options"][0]["label"], "Approve the intent")
 
     def test_summary_and_approval_question(self):
         """The summary comes alone with the action show; then the question is short, so that a dialog that cuts a
@@ -408,12 +431,31 @@ class IntentRun(unittest.TestCase):
         ask = self.p.next()["ask"]
         self.assertEqual(ask["id"], "approval-1")
         self.assertEqual([o["label"] for o in ask["options"]], MORE_1)
+        self.say("approval-1", "Grill me, Teach me or Stop")
+        ask = self.p.next()["ask"]
+        self.assertEqual(ask["id"], "approval-1")
+        self.assertEqual([o["label"] for o in ask["options"]], LEARN_1)
+
+    def test_back_to_the_approval_changes_nothing(self):
+        """Back to the approval, in the menu More, gives approval 1 again. No agent starts. The intent stays."""
+        before = self.to_approval()
+        with open(self.p.file(".temper/specs/hello/intent.md"), encoding="utf-8") as f:
+            text = f.read()
+        self.say("approval-1", "More")
+        self.say("approval-1", "Back to the approval")
+        again = self.p.next()
+        self.assertEqual(again["action"], "ask")
+        self.assertEqual(again["ask"]["id"], "approval-1")
+        self.assertEqual(again["ask"]["options"], before["ask"]["options"])
+        with open(self.p.file(".temper/specs/hello/intent.md"), encoding="utf-8") as f:
+            self.assertEqual(f.read(), text)
 
     def test_grill_me_and_teach_me_then_the_same_approval(self):
         self.to_approval()
-        for n, name in ((2, "grill-me"), (3, "teach-me")):
-            self.answer("approval-1", 3)
-            self.answer("approval-1", n)
+        for label, name in (("Grill me", "grill-me"), ("Teach me", "teach-me")):
+            self.say("approval-1", "More")
+            self.say("approval-1", "Grill me, Teach me or Stop")
+            self.say("approval-1", label)
             out = self.p.next()
             self.assertEqual(out["action"], "skill")
             self.assertEqual(out["skill"], {"name": name, "document": self.p.file(".temper/specs/hello/intent.md")})
@@ -440,8 +482,9 @@ class IntentRun(unittest.TestCase):
 
     def test_stop_keeps_the_run(self):
         self.to_approval()
-        self.answer("approval-1", 3)
-        self.answer("approval-1", 4)
+        self.say("approval-1", "More")
+        self.say("approval-1", "Grill me, Teach me or Stop")
+        self.say("approval-1", "Stop")
         self.assertEqual(self.p.next()["action"], "done")
         self.assertTrue(os.path.exists(self.p.file(".temper/state.json")))
         self.assertTrue(os.path.exists(self.p.file(".temper/lock")))

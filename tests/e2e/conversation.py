@@ -18,6 +18,8 @@ ROOT = os.path.dirname(os.path.dirname(HERE))
 CLI = os.path.join(ROOT, "plugin", "scripts", "temper.py")
 MAKE = os.path.join(ROOT, "tests", "make_sample.py")
 SAMPLES = {"python": [], "maven": ["--java", "maven"], "gradle": ["--java", "gradle"]}
+sys.path.insert(0, os.path.join(ROOT, "tests", "unit"))
+import forward  # noqa: E402
 
 
 def cli(path, *args, stdin=None):
@@ -240,6 +242,9 @@ def check_ask(ask):
     for tab in tabs:
         if not 2 <= len(tab["options"]) <= 4:
             raise Unexpected("The question %s has %d options" % (ask["id"], len(tab["options"])))
+    dead = forward.problems(ask)  # no dead end: a way on with no agent start
+    if dead:
+        raise Unexpected("; ".join(dead))
 
 
 def play(path, fixtures, answers, request=None, limit=60, until=None, questions=None):

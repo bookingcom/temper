@@ -22,6 +22,7 @@ TO_REVIEW = [("approval-1", 1), ("approval-2", 2)]
 OPTIONS = ["Repair these findings", "Accept a finding", "Stop"]
 AFTER_RULE = ["Repair these findings", "Accept a finding", "Change the plan", "Stop"]  # a repair by rule left it open
 WRITE = "Write the test again"
+BACK_LINE = "\nOr type Back: the question before comes again, and nothing changes."  # each question of typed text
 REVIEW_LINE = "Temper · Review · agent: review (opus) · started"
 AUTO = "Temper · Review · repair by rule: each finding can be repaired."
 CHANGED = ["cart/error.txt", "cart/limit.txt", "tests/acceptance/ac01.sh", "tests/acceptance/ac02.sh",
@@ -179,10 +180,10 @@ class Review(object):
     def test_review_form_fails_then_passes(self):
         partial = lambda prompt: dict(clean_review(prompt), files_read=["cart/limit.txt"])  # noqa: E731
         review = reviewer(lambda prompt: {"files_read": []}, partial)
-        t = self.play(review, [("agent-failed", 1)])
+        t = self.play(review, [("agent-failed", "Try again")])
         self.assertEqual(t[-1], ("done",))
         self.assertIn(("agent-done", "review", 1), t)
-        self.assertIn(("ask", "agent-failed", ["Try again", "Stop"]), t)
+        self.assertIn(("ask", "agent-failed", ["Try again", "Check my changed files", "Stop"]), t)
         self.assertIn("- review.json has no list criteria", review.prompts[1])
         self.assertIn("- files_read does not name these changed files: cart/error.txt, tests/acceptance/ac01.sh",
                       review.prompts[2])
@@ -312,11 +313,12 @@ class Review(object):
             ("findings", AFTER_RULE), ("findings", ["#1 [high] cart/limit.txt:1", "#2 [high] cart/error.txt:1"]),
             ("findings", None), ("findings", AFTER_RULE), ("findings", None)])
         self.assertEqual(self.questions()[-3], "Why do you accept #2? Type the reason.\n"
-                                               "  #2 [high, confirmed]  cart/error.txt:1   the error does not name the\n      item")
+                                               "  #2 [high, confirmed]  cart/error.txt:1   the error does not name the\n      item"
+                                               + BACK_LINE)
         self.assertTrue(self.questions()[-2].startswith("Review found 1 finding that blocks:\n  #1 [high, confirmed]"))
         self.assertEqual(self.questions()[-1], "Why do you accept #1? Type the reason.\n"
                                                "  #1 [high, confirmed]  cart/limit.txt:1   the limit is not checked for\n"
-                                               "      admin users")
+                                               "      admin users" + BACK_LINE)
         box = " ".join(self.box(t, "━━ Temper · Review · done ━━").split())
         self.assertIn("[pass] no open finding that blocks (critical, high)", box)
         self.assertIn("#2 [high, confirmed] cart/error.txt:1 the error does not name the item: accepted by you: the item "
@@ -333,7 +335,7 @@ class Review(object):
         self.assertIn(AUTO, " ".join(self.shows(t)))  # the question comes after repair 1
         self.assertEqual(self.questions()[1], "Type the number of the finding to accept, for example #2.\n"
                                               + "\n".join("  #%d [high, confirmed]  cart/limit.txt:%d   claim %d" % (n, n, n)
-                                                          for n in range(1, 7)))
+                                                          for n in range(1, 7)) + BACK_LINE)
         self.assertIn(("refused", "No open finding has the number 9. The question waits."), t)
         self.assertIn(("refused", "Finding 4 is accepted already. The question waits."), t)
         self.assertIn("Review found 5 findings that block:", self.questions()[3])
@@ -429,7 +431,7 @@ class Review(object):
 
     def test_write_again_must_change_the_test(self):
         acceptance = rewriter(change=False)
-        t = self.play(reviewer([LOCKED]), [("findings", 1), ("agent-failed", 2)], acceptance=acceptance)
+        t = self.play(reviewer([LOCKED]), [("findings", 1), ("agent-failed", "Stop")], acceptance=acceptance)
         self.assertEqual(len(acceptance.prompts), 2)
         self.assertIn("tests/acceptance/ac01.sh did not change", acceptance.prompts[1])
         self.assertIn("The acceptance agent failed two times", self._questions[-1])
