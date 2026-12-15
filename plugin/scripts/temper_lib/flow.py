@@ -610,7 +610,7 @@ def _approval_2(root, state):
         lines.append("A new branch is not offered: there is no branch %s here or on origin." % default)
     else:
         new = state.get("branch_name") or repo.free_branch(
-            root, repo.branch_base("fix/" if bug else "feature/", state["request"], slug))
+            root, repo.branch_base("fix/" if bug else "feature/", repo.run_key(state) or "", slug))
     on_new = (NEW_BRANCH, "%s on a new branch %s, from the updated %s. Temper runs git fetch origin; your "
                           "local %s does not change." % (verb, new, default, default))
     on_current = (CURRENT_BRANCH, "%s on the current branch %s. Temper makes its commits on %s."

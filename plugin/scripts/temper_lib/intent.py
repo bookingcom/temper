@@ -1,6 +1,8 @@
 """intent.md: its sections, its checks and its open questions."""
 import re
 
+from temper_lib import repo
+
 SECTIONS = ("Summary", "Request", "Problem", "Users", "What exists today", "Entry points", "Acceptance criteria", "Scope", "Constraints",
             "Assumptions", "Open questions", "Decisions", "Other repositories", "Complexity")
 ROW_SECTIONS = "each section exists"
@@ -13,7 +15,6 @@ CRITERION = re.compile(r"^- (AC-\d+)\b")
 OPTIONAL = ("Other repositories", "Business Outcome", "Source Traceability", "Decision records")
 NEW_RECORD = re.compile(r"^[-*]\s+New decision record:\s*(\S.*)$", re.I)
 SUMMARY = ("What:", "Who:", "Why:", "How:", "Done when:")
-SOURCE = re.compile(r"https?://|(?<![A-Za-z0-9])(?:[A-Z][A-Z0-9]*-[0-9]+|#[0-9]+)(?![A-Za-z0-9])")
 DEFERRED_LINES = ("Why the work can go on:", "Needed by:")
 # Needed by of a deferred question is a closed tag. Nothing before Build is a value: such a question is a blocking
 # question (a real run, 2026-12-14: "Needed by: before the intent is accepted" passed the row of the questions).
@@ -186,7 +187,8 @@ def problems(text):
             if path is None:
                 out.append((ROW_SECTIONS, "the entry point \"%s\" has no file: `- <name> in <file> (new | existing)`"
                             % name))
-    if SOURCE.search(" ".join(section(text, "Request") or [])) and "Source Traceability" not in _spans(text):
+    request = " ".join(section(text, "Request") or [])
+    if (repo.URL.search(request) or repo.KEY.search(request)) and "Source Traceability" not in _spans(text):
         out.append((ROW_SECTIONS, "the request names a ticket or a document, so intent.md needs the section "
                                   "Source Traceability"))
     elif None in complexity(text):
@@ -399,7 +401,7 @@ def set_header(text, author, created, request):
         match = re.match(r"^- ([A-Za-z]+):\s*(.*)$", line)
         if match:
             old[match.group(1).lower()] = match.group(2).strip()
-    key = re.search(r"(?<![A-Za-z0-9])(?:[A-Z][A-Z0-9]*-[0-9]+|#[0-9]+)(?![A-Za-z0-9])", request)
+    key = repo.KEY.search(request)  # the one form of a ticket key
     head = ["- Request: %s" % old.get("request", request.splitlines()[0] if request.strip() else ""),
             "- Created: %s" % (old["created"] if re.match(r"^\d{4}-\d\d-\d\d$", old.get("created", "")) else created),
             "- Author: %s" % (author or old.get("author") or "unknown")]

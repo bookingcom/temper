@@ -9,7 +9,7 @@ from unittest import mock
 from clihelp import ROOT, Project
 
 sys.path.insert(0, os.path.join(ROOT, "plugin", "scripts"))
-from temper_lib import repo  # noqa: E402
+from temper_lib import intent, repo, store  # noqa: E402
 
 
 def git(path, *args):
@@ -164,6 +164,20 @@ class BranchName(unittest.TestCase):
         for text in ("fix the utf-8 bug", "Abc-123 is not upper case", "ABC-123x", "xABC-123", "SAVE10 twice",
                      "C#1 is not an issue"):
             self.assertIsNone(repo.ticket_key(text), text)
+
+    def test_the_start_keeps_the_key_and_the_commits_and_the_branch_use_it(self):
+        """The form of a key is in one place (repo.KEY); the start keeps the key of the request in the state."""
+        p = Project()
+        try:
+            state = store.begin_run(p.path, "implement ABC-1 (not the branch of DEF-2)", "x", {"branch": "main"})
+            self.assertEqual(state["key"], "ABC-1")
+        finally:
+            p.remove()
+        self.assertEqual(repo.scope({"slug": "s", "request": "ABC-1 x", "key": "ABC-1"}), "ABC-1")
+        self.assertEqual(repo.scope({"slug": "s", "request": "words", "key": None}), "s")
+        self.assertEqual(repo.scope({"slug": "s", "request": "fix #12"}), "#12")  # a run saved before the field
+        self.assertEqual(repo.branch_base("feature/", repo.run_key({"key": "#12"}), "x"), "feature/12-x")
+        self.assertIsNone(getattr(intent, "SOURCE", None))  # no second form of a key
 
     def test_the_key_leaves_the_slug(self):
         self.assertEqual(repo.branch_base("feature/", "ABC-123 add login lockout", "add-login-lockout"),

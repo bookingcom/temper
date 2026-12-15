@@ -166,7 +166,8 @@ def begin_run(root, request, slug, facts, route="full"):
     state = {"slug": slug, "request": request, "route": route, "stage": first, "step": first + "-agent",
              "waiting": None, "hold": True, "attempts": 0, "times": [], "answers": [], "run_id": new_run_id()}
     state.update(facts)
-    state.update({"groups": [], "tasks": [], "allowed": [], "findings": []})
+    from temper_lib import repo  # repo reads this module
+    state.update({"groups": [], "tasks": [], "allowed": [], "findings": [], "key": repo.key_of(request)})
     stamp(state, "start")
     save_state(root, state)
     return state

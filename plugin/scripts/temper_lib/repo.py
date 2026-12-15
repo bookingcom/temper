@@ -85,9 +85,14 @@ def only_url(text):
 
 
 def scope(state):
-    """The scope of each commit of the run: the ticket key of the request (ABC-123, #12), else the slug."""
-    match = KEY.search(state.get("request") or "")
-    return match.group(0) if match else state["slug"]
+    """The scope of each commit of the run: the ticket key of the request (ABC-123, #12), kept in the state at the
+    start, else the slug."""
+    return run_key(state) or state["slug"]
+
+
+def run_key(state):
+    """The ticket key of the run, as the start kept it in the state (a run saved before 0.1.1: from its request)."""
+    return state["key"] if "key" in state else key_of(state.get("request") or "")
 
 
 def unique_slug(root, text, own=None):
@@ -287,6 +292,12 @@ def free_branch(root, base):
 
 
 KEY = re.compile(r"(?<![A-Za-z0-9])(?:([A-Z][A-Z0-9]*-[0-9]+)|#([0-9]+))(?![A-Za-z0-9])")
+
+
+def key_of(text):
+    """The first ticket key of a text as it is written (ABC-123, #123), or None. KEY is the one form of a key."""
+    match = KEY.search(text)
+    return match.group(0) if match else None
 
 
 def ticket_key(text):
