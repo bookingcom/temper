@@ -31,8 +31,9 @@ only in git and in the request. Delete the lines if you do not want them.
 - `python3` (the CLI and the hooks, standard library only).
 - `git`: to find the root and the branch, to make the branch and the commits. Only `git fetch origin` (after your
   approval with a new branch) and `git push -u origin <branch>` (after "Finish and push") use the network. The
-  push asks the server to open the request as a draft (`-o merge_request.create -o merge_request.draft ...`); a
-  server that does not support push options gets the same push with none. With stacked parts, the CLI first
+  push asks the server to open the request as a draft (`-o merge_request.create -o merge_request.draft ...`); when
+  that push fails (for example, the server does not support push options), the same push runs with none, and its
+  exit code decides. With stacked parts, the CLI first
   builds each part alone in a temporary `git worktree`, and puts each repair into the part of its group.
 - `gh` (a GitHub origin) or `glab` (any other origin with `glab` logged in), only when installed and logged in:
   after the push, to open the draft or to write its description from `merge-request.md`. Else Temper prints the

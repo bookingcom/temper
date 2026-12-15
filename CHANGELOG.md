@@ -76,6 +76,11 @@ Lessons of a second real run, a passive measure of use, and a review of the plan
   when the baseline wrote reports, fails with "No test ran"; a test task that Gradle skips as up to date (each report
   file as the last pass of the same command, or the baseline, left it) still passes, on a new commit too. The plan agent writes check commands
   that run tests.
+- From an audit of the claims of 0.1.1 (2026-12-15):
+  - The form of a ticket key is in one place (`repo.KEY`), and the start keeps the key of the request in the
+    state; the scope of the commits and the branch name use it.
+  - A push with the draft options that fails runs again with none, and its exit code decides; Temper does not
+    read the words of git.
 - The Check run of the test command in a Gradle project passes when Gradle skips its test task as up to date:
   Build changed no input of the tests (a full suite run, 2026-12-15: the rule of the commit and the work tree
   failed each Check run of the Gradle sample).

@@ -492,14 +492,12 @@ def draft_options(title, target):
     return options + (["merge_request.target=%s" % target] if target else [])
 
 
-def options_refused(output):
-    return "does not support push options" in output
-
-
 def _push_draft(root, branch, title, target):
-    """(ok, the output, drafted): the push with the draft options, else the push with none."""
+    """(ok, the output, drafted): the push with the draft options; when it fails, the push with none, and its
+    exit code decides. Temper does not read the words of git: a server that refuses the options and a push that
+    fails for another reason both get the plain push, and a second failure is the result."""
     ok, output = repo.push(root, branch, draft_options(title, target))
-    if not ok and options_refused(output):
+    if not ok:
         ok, output = repo.push(root, branch)
         return ok, output, False
     return ok, output, ok

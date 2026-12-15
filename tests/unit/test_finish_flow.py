@@ -4,6 +4,7 @@ import shutil
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
                                 "plugin", "scripts"))
@@ -72,8 +73,16 @@ class Push(unittest.TestCase):
                          ["merge_request.create", "merge_request.draft", "merge_request.title=feat: the limit"])
         self.assertEqual(finish.draft_options("a\nb", "main-part-1")[-2:],
                          ["merge_request.title=a b", "merge_request.target=main-part-1"])
-        self.assertTrue(finish.options_refused("fatal: the receiving end does not support push options\n"))
-        self.assertFalse(finish.options_refused("fatal: repository 'x' does not exist"))
+
+    def test_a_refused_push_with_options_runs_again_with_none_and_its_exit_decides(self):
+        """No decision from the words of git (rule of 2026-12-15): the exit code of each push decides."""
+        for first, second, result in (((True, "a"), None, (True, "a", True)),
+                                      ((False, "any words"), (True, "b"), (True, "b", False)),
+                                      ((False, "any words"), (False, "c"), (False, "c", False))):
+            calls = [first] + ([second] if second else [])
+            with mock.patch.object(finish.repo, "push", side_effect=calls) as push:
+                self.assertEqual(finish._push_draft("/x", "b", "t", None), result)
+                self.assertEqual(push.call_count, len(calls))
 
     def test_a_draft_and_its_link_come_from_the_program_of_the_host(self):
         """A link to a request in the push text is not a draft: only the JSON of gh or glab says so."""
