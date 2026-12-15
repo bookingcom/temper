@@ -180,5 +180,17 @@ class TimeEvents(unittest.TestCase):
         self.assertEqual(s.stage_seconds(state, "build"), 50)  # 30 - 10 of wait, then 30
 
 
+class StageSpan(unittest.TestCase):
+    def test_the_wait_between_two_starts_counts_with_the_answers(self):
+        """A real run (2026-12-15): the update after the answers stamped a new intent-start, and the box said 3 min
+        with no time for the answers."""
+        from temper_lib import store as s
+        state = {"times": [{"event": e, "at": "", "epoch": n} for e, n in (
+            ("intent-start", 0), ("intent-done", 135), ("asked intent-question", 138),
+            ("answer intent-question", 297), ("intent-start", 300), ("intent-done", 331))]}
+        self.assertEqual(s.stage_span(state, "intent"), 331)
+        self.assertEqual(s.stage_seconds(state, "intent"), 166)
+
+
 if __name__ == "__main__":
     unittest.main()

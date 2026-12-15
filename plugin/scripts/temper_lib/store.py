@@ -119,10 +119,11 @@ def stage_seconds(state, name, last=False):
 
 
 def stage_span(state, name):
-    """The time of a stage from each start to its end, with the waits for an answer."""
+    """The time of a stage from its first start to its last end, with the waits for an answer: an update after the
+    answers starts the stage again, so the wait is between two starts (a real run, 2026-12-15)."""
     starts = [t["epoch"] for t in state.get("times") or [] if t["event"] == "%s-start" % name]
     ends = [t["epoch"] for t in state.get("times") or [] if t["event"] == "%s-done" % name]
-    return sum(max(e - b, 0) for b, e in zip(starts, ends))
+    return max(ends[-1] - starts[0], 0) if starts and ends else 0
 
 
 PLUGIN_JSON = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
