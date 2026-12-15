@@ -407,6 +407,44 @@ class BuildWrong(object):
         self.assertEqual(t[-1], ("done",))
         self.assertEqual(git_log(self.path)[:2], [G2, G1 + " (changed)"])
 
+    def test_correct_a_wrong_acceptance_test(self):
+        """The acceptance test of G1 is wrong (100, not 10): the end of G1 fails two times; the option "Correct the
+        acceptance test" takes a text; the plan agent gets a note that names the test; approval 2 shows the plan
+        with the test in the Files of T1; the build agent corrects the test and the commit holds it."""
+        wrong = ("tests/acceptance/ac01.sh", ["AC-01"], "grep -q 100 cart/limit.txt\n")
+        fixed = PLAN.replace("- Files: `cart/limit.txt`, `tests/limit_test.txt`\n- Check:",
+                             "- Files: `cart/limit.txt`, `tests/limit_test.txt`, `tests/acceptance/ac01.sh`\n- Check:"
+                             ).replace("- Does: the limit is 10.\n", "- Does: the limit is 10.\n\n#### T4: the "
+                                       "acceptance test checks 10\n- Files: `tests/acceptance/ac01.sh`\n- Test: "
+                                       "`grep -qx 'grep -q 10 cart/limit.txt' tests/acceptance/ac01.sh`\n- Does: "
+                                       "the test checks the limit of 10.\n", 1)
+        work = dict(WORK, T4=[(AC01[0], AC01[2])])
+        plans, prompts = [PLAN, fixed], []
+
+        def plan(path, prompt):
+            prompts.append(prompt)
+            plan_fixture(path, prompt, plans[min(len(prompts), 2) - 1])
+        kinds = dict(fixtures(builder(work=work)), plan=plan, acceptance=acceptance_fixture(tests=(wrong, AC02)))
+        with self.assertRaises(Unexpected):
+            play(self.path, kinds, TO_BUILD, request=REQUEST)
+        with open(os.path.join(self.path, ".temper", "ask.json"), encoding="utf-8") as f:
+            ask = json.load(f)
+        self.assertEqual((ask["id"], [o["label"] for o in ask["options"]]),
+                         ("build-failed", ["Repair again", "Correct the acceptance test", "Check again", "Stop"]))
+        what = "The limit is 10, not 100."
+        with self.assertRaises(Unexpected):
+            play(self.path, kinds, [("build-failed", "Correct the acceptance test"), ("build-failed", what)])
+        self.assertTrue(self.question("approval-2").startswith("Approve the changed plan of %s?" % SLUG))
+        self.assertIn("The person says that the acceptance test tests/acceptance/ac01.sh of G1 is wrong. Add this "
+                      "file to the Files of the task of G1", prompts[1])
+        self.assertIn(what, prompts[1])
+        t = play(self.path, kinds, [("approval-2", 1)])
+        self.assertEqual(t[-1], ("done",))
+        self.assertIn(AC01[0], self.committed("HEAD~1"))
+        with open(os.path.join(self.path, ".temper", "state.json"), encoding="utf-8") as f:
+            changes = json.load(f)["acceptance_changes"]
+        self.assertEqual([(c["group"], c["path"]) for c in changes], [("G1", AC01[0])])
+
 
 for _kind in SAMPLES:
     _name = "BuildWrong" + _kind.capitalize()

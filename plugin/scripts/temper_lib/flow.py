@@ -1215,6 +1215,7 @@ def answer(root, state, qid, numbers=None, text=None):
 def _back(state, step):
     """The menu that a sub-menu or a question of typed text comes from: Back goes there with no agent start."""
     if step == "build-change":
+        state.pop("correct_tests", None)
         return state.pop("change_id", None) or "build-failed"
     return {"share-where": "share-question", planreview.DECIDE_ID + "-intent": planreview.DECIDE_ID,
             "findings-reason": "findings", "findings-number": "findings"}.get(step, "-".join(step.split("-")[:2]))
