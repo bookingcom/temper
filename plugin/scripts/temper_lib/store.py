@@ -276,6 +276,7 @@ def digest(path):
     return h.hexdigest()
 
 
-def record_commit(state, sha, message):
-    """Each commit of the CLI, in the order that it made them, with its title (the report lists them, 6.8)."""
-    state.setdefault("commits", []).append({"commit": sha, "title": message.splitlines()[0]})
+def record_commit(state, sha, message, kind):
+    """Each commit of the CLI, in the order that it made them, with its title (the report lists them, 6.8) and its
+    kind: group, lite, fix, repair or change."""
+    state.setdefault("commits", []).append({"commit": sha, "title": message.splitlines()[0], "kind": kind})

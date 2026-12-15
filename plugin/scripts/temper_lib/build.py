@@ -337,8 +337,9 @@ def unit_after(root, state):
     guard = bool(planned and planned[0].get("guard"))
     if state.pop("run_green", False) or state.get("start_kind") == "later":
         ledger.run(root, "task-guard" if guard else "task-green", unit, t["test"])
-    reason = task_evidence(ledger.records(root)[t["mark"]:], unit, guard)
-    if reason and state.get("lite_paths") and reason.endswith("passed at task red, before the code"):
+    records = ledger.records(root)[t["mark"]:]
+    reason, kind = task_evidence(records, unit, guard), evidence_kind(records, unit, guard)
+    if reason and state.get("lite_paths") and kind == "red-passed":
         _task_done(state, t, "before-plan")  # the code of the lite route was there before the plan
         _advance(state, found)
         return
@@ -350,7 +351,8 @@ def unit_after(root, state):
         reason = "%s removes %s, and %s still there: delete %s, as the plan says" % (
             unit, ", ".join(left), "it is" if len(left) == 1 else "they are", "it" if len(left) == 1 else "them")
     if reason:
-        fail(root, state, "\n".join([reason] + ([] if failure.NO_RED.search(reason) else run_text(root, t["mark"], unit))))
+        fail(root, state, "\n".join([reason] + ([] if kind == "no-red" else run_text(root, t["mark"], unit))),
+             kind or "other")
         return
     _task_done(state, t, "guard" if guard else "red-green")
     _advance(state, found)
@@ -369,7 +371,7 @@ def _advance(state, found):
 
 # A failed step
 
-def fail(root, state, reason):
+def fail(root, state, reason, kind="other"):
     """One repair by rule, then the question build-failed. On a path of autonomy.park-on-touch: the question
     at the first failure."""
     unit = state["unit"]
@@ -378,8 +380,9 @@ def fail(root, state, reason):
     planned = [x for x in plan.tasks(found) if x["id"] == unit]
     left = _left(root, planned[0]) if planned else []  # a removed file still there: the task is not done
     before = state.get("attempt_tree") or {}
-    passed = "passed at task red" in reason.splitlines()[0] and not left
-    by_rule = failure.record(root, state, unit, reason, red_passed=passed, protected=plan.protected(root, files),
+    passed = kind == "red-passed" and not left
+    by_rule = failure.record(root, state, unit, reason, kind=kind, red_passed=passed,
+                             protected=plan.protected(root, files),
                              leftover=sorted(p for p in files if p in before) if passed else [])
     f = state["failure"]
     if by_rule and not f["protected"] and not passed:  # a test that passed before the code: a repair cannot help
@@ -701,6 +704,20 @@ def red_passed_first(records, ident):
     return any(code == 0 and any(later != 0 for later in reds[n + 1:]) for n, code in enumerate(reds))
 
 
+def evidence_kind(records, ident, guard=False):
+    """The kind of the failure of task_evidence: no-red, red-passed or other; None when the task has its
+    evidence."""
+    reason = task_evidence(records, ident, guard)
+    if reason is None:
+        return None
+    runs = [r for r in records if r["id"] == ident and r["kind"] == "task-red"]
+    if not guard and not runs:
+        return "no-red"
+    if not guard and not [r for r in runs if ledger.not_red(r) is None] and ledger.not_red(runs[-1]) == "passed":
+        return "red-passed"
+    return "other"
+
+
 def task_evidence(records, ident, guard=False):
     """None when the task has a red run (it failed) and, after it, a last green run that passed, or for a guard
     task a last guard run that passed; else why not."""
@@ -720,7 +737,7 @@ def task_evidence(records, ident, guard=False):
     failed = [n for n in reds if ledger.not_red(runs[n]) is None]
     if not failed:
         kind = ledger.not_red(runs[reds[-1]])  # the last red run: an early compile error hides no later pass
-        if kind == "passed":  # the failure handling reads this text: red_passed
+        if kind == "passed":
             return "the test of %s passed at task red, before the code" % ident
         return "the test of %s is not a red at task red: %s" % (ident, ledger.WHY_NOT_RED[kind])
     reds = failed
@@ -819,6 +836,7 @@ def group_end(root, state):
         problems += ["the check command of %s failed (%s, exit %s)" % (g["id"], g["check"], check["exit"])] + \
             ledger.failed_text(check)
     changed, approved = approved_changes(root, state, g)
+    failed_tests = False  # an acceptance test that failed: the row of the acceptance tests
     if changed:
         problems.append(failure.CHANGED + ": %s. Only a test that a task of %s names in its Files may "
                         "change: the person approves that change with the plan." % (", ".join(changed), g["id"]))
@@ -826,15 +844,17 @@ def group_end(root, state):
     for entry in due:
         run, _ = ledger.run(root, "acceptance", entry["path"], entry["command"])
         if run["exit"] != 0:
+            failed_tests = True
             problems += ["the acceptance test %s (%s) failed (%s, exit %s)" % (entry["path"], terminal.id_list(
                 entry["criteria"]), entry["command"], run["exit"])] + ledger.failed_text(run)
-    problems += still_build(root, state, found, g)
+    built = still_build(root, state, found, g)
+    problems += built
     rows = [("pass", ROW_RED_GREEN), ("fail" if check["exit"] != 0 else "pass", ROW_GROUP_CHECK),
-            ("fail" if changed or any(p.startswith("the acceptance test") for p in problems) else "pass",
+            ("fail" if changed or failed_tests or built else "pass",
              ROW_ACCEPTANCE), ("pass", ROW_FILES)]
     gates.record(root, "build " + g["id"], rows)
     if problems:
-        fail(root, state, "\n".join(problems))
+        fail(root, state, "\n".join(problems), "changed" if changed else "other")
         return
     for entry, files in approved:
         acceptance.record_digests(root, entry)
@@ -859,7 +879,7 @@ def group_end(root, state):
     message = "feat(%s): %s %s%s" % (repo.scope(state), g["id"], g["title"], " (changed)" if again else "")
     sha, output = repo.commit(root, paths, repo.signed(message, state))
     if sha is not None:
-        store.record_commit(state, sha, message)
+        store.record_commit(state, sha, message, "group")
     if sha is None:
         last = ([line.strip() for line in output.splitlines() if line.strip()] or ["no output"])[-1]
         fail(root, state, "the commit of %s failed: %s\n%s" % (g["id"], last, "\n".join(tail(output))))

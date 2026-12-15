@@ -1130,7 +1130,7 @@ def answer(root, state, qid, numbers=None, text=None):
             state["step"], state["summary_pending"] = _back(state, state["step"]), False
             store.save_state(root, state)
             return
-        _stamp_answer(state, qid, "typed text: " + text.strip().splitlines()[0])
+        _stamp_answer(state, qid, "typed text: " + text.strip().splitlines()[0], "typed")
         if state["step"] == "share-where":
             state["step"], state["share_where"] = "share", text.strip()
         elif state["step"] == "build-change":
@@ -1146,12 +1146,12 @@ def answer(root, state, qid, numbers=None, text=None):
             number = _choose_by_text(ask, text) or review.by_text(ask, text)
             where = _share_text(ask, text) if number is None else None
             if number is None and state["step"] == "baseline-question" and text.strip():
-                _stamp_answer(state, qid, "typed text: " + text.strip().splitlines()[0])
+                _stamp_answer(state, qid, "typed text: " + text.strip().splitlines()[0], "typed")
                 _baseline_command(root, state, text.strip())
                 store.save_state(root, state)
                 return
             if where or (number is None and state["step"] == "share-question" and text.strip()):
-                _stamp_answer(state, qid, "typed text: " + text.strip().splitlines()[0])
+                _stamp_answer(state, qid, "typed text: " + text.strip().splitlines()[0], "typed")
                 state["step"], state["share_where"] = "share", where or text.strip()
                 state["summary_pending"] = False
                 store.save_state(root, state)
@@ -1159,7 +1159,7 @@ def answer(root, state, qid, numbers=None, text=None):
             if number is None:
                 if qid not in APPROVAL_IDS:
                     raise store.Stop("The text names no option. The question waits.", 2)
-                _stamp_answer(state, qid, "typed text: " + text.strip().splitlines()[0])
+                _stamp_answer(state, qid, "typed text: " + text.strip().splitlines()[0], "typed")
                 _change(state, text)
                 store.save_state(root, state)
                 return
@@ -1191,7 +1191,7 @@ def _branch_name(state, qid, frozen, name, root):
     problem = repo.branch_problem(root, name)
     if problem:
         raise store.Stop("Temper: %s. The question waits." % problem, 2)
-    _stamp_answer(state, qid, "typed text: branch: %s" % name)
+    _stamp_answer(state, qid, "typed text: branch: %s" % name, "typed")
     state["branch_name"], state["summary_pending"] = name, False
     state["note"] = "The new branch: %s." % name
 
@@ -1209,13 +1209,14 @@ def _baseline_command(root, state, command):
                                "check.commands:", "  test: %s" % command])
 
 
-def _stamp_answer(state, qid, text):
+def _stamp_answer(state, qid, text, kind=None):
     state.pop("note", None)
     state.pop("wait_line", None)
     state.pop("boxed", None)  # the next question shows its own text
     store.stamp(state, ("stopped %s" if text == "Stop" else "answer %s") % qid)  # a Stop does not end the wait
     state["asked"], state["waiting"] = None, None
-    state.setdefault("answers", []).append({"id": qid, "answer": text, "at": store.now()})
+    kind = kind or ("finding" if state.get("step") == "findings-pick" else "option")  # the report reads the kind
+    state.setdefault("answers", []).append({"id": qid, "answer": text, "at": store.now(), "kind": kind})
 
 
 def _stop(state, step, note=None):

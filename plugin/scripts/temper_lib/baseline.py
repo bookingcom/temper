@@ -96,17 +96,12 @@ def judge(root):
     return fields
 
 
-def coverage_number(text):
-    found = re.findall(r"(\d+(?:\.\d+)?)\s*%", text)
-    return float(found[-1]) if found else None
-
-
 def coverage_of(root, output, since):
-    """The coverage of a run of the coverage command: the last percent of its output, else the line coverage
-    of the report files that it wrote (JaCoCo, Cobertura, lcov, Istanbul)."""
+    """The coverage of a run of the coverage command: the line coverage of the report files that it wrote (JaCoCo,
+    Cobertura, lcov, Istanbul). Temper reads no percent of the console: with no report, the coverage is not
+    measured. output stays for the callers."""
     from temper_lib import detect
-    number = coverage_number(output)
-    return number if number is not None else detect.report_coverage(root, since)
+    return detect.report_coverage(root, since)
 
 
 def _of(result, output):

@@ -3,12 +3,11 @@
 One repair by rule, then the question build-failed. No repair by rule for an agent that stopped and changed no
 file. The repair note says what to do for the kind of failure. Each route gives only its own options and its next
 step."""
-import re
 
 from temper_lib import baseline, repo, terminal
 
-NO_RED = re.compile(r"has no task red run$")
 CHANGED = "an acceptance test changed"
+KINDS = ("changed", "no-red", "red-passed", "other")  # the kind of a failure: a field, never read from its text
 REPAIR = ("Repair again", "One more start of the build agent with the failing output.")
 STOP = ("Stop", "Save the run and stop. Nothing is removed.")
 CHECK = ("Check again", "Change the files yourself first. Then Temper runs the same checks again. No agent starts.")
@@ -37,7 +36,7 @@ def record(root, state, unit, reason, **more):
     return f["repairs"] == 0 and not (stopped and idle)
 
 
-def note(reason, stopped=None):
+def note(reason, stopped=None, kind="other"):
     """The note for a repair. An agent that stopped gets its own reason back first. A changed acceptance test and
     a task with no red run need their own step, not a repair of the code."""
     first = reason.splitlines()[0]
@@ -46,12 +45,12 @@ def note(reason, stopped=None):
                 "the task commands of your prompt. If the reason is still true, run task stop again with it, and stop: "
                 "Temper asks the person. Do not make a test weaker, and do not change an acceptance test."
                 % (" ".join(stopped.split()), first))
-    if any(line.startswith(CHANGED) for line in reason.splitlines()):
+    if kind == "changed":
         return ("Your last attempt failed: %s\nNo task of the plan names this acceptance test in its Files, so it may "
                 "not change. Undo your change to it, then make the code pass the test as it was. When the code "
                 "cannot pass without a change to the test, run task stop with the reason, and stop: Temper asks the "
                 "person, who can change the plan." % reason)
-    if NO_RED.search(first):
+    if kind == "no-red":
         return ("Your last attempt failed: %s\nYou ran no task red, so Temper has no proof that your test failed "
                 "before your code. %s Do not make a test weaker, and do not change an acceptance test."
                 % (first, NO_RED_STEPS))
@@ -67,7 +66,7 @@ def repair(state, why, stage, group=None):
     state.setdefault("repairs", []).append({"unit": f["unit"], "group": group, "why": why, "reason": first})
     state["show_next"].append("Temper · %s · %s failed: %s · %s" % (
         stage, f["unit"], first, "one repair by rule" if why == "by rule" else "repair %d (your answer)" % f["repairs"]))
-    state["agent_note"] = note(f["reason"], f.get("stopped"))
+    state["agent_note"] = note(f["reason"], f.get("stopped"), f.get("kind", "other"))
 
 
 def head(f, who, why=None):
@@ -84,7 +83,7 @@ def ask(f, first, options, change_label="Change the plan"):
     acceptance test."""
     lines = f["reason"].splitlines() + ["The agent: %s" % line for line in (f.get("stopped") or "").splitlines()
                                         if line.strip()]
-    if any(line.startswith(CHANGED) for line in f["reason"].splitlines()):
+    if f.get("kind") == "changed":
         lines.append("To change an acceptance test, choose %s and name the test in the Files of a task: you "
                      "approve the change with the plan." % change_label)
     return terminal.ask("build-failed", "\n".join([first] + ["  " + line for line in lines]), options)

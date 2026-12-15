@@ -73,9 +73,9 @@ def _criteria(root, state):
     return lines
 
 
-def _checks(root):
+def _checks(root, stages=None):
     lines = []
-    for r in gates.rows(root):
+    for r in [r for r in gates.rows(root) if stages is None or r["stage"] in stages]:
         stage = r["stage"][0].upper() + r["stage"][1:]
         lines.append("- [%s] %s: %s%s" % (r["result"], stage, r["check"], " (accepted by you)"
                                             if r["accepted"] and r["result"] == "fail" else ""))
@@ -160,9 +160,9 @@ def choices(state):
     a finding and the answer of an intent question do not leave the report."""
     counts = {}
     for a in state.get("answers") or []:
-        label = a["answer"]
-        choice = ("typed" if label.startswith("typed text: ") else "answered" if a["id"] == "intent-question"
-                  else "finding" if label.startswith("#") else re.sub(r"[^a-z0-9]+", "-", label.split(":")[0].lower()))
+        label, kind = a["answer"], a.get("kind")
+        choice = ("typed" if kind == "typed" else "answered" if a["id"] == "intent-question"
+                  else "finding" if kind == "finding" else re.sub(r"[^a-z0-9]+", "-", label.split(":")[0].lower()))
         key = "%s/%s" % (a["id"], choice.strip("-"))
         counts[key] = counts.get(key, 0) + 1
     return ",".join("%s:%d" % (k, n) for k, n in sorted(counts.items())) or "none"
@@ -182,15 +182,14 @@ def _changed_files(root, state):
 def risk_lines(root, state):
     """The section Risk, from the state, git and the config, with no model: the changed files of
     autonomy.park-on-touch, the changed files that are not a test that this run knows (the acceptance tests, the
-    proof tests, a file or class that the test command of a task names, a test file that a report names), the open and accepted
+    proof tests, a test file that a report names), the open and accepted
     findings, the checks that were not measured, and the acceptance tests that changed."""
     changed = _changed_files(root, state)
     known = {e["path"] for e in state.get("acceptance") or []} | {f["proof"]["path"] for f in state.get("findings")
                                                                     or [] if f.get("proof")}
     known |= {p for r in ledger.records(root) for p in r.get("files") or []}
-    words = {w for t in state.get("tasks") or [] for w in re.split(r"[\s:=#,]+", t.get("test") or "")}
-    classes = {w.split(".")[-1] for w in words if w.split(".")[-1][:1].isupper()}  # -Dtest=CartTest, --tests a.CartTest
-    known |= {p for p in changed if p in words or os.path.splitext(os.path.basename(p))[0] in classes}
+    # Known tests: the acceptance tests, the proofs and each file that a test report names. Temper does not guess a
+    # test from the words of a test command.
     by = lambda status: ", ".join("%s %d" % (l, n) for l, n in ((l, len([f for f in state.get("findings") or [] if (  # noqa: E731
         f["status"], f.get("level")) == (status, l)])) for l in LEVELS) if n)
     items = [("Changed files of autonomy.park-on-touch", ", ".join(plan.protected(root, changed))),
@@ -230,7 +229,7 @@ def flow(root, state, end=None):
     spec = store.spec_dir(root, state["slug"])
     criteria = [i for i, _, _ in intent.criteria(_read(os.path.join(spec, "intent.md")) or "") if i]
     found = plan.parse(_read(os.path.join(spec, "plan.md")) or "")
-    commits = [c for c in state.get("commits") or [] if c["title"].startswith("feat(")]
+    commits = [c for c in state.get("commits") or [] if c.get("kind") == "group"]
     repairs, changes = state.get("review_repairs") or [], state.get("changes") or []
     results = state.get("check_results") or []
     ran = [r for r in results if r["exit"] is not None]
@@ -374,7 +373,7 @@ def current_ask(root, state):
             (NO_PUSH, "The run ends. No new commit: the commits stay on %s." % branch), stop])
     lines = ["Approve the result of %s?" % state["slug"], "The report: %s" % os.path.relpath(path(root, state), root),
              "Nothing is pushed without your click."]  # short lines: a dialog cuts a long one
-    lines += [line for line in review.protected_lines(state) if line.startswith("Change ")]
+    lines += review.protected_lines(state, ("change",))
     if red_suite(state):
         lines.append("The tests of your project %s." % red_suite(state))
     if review.by_hand_line(state.get("by_hand")):
@@ -527,38 +526,41 @@ def _push(root, state):
     if not ok:
         _failed_push(state, "git push", output.splitlines())
         return
+    state["push_drafted"] = drafted
     if not found:
-        line, link = _describe(root, state, state["branch"], None, title, TEXT, output, drafted)
-        state["push_result"] = "\n".join([pushed_lines(state["branch"], output, drafted)] + _with(line, link, output))
+        line, made = _describe(root, state, state["branch"], None, title, TEXT, drafted)
+        state["push_result"] = "\n".join([pushed_lines(state["branch"], output)] + _with(line, made))
     else:
         results.append((last, output, drafted))
         out = []
         for p, text, d in results:
-            line, link = _describe(root, state, p["branch"], p["base"] if p["n"] > 1 else None,
+            line, made = _describe(root, state, p["branch"], p["base"] if p["n"] > 1 else None,
                                    "%s (part %d of %d)" % (title, p["n"], len(found)),
-                                   os.path.basename(_part_text(root, state, p)), text, d)
+                                   os.path.basename(_part_text(root, state, p)), d)
             out.append("part %d of %d, base %s: %s" % (p["n"], len(found), p["base"],
-                                                         "\n".join([pushed_lines(p["branch"], text, d)]
-                                                                   + _with(line, link, text))))
+                                                         "\n".join([pushed_lines(p["branch"], text)]
+                                                                   + _with(line, made))))
         state["push_result"] = "\n".join(out)
     _end(root, state)
 
 
-def _with(line, link, output):
-    """The line of the description, and the link that the program gave when the push gave none."""
-    extra = ["description: %s" % line]
-    if link and link not in output:
-        extra.append("draft: %s" % link)
-    return extra
+def _with(line, made):
+    """The line of the description, and the request as the program of the host gives it (draft or not)."""
+    return ["description: %s" % line] + (["%s: %s" % ("draft" if made["draft"] else "request", made["url"])]
+                                         if made else [])
 
 
-def _describe(root, state, branch, base, title, name, output, drafted):
-    """Give the request of branch its text, with the program of the host. (the line, the link or None)."""
+def _describe(root, state, branch, base, title, name, drafted):
+    """Give the request of branch its text, with the program of the host. (the line, the request or None). After a
+    push with the draft options, the program of the host says if a request is open (its JSON), not the push text."""
     text = _read(os.path.join(store.spec_dir(root, state["slug"]), name)) or ""
-    opened = drafted and re.search(r"/(merge_requests|pull|pull-requests)/\d+", output) is not None
-    line, link = host.describe(root, branch, base, title, text, opened)
-    state.setdefault("described", []).append({"branch": branch, "line": line})
-    return line, link
+    opened = drafted and host.request(root, branch) is not None
+    line, made = host.describe(root, branch, base, title, text, opened)
+    state.setdefault("described", []).append({"branch": branch, "line": line,
+                                              "verified": bool(made and made.get("verified"))})
+    if made:
+        state.setdefault("requests", []).append({"branch": branch, "url": made["url"], "draft": made["draft"]})
+    return line, made
 
 
 def parts(root, state):
@@ -582,33 +584,26 @@ def parts(root, state):
     return out
 
 
-def pushed_lines(branch, output, drafted=False):
-    """The lines of a push that passed: where it went, then each link of the remote, with no prefix of git.
-    After a push with the draft options, a link to a request that exists (a number at its end) is `draft: <link>`:
-    a server can take the options and open no request."""
+def pushed_lines(branch, output):
+    """The lines of a push that passed: where it went, then each link that the remote printed, as it printed it,
+    for the person to read. Temper decides nothing from these links."""
     links = []
     for line in output.splitlines():
         found = re.search(r"https?://\S+", line) if line.strip().startswith("remote:") else None
         if found and found.group(0) not in links:
             links.append(found.group(0))
-    links = ["draft: " + l if drafted and re.search(r"/(merge_requests|pull|pull-requests)/\d+/?$", l) else l
-             for l in links]
     return "\n".join(["pushed to origin/%s" % branch] + links)
 
 
 def has_draft(state):
-    """True when the push opened a draft request: its link is in the row Push."""
-    return any(line.startswith("draft: ") for line in (state.get("push_result") or "").splitlines())
+    """True when the program of the host says that a request of the push is a draft."""
+    return any(r.get("draft") for r in state.get("requests") or [])
 
 
 def merge_link(state):
-    """The link of the remote to open a merge request or a pull request, from the output of the push; else None."""
-    for line in (state.get("push_result") or "").splitlines():
-        if line.startswith("draft: http"):
-            return line[len("draft: "):]
-        if line.startswith("http") and ("/merge_requests/new" in line or "/pull/new/" in line):
-            return line
-    return None
+    """The link of the request of the branch, as the program of the host gives it; else None."""
+    found = [r["url"] for r in state.get("requests") or [] if r.get("branch") == state.get("branch")]
+    return found[-1] if found else None
 
 
 def push_step(root, state):
@@ -673,8 +668,7 @@ def merge_text(root, state, part=None):
         lines += ["", "## Decision records", ""] + ["- %s: %s, %s" % (d.get("file"), "obeyed" if d.get("obeyed")
                                                                      else "NOT obeyed", d.get("reason"))
                                                      for d in records]
-    lines += ["", "## Tests", ""] + ([l for l in _checks(root) if l.startswith("- [") and "] Check: " in l]
-                                     or ["None."])
+    lines += ["", "## Tests", ""] + (_checks(root, ("check",)) or ["None."])
     unset = check.unset_names(state)
     if unset:
         lines += ["", "Not measured: %s. The config of Temper in this repository has no command for %s, so Temper "
@@ -818,11 +812,14 @@ def summary(root, state):
     elif has_draft(state) and merge_link(state):
         after = "The merge request is a draft. Mark it ready for review when you want a reviewer. Its text: %s" % text
     elif merge_link(state):
-        after = "Open the merge request as a draft:\n%s\nIts text: %s" % (merge_link(state), text)
+        after = "The merge request is open: %s\nIts text: %s" % (merge_link(state), text)
+    elif state.get("push_drafted"):
+        after = ("The push asked the remote for a draft request. With no gh or glab, Temper cannot read the request: "
+                 "see the links of the remote in Push. Its text: %s" % text)
     else:
         after = "Open a merge request as a draft, with the text in %s" % text
     described = state.get("described") or []
-    if described and all(d["line"].startswith("description verified") for d in described):
+    if described and all(d.get("verified") for d in described):
         after = after.split(" Their text:")[0].split(" Its text:")[0] + \
             " The description of each request is set from %s." % text
     if confirm_lines(state):

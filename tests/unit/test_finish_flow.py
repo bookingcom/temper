@@ -55,6 +55,7 @@ class Push(unittest.TestCase):
     """The row Push has where it went and the links; Next gives the merge link."""
 
     def test_the_lines_of_a_push(self):
+        """The links that the remote prints are shown as they are; Temper decides nothing from them."""
         output = ("remote: \nremote: To create a merge request for b, visit:        \n"
                   "remote:   https://host.example/g/p/-/merge_requests/new?merge_request%5Bsource_branch%5D=b   \n"
                   "remote: \nTo https://host.example/g/p.git\n * [new branch]      b -> b\n"
@@ -62,9 +63,8 @@ class Push(unittest.TestCase):
         lines = finish.pushed_lines("b", output)
         self.assertEqual(lines.splitlines(), [
             "pushed to origin/b", "https://host.example/g/p/-/merge_requests/new?merge_request%5Bsource_branch%5D=b"])
-        self.assertEqual(finish.merge_link({"push_result": lines}), lines.splitlines()[1])
+        self.assertIsNone(finish.merge_link({"push_result": lines, "branch": "b"}))
         self.assertEqual(finish.pushed_lines("b", "Everything up-to-date"), "pushed to origin/b")
-        self.assertIsNone(finish.merge_link({"push_result": "pushed to origin/b"}))
 
     def test_the_push_options_ask_for_a_draft(self):
         """A request is a draft by default, with git only (principle 4)."""
@@ -75,28 +75,16 @@ class Push(unittest.TestCase):
         self.assertTrue(finish.options_refused("fatal: the receiving end does not support push options\n"))
         self.assertFalse(finish.options_refused("fatal: repository 'x' does not exist"))
 
-    def test_the_link_of_a_draft(self):
-        output = ("remote: \nremote: View merge request for b:\n"
-                  "remote:   https://host.example/g/p/-/merge_requests/12\nremote: \n"
-                  "To https://host.example/g/p.git\n * [new branch]      b -> b")
-        lines = finish.pushed_lines("b", output, drafted=True)
-        self.assertEqual(lines.splitlines(), ["pushed to origin/b", "draft: https://host.example/g/p/-/merge_requests/12"])
-        self.assertEqual(finish.merge_link({"push_result": lines}), "https://host.example/g/p/-/merge_requests/12")
-        new = "remote:   https://host.example/g/p/-/merge_requests/new?x=b"
-        self.assertEqual(finish.pushed_lines("b", new, drafted=True).splitlines()[1],
-                         "https://host.example/g/p/-/merge_requests/new?x=b")
-
-    def test_a_server_that_takes_the_options_but_opens_no_request(self):
-        """A server can take push options and ignore them: with only a link to open a new request, or another
-        link, there is no draft."""
-        output = ("remote: \nremote: Create a pull request for 'b' on the host by visiting:\n"
-                  "remote:      https://host.example/o/r/pull/new/b\nremote: \n"
-                  "remote: A notice: https://host.example/o/r/security\nTo host.example:o/r.git\n")
-        lines = finish.pushed_lines("b", output, drafted=True)
-        self.assertEqual(lines.splitlines(), ["pushed to origin/b", "https://host.example/o/r/pull/new/b",
-                                              "https://host.example/o/r/security"])
-        self.assertFalse(finish.has_draft({"push_result": lines}))
-        self.assertTrue(finish.has_draft({"push_result": "pushed to origin/b\ndraft: https://h/g/p/-/merge_requests/3"}))
+    def test_a_draft_and_its_link_come_from_the_program_of_the_host(self):
+        """A link to a request in the push text is not a draft: only the JSON of gh or glab says so."""
+        output = "remote:   https://host.example/g/p/-/merge_requests/12\n"
+        self.assertEqual(finish.pushed_lines("b", output).splitlines()[1], "https://host.example/g/p/-/merge_requests/12")
+        self.assertFalse(finish.has_draft({"push_result": "pushed to origin/b\ndraft: https://h/g/p/-/merge_requests/3"}))
+        state = {"branch": "b", "requests": [{"branch": "b", "url": "https://h/g/p/-/merge_requests/3", "draft": True}]}
+        self.assertTrue(finish.has_draft(state))
+        self.assertEqual(finish.merge_link(state), "https://h/g/p/-/merge_requests/3")
+        self.assertEqual(finish._with("description set with glab", dict(state["requests"][0], verified=False)),
+                         ["description: description set with glab", "draft: https://h/g/p/-/merge_requests/3"])
 
     def test_the_loops_of_a_run(self):
         """Each loop is counted from the state: the person sees how often a stage ran again, and why."""
@@ -264,7 +252,7 @@ class Risk(unittest.TestCase):
                      acceptance_changes=[{"path": "tests/ac01.sh", "group": "G2", "files": ["tests/ac01.sh"]}])
         self.assertEqual(finish.risk_lines(root, state), [
             "- Changed files of autonomy.park-on-touch: pay/card.py",
-            "- Changed files that are not a test that this run knows: 4 of 9",
+            "- Changed files that are not a test that this run knows: 6 of 9",  # no guess from the words of a command
             "- Findings: open high 1; accepted low 1",
             "- Checks that were not measured: lint",
             "- Acceptance tests that changed: tests/ac01.sh"])

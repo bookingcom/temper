@@ -225,9 +225,12 @@ class Effects(unittest.TestCase):
                       status == "accepted" else None)
         return {"acceptance": [{"path": "tests/ac01.sh"}, {"path": "tests/ac02.sh"}], "findings": [
             locked,
-            dict(finding(2, source="build"), file="tests/ac01.sh", claim="the acceptance test failed (sh x, exit 1)"),
-            dict(finding(3, source="build"), file="tests/ac02.sh", claim="the acceptance test failed (sh y, exit 1)"),
-            dict(finding(4, source="build"), file=None, claim="the test command of the run failed (make test)"),
+            dict(finding(2, source="build"), file="tests/ac01.sh", claim="the acceptance test failed (sh x, exit 1)",
+                 effect="acceptance"),
+            dict(finding(3, source="build"), file="tests/ac02.sh", claim="the acceptance test failed (sh y, exit 1)",
+                 effect="acceptance"),
+            dict(finding(4, source="build"), file=None, claim="the test command of the run failed (make test)",
+                 effect="suite"),
             dict(finding(5, source="check"), file=None, claim="exit 2", check="test", row="the tests pass"),
             dict(finding(6, source="check"), file=None, claim="exit 1", check="lint", row="lint passes"),
             finding(7)]}
@@ -236,6 +239,18 @@ class Effects(unittest.TestCase):
         state = self.state()
         causes = [review.cause(state, f) for f in state["findings"]]
         self.assertEqual([c["number"] if c else None for c in causes], [None, 1, None, 1, 1, None, None])
+
+    def test_the_effect_and_the_criterion_are_fields_not_words(self):
+        """Temper reads the fields that it stored with a finding, never the words of its claim."""
+        state = self.state()
+        words_only = dict(state["findings"][1])
+        words_only.pop("effect")
+        self.assertIsNone(review.cause(state, words_only))
+        done = {"findings": [dict(finding(1), status="repaired", repaired_by=2, criterion="AC-01",
+                                  claim="it is not there"),
+                             dict(finding(2), status="repaired", repaired_by=3, claim="x (AC-02: implemented: no)")]}
+        self.assertEqual(review.criterion_repair(done, "AC-01"), "repair 2")
+        self.assertIsNone(review.criterion_repair(done, "AC-02"))
 
     def test_no_cause_when_the_finding_is_repaired(self):
         state = self.state("repaired")

@@ -205,8 +205,8 @@ def _python(root, has):
     sections = _cfg_sections(root, "setup.cfg") | _cfg_sections(root, "tox.ini")
     out = {}
     if "pytest-cov" in names or "tool.coverage" in tables or {"coverage:run", "coverage:report"} & sections:
-        out["coverage"] = ("python3 -m pytest -q --cov --cov-report=term", "the project uses pytest-cov or has a "
-                           "coverage config")
+        out["coverage"] = ("python3 -m pytest -q --cov --cov-report=xml", "the project uses pytest-cov or has a "
+                           "coverage config; Temper reads coverage.xml after the command")
     if has("ruff.toml") or has(".ruff.toml") or "tool.ruff" in tables or "ruff" in names:
         out["lint"] = ("ruff check .", "the project uses ruff")
     elif has(".flake8") or "flake8" in sections or "flake8" in names:
@@ -219,8 +219,7 @@ def _python(root, has):
 def _go(root, has):
     if not has("go.mod"):
         return {}
-    out = {"coverage": ("go test -cover ./...", "go test prints the coverage of each package"),
-           "lint": ("golangci-lint run" if has(".golangci.yml") or has(".golangci.yaml") else "go vet ./...",
+    out = {"lint": ("golangci-lint run" if has(".golangci.yml") or has(".golangci.yaml") else "go vet ./...",
                     "the project has a golangci-lint config" if has(".golangci.yml") or has(".golangci.yaml")
                     else "go vet is part of Go")}
     out["security"] = ("govulncheck ./...", "govulncheck is the Go vulnerability check")

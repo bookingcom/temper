@@ -37,6 +37,13 @@ Lessons of a second real run, a passive measure of use, and a review of the plan
   - The proposals of check commands read the build files as data (the plugins of each pom, the scripts of
     `package.json`, the tables of `pyproject.toml`, requirement names, `setup.cfg` sections); for Gradle, the
     baseline asks Gradle for its task names. A word in a comment proposes nothing.
+  - Temper reads the fields that it stored (the effect and the criterion of a finding, the kind of a failure, an
+    answer and a commit), never the words of a text that it wrote.
+  - A draft request and its link come from the JSON of `gh` or `glab`, never from the push text. With no program,
+    the Finish summary says that the push asked for a draft and Temper cannot read the request.
+  - Coverage comes only from a report file (JaCoCo, Cobertura, lcov, Istanbul), never from a percent in the
+    output; the proposal for pytest-cov writes `coverage.xml`, and Go gets no coverage proposal.
+  - The section Risk counts as known tests only the acceptance tests, the proofs and the files of the reports.
 - The review of the plan: before your approval of the plan, the review agent reads `plan.md` against the
   intent. A finding that blocks gives the plan agent one more start, then a second review. The Review row of
   the Plan summary shows each finding of the last review, "no finding", or why the review did not run; you

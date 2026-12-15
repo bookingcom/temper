@@ -185,9 +185,11 @@ class Finish(object):
         self.assertEqual(options[:2], ["merge_request.create", "merge_request.draft"])
         self.assertTrue(any(o.startswith("merge_request.title=") for o in options), options)
         box = self.shows(t)[-1]
-        self.assertIn(" Push      pushed to origin/main\n           draft: https://host.example/g/p/-/merge_requests/1\n",
-                      box)
-        self.assertIn("Mark it ready for review when you want a reviewer", " ".join(box.split()))
+        # The origin is a folder: no gh or glab can read the request, so the link of the remote stays as it printed it.
+        self.assertIn(" Push      pushed to origin/main\n           https://host.example/g/p/-/merge_requests/1\n", box)
+        self.assertNotIn("draft: ", box)
+        self.assertIn("The push asked the remote for a draft request. With no gh or glab, Temper cannot read the "
+                      "request", " ".join(box.split()))
 
     def test_the_draft_gets_the_text_of_the_run_and_temper_reads_it_back(self):
         """A real run (2026-12-08): the requests opened with only the template of the repository. Here the origin is
@@ -201,10 +203,13 @@ class Finish(object):
         git(self.path, "remote", "set-url", "--push", "origin", bare)
         folder = tempfile.mkdtemp(prefix="temper-gh-")
         body = os.path.join(folder, "body")
-        write(folder, "gh", "#!%s\nimport sys\nargs = sys.argv[1:]\nif args[:2] == ['pr', 'view'] and 'body' in args:\n"
-                            "    print(open(%r).read())\nelif args[:2] == ['pr', 'view']:\n    sys.exit(1)\n"
+        write(folder, "gh", "#!%s\nimport os, sys\nargs = sys.argv[1:]\n"
+                            "if args[:2] == ['pr', 'view'] and 'body' in args:\n    print(open(%r).read())\n"
+                            "elif args[:2] == ['pr', 'view'] and os.path.exists(%r):\n"
+                            "    print('{\"url\": \"https://github.example/o/r/pull/7\", \"isDraft\": true}')\n"
+                            "elif args[:2] == ['pr', 'view']:\n    sys.exit(1)\n"
                             "elif args[:2] == ['pr', 'create']:\n    open(%r, 'w').write(args[args.index('--body') + 1])\n"
-                            "    print('https://github.example/o/r/pull/7')\n" % (sys.executable, body, body))
+                            % (sys.executable, body, body, body))
         os.chmod(os.path.join(folder, "gh"), 0o755)
         path = os.environ["PATH"]
         os.environ["PATH"] = folder + os.pathsep + path
@@ -224,8 +229,8 @@ class Finish(object):
         self.assertNotIn("merge_request.target=", first)
         self.assertIn("merge_request.target=main-part-1", second)
         box = self.shows(t)[-1]
-        self.assertIn("draft: https://host.example/g/p/-/merge_requests/2", box)
-        self.assertIn("Each part is a draft request", " ".join(box.split()))
+        self.assertIn("https://host.example/g/p/-/merge_requests/2", box)  # as the remote printed it
+        self.assertIn("Open one merge request for each part", " ".join(box.split()))
 
     def test_push_that_fails(self):
         missing = self.origin(os.path.join(self.base, "missing.git"))

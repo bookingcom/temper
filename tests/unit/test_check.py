@@ -58,13 +58,15 @@ class Check(unittest.TestCase):
         self.assertEqual(check.judge("test", "make test", 1, "FAIL: test_old\n", PASSED)[0], "fail")
 
     def test_coverage(self):
-        self.assertEqual(check.judge("coverage", "make cov", 0, "TOTAL 71%", PASSED), ("pass", "71% (baseline 70%)"))
-        self.assertEqual(check.judge("coverage", "make cov", 0, "TOTAL 70%", PASSED)[0], "pass")
-        self.assertEqual(check.judge("coverage", "make cov", 0, "TOTAL 65.5%", PASSED),
+        self.assertEqual(check.judge("coverage", "make cov", 0, "", PASSED, 71), ("pass", "71% (baseline 70%)"))
+        self.assertEqual(check.judge("coverage", "make cov", 0, "", PASSED, 70)[0], "pass")
+        self.assertEqual(check.judge("coverage", "make cov", 0, "", PASSED, 65.5),
                          ("fail", "coverage is 65.5%, below the baseline 70% (make cov)"))
-        self.assertEqual(check.judge("coverage", "make cov", 0, "no number", PASSED)[0], "not measured")
-        self.assertEqual(check.judge("coverage", "make cov", 0, "TOTAL 80%", RED)[0], "not measured")
-        self.assertEqual(check.judge("coverage", "make cov", 2, "TOTAL 80%", PASSED)[0], "fail")
+        self.assertEqual(check.judge("coverage", "make cov", 0, "TOTAL 99%", PASSED),  # a percent of the output
+                         ("not measured", "the command wrote no coverage report that Temper reads (JaCoCo, Cobertura, "
+                                          "lcov, Istanbul)"))
+        self.assertEqual(check.judge("coverage", "make cov", 0, "", RED, 80)[0], "not measured")
+        self.assertEqual(check.judge("coverage", "make cov", 2, "", PASSED, 80)[0], "fail")
 
 
 class Rows(unittest.TestCase):
@@ -92,7 +94,7 @@ class Rows(unittest.TestCase):
                          [(1, "check", "lint", "the command lint failed (make lint, exit 2)")])
 
     def test_a_coverage_command_that_is_the_test_command_runs_one_time(self):
-        self.project.write("Makefile", "test:\n\techo run >> runs.txt; echo 'TOTAL 72%'\n")
+        self.project.write("Makefile", "test:\n\techo run >> runs.txt; printf 'LF:100\\nLH:72\\n' > lcov.info\n")
         self.project.write(".claude/temper.config.yaml", "check.commands:\n  test: make test\n  coverage: make test\n")
         state = dict(self.state(), test_command="make test")
         check.run(self.project.path, state, PASSED)

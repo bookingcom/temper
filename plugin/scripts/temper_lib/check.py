@@ -30,7 +30,7 @@ def commands(root, state):
 def judge(name, command, code, output, record, number=None, run=None):
     """(result, detail) of one command. record: the baseline; run: the ledger record of the command. A failed
     command has its claim as the detail. number: the coverage that a report file of the coverage command gives,
-    when its output has none. Against a red baseline, the failed tests of the reports decide, never console text."""
+    (Temper reads no percent of the output). Against a red baseline, the failed tests of the reports decide, never console text."""
     if not command:
         return "not measured", "not set"
     if name == "test" and baseline.counts_as_none(record):
@@ -51,10 +51,10 @@ def judge(name, command, code, output, record, number=None, run=None):
         return "fail", failed
     if name != "coverage":
         return "pass", "exit 0"
-    number = baseline.coverage_number(output) if baseline.coverage_number(output) is not None else number
-    base = (record or {}).get("coverage")
+    base = (record or {}).get("coverage")  # number: from the report files of the command, never from its output
     if number is None or base is None:
-        return "not measured", "no coverage number" if number is None else "the baseline has no coverage number"
+        return "not measured", ("the command wrote no coverage report that Temper reads (JaCoCo, Cobertura, lcov, "
+                                "Istanbul)" if number is None else "the baseline has no coverage number")
     if number < base:
         return "fail", "coverage is %g%%, below the baseline %g%% (%s)" % (number, base, command)
     return "pass", "%g%% (baseline %g%%)" % (number, base)

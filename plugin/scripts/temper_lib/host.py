@@ -39,11 +39,27 @@ def _last(text):
     return lines[-1] if lines else "no output"
 
 
-def _link(text):
-    for word in text.split():
-        if word.startswith("http") and ("/pull/" in word or "/merge_requests/" in word):
-            return word
-    return None
+def request(root, branch):
+    """The request of branch as the host has it, from the JSON of its program: {"url", "draft"}; None when there is
+    no request or no program to ask. Temper never reads a link from the text of a push."""
+    tool = kind(root)
+    if tool not in ("gh", "glab") or shutil.which(tool) is None:
+        return None
+    if tool == "gh":
+        code, out = _run(root, ["gh", "pr", "view", branch, "--json", "url,isDraft"])
+        keys = ("url", "isDraft")
+    else:
+        code, out = _run(root, ["glab", "mr", "view", branch, "--output", "json"])
+        keys = ("web_url", "draft")
+    if code != 0 or "{" not in out:
+        return None
+    try:
+        data = json.loads(out[out.index("{"):])
+    except ValueError:
+        return None
+    if not isinstance(data, dict) or not isinstance(data.get(keys[0]), str):
+        return None
+    return {"url": data[keys[0]], "draft": bool(data.get(keys[1]))}
 
 
 def read_back(root, tool, branch):
@@ -66,51 +82,54 @@ def _same(a, b):
     return norm(a) == norm(b)
 
 
+VERIFIED = "description verified"
+
+
 def verify(root, tool, branch, text, done):
     """The line for a description that the program set: Temper reads it back and compares it with the file, so
     `verified` is a fact that git and the host give, not the word of a model."""
     back = read_back(root, tool, branch)
     if back is None:
-        return "%s, but Temper could not read it back with %s" % (done, tool)
+        return "%s, but Temper could not read it back with %s" % (done, tool), False
     if not _same(back, text):
-        return "%s, but the description that %s reads back is not the text of the file" % (done, tool)
-    return "description verified: %s reads back the text of the file" % tool
+        return "%s, but the description that %s reads back is not the text of the file" % (done, tool), False
+    return "%s: %s reads back the text of the file" % (VERIFIED, tool), True
 
 
 def describe(root, branch, base, title, text, opened):
     """Set the description of the request of branch to text, or open the request as a draft with it, then read it
     back. base: the target branch, or None for the default one; opened: the push opened the request already.
-    Returns (a line for the person, the link of the request or None)."""
-    line, link = _set(root, branch, base, title, text, opened)
-    tool = kind(root)
-    if line.startswith(("description set", "draft")):
-        line = verify(root, tool, branch, text, line)
-    return line, link
+    Returns (a line for the person, the request as the host has it ({"url", "draft", "verified"}) or None)."""
+    line, done = _set(root, branch, base, title, text, opened)
+    if not done:
+        return line, None
+    line, verified = verify(root, kind(root), branch, text, line)
+    made = request(root, branch)
+    return line, dict(made, verified=verified) if made else None
 
 
 def _set(root, branch, base, title, text, opened):
-    """Set the description with the program of the host: (the line, the link or None)."""
+    """Set the description with the program of the host: (the line, True when the program did it)."""
     tool = kind(root)
     if tool is None:
-        return "no description set: there is no origin", None
+        return "no description set: there is no origin", False
     if tool == "folder":
-        return "no description set: the origin is a folder on this computer. Copy the text of the file", None
+        return "no description set: the origin is a folder on this computer. Copy the text of the file", False
     if shutil.which(tool) is None:
-        return "no description set: %s is not installed. Copy the text of the file" % tool, None
+        return "no description set: %s is not installed. Copy the text of the file" % tool, False
     if tool == "gh":
-        code, out = _run(root, ["gh", "pr", "view", branch, "--json", "url", "-q", ".url"])
-        if code == 0 and out.startswith("http"):
+        if request(root, branch):
             code, done = _run(root, ["gh", "pr", "edit", branch, "--body", text])
-            return ("description set with gh" if code == 0 else "gh pr edit failed: %s" % _last(done)), out
+            return ("description set with gh" if code == 0 else "gh pr edit failed: %s" % _last(done)), code == 0
         args = ["gh", "pr", "create", "--draft", "--head", branch, "--title", title, "--body", text]
         code, out = _run(root, args + (["--base", base] if base else []))
         return ("draft pull request opened with gh, with its description" if code == 0
-                else "gh pr create failed: %s" % _last(out)), _link(out)
+                else "gh pr create failed: %s" % _last(out)), code == 0
     if opened:
         code, out = _run(root, ["glab", "mr", "update", branch, "--description", text])
-        return ("description set with glab" if code == 0 else "glab mr update failed: %s" % _last(out)), _link(out)
+        return ("description set with glab" if code == 0 else "glab mr update failed: %s" % _last(out)), code == 0
     args = ["glab", "mr", "create", "--draft", "--yes", "--source-branch", branch, "--title", title,
             "--description", text]
     code, out = _run(root, args + (["--target-branch", base] if base else []))
     return ("draft merge request opened with glab, with its description" if code == 0
-            else "glab mr create failed: %s" % _last(out)), _link(out)
+            else "glab mr create failed: %s" % _last(out)), code == 0

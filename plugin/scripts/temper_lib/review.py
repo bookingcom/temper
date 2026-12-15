@@ -21,7 +21,6 @@ QUESTIONS = ("findings", "findings-pick", "findings-number", "findings-reason")
 REPAIR, ACCEPT, GO_ON = "Repair these findings", "Accept a finding", "Go on"
 WRITE = "Write the test again"
 REPLAN = "Change the plan"  # after a repair by rule that left a finding open: the approach of a task
-EFFECTS = ("the acceptance test failed", "the test command of the run failed")
 FINDING = ('{"level": "critical|high|medium|low", "file": "<path>", "line": 42, '
            '"title": "<the fault in at most 50 characters>", "claim": "<what is wrong, and why>"}')
 TITLE = 50  # the most characters of the title of a finding: the title of its repair commit
@@ -166,10 +165,12 @@ def form_rows(data, changed, criteria_ids, earlier, root=None):
 
 # The findings in the state
 
-def _add(state, level, file, line, claim, source="review", title=None):
+def _add(state, level, file, line, claim, source="review", title=None, **fields):
+    """A new finding. fields: what Temper reads later, never from the claim: criterion (the criterion of the first
+    review), effect (a failed check of Build: acceptance, proof or suite) and its path."""
     number = max([f["number"] for f in state["findings"]] or [0]) + 1
-    state["findings"].append({"number": number, "level": level, "file": file, "line": line, "claim": claim,
-                              "status": "open", "reason": None, "source": source})
+    state["findings"].append(dict({"number": number, "level": level, "file": file, "line": line, "claim": claim,
+                                   "status": "open", "reason": None, "source": source}, **fields))
     if terminal.short(title, TITLE):
         state["findings"][-1]["title"] = terminal.short(title, TITLE)
     return number
@@ -226,11 +227,12 @@ def merge(state, data, later, by_hand=()):
     else:
         for c in data["criteria"]:
             if not c["implemented"]:
-                _add(state, "high", None, None, "%s (%s: implemented: no)" % (c["reason"], c["id"]))
+                _add(state, "high", None, None, "%s (%s: implemented: no)" % (c["reason"], c["id"]),
+                     criterion=c["id"])
             elif not c["test_proves_it"] and c["id"] not in by_hand:  # by hand: no test can prove it
                 tests = [e["path"] for e in state.get("acceptance") or [] if c["id"] in e.get("criteria", [])]
                 _add(state, "high", tests[0] if len(tests) == 1 else None, None,  # on its acceptance test
-                     "%s (%s: the test proves it: no)" % (c["reason"], c["id"]))
+                     "%s (%s: the test proves it: no)" % (c["reason"], c["id"]), criterion=c["id"])
         for c in data.get("scope") or []:  # an item of In scope that the change did not do
             if not c["done"]:
                 _add(state, "high", None, None, "In scope, not done: %s: %s" % (
@@ -244,8 +246,7 @@ def criterion_repair(state, ident):
     """The repair that fixed the finding of a criterion of the first review ("repair 2", "change 1"), or None. A
     later review gives no criteria: the repaired finding is the newer verdict."""
     for f in state["findings"]:
-        if f["status"] == "repaired" and f["source"] == "review" and f["claim"].endswith(
-                ("(%s: implemented: no)" % ident, "(%s: the test proves it: no)" % ident)):
+        if f["status"] == "repaired" and f["source"] == "review" and f.get("criterion") == ident:
             by = f.get("repaired_by")
             return by if isinstance(by, str) else "repair %s" % by if by is not None else "a repair"
     return None
@@ -283,9 +284,9 @@ def cause(state, f):
     """The finding on an acceptance test file that a failed test comes from: a failed
     run of that acceptance test, or a failed run of the test command, while the finding is open or accepted. An open
     one comes first. None for each other finding."""
-    if f["source"] == "build" and f["claim"].startswith(EFFECTS[0]):
+    if f["source"] == "build" and f.get("effect") in ("acceptance", "proof"):
         files = [f["file"]]
-    elif f["source"] == "build" and f["claim"].startswith(EFFECTS[1]) or f["source"] == "check" and \
+    elif f["source"] == "build" and f.get("effect") == "suite" or f["source"] == "check" and \
             f.get("check") == "test":
         files = None
     else:
@@ -703,6 +704,9 @@ def repair_message(slug, n, findings):
     return (head + claim).rstrip(": ") + "\n\n" + "\n".join(lines)
 
 
+SUITE_FAILED = "the test command of the run failed"  # Temper writes this claim; the effect field says the kind
+
+
 def _tests_after(root, state, problems, notes):
     """The test command of the run after a repair or a change. Its pass is kept for Check."""
     from temper_lib import baseline, check  # check reads the rows of this module
@@ -712,7 +716,7 @@ def _tests_after(root, state, problems, notes):
     run, output = ledger.run(root, "repair-test", fix_words(state), command)
     result, _ = check.judge("test", command, run["exit"], output, record, run=run)
     if result == "fail":
-        problems.append((None, "the test command of the run failed (%s)" % command))
+        problems.append((None, "%s (%s)" % (SUITE_FAILED, command)))
         notes += ["%s, exit %s:" % (command, run["exit"])] + ledger.failed_text(run)
     elif result == "pass":
         state["green_test"] = {"commit": repo.head_commit(root), "exit": run["exit"], "seconds": run["seconds"],
@@ -763,7 +767,7 @@ def repair_after(root, state):
         else:
             if first:
                 last["first_paths"] = paths
-                store.record_commit(state, sha, message)
+                store.record_commit(state, sha, message, kind)
             else:  # the same commit, amended: its line in the list of commits gets the new id
                 done = [c for c in state.get("commits", []) if c["commit"] == last["commit"]]
                 if done:
@@ -791,9 +795,12 @@ def repair_after(root, state):
     for f in olds:
         if f["status"] == "open" and (f["file"], f["claim"]) not in problems:
             f["status"], f["repaired_by"] = "repaired", fixed_by(state)
+    proof_paths = [e["path"] for e in proofs]
     for file, claim in problems:
         if not [f for f in olds if (f["file"], f["claim"]) == (file, claim) and f["status"] != "repaired"]:
-            _add(state, "high", file, None, claim, source="build")
+            effect = "proof" if file in proof_paths else "acceptance" if file else "suite" if claim.startswith(
+                SUITE_FAILED) else "commit"
+            _add(state, "high", file, None, claim, source="build", effect=effect)
     link(root, state)
     failed = [p for p in problems if p[0] in [e["path"] for e in entries]]
     gates.record(root, "build", [("pass", build.ROW_RED_GREEN), ("fail" if failed else "pass", build.ROW_ACCEPTANCE),
@@ -996,11 +1003,11 @@ def fix_line(state, kind, r):
     return "%s %d (%s, %s): %s" % (kind, r["n"], r["commit"] or "no commit", _plural(r["files"], "file"), what)
 
 
-def protected_lines(state):
-    """Each repair and change that changed a path of autonomy.park-on-touch."""
+def protected_lines(state, kinds=("repair", "change")):
+    """Each repair and change (of the kinds asked) that changed a path of autonomy.park-on-touch."""
     return ["%s %d changed a path of autonomy.park-on-touch: %s." % (kind.capitalize(), r["n"], ", ".join(r["protected"]))
             for kind, items in (("repair", state["review_repairs"]), ("change", state.get("changes") or []))
-            for r in items if r.get("protected")]
+            if kind in kinds for r in items if r.get("protected")]
 
 
 def repaired_words(f):

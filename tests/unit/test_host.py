@@ -21,20 +21,24 @@ def keep(flag):
     if flag in args:
         with open(store, "w") as f:
             f.write(%(change)s(args[args.index(flag) + 1]))
+made = %(log)r + ".made"
+import os
 if args[:2] == ["pr", "view"] and "body" in args:
     print(open(store).read())
+elif args[:2] == ["pr", "view"] and os.path.exists(made):
+    print(json.dumps({"url": open(made).read(), "isDraft": True}))
 elif args[:2] == ["pr", "view"]:
     %(view)s
 elif args[:2] == ["mr", "view"]:
-    print(json.dumps({"description": open(store).read()}))
+    print(json.dumps({"description": open(store).read(), "web_url": "https://host.example/o/r/-/merge_requests/9",
+                      "draft": True}))
 elif args[:2] in (["pr", "create"], ["pr", "edit"]):
     keep("--body")
     if args[1] == "create":
-        print("https://github.example/o/r/pull/7")
+        open(made, "w").write("https://github.example/o/r/pull/7")
+        print("Creating pull request... done: a link that Temper does not read")
 elif args[:2] in (["mr", "create"], ["mr", "update"]):
     keep("--description")
-    if args[1] == "create":
-        print("https://host.example/o/r/-/merge_requests/9")
 """
 
 
@@ -80,19 +84,21 @@ class Describe(unittest.TestCase):
         """A real run (2026-12-08): the requests had only the template of the repository, not the text of Temper."""
         self.origin("https://github.com/o/r.git")
         self.tool("gh")
-        line, link = host.describe(self.p.path, "b-part-2", "b-part-1", "S: title (part 2 of 2)", "# The text", False)
-        self.assertEqual((line, link), ("description verified: gh reads back the text of the file",
-                                        "https://github.example/o/r/pull/7"))
-        self.assertEqual(self.calls()[-1], "pr view b-part-2 --json body -q .body")
-        self.assertEqual(self.calls()[-2], "pr create --draft --head b-part-2 --title S: title (part 2 of 2) --body "
+        line, made = host.describe(self.p.path, "b-part-2", "b-part-1", "S: title (part 2 of 2)", "# The text", False)
+        self.assertEqual((line, made), ("description verified: gh reads back the text of the file",
+                                        {"url": "https://github.example/o/r/pull/7", "draft": True, "verified": True}))
+        self.assertEqual(self.calls()[-1], "pr view b-part-2 --json url,isDraft")  # the link: from the JSON of gh
+        self.assertEqual(self.calls()[-2], "pr view b-part-2 --json body -q .body")
+        self.assertEqual(self.calls()[-3], "pr create --draft --head b-part-2 --title S: title (part 2 of 2) --body "
                                            "# The text --base b-part-1")
 
     def test_github_edits_the_body_of_a_request_that_exists(self):
         self.origin("https://github.com/o/r.git")
-        self.tool("gh", view="print('https://github.example/o/r/pull/3')")
-        line, _ = host.describe(self.p.path, "b", None, "S: title", "text", False)
+        self.tool("gh", view="print(json.dumps({'url': 'https://github.example/o/r/pull/3', 'isDraft': False}))")
+        line, made = host.describe(self.p.path, "b", None, "S: title", "text", False)
         self.assertEqual(line, "description verified: gh reads back the text of the file")
-        self.assertEqual(self.calls()[-2], "pr edit b --body text")
+        self.assertEqual(made, {"url": "https://github.example/o/r/pull/3", "draft": False, "verified": True})
+        self.assertEqual(self.calls()[-3], "pr edit b --body text")
 
     def test_a_description_that_the_host_changed_is_not_verified(self):
         """The check is deterministic: the text that the host gives back is compared with the file."""
@@ -107,10 +113,10 @@ class Describe(unittest.TestCase):
         self.tool("glab")
         self.assertEqual(host.describe(self.p.path, "b", None, "S: t", "text", True)[0],
                          "description verified: glab reads back the text of the file")
-        self.assertEqual(self.calls()[-2], "mr update b --description text")
-        line, link = host.describe(self.p.path, "c", "main", "S: t", "text", False)
-        self.assertEqual(link, "https://host.example/o/r/-/merge_requests/9")
-        self.assertEqual(self.calls()[-2], "mr create --draft --yes --source-branch c --title S: t --description text "
+        self.assertEqual(self.calls()[-3], "mr update b --description text")
+        line, made = host.describe(self.p.path, "c", "main", "S: t", "text", False)
+        self.assertEqual(made["url"], "https://host.example/o/r/-/merge_requests/9")
+        self.assertEqual(self.calls()[-3], "mr create --draft --yes --source-branch c --title S: t --description text "
                                            "--target-branch main")
 
     def test_no_program_leaves_the_text_to_copy(self):

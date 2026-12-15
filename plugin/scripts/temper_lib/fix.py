@@ -214,7 +214,7 @@ def _commit(root, state):
         last = ([line.strip() for line in output.splitlines() if line.strip()] or ["no output"])[-1]
         fail(root, state, "the commit of the fix failed: %s\n%s" % (last, "\n".join(build.tail(output))))
         return
-    store.record_commit(state, sha, message)
+    store.record_commit(state, sha, message, "fix")
     t = state["tasks"][0]
     t["status"], t["how"] = "done", t.get("how") or "red-green"
     state["fix_commit"] = {"commit": sha, "files": len(paths)}

@@ -124,6 +124,7 @@ def after_step(root, state):
         ledger.run(root, "task-green", "T1", t["test"])
     runs = [r for r in ledger.records(root)[t["mark"]:] if r["id"] == "T1" and r["kind"] == "task-green"]
     changed = build.changed_tests(root, state["acceptance"])
+    kind = "changed" if changed else "other"
     if changed:
         reason = "%s: %s" % (failure.CHANGED, ", ".join(changed))
     elif not runs:
@@ -134,7 +135,7 @@ def after_step(root, state):
         t["how"] = t.get("how") or "red-green"
         state["step"] = "lite-end"
         return
-    fail(root, state, "\n".join([reason] + build.run_text(root, t["mark"], "T1")))
+    fail(root, state, "\n".join([reason] + build.run_text(root, t["mark"], "T1")), kind)
 
 
 # The limits, then the one commit
@@ -175,7 +176,7 @@ def end_step(root, state):
         last = ([line.strip() for line in output.splitlines() if line.strip()] or ["no output"])[-1]
         fail(root, state, "the commit of T1 failed: %s\n%s" % (last, "\n".join(build.tail(output))))
         return
-    store.record_commit(state, sha, message)
+    store.record_commit(state, sha, message, "group")
     state["groups"] = [{"id": "G1", "title": "lite", "status": "done", "commit": sha, "files": len(paths)}]
     store.stamp(state, "build-done")
     state["show_next"] = state["show_next"] + [summary(root, state, sha, len(paths))]
@@ -184,8 +185,8 @@ def end_step(root, state):
 
 # A failed step: one repair by rule, then build-failed: Repair again / Make a plan / Stop
 
-def fail(root, state, reason):
-    if failure.record(root, state, "T1", reason):
+def fail(root, state, reason, kind="other"):
+    if failure.record(root, state, "T1", reason, kind=kind):
         _repair(state, "by rule")
     else:
         state["step"] = "build-failed"

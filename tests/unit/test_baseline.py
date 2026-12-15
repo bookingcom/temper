@@ -103,10 +103,14 @@ class Output(unittest.TestCase):
         of = baseline._of({"exit": 1, "seconds": 1, "tests": 2, "failed": [["t.a", "x"]]}, text)
         self.assertEqual((of["failed_tests"], of["reports"], "UNREADABLE" in str(of)), (["t.a"], True, False))
 
-    def test_coverage_number(self):
-        self.assertEqual(baseline.coverage_number("lines 50%\nTOTAL 71.5 %\n"), 71.5)
-        self.assertEqual(baseline.coverage_number("TOTAL 80%"), 80.0)
-        self.assertIsNone(baseline.coverage_number("no number here"))
+    def test_coverage_comes_from_a_report_file_not_from_the_output(self):
+        """A percent in the output is text: Temper reads only a coverage report that the command wrote."""
+        self.assertFalse(hasattr(baseline, "coverage_number"))
+        p = Project()
+        try:
+            self.assertIsNone(baseline.coverage_of(p.path, "TOTAL 80%", time.time() - 5))
+        finally:
+            p.remove()
 
 
 class SameFailure(unittest.TestCase):
@@ -164,14 +168,14 @@ class Baseline(unittest.TestCase):
         self.assertEqual(record["command"], "echo 'FAIL test_a'; echo fine; exit 3")
 
     def test_baseline_json_holds_each_field(self):
-        baseline.start(self.p.path, "true", "echo 'TOTAL 64%'", "abc")
+        baseline.start(self.p.path, "true", "printf 'LF:100\\nLH:64\\n' > lcov.info", "abc")
         record = wait_for(self.p)
         for key in ("pid", "status", "commit", "command", "exit", "seconds", "failed_tests", "coverage"):
             self.assertIn(key, record)
         self.assertEqual(record["coverage"], 64.0)
 
     def test_a_coverage_command_that_is_the_test_command_runs_one_time(self):
-        command = "echo run >> runs.txt; echo 'TOTAL 64%'"
+        command = "echo run >> runs.txt; printf 'LF:100\\nLH:64\\n' > lcov.info"
         baseline.start(self.p.path, command, command, "abc")
         record = wait_for(self.p)
         self.assertEqual(record["coverage"], 64.0)

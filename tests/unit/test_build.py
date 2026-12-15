@@ -178,19 +178,24 @@ if __name__ == "__main__":
 
 class RepairNote(unittest.TestCase):
     def test_no_red_run_asks_for_a_red_run_not_a_repair_of_the_code(self):
-        note = failure.note("T2 has no task red run")
+        note = failure.note("T2 has no task red run", kind="no-red")  # the kind is a field, not read from the text
         self.assertIn("You ran no task red", note)
         self.assertIn("run task red: the test must fail on its assertion", note)
         self.assertNotIn("Repair the code", note)
         self.assertIn("Repair the code", failure.note("the test of T2 failed at task green (exit 1)\n  x"))
+        self.assertIn("Repair the code", failure.note("T2 has no task red run"))  # no kind: no guess from the text
+        records = [{"id": "T2", "kind": "task-green", "exit": 0}]
+        self.assertEqual(build.evidence_kind(records, "T2"), "no-red")
+        self.assertEqual(build.evidence_kind([{"id": "T2", "kind": "task-red", "exit": 0}], "T2"), "red-passed")
 
     def test_a_changed_acceptance_test_gets_a_note_to_undo_it_and_the_question_names_the_exit(self):
         reason = "an acceptance test changed: tests/test_accept.py. Only a test that a task of G2 names may change."
-        note = failure.note(reason)
+        note = failure.note(reason, kind="changed")
         self.assertIn("Undo your change to it", note)
         self.assertIn("run task stop with the reason", note)
         state = {"unit": "G2", "group": "G2", "failure": {"unit": "G2", "repairs": 1, "reason": reason,
-                                                          "red_passed": False, "protected": [], "same": False}}
+                                                          "red_passed": False, "protected": [], "same": False,
+                                                          "kind": "changed"}}
         self.assertIn("  To change an acceptance test, choose Change the plan and name the test in the "
                       "Files of a task", build._failed_ask(state)["question"])
 
@@ -261,9 +266,9 @@ class Choices(unittest.TestCase):
         state = {"answers": [{"id": "build-failed", "answer": "Repair again"},
                              {"id": "build-failed", "answer": "Repair again"},
                              {"id": "build-failed", "answer": "Change the plan"},
-                             {"id": "build-change", "answer": "typed text: make the tests compile"},
+                             {"id": "build-change", "answer": "typed text: make the tests compile", "kind": "typed"},
                              {"id": "file-no-group", "answer": "Allow: add src/secret.py to group G1"},
-                             {"id": "findings", "answer": "#2 The token leaks into the log"},
+                             {"id": "findings", "answer": "#2 The token leaks into the log", "kind": "finding"},
                              {"id": "baseline", "answer": "Go on"},
                              {"id": "intent-question", "answer": "Q1: the card is shown"}]}
         self.assertEqual(finish.choices(state), "baseline/go-on:1,build-change/typed:1,"

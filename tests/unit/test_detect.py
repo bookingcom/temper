@@ -35,7 +35,8 @@ class Suggest(unittest.TestCase):
 
     def test_each_language_gets_its_own_commands(self):
         self.p.write("go.mod", "module x\n")
-        self.assertEqual(detect.suggest(self.p.path)["coverage"][0], "go test -cover ./...")
+        self.assertNotIn("coverage", detect.suggest(self.p.path))  # go test writes no report that Temper reads
+        self.assertEqual(detect.suggest(self.p.path)["lint"][0], "go vet ./...")
         other = Project()
         try:
             other.write("package.json", '{"scripts": {"test": "jest", "lint": "eslint ."}}')
@@ -49,14 +50,14 @@ class Suggest(unittest.TestCase):
         self.p.write("pyproject.toml", "[tool.ruff]\n[tool.coverage.run]\n")
         self.p.write("Makefile", "lint:\n\tflake8\n")
         found = detect.suggest(self.p.path)
-        self.assertEqual(found["coverage"][0], "python3 -m pytest -q --cov --cov-report=term")
+        self.assertEqual(found["coverage"][0], "python3 -m pytest -q --cov --cov-report=xml")
         self.assertEqual(found["lint"][0], "make lint")
 
     def test_how_to_set_names_the_file_and_the_command(self):
         self.p.write("go.mod", "module x\n")
         lines = detect.how_to_set(self.p.path, ["coverage", "lint"])
         self.assertIn("Temper did not run coverage, lint: .claude/temper.config.yaml has no such command", lines[0])
-        self.assertIn("    coverage: go test -cover ./...   # go test prints the coverage of each package", lines)
+        self.assertIn("    lint: go vet ./...   # go vet is part of Go", lines)
         empty = Project(git=False)
         try:
             self.assertIn("    security: <the security command of your project>",
