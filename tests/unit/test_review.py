@@ -3,6 +3,7 @@ import json
 import os
 import sys
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
                                 "plugin", "scripts"))
@@ -400,7 +401,8 @@ class RewriteRename(unittest.TestCase):
         os.remove(os.path.join(self.root, self.old))
         put(self.root, self.new, "class A_PactTest {}\n")
         self.manifest(self.new)
-        self.assertEqual(review.agent_done(self.root, self.state, "acceptance")[0], [])
+        with mock.patch.object(review.testguard, "is_test", side_effect=AssertionError("a guess from a name")):
+            self.assertEqual(review.agent_done(self.root, self.state, "acceptance")[0], [])  # git + the manifest
         self.assertEqual((self.entry["path"], self.entry["command"]), (self.new, "mvn -q test -Dtest=A_PactTest"))
         self.assertEqual(self.entry["digest"], store.digest(os.path.join(self.root, self.new)))
         self.assertEqual(self.state["findings"][0]["file"], self.new)
@@ -420,8 +422,8 @@ class RewriteRename(unittest.TestCase):
         put(self.root, "src/test/java/b/A_PactTest.java", "class A_PactTest {}\n")
         self.manifest("src/test/java/b/A_PactTest.java")
         reasons = review.agent_done(self.root, self.state, "acceptance")[0]
-        self.assertIn("%s is deleted: write it again at its path, or rename it to one new test file in its folder"
-                      % self.old, reasons)
+        self.assertIn("%s is deleted: write it again at its path, or rename it to one new test file in its folder "
+                      "and declare it in .temper/acceptance/manifest.json" % self.old, reasons)
         self.assertIn("only the acceptance tests may change; these changed too: src/test/java/b/A_PactTest.java",
                       reasons)
 
