@@ -751,7 +751,7 @@ def repair_message(slug, n, findings):
     return (head + claim).rstrip(": ") + "\n\n" + "\n".join(lines)
 
 
-SUITE_FAILED = "the test command of the run failed"  # Temper writes this claim; the effect field says the kind
+SUITE_FAILED = "the test command of the run failed"
 
 
 def _tests_after(root, state, problems, notes):
@@ -764,6 +764,7 @@ def _tests_after(root, state, problems, notes):
     result, _ = check.judge("test", command, run["exit"], output, record, run=run)
     if result == "fail":
         problems.append((None, "%s (%s)" % (SUITE_FAILED, command)))
+        state["suite_claim"] = problems[-1][1]  # the claim of this failure: its effect is suite, not read from text
         notes += ["%s, exit %s:" % (command, run["exit"])] + ledger.failed_text(run)
     elif result == "pass":
         state["green_test"] = {"commit": repo.head_commit(root), "exit": run["exit"], "seconds": run["seconds"],
@@ -866,8 +867,8 @@ def repair_after(root, state):
     proof_paths = [e["path"] for e in proofs]
     for file, claim in problems:
         if not [f for f in olds if (f["file"], f["claim"]) == (file, claim) and f["status"] != "repaired"]:
-            effect = "proof" if file in proof_paths else "acceptance" if file else "suite" if claim.startswith(
-                SUITE_FAILED) else "commit"
+            effect = "proof" if file in proof_paths else "acceptance" if file else "suite" if claim == state.get(
+                "suite_claim") else "commit"
             _add(state, "high", file, None, claim, source="build", effect=effect,
                  **({"proof_of": owner[file]} if effect == "proof" and file in owner else {}))
     link(root, state)

@@ -44,6 +44,14 @@ Lessons of a second real run, a passive measure of use, and a review of the plan
   - Coverage comes only from a report file (JaCoCo, Cobertura, lcov, Istanbul), never from a percent in the
     output; the proposal for pytest-cov writes `coverage.xml`, and Go gets no coverage proposal.
   - The section Risk counts as known tests only the acceptance tests, the proofs and the files of the reports.
+- A review repair runs and commits only the proof tests of its own findings; the proof test of each other open
+  finding waits in `.temper/review/proofs/` until the repair of its finding, so the test command does not run it.
+  A failed proof test is linked to its finding (`proof_of`): the question findings says that it comes from that
+  finding, and Repair does not offer it.
+- Write the test again can rename the acceptance test: git shows the old file deleted and one new test file in its
+  folder, the manifest names the new path and its command, and the acceptance entry follows.
+- After Write the test again fails two times, `agent-failed` offers Back to the findings: Temper puts back the
+  files that the acceptance agent changed and asks the findings again with the line Tried.
 - The screen, from a real run (2026-12-15):
   - The start line says why an agent starts again: "Intent · update for your 3 answers", "Plan · change for your
     text (after Build)", "· change for your text".
