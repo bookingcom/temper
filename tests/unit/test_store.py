@@ -137,5 +137,22 @@ class StoppedRuns(unittest.TestCase):
         self.assertEqual((run["tasks"], run["agents"], run["loops"]), (2, "build-sonnet:2", "build:1"))
 
 
+class TimeEvents(unittest.TestCase):
+    def test_the_end_of_a_stage_counts_one_time(self):
+        """A real run (2026-12-15): plan-done came twice, then build-start again after a change of the plan; the
+        times of Build paired the wrong events."""
+        from temper_lib import store as s
+        state = {"times": []}
+        for event in ("plan-start", "plan-done", "plan-done", "build-start", "build-done", "build-start",
+                      "build-done"):
+            s.stamp(state, event)
+        self.assertEqual([t["event"] for t in state["times"]],
+                         ["plan-start", "plan-done", "build-start", "build-done", "build-start", "build-done"])
+        state["times"] = [{"event": e, "at": "", "epoch": n} for e, n in (
+            ("build-start", 0), ("asked build-failed", 10), ("answer build-failed", 20), ("build-done", 30),
+            ("build-start", 100), ("build-done", 130))]
+        self.assertEqual(s.stage_seconds(state, "build"), 50)  # 30 - 10 of wait, then 30
+
+
 if __name__ == "__main__":
     unittest.main()

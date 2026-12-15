@@ -584,7 +584,7 @@ def cmd_record(root, state):
     tests, reasons = acceptance.read_manifest(root)
     if reasons:
         raise store.Stop("Temper: %s." % "; ".join(reasons))
-    entries, lines = acceptance.record(root, tests)
+    entries, lines = acceptance.record(root, tests, state.get("acceptance") or [])
     state = store.load_state(root)  # the runs took time: keep each change of the state since then
     state["acceptance"] = entries
     store.save_state(root, state)

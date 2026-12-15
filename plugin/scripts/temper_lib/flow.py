@@ -911,6 +911,9 @@ def next_action(root, state):
     return action
 
 
+ASKED_BY_STEP = ("build-change",)  # a question that reuses the id of the question before it
+
+
 def _next_action(root, state):
     if state.get("interrupt"):
         ask = current_ask(root, state)
@@ -988,8 +991,8 @@ def _next_action(root, state):
             state["boxed"], state["last_summary"] = step, show
             store.save_state(root, state)
             return {"show": show, "action": "show"}
-        if state.get("asked") != step:
-            store.stamp(state, "asked %s" % ask["id"])
+        if state.get("asked") != step:  # the step, not the id: a question of typed text can reuse the id of its menu
+            store.stamp(state, "asked %s" % (step if step in ASKED_BY_STEP else ask["id"]))
             state["asked"], state["waiting"] = step, ask["id"]
             store.save_state(root, state)
         return {"show": "", "action": "ask", "ask": ask}

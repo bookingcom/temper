@@ -107,6 +107,20 @@ class Form(unittest.TestCase):
         self.assertIn("tests/acceptance/ac01.sh is not a red: each test was skipped, so no test ran. "
                       "Make it run here, then run acceptance record", self.problems(tests, entries))
 
+    def test_an_unchanged_test_is_not_run_again(self):
+        """A real run (2026-12-15): the agent ran the record two times with no change of the test files."""
+        tests = [dict(TESTS[0], command="echo run >> runs.txt; exit 1")]
+        first, _ = acceptance.record(self.p.path, tests)
+        again, lines = acceptance.record(self.p.path, tests, first)
+        with open(self.p.file("runs.txt"), encoding="utf-8") as f:
+            self.assertEqual(f.read(), "run\n")
+        self.assertEqual(again[0]["result"], first[0]["result"])
+        self.assertIn("unchanged since its last record, so it did not run again", lines[0])
+        self.p.write(TESTS[0]["path"], "exit 3\n")
+        acceptance.record(self.p.path, tests, first)
+        with open(self.p.file("runs.txt"), encoding="utf-8") as f:
+            self.assertEqual(f.read(), "run\nrun\n")
+
     def test_each_criterion_with_a_test_validation_is_named_by_a_file(self):
         only = [dict(TESTS[0])]
         self.assertIn("AC-02 (integration test) has no acceptance test in the manifest",

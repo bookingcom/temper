@@ -381,6 +381,11 @@ class BuildWrong(object):
         build_box = self.box(t, "━━ Temper · Build · done")
         self.assertIn(" Made      3 commits on the branch main\n", build_box)
         self.assertIn("G1 the limit in the cart (changed): ", build_box)
+        with open(os.path.join(self.path, ".temper", "state.json"), encoding="utf-8") as f:
+            events = [t["event"] for t in json.load(f)["times"]]
+        # Each question counts one time: the question of typed text has its own event (a real run, 2026-12-15).
+        self.assertEqual((events.count("asked build-failed"), events.count("asked build-change")), (1, 1))
+        self.assertEqual(events.count("build-start"), events.count("build-done"))
 
     def test_the_plan_again(self):
         with self.assertRaises(Unexpected):

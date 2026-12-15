@@ -375,3 +375,5 @@ is `built`.
 | B405 | A deleted rewrite file with a new file in another folder is no rename | unit/test_review.py::RewriteRename.test_a_new_file_in_another_folder_is_no_rename | built |
 | B406 | agent-failed of Write the test again offers Back to the findings | unit/test_no_dead_end.py::NoDeadEnd.test_a_failed_rewrite_goes_back_to_the_findings | built |
 | B407 | Back to the findings puts the work tree back as before the acceptance agent and asks the findings again with the line Tried | e2e/test_review_run.py::Review.test_back_to_the_findings_after_a_failed_rewrite | built |
+| B427 | The end of a stage counts one time, and a question of typed text that reuses the id of its menu has its own time event, so the report counts each question once and the time of Build pairs its starts and ends | unit/test_store.py::TimeEvents.test_the_end_of_a_stage_counts_one_time | built |
+| B428 | acceptance record does not run again a test whose file, support files and command did not change since its last record | unit/test_acceptance.py::Form.test_an_unchanged_test_is_not_run_again | built |

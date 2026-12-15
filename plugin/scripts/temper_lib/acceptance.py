@@ -76,12 +76,22 @@ def support_of(entries):
     return out
 
 
-def record(root, tests):
-    """Run each test, as `temper acceptance record` does. Returns the entries and a text for the agent."""
+def record(root, tests, earlier=()):
+    """Run each test, as `temper acceptance record` does. Returns the entries and a text for the agent. A test
+    whose file, support files and command did not change since its entry in earlier is not run again (a real
+    run, 2026-12-15: the agent ran the record two times with no change, 2 minutes)."""
     entries, lines = [], []
+    old = dict((e["path"], e) for e in earlier)
     for t in tests:
         if not os.path.isfile(os.path.join(root, t["path"])):
             lines.append("%s: the file does not exist, so it did not run." % t["path"])
+            continue
+        e = old.get(t["path"])
+        if e and e.get("command") == t["command"] and e.get("digest") == digest(os.path.join(root, t["path"])) \
+                and (e.get("support") or []) == (t.get("support") or []) and e.get("support_digests") == dict(
+                    (p, digest(os.path.join(root, p))) for p in t.get("support") or []):
+            entries.append(dict(e, criteria=t["criteria"]))
+            lines.append("%s: unchanged since its last record, so it did not run again: %s." % (t["path"], e["result"]))
             continue
         result, _ = ledger.run(root, "acceptance", t["path"], t["command"], judge=baseline.judge(root))
         state = {None: RED, "no-test": NO_TEST, "same": SAME, "passed": ALREADY}[

@@ -77,7 +77,17 @@ def save_state(root, state):
 
 
 def stamp(state, event):
-    state.setdefault("times", []).append({"event": event, "at": now(), "epoch": time.time()})
+    """One time event. The end of a stage counts one time: a second `<stage>-done` with no start between moves
+    the end that is there (a real run, 2026-12-15: plan-done came twice, and the times of the stage moved by one
+    pair)."""
+    times = state.setdefault("times", [])
+    if event.endswith("-done"):
+        name = event[:-len("-done")]
+        last = next((t for t in reversed(times) if t["event"] in (name + "-start", name + "-done")), None)
+        if last is not None and last["event"] == event:
+            last.update({"at": now(), "epoch": time.time()})
+            return
+    times.append({"event": event, "at": now(), "epoch": time.time()})
 
 
 def waits(state, end=None):
