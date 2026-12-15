@@ -99,6 +99,7 @@ Lessons of a second real run, a passive measure of use, and a review of the plan
   - The start line says why an agent starts again: "Intent · update for your 3 answers", "Plan · change for your
     text (after Build)", "· change for your text".
   - The steps repair and review again show "(if needed)" until a blocking finding makes them run.
+  - While the questions of the intent wait, the steps show "your answers ▶", not "your approval ▶".
   - The box of approval 1 has the rows Answers and Records. A file name longer than the box breaks after a "-"
     inside the box.
   - A blocking question holds only the question; the notes of the agent go to a nested line `Context:`, and the

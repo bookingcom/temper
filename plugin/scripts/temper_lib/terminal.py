@@ -74,6 +74,8 @@ def stage_steps(state):
 
     def marks(names, now):
         return [(n, DONE if i < now else NOW if i == now else NEXT) for i, n in enumerate(names)]
+    if stage == "intent" and step == "intent-question":  # the questions are not the approval (a real run, 2026-12-15)
+        return marks(["write", "checks", "your answers", "your approval"], 2)
     if stage in ("intent", "rca"):
         return marks(["write", "checks", "your approval"],
                      0 if step.endswith("-agent") else 1 if step.endswith("-checks") else 2)

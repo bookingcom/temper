@@ -38,6 +38,11 @@ class Where(unittest.TestCase):
             " Path      Intent \u25b6 \u203a Plan \u203a Build \u203a Review \u203a Check \u203a Finish",
             " Intent    write \u25b6 \u203a checks \u203a your approval"])
 
+    def test_the_questions_of_the_intent_are_not_the_approval(self):
+        """A real run (2026-12-15): while the questions waited, the row said "your approval \u25b6"."""
+        self.assertEqual(self.rows(stage="intent", step="intent-question")[1],
+                         " Intent    write \u2713 \u203a checks \u2713 \u203a your answers \u25b6 \u203a your approval")
+
     def test_plan_repair_and_second_review(self):
         reviews = [{"round": 1, "findings": []}]
         repair = self.rows(stage="plan", step="plan-agent", plan_repair=1, plan_round=1, plan_reviews=reviews)

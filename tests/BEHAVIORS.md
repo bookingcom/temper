@@ -417,3 +417,4 @@ is `built`.
 | B446 | A push with the draft options that fails runs again with none, and the exit code of each push decides, with no read of the words of git | unit/test_finish_flow.py::Push.test_a_refused_push_with_options_runs_again_with_none_and_its_exit_decides | built |
 | B447 | A time event of a question has the fields event (asked, answer, stopped) and id; the waits and how a run ended read the fields | unit/test_store.py::StoppedRuns.test_how_a_run_ended | built |
 | B448 | The rename of an acceptance test takes its new file from git (a new file in the folder) and the manifest; no file-name guess runs | unit/test_review.py::RewriteRename.test_a_rename_with_a_manifest_line_moves_the_entry | built |
+| B449 | While the questions of the intent wait, the steps of the stage show "your answers" as the step of now, before "your approval" | unit/test_terminal.py::Where.test_the_questions_of_the_intent_are_not_the_approval | built |
