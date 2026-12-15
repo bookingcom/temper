@@ -106,7 +106,7 @@ def agent_action(root, state, head, tail):
     if not state.get("agent_started"):
         state.update({"agent_started": True, "attempt_tree": repo.dirty(root), "stopped": None})
         store.save_state(root, state)
-    show = state["show_next"] + [terminal.start_line("Build · T1", "build", build._model("build"))]
+    show = state["show_next"] + [terminal.start_line("Build · T1", "build", build._model("build"), state=state)]
     return {"show": "\n".join(show), "action": "agent",
             "agent": {"name": "build", "prompt": prompt(root, state, head, tail)}}
 

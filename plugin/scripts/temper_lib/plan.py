@@ -11,9 +11,12 @@ ROW_CHECK = "each group has a check command"
 ROWS = (ROW_TASKS, ROW_CRITERIA, ROW_FILES, ROW_CHECK)
 ROW_SOURCES = "each source of the plan is confirmed"
 ROW_RECORDS = "each new decision record of the intent has a task"
+# A record that the plan changes and the intent only obeys: the person decides at approval 2, the plan agent does
+# not start again (a real run, 2026-12-14: the plan amended ADR 0009 that the intent obeyed, and every row passed).
+ROW_CHANGED = "each decision record that the plan changes, the intent changes too"
 UNCONFIRMED = re.compile(r"\b(missing|unconfirmed|not confirmed)\b", re.I)
 SECTIONS = ("Request", "Groups", "Scenarios")
-OPTIONAL = ("Design", "Other repositories", "Sources")
+OPTIONAL = ("Design", "Choices", "Other repositories", "Sources")
 BY_HAND = "by hand"
 
 GROUP = re.compile(r"^###\s+(G\d+)\s*[:.]?\s*(.*)$")
@@ -214,6 +217,12 @@ def text_problems(text, found, new_records, folders):
     return out
 
 
+def changed_records(found, records, intent_changes):
+    """The decision records of the project that a group of the plan changes, and that the intent does not say it
+    changes (intent.records_changed). A new record is not in records, so it is not here."""
+    return [f for f in files(found) if f in records and f not in intent_changes]
+
+
 def text_rows(problems_found):
     failed = {row for row, _ in problems_found}
     return [("fail" if row in failed else "pass", row) for row in (ROW_SOURCES, ROW_RECORDS)]
@@ -287,6 +296,12 @@ def design(text, most=2):
     if not items:
         items = [line.strip() for line in section(text or "", "Design") or [] if line.strip()][:1]
     return items[:most] + (["and %d more in plan.md" % (len(items) - most)] if len(items) > most else [])
+
+
+def choices(text):
+    """The items of the section Choices: each choice of the plan that the intent does not make."""
+    items = [line[2:].strip() for line in section(text or "", "Choices") or [] if line.startswith("- ")]
+    return [i for i in items if i.rstrip(".").lower() not in ("none", "")]
 
 
 def mermaid(found):

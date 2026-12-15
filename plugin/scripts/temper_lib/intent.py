@@ -15,6 +15,10 @@ NEW_RECORD = re.compile(r"^[-*]\s+New decision record:\s*(\S.*)$", re.I)
 SUMMARY = ("What:", "Who:", "Why:", "How:", "Done when:")
 SOURCE = re.compile(r"https?://|(?<![A-Za-z0-9])(?:[A-Z][A-Z0-9]*-[0-9]+|#[0-9]+)(?![A-Za-z0-9])")
 DEFERRED_LINES = ("Why the work can go on:", "Needed by:")
+# A deferred question that is needed before the approval of the intent is a blocking question (a real run,
+# 2026-12-14: "Needed by: before the intent is accepted" passed the row of the blocking questions).
+NEEDED_NOW = re.compile(r"before\s+(?:the\s+|this\s+|your\s+)?(?:approval\s+(?:1|of\s+the\s+intent)|intent\s+is\s+"
+                        r"(?:accepted|approved))", re.I)
 LEVELS = ("unit test", "integration test", "end-to-end test", "by hand")
 VALIDATION = re.compile(r"\[(unit test|integration test|end-to-end test|by hand)\]", re.I)
 NO_TEST = re.compile(r"No test because:\s*(.*)$", re.I)
@@ -192,6 +196,10 @@ def problems(text):
         for line in DEFERRED_LINES:
             if not any(a.startswith(line) and a[len(line):].strip() for a in q["answers"]):
                 out.append((ROW_QUESTIONS, "the deferred question \"%s\" has no line `%s`" % (q["question"], line)))
+        if any(a.startswith("Needed by:") and NEEDED_NOW.search(a) for a in q["answers"]):
+            out.append((ROW_QUESTIONS, "the deferred question \"%s\" is needed before the intent is accepted, so it "
+                        "is a blocking question: write it as `- Blocking:` with two or three ready answers, or give "
+                        "a later Needed by" % q["question"]))
     for q in open_questions(text):
         if not 2 <= len(q["answers"]) <= 3:
             out.append((ROW_QUESTIONS, "the open question \"%s\" has %d ready answers, not two or three"
@@ -207,6 +215,21 @@ def named_records(text):
     for line in section(text, "Decision records") or []:
         for path in re.findall(r"`([^`]+\.md)`", line):
             if path not in out and not NEW_RECORD.match(line.strip()):
+                out.append(path)
+    return out
+
+
+CHANGES_RECORD = re.compile(r"\b(replac|amend|chang|supersed|revers|updat)", re.I)
+
+
+def records_changed(text):
+    """The paths of the section Decision records whose line says that the change replaces or amends a decision
+    of the record (not only that the change obeys it)."""
+    out = []
+    for line in section(text, "Decision records") or []:
+        for path in re.findall(r"`([^`]+\.md)`", line):
+            rest = line.split("`%s`" % path, 1)[1]
+            if path not in out and CHANGES_RECORD.search(rest):
                 out.append(path)
     return out
 

@@ -15,6 +15,18 @@ Lessons of a second real run, a passive measure of use, and a review of the plan
   the plan. With `auto`, the review runs by itself for a large plan only: 3 tasks or more, 2 groups or more, a task
   of more than 12 files, or a file of `autonomy.park-on-touch`. A changed plan is not reviewed again by itself. When the review did not
   run, More > Review the plan at approval 2 starts it; in that menu, Grill me and Teach me are one option.
+- The review of the plan, from a real run: a box shows its findings before the plan agent starts again; only the
+  blocking findings go to the plan agent; a blocking finding that only you can settle (`decide: person`) comes
+  to you in the new question `plan-decide` (Change the intent / Let the plan agent choose / Go to my approval /
+  Stop). The start line of a repair of the plan names the count of its findings.
+- The section Choices of `plan.md`, the new plan row "each decision record that the plan changes, the intent
+  changes too" (your approval accepts it), and the row Decide first in the Plan summary show what the plan
+  decided that the intent did not.
+- A deferred question of the intent whose Needed by is before the approval of the intent fails the check of the
+  blocking questions.
+- Under the start line of each agent, the screen shows where the run is: the stages of the route and the steps
+  of the stage of now, with ✓ and ▶, and the time of the last start of the same agent when it took a minute or
+  more. The model gets the start line only.
 - The plan agent gives a task at most 12 files, except for a change of a name and its callers. The Plan summary
   marks a task with more files as large, and shows it also after the first four tasks of its group.
 - `report.md` says why the review of the plan did not run, and marks a review that you started from More. The facts

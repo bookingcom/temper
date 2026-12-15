@@ -152,8 +152,14 @@ that is too big. It writes findings only. It never passes or blocks the plan: yo
 | `never` | Never. You can still start it from More |
 
 - **The cost.** A review is one more Opus start. A finding at a level of `review.block-on` adds one more start
-  of the plan agent and a second review: at most three more starts. A finding at a lower level only shows in
-  the summary.
+  of the plan agent, for the blocking findings only, and a second review: at most three more starts. A finding
+  at a lower level is a note: it shows in the box of the review and in the summary.
+- **The box.** When the review ends, a box shows each finding, the blocking ones first, and what comes next,
+  before the plan agent starts again. You do not wait for minutes without the reason.
+- **A finding that needs you.** When a blocking finding needs a decision that only you can make (a change of an
+  accepted criterion, or a choice that the intent leaves open), the question `plan-decide` comes at once:
+  Change the intent, Let the plan agent choose, Go to my approval, or Stop. Each choice of the plan agent goes
+  in the section Choices of `plan.md`, and the row Decide shows it first in the Plan summary.
 - **The summary.** The Plan summary has a Review row: each finding of the last review, "no finding", or why the
   review did not run (for example `not run: a small plan (1 task, 1 group; plan.review auto)`).
 - **Start it yourself.** When the review did not run, approval 2 has More > Review the plan. The review runs,

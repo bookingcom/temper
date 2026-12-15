@@ -20,8 +20,9 @@ def _utf8():
 
 def _emit(root, action):
     """Print an action of the loop, and keep the question that waits for the hook."""
+    where = action.pop("where", None)  # for the screen only: the model does not get it
     store.keep_ask(root, action)
-    store.keep_show(root, action)
+    store.keep_show(root, action, where)
     print(json.dumps(action, ensure_ascii=False, indent=2))
 
 

@@ -226,7 +226,7 @@ def agent_action(root, state, head, tail):
     if first:
         state.update({"agent_started": True, "attempt_tree": repo.dirty(root), "stopped": None, "needed": []})
         store.save_state(root, state)
-    show = state["show_next"] + [terminal.start_line(where, name, _model(name))]
+    show = state["show_next"] + [terminal.start_line(where, name, _model(name), state=state)]
     return {"show": "\n".join(show), "action": "agent", "agent": {"name": name, "prompt": prompt}}
 
 

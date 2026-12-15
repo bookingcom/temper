@@ -252,10 +252,11 @@ def keep_ask(root, action):
         os.remove(ask_path(root))
 
 
-def keep_show(root, action):
-    """The last show that is not empty, for the hook that shows it in place of the line [temper show]."""
+def keep_show(root, action, where=None):
+    """The last show that is not empty, for the hook that shows it in place of the line [temper show]. The rows of
+    where (where the run is) come under it, on the screen only."""
     if action.get("show"):
-        write_file(os.path.join(temper_dir(root), "show.txt"), action["show"])
+        write_file(os.path.join(temper_dir(root), "show.txt"), "\n".join([action["show"]] + list(where or [])))
 
 
 def end_run(root):

@@ -103,7 +103,8 @@ class Limits(unittest.TestCase):
     def test_only_an_answer_moves_a_run_back_to_an_earlier_stage(self):
         """Each assignment of an earlier stage in the code is in a function that handles an answer."""
         import ast
-        allowed = {"replan", "change", "_choose", "_answer_interrupt", "begin", "choose", "make_plan"}
+        # _intent_again: the typed answer of plan-decide (Change the intent)
+        allowed = {"replan", "change", "_choose", "_answer_interrupt", "begin", "choose", "make_plan", "_intent_again"}
         for name in ("build.py", "review.py", "finish.py", "check.py", "flow.py", "lite.py", "fix.py"):
             path = os.path.join(ROOT, "plugin", "scripts", "temper_lib", name)
             with open(path, encoding="utf-8") as f:
@@ -117,6 +118,61 @@ class Limits(unittest.TestCase):
                             self.assertIn(fn.name, allowed, "%s: %s moves the run back to %s" % (
                                 name, fn.name, value.value))
 
+
+
+class PlanReviewDecide(unittest.TestCase):
+    """A real run, 2026-12-14: a high finding said "this needs a decision from the person", and the plan agent
+    got it with five notes, for 14 minutes, and chose a design alone."""
+    def setUp(self):
+        import tempfile
+        self.root = tempfile.mkdtemp()
+
+    def tearDown(self):
+        import shutil
+        shutil.rmtree(self.root)
+
+    HIGH = {"level": "high", "section": "G1", "title": "needs a person", "claim": "AC-08 or ADR 0009"}
+    LOW = {"level": "low", "section": "G2", "title": "a note", "claim": "log the refusal"}
+
+    def test_a_finding_that_needs_the_person_asks_the_person_and_starts_no_agent(self):
+        state = {"slug": "run", "plan_round": 1}
+        self.assertFalse(planreview.done(self.root, state, {"findings": [dict(self.HIGH, decide="person"), self.LOW]}))
+        self.assertEqual(state["step"], planreview.DECIDE_ID)
+        self.assertIsNone(state.get("agent_note"))
+        ask = planreview.decide_ask(self.root, state)
+        self.assertIn("AC-08 or ADR 0009", ask["question"])
+        self.assertEqual([o["label"] for o in ask["options"]],
+                         [planreview.INTENT, planreview.CHOOSE, planreview.TO_APPROVAL, "Stop"])
+        self.assertIn("(needs your decision)", state["plan_box"])
+        state["plan_round"] = 2  # the plan agent had its one more start: no Let the plan agent choose
+        self.assertNotIn(planreview.CHOOSE, [o["label"] for o in planreview.decide_ask(self.root, state)["options"]])
+
+    def test_only_the_blocking_findings_go_to_the_plan_agent_and_the_box_shows_all(self):
+        state = {"slug": "run", "plan_round": 1}
+        self.assertFalse(planreview.done(self.root, state, {"findings": [self.HIGH, self.LOW]}))
+        self.assertEqual(state["step"], "plan-agent")
+        self.assertIn("AC-08 or ADR 0009", state["agent_note"])
+        self.assertNotIn("log the refusal", state["agent_note"])
+        self.assertEqual(state["plan_repair"], 1)
+        box = state["plan_box"].splitlines()
+        self.assertEqual(box[0], "━━ Temper · Plan · review of the plan · 2 findings ━━")
+        self.assertEqual(box[1:3], [" Blocks    [high] G1: needs a person", " Notes     [low] G2: a note"])
+        self.assertTrue(box[3].startswith(" Next      The plan agent changes the plan for 1 blocking finding"))
+
+    def test_let_the_plan_agent_choose_starts_it_with_the_rule_of_choices(self):
+        state = {"slug": "run", "plan_round": 1}
+        planreview.done(self.root, state, {"findings": [dict(self.HIGH, decide="person")]})
+        self.assertFalse(planreview.decided(self.root, state, planreview.CHOOSE))
+        self.assertEqual(state["step"], "plan-agent")
+        self.assertIn("section Choices", state["agent_note"])
+        self.assertEqual(state["plan_reviews"][-1]["decided"], planreview.CHOOSE)
+        self.assertTrue(planreview.decided(self.root, state, planreview.TO_APPROVAL))
+
+    def test_decide_has_two_values(self):
+        self.assertEqual(planreview.form_problems({"findings": [dict(self.HIGH, decide="maybe")]}),
+                         ["finding 1 of plan-review.json has a decide that is not plan or person"])
+        self.assertEqual(planreview.form_problems({"findings": [self.HIGH]}), [])  # no decide is plan
+        self.assertIn('"decide": "plan|person"', planreview.prompt(self.root, {"slug": "run"}, [], []))
 
 
 class PlanReviewLine(unittest.TestCase):

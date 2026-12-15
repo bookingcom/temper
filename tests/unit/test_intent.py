@@ -293,6 +293,19 @@ class OpenQuestions(unittest.TestCase):
         self.assertIn(("no blocking question is left", "the deferred question \"Who owns the limit?\" has no line "
                        "`Why the work can go on:`"), intent.problems(text))
 
+    def test_a_deferred_question_needed_before_the_intent_is_accepted_is_a_blocking_question(self):
+        """A real run, 2026-12-14: "Needed by: before the intent is accepted" passed the row of the questions."""
+        answered = intent.decide(intent.decide(GOOD, 0, "a", D), 0, "b", D)
+        for when in ("before the intent is accepted", "Before approval 1", "before the approval of the intent"):
+            text = answered.replace("## Open questions\nNone.", "## Open questions\n- Deferred: Who reviews?\n"
+                                    "  - Why the work can go on: it does not change the scope.\n  - Needed by: %s."
+                                    % when)
+            self.assertIn("no blocking question is left", [row for row, _ in intent.problems(text)], when)
+        later = answered.replace("## Open questions\nNone.", "## Open questions\n- Deferred: Who reviews?\n"
+                                 "  - Why the work can go on: it does not change the scope.\n  - Needed by: before "
+                                 "the release.")
+        self.assertEqual(intent.problems(later), [])
+
     def test_source_traceability_when_the_request_names_a_ticket_or_a_url(self):
         answered = intent.decide(intent.decide(GOOD, 0, "a", D), 0, "b", D)
         for request in ("Limit the quantity, as in ABC-123.", "See https://example.com/doc for the limit."):

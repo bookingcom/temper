@@ -3,9 +3,12 @@
 plan.review of the config says when it runs by itself: auto (only for a large plan), always, or never. It runs
 for the first plan of a run only, not after a change of the plan. More > Review the plan at approval 2 starts it.
 
-A finding at a level of review.block-on gives the plan agent one more start with the findings; then the review
-agent reads the plan one more time. The findings of the last review go to the person in the summary of Plan.
-The person decides at approval 2: a model never passes a plan, it can only point at a fault."""
+A finding at a level of review.block-on gives the plan agent one more start with the blocking findings only; then
+the review agent reads the plan one more time. A finding below that level is a note: the plan agent does not get
+it, and the person sees it in the box of the review and in the summary of Plan. A blocking finding that only the
+person can settle (decide: person, such as a change of an accepted criterion) goes to the person at once, in the
+question plan-decide, not to the plan agent. The person decides at approval 2: a model never passes a plan, it
+can only point at a fault."""
 import json
 import os
 
@@ -15,7 +18,13 @@ FILE = "plan-review.json"
 LEVELS = ("critical", "high", "medium", "low")
 TITLE = 50
 FORM = ('{"findings": [{"level": "critical|high|medium|low", "section": "<a group, a task or a section of '
-        'plan.md>", "title": "<at most 50 characters>", "claim": "<the fault, and what the plan must change>"}]}')
+        'plan.md>", "title": "<at most 50 characters>", "claim": "<the fault, and what the plan must change>", '
+        '"decide": "plan|person"}]}')
+DECIDE = ("plan", "person")
+DECIDE_ID = "plan-decide"
+INTENT = "Change the intent"
+CHOOSE = "Let the plan agent choose"
+TO_APPROVAL = "Go to my approval"
 ROUNDS = 2  # the reviews of one plan: the first, and one after the start again of the plan agent
 LARGE_TASKS, LARGE_GROUPS = 3, 2  # plan.review auto: a plan with this many tasks or groups is large
 ASK = "Review the plan"
@@ -68,6 +77,9 @@ def prompt(root, state, head, tail):
         "of an agent?",
         "Use the level high or critical only for a fault that makes the change wrong or not complete. An empty "
         "list is a good answer.",
+        "Set decide to person only when the plan agent cannot repair the fault alone: the repair needs a change of "
+        "an accepted criterion or of the scope of the intent, or a choice that the intent leaves to the person "
+        "(two designs with different costs, a change to a decision record that the intent obeys). Else plan.",
         "Write only the file %s, in this form: %s" % (path(root, state), FORM)] + config.guideline_lines(root)
     if state.get("plan_round", 1) > 1 and state.get("plan_reviews"):  # the second review of this plan
         lines.append("This is the review after the plan agent changed the plan for the findings of the first "
@@ -85,6 +97,8 @@ def form_problems(data):
             out.append("finding %d of %s has no level of: %s" % (n, FILE, ", ".join(LEVELS)))
         elif not str(f.get("claim") or "").strip():
             out.append("finding %d of %s has no claim" % (n, FILE))
+        elif f.get("decide", "plan") not in DECIDE:
+            out.append("finding %d of %s has a decide that is not plan or person" % (n, FILE))
     return out
 
 
@@ -111,20 +125,88 @@ def line(f):
 
 
 def done(root, state, data):
-    """After a review that has the correct form: one more start of the plan agent for a finding that blocks, in
-    the first round only; else the plan is ready for the person."""
+    """After a review that has the correct form: the question plan-decide for a blocking finding that only the
+    person can settle; else one more start of the plan agent for the blocking findings, in the first round only;
+    else the plan is ready for the person. The box of the findings comes before the next step."""
     findings = [{"level": f["level"], "section": str(f.get("section") or ""), "title": str(f.get("title") or ""),
-                 "claim": " ".join(str(f["claim"]).split())} for f in data["findings"]]
+                 "claim": " ".join(str(f["claim"]).split()), "decide": f.get("decide") or "plan"}
+                for f in data["findings"]]
     reviews = state.setdefault("plan_reviews", [])
     reviews.append({"n": len(reviews) + 1, "round": state.get("plan_round", 1), "findings": findings})
     if state.get("plan_review_asked") and reviews[-1]["round"] == 1:  # the person started it at approval 2
         reviews[-1]["asked"] = True
     state["attempts"] = 0
-    if blocking(root, findings) and state.get("plan_round", 1) < ROUNDS:
-        state["agent_note"] = ("The review agent read your plan and found these faults. Change plan.md for each "
-                               "one. Keep each criterion, group and task that is right:\n" +
-                               "\n".join("- %s: %s" % (line(f), f["claim"]) for f in findings))
-        state["step"], state["agent_started"] = "plan-agent", False
+    blocks = blocking(root, findings)
+    if [f for f in blocks if f["decide"] == "person"]:
+        state["plan_box"] = box(root, state, findings, "Your decision: a finding that only you can settle")
+        state["step"], state["agent_started"] = DECIDE_ID, False
+        return False
+    if blocks and state.get("plan_round", 1) < ROUNDS:
+        repair(state, blocks)
+        state["plan_box"] = box(root, state, findings, "The plan agent changes the plan for %s, then a second "
+                                "review" % _count(len(blocks), "blocking finding"))
+        return False
+    return True
+
+
+def repair(state, blocks, chosen=False):
+    """One more start of the plan agent for the blocking findings only."""
+    state["agent_note"] = ("The review agent read your plan and found these faults. Change plan.md for each "
+                           "one. Keep each criterion, group and task that is right:\n" +
+                           "\n".join("- %s: %s" % (line(f), f["claim"]) for f in blocks))
+    if chosen:
+        state["agent_note"] += ("\nThe person lets you choose for the findings that needed a decision. Write each "
+                                "choice and its reason in the section Choices of plan.md.")
+    state["step"], state["agent_started"], state["plan_repair"] = "plan-agent", False, len(blocks)
+
+
+def _count(n, word):
+    return "%d %s" % (n, word if n == 1 else word + "s")
+
+
+def box(root, state, findings, next_text):
+    """The box of a review of the plan: its findings, the blocking ones first, then what comes next."""
+    blocks = blocking(root, findings)
+    notes = [f for f in findings if f not in blocks]
+    title = "review of the plan" if len(state.get("plan_reviews") or []) < 2 else "second review of the plan"
+    lines = ["━━ Temper · Plan · %s · %s ━━" % (title, _count(len(findings), "finding"))]
+    if not findings:
+        lines += terminal.row("Found", ["no finding"])
+    lines += terminal.row("Blocks", [p for f in blocks for p in terminal.wrap(
+        line(f) + (" (needs your decision)" if f["decide"] == "person" else ""), 2)])
+    lines += terminal.row("Notes", [p for f in notes for p in terminal.wrap(line(f), 2)])
+    lines += terminal.row("Next", terminal.wrap(next_text, 0))
+    return "\n".join(lines + [terminal.RULE])
+
+
+def person_findings(root, state):
+    """The blocking findings of the last review that only the person can settle."""
+    last = (state.get("plan_reviews") or [{}])[-1].get("findings") or []
+    return [f for f in blocking(root, last) if f.get("decide") == "person"]
+
+
+def decide_ask(root, state):
+    found = person_findings(root, state)
+    lines = ["The review of the plan of %s found %s that only you can settle:" % (
+        state["slug"], "a fault" if len(found) == 1 else "%d faults" % len(found))]
+    for f in found:
+        lines += ["  " + line(f)] + ["    " + p for p in terminal.wrap(f["claim"], 0)]
+    lines.append("How do you go on?")
+    options = [(INTENT, "Type what must change in the intent. The intent agent changes it, then your approval of "
+                        "the intent, then a new plan.")]
+    if state.get("plan_round", 1) < ROUNDS:  # the plan agent gets at most one more start for the review
+        options.append((CHOOSE, "The plan agent changes the plan for each blocking finding and writes its choice "
+                                "in the section Choices. Then a second review."))
+    options += [(TO_APPROVAL, "Go to your approval of the plan as it is, with the findings in its summary."),
+                ("Stop", "Save the run and stop. Nothing is removed.")]
+    return terminal.ask(DECIDE_ID, "\n".join(lines), options)
+
+
+def decided(root, state, label):
+    """The answer of plan-decide (not Stop, not Change the intent: they have their own steps)."""
+    (state.get("plan_reviews") or [{}])[-1]["decided"] = label
+    if label == CHOOSE:
+        repair(state, blocking(root, state["plan_reviews"][-1]["findings"]), chosen=True)
         return False
     return True
 
@@ -143,4 +225,6 @@ def summary_rows(state):
                              "%d:" % (len(reviews[-2]["findings"]), len(last["findings"])), 0)
     if not last["findings"]:
         return out + ["the review agent read the plan: no finding"]
+    if last.get("decided"):
+        out += terminal.wrap("You answered %s for a finding that needed your decision." % last["decided"], 0)
     return out + [p for f in last["findings"] for p in terminal.wrap(line(f), 2)]

@@ -42,7 +42,8 @@ and commit.
   questions (at most four) come together, as tabs of one question `intent-question`; a deferred one stays in the
   document, with when it is needed. Before it ends, the agent runs `check intent`: the checks of the CLI,
   with no write. Then the agent makes the document follow your answers. The CLI writes the
-  author and the date, and sets the status `accepted` at your approval. The answer "Not known yet" to a
+  author and the date, and sets the status `accepted` at your approval. A deferred question whose Needed by is
+  before the approval of the intent fails the check: it is a blocking question. The answer "Not known yet" to a
   blocking question shows as a failed check that you accepted, and the report and the request list it to confirm
   before the merge.
 - **Plan.** The plan agent writes `plan.md`: groups of tasks, each group with its files and its check
@@ -53,10 +54,24 @@ and commit.
   criterion with no task, an item of the scope, a decision record or an operational need that the plan leaves
   out. `plan.review` of the config says when it runs by itself: `auto` (the default) for a large plan only (3
   tasks or more, 2 groups or more, a task of more than 12 files, or a file of `autonomy.park-on-touch`), `always` for the first plan of each
-  run, or `never`. A changed plan is not reviewed again by itself. A finding at a level of `review.block-on`
-  gives the plan agent one more start, then a second review. The Review row of the Plan summary shows each
-  finding of the last review, "no finding", or why the review did not run. When it did not run, More > Review
-  the plan at approval 2 starts it. You decide at the approval.
+  run, or `never`. A changed plan is not reviewed again by itself. When the review ends, a box shows each
+  finding, the blocking ones first, and what comes next. A finding at a level of `review.block-on` gives the
+  plan agent one more start with the blocking findings only, then a second review; a finding below that level
+  is a note for you. A blocking finding that only you can settle (the review agent marks it `decide: person`,
+  for example a change of an accepted criterion) does not go to the plan agent: the question `plan-decide`
+  comes at once. The Review row of the Plan summary shows each finding of the last review, "no finding", or
+  why the review did not run. When it did not run, More > Review the plan at approval 2 starts it. You decide
+  at the approval.
+- **What the plan decides.** The section Choices of `plan.md` lists each choice that the intent does not make.
+  The row "each decision record that the plan changes, the intent changes too" fails when a group changes a
+  record that the intent only obeys; the plan agent does not start again for it, and your approval of the plan
+  accepts it. The row Decide comes first in the Plan summary: the choices, the changed records, and each
+  finding that you let the plan agent choose for.
+- **Where the run is.** Under the start line of each agent, the screen shows the row Path (the stages of the
+  route, with ✓ for a stage that is done and ▶ for the stage of now) and the steps of the stage of now, for
+  example `write ✓ › checks ✓ › review ✓ › repair ▶ › review again › your approval`. The start line of a
+  repair of the plan names the count of its findings, and a start line gives the time of the last start of the
+  same agent in the stage when it took a minute or more. The model gets the start line only.
 - **Test results.** The CLI reads each test result from the reports that the run wrote, never from the console
   text: the JUnit XML of Maven (Surefire and Failsafe) and Gradle in each module, the report of pytest (the CLI
   adds `--junitxml` with a path in `.temper/reports` to `PYTEST_ADDOPTS`), and the file of the report flag of
@@ -155,6 +170,7 @@ counts as "Change", and text that starts with "Share it" shares the document.
 | `approval-1` | The intent passed its checks | Approve the intent / Approve: no plan (lite) / Share it / More: Change, Grill me, Teach me, Stop |
 | `branch` | Lite, after approval 1 | Approve: new branch / Approve: current branch |
 | `approval-2` | The plan passed its checks | Approve: new branch / Approve: current branch / Share it / More: Change the plan, Grill me, Teach me, Stop. When the review of the plan did not run, More is: Change the plan, Review the plan, Grill me or Teach me, Stop |
+| `plan-decide` | A blocking finding of the review of the plan that only you can settle | Change the intent (then type the change) / Let the plan agent choose (not after its one more start) / Go to my approval / Stop |
 | `share` | "Share it" | Publish it (then where) / Keep the file |
 | `file-other-group` | A task needs a file of a different group | Allow / Change the plan / Stop |
 | `file-no-group` | A task changed a file that is in no group | Allow / Remove the change and go on / Change the plan / Stop |

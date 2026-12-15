@@ -43,6 +43,9 @@
 ## Design
 <Optional. Only a decision that a reviewer must see: a new type, a changed interface, a stored format.>
 
+## Choices
+- <Optional. Each choice of the plan that the intent does not make, and its reason: a design between two options, a change to a decision record that the intent obeys, a cost that the intent does not name. Else leave out this section.>
+
 ## Other repositories
 <Only when you read code of another repository: each repository, and why. Else leave out this section.>
 

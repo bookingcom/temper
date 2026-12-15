@@ -110,9 +110,13 @@ class IntentRun(unittest.TestCase):
         return json.loads(self.p.run("start", "--stdin", stdin="status").stdout)["show"]
 
     def test_the_last_show_is_kept_for_the_hook(self):
-        """The CLI keeps the last show that is not empty in .temper/show.txt."""
+        """The CLI keeps the last show that is not empty in .temper/show.txt, with the rows of where under the
+        start line of an agent: on the screen only, the JSON of the model has the start line alone."""
         with open(self.p.file(".temper/show.txt"), encoding="utf-8") as f:
-            self.assertEqual(f.read(), "Temper · Intent · agent: intent (sonnet) · started")
+            self.assertEqual(f.read(), "\n".join(["Temper · Intent · agent: intent (sonnet) · started",
+                                                  " Path      Intent \u25b6 \u203a Plan \u203a Build \u203a Review "
+                                                  "\u203a Check \u203a Finish",
+                                                  " Intent    write \u25b6 \u203a checks \u203a your approval"]))
         approval = self.to_approval()
         self.assertTrue(approval["show"].startswith("━━ Temper · Intent · done ━━"))
         with open(self.p.file(".temper/show.txt"), encoding="utf-8") as f:

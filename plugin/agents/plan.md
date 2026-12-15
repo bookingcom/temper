@@ -104,6 +104,10 @@ use an acceptance test. Do not add a task that only repeats an acceptance test.
 **Design** (optional): only a decision that a reviewer must see, such as a new type, a changed interface or a
 stored format.
 
+**Choices** (optional): one line for each choice that the intent does not make, with its reason: a design between
+two options, a change to a decision record that the intent only obeys, a cost that the intent does not name. The
+person sees these lines first, before approval. Do not hide such a choice in Design only.
+
 **Sources** (optional): one line for each source that you used (a folder, a document, a ticket) and what for:
 `- src/cart/: the cart and its tests`. Each fact of the plan has a source. A line of Sources with the word
 missing or unconfirmed fails the check: find the source, or plan only what the confirmed facts and the intent

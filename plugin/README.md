@@ -57,8 +57,8 @@ only in git and in the request. Delete the lines if you do not want them.
   one task; review writes only `review.json`, and also reads the files of `review.guidelines` of the config.
 - verify writes, for each new blocking finding, one new test file that must fail on an assertion with its `expect` message, and
   `verify.json`. A proven test goes into the repair commit; a test that is not a red is removed.
-- Before your approval of the plan, review also reads `plan.md` and writes only `plan-review.json`. It runs
-  by itself for a large plan only (`plan.review` of the config), or when you choose More > Review the plan.
+- Before your approval of the plan, review also reads `plan.md` and writes only `plan-review.json`: for a large
+  plan (`plan.review`) or from More. A finding that only you can settle comes to you (`plan-decide`).
 - They can read other repositories with a code search tool of your session. They write only in this one.
 
 **The commits** (none is pushed without your click): one for each group (`feat(<slug>): G1 <title>`), and one for

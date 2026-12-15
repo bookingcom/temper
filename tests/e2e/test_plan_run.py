@@ -60,7 +60,7 @@ class Plan(object):
         remove(self.base)
 
     def summary(self, t):
-        shows = [e[1] for e in t if e[0] == "show" and "━━ Temper · Plan " in e[1]]
+        shows = [e[1] for e in t if e[0] == "show" and "━━ Temper · Plan · done" in e[1]]
         self.assertEqual(len(shows), 1)
         return shows[0]
 
@@ -98,11 +98,77 @@ class Plan(object):
         self.assertIn("route: plan", reviews[0])
         self.assertIn("G1 must count each refused 11th unit", prompts[1])
         self.assertIn("This is the review after the plan agent changed the plan", reviews[1])
+        found = [e[1] for e in t if e[0] == "show" and "━━ Temper · Plan · review of the plan" in e[1]]
+        self.assertEqual(len(found), 1)  # the findings of the first review, before the repair (a real run)
+        self.assertIn(" Blocks    [high] G1: no metric for a refusal", found[0])
+        self.assertIn("The plan agent changes the plan for 1 blocking finding", found[0])
+        self.assertIn(("show", "Temper · Plan · repair for 1 blocking finding of the review · agent: plan (opus) "
+                               "· started"), t)
+        self.assertIn(("show", "Temper · Plan · second review of the plan · agent: review (opus) · started"), t)
         box = self.summary(t)
         self.assertIn("The first review found 1", box)
         self.assertIn("[low] Sources: the docs folder is not named", box)
         self.assertNotIn("no metric for a refusal", box)
 
+
+    def test_a_finding_that_only_the_person_can_settle_asks_the_person_not_the_plan_agent(self):
+        """A blocking finding with decide: person goes to the question plan-decide, with its box first, and the
+        plan agent does not start for it. Change the intent starts the intent agent with the finding and the typed
+        text, then approval 1, then a new plan with its own review (a real run, 2026-12-14)."""
+        fixtures, prompts = plans(PLAN, PLAN)
+        reviews, intents = [], []
+        person = {"level": "high", "section": "G1", "title": "AC-02 needs a change of the intent",
+                  "claim": "AC-02 asks for one unit for each product; only the person can change it",
+                  "decide": "person"}
+
+        def review(path, prompt):
+            reviews.append(prompt)
+            conversation.plan_review_fixture(path, prompt, [person] if len(reviews) == 1 else [])
+
+        def intent_again(path, prompt):
+            intents.append(prompt)
+            FIXTURES["intent"](path, prompt)
+        fixtures.update({"plan-review": review, "intent": intent_again})
+        self.config("plan.review: always\n")
+        t = play(self.path, fixtures, TO_PLAN + [("plan-decide", 1), ("plan-decide", "AC-02: one product per order"),
+                                                  ("approval-1", 1), ("approval-2", 2)], request=REQUEST)
+        agents = [e[1] for e in t if e[0] == "agent"]
+        self.assertEqual(agents, ["intent", "plan", "plan-review", "intent", "plan", "plan-review", "acceptance"])
+        asks = [e for e in t if e[0] == "ask" and e[1] == "plan-decide"]
+        self.assertEqual(asks[0][2], ["Change the intent", "Let the plan agent choose", "Go to my approval", "Stop"])
+        self.assertIsNone(asks[1][2])  # the typed text of the change
+        box = [e[1] for e in t if e[0] == "show" and "━━ Temper · Plan · review of the plan" in e[1]][0]
+        self.assertIn(" Blocks    [high] G1: AC-02 needs a change of the intent\n             (needs your decision)", box)
+        self.assertIn("AC-02 asks for one unit for each product", intents[1])
+        self.assertIn("AC-02: one product per order", intents[1])
+        self.assertEqual(len(prompts), 2)  # the plan agent did not start for the finding
+        with open(os.path.join(self.path, ".temper", "state.json"), encoding="utf-8") as f:
+            self.assertEqual(json.load(f)["plan_reviews"][0]["decided"], "Change the intent")
+
+    def test_let_the_plan_agent_choose_writes_the_choice_and_the_summary_shows_it_first(self):
+        """Let the plan agent choose: the plan agent gets the blocking findings and the rule to write each choice in
+        the section Choices; the summary of Plan has the row Decide first."""
+        chosen = PLAN.replace("## Scenarios", "## Choices\n- One guard for each order and product: the intent "
+                                               "leaves it open.\n\n## Scenarios")
+        fixtures, prompts = plans(PLAN, chosen)
+        person = {"level": "high", "section": "G1", "title": "two designs", "claim": "choose a guard key",
+                  "decide": "person"}
+        low = {"level": "low", "section": "G1", "title": "a log line", "claim": "log the refusal"}
+        reviews = []
+
+        def review(path, prompt):
+            reviews.append(prompt)
+            conversation.plan_review_fixture(path, prompt, [person, low] if len(reviews) == 1 else [])
+        fixtures["plan-review"] = review
+        self.config("plan.review: always\n")
+        t = play(self.path, fixtures, TO_PLAN + [("plan-decide", 2), ("approval-2", 2)], request=REQUEST)
+        self.assertIn("section Choices", prompts[1])
+        self.assertIn("choose a guard key", prompts[1])
+        self.assertNotIn("log the refusal", prompts[1])  # a note below review.block-on does not go to the plan agent
+        box = self.summary(t)
+        self.assertIn(" Decide    One guard for each order and product", box)
+        self.assertIn("you let the plan agent choose for: [high] G1: two", box)
+        self.assertLess(box.index(" Decide"), box.index(" Flow"))
 
     def test_a_review_of_the_plan_that_fails_two_times_can_go_on(self):
         """The review of the plan only advises: after two starts of the wrong form, the person can go on."""
@@ -408,7 +474,7 @@ class Plan(object):
         slow = "until ls .temper/specs/*/plan-review.json >/dev/null 2>&1; do sleep 0.1; done; sleep 2"
         self.config("plan.review: always\ncheck.commands:\n  test: %s\n" % slow)
         t = play(self.path, FIXTURES, TO_PLAN + [("approval-2", 2)], request=REQUEST)
-        shows = [e[1] for e in t if e[0] == "show" and "━━ Temper · Plan " in e[1]]
+        shows = [e[1] for e in t if e[0] == "show" and "━━ Temper · Plan · done" in e[1]]
         line = "Temper · Baseline · waits for your project's tests (%s) · started" % slow
         self.assertTrue(shows[0].startswith(line + "\n━━ Temper · Plan · done ━━"), shows[0])
         self.assertEqual(t[t.index(("show", shows[0])) + 1][:2], ("ask", "approval-2"))

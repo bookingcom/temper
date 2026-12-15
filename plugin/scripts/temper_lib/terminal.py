@@ -48,8 +48,96 @@ def stage_number(state, name):
     return order.index(name) + 1, len(order)
 
 
-def start_line(stage, agent, model):
-    return "Temper · %s · agent: %s%s · started" % (stage, agent, " (%s)" % model if model else "")
+def start_line(stage, agent, model, state=None):
+    """The start line of an agent, one line. With the state: the time of the last start of the same agent in the
+    same stage, when it took a minute or more. The rows of where go to the screen only (store.keep_show)."""
+    line = "Temper · %s · agent: %s%s" % (stage, agent, " (%s)" % model if model else "")
+    if state is None:
+        return line + " · started"
+    last = [a.get("seconds") for a in state.get("agents") or []
+            if a.get("name") == agent and a.get("stage") == state.get("stage") and (a.get("seconds") or 0) >= 60]
+    if last:
+        line += " · the last start took %s" % duration(last[-1])
+    return line + " · started"
+
+
+NAMES = {"intent": "Intent", "plan": "Plan", "build": "Build", "review": "Review", "check": "Check",
+         "finish": "Finish", "rca": "Root cause", "fix": "Fix"}
+DONE, NOW, NEXT = " ✓", " ▶", ""  # ✓ done, ▶ now, nothing for a step that comes later
+ARROW = " › "
+WHERE_WIDTH = 58  # not in a box: the longest row Path of the full route fits on one line (under QUESTION_WIDTH)
+
+
+def stage_steps(state):
+    """[(the name of the step, its mark)] of the stage of now, from the state; [] for a stage of one step."""
+    stage, step = state.get("stage"), state.get("step") or ""
+
+    def marks(names, now):
+        return [(n, DONE if i < now else NOW if i == now else NEXT) for i, n in enumerate(names)]
+    if stage in ("intent", "rca"):
+        return marks(["write", "checks", "your approval"],
+                     0 if step.endswith("-agent") else 1 if step.endswith("-checks") else 2)
+    if stage == "plan":
+        return _plan_steps(state, step, marks)
+    if stage == "build" and state.get("groups"):
+        out = [("acceptance tests", NOW if step == "acceptance-agent" else DONE if state.get("build_started")
+                else NEXT)]
+        for g in state["groups"]:
+            now = g["id"] == state.get("group") and step != "acceptance-agent" and g.get("status") != "done"
+            out.append((g["id"], DONE if g.get("status") == "done" else NOW if now else NEXT))
+        return out
+    if stage == "review":
+        names = ["review"] + (["verify"] if state.get("verify_for") or step == "verify-agent" else []) + [
+            "repair", "review again"]
+        now = (names.index("verify") if step == "verify-agent" else names.index("repair")
+               if step in ("review-repair-agent", "rewrite-agent", "change-agent")
+               else names.index("review again") if state.get("review_repairs") else 0)
+        return marks(names, now)
+    return []
+
+
+def _plan_steps(state, step, marks):
+    names = ["write", "checks", "review", "repair", "review again", "your approval"]
+    if state.get("plan_review_skipped"):
+        names = ["write", "checks", "your approval"]
+    reviews = state.get("plan_reviews") or []
+    if step.startswith("plan-decide"):
+        names[3] = "your decision"
+        return marks(names, 3)
+    if step == "plan-agent":
+        return marks(names, 3 if state.get("plan_repair") and len(names) > 3 else 0)
+    if step == "plan-checks":
+        return marks(names, 1)
+    if step == "plan-review-agent":
+        return marks(names, 4 if state.get("plan_round", 1) > 1 else 2)
+    if len(names) > 3 and reviews and reviews[-1].get("round", 1) == 1:  # no repair ran: the plan went on
+        names = names[:3] + names[5:]
+    return marks(names, len(names) - 1)
+
+
+def where(state):
+    """The rows Path (the stages of the route) and the steps of the stage of now, with ✓ and ▶."""
+    order = ROUTES.get(state.get("route"), ROUTES["full"])
+    here = order.index(state["stage"]) if state.get("stage") in order else -1
+    path = [(NAMES[s], DONE if i < here else NOW if i == here else NEXT) for i, s in enumerate(order)]
+    out = _row("Path", _chain(path))
+    steps = stage_steps(state)
+    if len(steps) > 1:
+        out += _row(NAMES.get(state.get("stage"), ""), _chain(steps))
+    return out
+
+
+def _chain(items):
+    """The items joined with ›, in lines of at most WHERE_WIDTH characters, broken between two items."""
+    lines, now = [], ""
+    for name, mark in items:
+        part = name + mark
+        if now and len(now) + len(ARROW) + len(part) > WHERE_WIDTH:
+            lines.append(now + ARROW.rstrip())
+            now = part
+        else:
+            now = now + ARROW + part if now else part
+    return lines + [now]
 
 
 def _row(label, lines):
@@ -58,6 +146,9 @@ def _row(label, lines):
         head = label if i == 0 else ""
         out.append(" " + (head + " " if len(head) >= LABEL else head.ljust(LABEL)) + line)
     return out
+
+
+row = _row  # a labeled row of a box, for the other modules
 
 
 def short(text, most):

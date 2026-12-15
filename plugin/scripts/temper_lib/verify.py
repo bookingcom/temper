@@ -50,7 +50,7 @@ def agent_action(root, state, head, tail):
             "verify", "run", "<finding>", "<path of the test file>"),
         "Write %s in this form: %s" % (path(root, state), FORM)] + tail
     show = terminal.start_line("Review · verify %s" % ", ".join("#%d" % f["number"] for f in found), "verify",
-                               terminal.model("verify"))
+                               terminal.model("verify"), state=state)
     return {"show": show, "action": "agent", "agent": {"name": "verify", "prompt": "\n".join(prompt)}}
 
 

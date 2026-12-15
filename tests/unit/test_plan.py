@@ -283,5 +283,41 @@ class Removes(unittest.TestCase):
                       plan.problems(found, IDS))
 
 
+class ChangedRecords(unittest.TestCase):
+    def test_a_record_that_the_plan_changes_and_the_intent_only_obeys(self):
+        """A real run, 2026-12-14: the plan amended ADR 0009, which the intent obeyed, and each row passed."""
+        from temper_lib import intent
+        records = ["docs/decisions/0009-guard.md", "docs/decisions/0018-gate.md"]
+        text = ("## Decision records\n- `docs/decisions/0009-guard.md`: the claim and the unit still bind in one "
+                "transaction\n- `docs/decisions/0018-gate.md`: the change replaces its decision 3\n"
+                "- New decision record: the claim gate\n")
+        self.assertEqual(intent.records_changed(text), ["docs/decisions/0018-gate.md"])
+        found = {"groups": [{"files": ["docs/decisions/0009-guard.md", "docs/decisions/0018-gate.md",
+                                       "docs/decisions/0020-new.md", "src/a.py"]}]}
+        self.assertEqual(plan.changed_records(found, records, intent.records_changed(text)),
+                         ["docs/decisions/0009-guard.md"])
+        self.assertEqual(plan.changed_records({"groups": [{"files": ["src/a.py"]}]}, records, []), [])
+
+    def test_the_summary_of_plan_shows_a_changed_record_first_in_decide(self):
+        from temper_lib import flow, planreview
+        state = {"changed_records": ["docs/decisions/0009-guard.md"],
+                 "plan_reviews": [{"decided": planreview.CHOOSE, "findings": [
+                     {"level": "high", "section": "G1", "title": "two designs", "decide": "person"},
+                     {"level": "low", "section": "G2", "title": "a note"}]}, {"findings": []}]}
+        rows = flow._decide_rows(None, state, "## Choices\n- a guard key: the intent leaves it\n")
+        self.assertEqual(rows, ["a guard key: the intent leaves it",
+                                "the plan changes the decision record",
+                                "  docs/decisions/0009-guard.md, which the intent only obeys",
+                                "you let the plan agent choose for: [high] G1: two designs"])
+        self.assertEqual(plan.ROW_CHANGED, "each decision record that the plan changes, the intent changes too")
+
+    def test_the_section_choices_is_optional_and_none_is_no_choice(self):
+        self.assertEqual(plan.choices("## Choices\n- a guard key for each product: the intent leaves it\n"),
+                         ["a guard key for each product: the intent leaves it"])
+        self.assertEqual(plan.choices("## Choices\n- None.\n"), [])
+        self.assertEqual(plan.choices("## Design\n- x\n"), [])
+
+
+
 if __name__ == "__main__":
     unittest.main()

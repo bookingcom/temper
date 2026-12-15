@@ -544,7 +544,7 @@ def agent_action(root, state, head, tail):
     if first:
         state["agent_started"] = True
         store.save_state(root, state)
-    show = state.get("show_next", []) + [terminal.start_line(where, name, _model(name))]
+    show = state.get("show_next", []) + [terminal.start_line(where, name, _model(name), state=state)]
     return {"show": "\n".join(show), "action": "agent", "agent": {"name": name, "prompt": prompt}}
 
 
@@ -1081,4 +1081,5 @@ def done_action(root, state):
     _record_open(root, state)
     state.update({"stage": "check", "step": "check-run", "show_next": []})
     store.save_state(root, state)
-    return {"show": "\n".join([review_summary(root, state), CHECK_LINE]), "action": "show"}
+    return {"show": "\n".join([review_summary(root, state), CHECK_LINE]), "action": "show",
+            "where": terminal.where(state)}
