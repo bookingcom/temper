@@ -164,6 +164,15 @@ class NoDeadEnd(unittest.TestCase):
         self.assertEqual(problems(ask), ["the question agent-failed has no option that goes on with no agent "
                                          "start: Try again, Stop"])
 
+    def test_the_typed_word_stop_stops_at_an_approval(self):
+        """A typed text that names no option at an approval is a change request; the word Stop is not."""
+        self.ask({})
+        self.assertEqual(self.p.run("answer", "approval-2", "--stdin", stdin="Stop").returncode, 0)
+        with open(self.p.file(".temper/state.json"), encoding="utf-8") as f:
+            state = json.load(f)
+        self.assertEqual((state["step"], state["resume"]), ("stopped", "approval-2"))
+        self.assertIsNone(state.get("agent_note"))
+
     def test_typed_text_takes_back(self):
         ask = self.ask({"step": "approval-2-change"})
         self.assertTrue(ask["question"].endswith("Or type Back: the question before comes again, and nothing "

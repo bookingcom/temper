@@ -380,3 +380,4 @@ is `built`.
 | B429 | The box of a review of the plan names the round of that review: the first review of a new plan is "review of the plan", as its start line says | unit/test_loops.py::PlanReviewDecide.test_the_box_names_the_round_of_its_review | built |
 | B430 | End to end: after Change the intent, the new plan has a first review; Go to my approval at plan-decide goes to approval 2 with no agent start | e2e/test_plan_run.py::Plan.test_the_first_review_of_a_new_plan_is_not_the_second_and_go_to_my_approval_goes_on | built |
 | B431 | Stop at plan-decide saves the run at that question, and the continue asks it again | e2e/test_plan_run.py::Plan.test_stop_at_plan_decide_keeps_the_question | built |
+| B432 | The typed word Stop at a question with options stops the run there; at an approval it is not a change request | unit/test_no_dead_end.py::NoDeadEnd.test_the_typed_word_stop_stops_at_an_approval | built |

@@ -1189,6 +1189,11 @@ def answer(root, state, qid, numbers=None, text=None):
                 state["summary_pending"] = False
                 store.save_state(root, state)
                 return
+            if number is None and text.strip().rstrip(".!").lower() == "stop":  # the word, not a change request
+                _stamp_answer(state, qid, "Stop")
+                _stop(state, state["step"])
+                store.save_state(root, state)
+                return
             if number is None:
                 if qid not in APPROVAL_IDS:
                     raise store.Stop("The text names no option. The question waits.", 2)

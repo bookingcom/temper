@@ -12,6 +12,7 @@ Lessons of a second real run, a passive measure of use, and a review of the plan
   with no Allow offers Remove the change and go on; the More menus offer Back to the approval, and Grill me,
   Teach me and Stop are in one submenu; each question of typed text takes the answer Back. A table test lists each
   question in each state that asks it.
+  The typed word Stop stops the run at a question with options; at an approval it is no longer a change request.
 - Temper never decides by a free string search (a real run, 2026-12-15). The document form of 0.1.1 changes, and
   an old document with no tags fails its check:
   - Each line of Decision records in `intent.md` and `plan.md` has a closed tag: ``- `<path>`
