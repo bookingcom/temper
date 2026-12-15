@@ -382,3 +382,23 @@ is `built`.
 | B431 | Stop at plan-decide saves the run at that question, and the continue asks it again | e2e/test_plan_run.py::Plan.test_stop_at_plan_decide_keeps_the_question | built |
 | B432 | The typed word Stop at a question with options stops the run there; at an approval it is not a change request | unit/test_no_dead_end.py::NoDeadEnd.test_the_typed_word_stop_stops_at_an_approval | built |
 | B433 | A review repair or a change whose retry by rule fails again on its own failure brings the findings at once, with no second Review; a failure that only comes from a finding on an acceptance test goes to Review as before | e2e/test_review_run.py::Review.test_build_check_after_repair | built |
+| B390 | A run reads only the report files that it wrote or changed: a report of the run before stays out | unit/test_ledger.py::Snapshot.test_a_report_of_the_run_before_stays_out | built |
+| B391 | A report file that a run changed counts for that run | unit/test_ledger.py::Snapshot.test_a_changed_report_counts | built |
+| B392 | Coverage reads only the coverage files that the command wrote or changed, with no time window | unit/test_detect.py::Coverage.test_a_report_of_an_earlier_run_is_left_out_with_no_time_window | built |
+| B393 | Each failed run keeps its own log, named with the line number of its ledger record | unit/test_ledger.py::Logs.test_each_record_points_to_its_own_log | built |
+| B394 | A run that must pass and skipped each test is not a pass | unit/test_ledger.py::NotPassed.test_each_test_skipped_is_not_a_pass | built |
+| B395 | A run that must pass with exit 0 and no new report is not a pass when the baseline wrote reports | unit/test_ledger.py::NotPassed.test_no_report_is_not_a_pass_when_the_baseline_wrote_reports | built |
+| B396 | When the baseline wrote no report, the exit code decides a pass | unit/test_ledger.py::NotPassed.test_the_exit_code_decides_when_the_baseline_wrote_no_report | built |
+| B397 | A test task that Gradle skips as up to date passes; after a change of the work tree it does not | unit/test_ledger.py::NotPassed.test_a_test_task_that_gradle_skips_as_up_to_date_passes | built |
+| B398 | A group check whose JUnit report shows each test skipped fails its row with "No test ran" | e2e/test_build_wrong.py::BuildWrong.test_group_check_that_skips_each_test_fails | built |
+| B399 | Another command does not take the reports of an earlier pass | unit/test_ledger.py::NotPassed.test_another_command_does_not_take_the_reports_of_a_pass | built |
+| B410 | The slug comes from the title of intent.md at its first check, not from the words of the request; the folder of the run gets the new name before approval 1 | unit/test_cli.py::WordsRequest.test_the_slug_comes_from_the_title_not_the_words | built |
+| B411 | A request of words with a ticket key gives the branch feature/<key>-<slug of the title> | e2e/test_plan_run.py::Plan.test_the_slug_and_the_branch_come_from_the_title | built |
+| B412 | A group end that fails on an acceptance test offers Correct the acceptance test; the typed text gives the plan agent a note that names the test, then approval 2, and the approved change of the test is recorded | e2e/test_build_wrong.py::BuildWrong.test_correct_a_wrong_acceptance_test | built |
+| B413 | Before a command that the CLI runs itself, show.txt holds "Temper · <where> · <command> · started HH:MM" | unit/test_ledger.py::Ledger.test_the_screen_shows_the_command_before_it_runs | built |
+| B414 | The screen shows the group check while it runs | e2e/test_build_wrong.py::BuildWrong.test_the_screen_shows_the_group_check_while_it_runs | built |
+| B415 | Question B shows the size of each change from git and the reason that the agent declared with task need | e2e/test_build_smooth.py::BuildSmooth.test_need_for_a_file_in_no_group_says_change_it_now | built |
+| B416 | Question B with no declared reason says "The agent gave no reason" | e2e/test_build_wrong.py::BuildWrong.test_question_b_text | built |
+| B417 | The size of a change comes from git: +added -removed, new file, deleted | unit/test_repo.py::DiffStat.test_a_changed_a_new_and_a_deleted_file | built |
+| B418 | A reason of an agent over 300 characters ends at a word with "…" and the path of a file that holds the whole text | unit/test_store.py::ReasonText.test_a_reason_of_400_characters_ends_at_a_word_with_a_mark_and_a_file | built |
+| B419 | The question findings shows a long reason of a repair cut at a word, with the mark and the file | e2e/test_review_run.py::Review.test_a_long_reason_ends_with_a_mark_and_a_file | built |

@@ -39,7 +39,8 @@ a code name in backticks only when the reader needs it. Do not write a section O
 what it does in words that the reviewer knows. Each group has:
 
 - `- Files:` each file that the group makes or changes, the tests too, in backticks, with commas.
-- `- Check:` one command that runs the tests of this group only. It passes when the group is built.
+- `- Check:` one command that runs the tests of this group only. It passes when the group is built. It must run
+  tests that write a report (the test tool of the project): a check that runs no test, or skips each test, fails.
 
 **Tasks** (`#### T1: <title>`), below their group. The ids go on across groups (T1, T2, T3 ...). A task is one
 small result with its own test. Each task has:

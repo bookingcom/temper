@@ -55,6 +55,21 @@ Lessons of a second real run, a passive measure of use, and a review of the plan
   at once, with no second Review (a real run, 2026-12-15: a Review of 8 minutes came first, with no result).
 - After Write the test again fails two times, `agent-failed` offers Back to the findings: Temper puts back the
   files that the acceptance agent changed and asks the findings again with the line Tried.
+- The slug and the branch come from the title of the intent (`rca.md` in the bug run) at its first check, before
+  approval 1, not from the words of the request. The branch keeps the ticket key: `feature/ABC-1-<slug of the
+  title>`.
+- When the end of a group fails on an acceptance test, `build-failed` offers Correct the acceptance test in place
+  of Change the plan. The typed text goes to the plan agent with a note that names the test; you approve the
+  change of the test with the changed plan.
+- A test run reads only the report files that it wrote or changed (a stamp before and after the command, no time
+  window), so a record no longer takes the report of the run before it; coverage reads its report files the same
+  way.
+- The log of a failed run has the line number of its ledger record in its name, so a second run of the same kind
+  and id keeps the log of the first.
+- A group check, task green, task guard, acceptance or proof run that skipped each test, or that wrote no new report
+  when the baseline wrote reports, fails with "No test ran"; a test task that Gradle skips as up to date (reports,
+  commit and work tree as at the last pass of the same command) still passes. The plan agent writes check commands
+  that run tests.
 - The screen, from a real run (2026-12-15):
   - The start line says why an agent starts again: "Intent · update for your 3 answers", "Plan · change for your
     text (after Build)", "· change for your text".
@@ -68,6 +83,12 @@ Lessons of a second real run, a passive measure of use, and a review of the plan
   - The end of a stage counts one time, and the question of typed text after Change the plan has its own time
     event: the report counts each question once, and the time of Build pairs its starts and ends.
   - `acceptance record` does not run again a test that did not change since its last record.
+  - During a long command of the CLI (a group check, an acceptance test, a task green or guard run), the screen
+    shows `Temper · Build · G3 · group check · <command> · started 08:37`.
+  - Question B (`file-no-group`) shows the size of each change from git (`+10 -1`, `new file`, `deleted`) and the
+    reason that the agent declared with `task need`, or "The agent gave no reason".
+  - A reason of an agent longer than 300 characters ends at a word with "…" and the path of a file under
+    `.temper/reasons/` that holds the whole text.
   - The box of a review of the plan names the round of that review: after Change the intent, the first review of
     the new plan no longer says "second review".
 - The review of the plan: before your approval of the plan, the review agent reads `plan.md` against the

@@ -229,8 +229,9 @@ class Agents(unittest.TestCase):
         self.assertIn("When a change needs a file of a different group, do not change it: run the command `task "
                       "need`", build)
         self.assertIn("When a change needs a file that is in no group (for example a file that an acceptance test "
-                      "calls), change it, and go on: after you, Temper asks the person to keep or remove the change. "
-                      "Do not wait for an answer.", build)
+                      "calls), run the same command `task need` with that file and the reason on standard input (why "
+                      "your work needs the file), change it, and go on: after you, Temper asks the person to keep or "
+                      "remove the change, and shows your reason. Do not wait for an answer.", build)
 
     def test_a_part_of_the_intent_left_out_stays_open(self):
         """A part of the intent that the change left out is a finding that stays open."""
