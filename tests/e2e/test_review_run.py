@@ -324,7 +324,7 @@ class Review(object):
         self.assertIn("#2 [high, confirmed] cart/error.txt:1 the error does not name the item: accepted by you: the item "
                       "name comes in a later change", box)
         self.assertIn('accepted by you: admins have no limit, it\'s "by design"', box)
-        self.assertEqual(self.log(), ["fix(%s): repair of: the limit is not checked…" % SLUG] + TITLES)
+        self.assertEqual(self.log(), ["fix(%s): repair of 2 review findings" % SLUG] + TITLES)
 
     def test_accept_by_number(self):
         six = [high("cart/limit.txt", n, "claim %d" % n) for n in range(1, 7)]
@@ -580,8 +580,10 @@ class Review(object):
 
     def test_build_check_after_repair(self):
         build = builder(repairs=[[("cart/limit.txt", "10, for each user\n"), ("tests/acceptance/ac01.sh", "false\n")]])
-        t = self.play(reviewer([LIMIT]), [("findings", 3)], build=build)
-        self.assertEqual(self.asks(t)[2:], [("findings", OPTIONS)])
+        t = self.play(reviewer([LIMIT]), [("findings", "Stop")], build=build)
+        # The retry by rule failed too: the findings come with no second Review (a real run, 2026-12-15).
+        self.assertEqual(self.asks(t)[2][0], "findings")
+        self.assertEqual([e[1] for e in t if e[0] == "agent"].count("review"), 1)
         self.assertIn(AUTO, " ".join(self.shows(t)))
         question = self.questions()[-1]
         self.assertIn("The checks of Build failed after repair 1: "

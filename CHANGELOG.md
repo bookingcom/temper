@@ -51,6 +51,8 @@ Lessons of a second real run, a passive measure of use, and a review of the plan
   finding, and Repair does not offer it.
 - Write the test again can rename the acceptance test: git shows the old file deleted and one new test file in its
   folder, the manifest names the new path and its command, and the acceptance entry follows.
+- A review repair or a change of approval 3 whose one more start by rule fails again brings the question findings
+  at once, with no second Review (a real run, 2026-12-15: a Review of 8 minutes came first, with no result).
 - After Write the test again fails two times, `agent-failed` offers Back to the findings: Temper puts back the
   files that the acceptance agent changed and asks the findings again with the line Tried.
 - The screen, from a real run (2026-12-15):

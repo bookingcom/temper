@@ -876,6 +876,11 @@ def repair_after(root, state):
     gates.record(root, "build", [("pass", build.ROW_RED_GREEN), ("fail" if failed else "pass", build.ROW_ACCEPTANCE),
                                  ("pass", build.ROW_FILES)])
     _record_open(root, state)
+    own = [f for f in state["findings"] if f["source"] == "build" and f["status"] == "open" and cause(state, f) is None]
+    if own:  # the retry by rule failed too, and not only from a finding on an acceptance test: the findings come to
+        last["failed_again"] = True  # the person now, with no second Review (a real run, 2026-12-15: a Review of
+        _to_findings(root, state, last)  # 8 minutes came first, with no result)
+        return
     files = _changed(root, "diff", "--name-only", "--diff-filter=d", last["from"], last["commit"]) \
         if last.get("commit") else []
     state.update({"stage": "review", "step": "review-agent", "review_files": files, "attempts": 0,
