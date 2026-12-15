@@ -175,8 +175,9 @@ def wrap(text, indent):
                           break_on_hyphens=False) or [""]
     out = []
     for line in (line.replace("\0", " ") for line in lines):
-        while len(line) > WIDTH:  # a word longer than a line (a long test command): break it after . or /
-            cut = max(line.rfind(c, 0, WIDTH) for c in "./")
+        while len(line) > WIDTH:  # a word longer than a line (a long test command, a long file name): break it
+            cut = max(line.rfind(c, 0, WIDTH) for c in "./")  # after . or /, else after -
+            cut = cut if cut > indent else line.rfind("-", 0, WIDTH)
             if cut <= indent:
                 break
             out.append(line[:cut + 1])

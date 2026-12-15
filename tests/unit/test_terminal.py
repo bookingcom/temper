@@ -114,10 +114,18 @@ class StageTime(unittest.TestCase):
 class LongPath(unittest.TestCase):
     def test_a_long_path_in_the_row_decide_breaks_at_a_slash(self):
         """A real run (2026-12-15): long paths of the row Decide went past the width of the box."""
-        line = "[record] the new record supersedes api/src/test/java/com/example/redemption/api/insurance/Contract.md"
+        line = "[record] the new record supersedes api/src/test/java/com/example/shop/api/cart/checkout/Contract.md"
         lines = terminal.wrap(line, 2)
         self.assertTrue(all(len(p) <= terminal.WIDTH for p in lines), lines)
         self.assertTrue(lines[0].endswith("/") or lines[1].lstrip().startswith("api/"), lines)
+
+    def test_a_long_file_name_breaks_at_a_hyphen_inside_the_box(self):
+        """A real run (2026-12-15): a file name of 68 characters in the row Records went past the box."""
+        name = "changes docs/decisions/0018-map-each-cart-line-to-one-price-rule-and-keep-the-old-one.md"
+        lines = terminal.wrap(name, 2)
+        self.assertTrue(all(len(p) <= terminal.WIDTH for p in lines), lines)
+        self.assertEqual("".join(p.strip() for p in lines).replace("changes", "changes "), name)
+        self.assertTrue(any(p.endswith("-") for p in lines), lines)
 
 
 if __name__ == "__main__":
