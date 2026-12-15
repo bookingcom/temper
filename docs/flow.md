@@ -37,19 +37,30 @@ and commit.
   run (what, who, why, how, done when), the problem, the users, the entry points (the functions or commands
   that a caller uses; the plan and the acceptance tests use them), the acceptance criteria (`AC-01` ...), the
   scope, the constraints (network access, config, performance, log fields, rollout), the decision records
-  that touch the change, the outcome after the release, and the sources. An outside contract with no source is
+  that touch the change, the outcome after the release, and the sources. Each fact that Temper checks is a closed
+  tag, never free words: each decision record is ``- `<path>` [obeys|changes|supersedes]: <how>`` or
+  `- New decision record: <title>`; each source is `[confirmed]` or `[unconfirmed]`; each deferred question has
+  `Needed by: [build|review|merge|after merge]`. A criterion that checks a value gives
+  `  - Example: <input> -> <expected value> (source: <file, rule or ticket>)`, and the acceptance tests use those
+  values. A line with no tag or another tag fails the check. An outside contract with no source is
   a blocking question. An open question is blocking or deferred. The blocking
-  questions (at most four) come together, as tabs of one question `intent-question`; a deferred one stays in the
-  document, with when it is needed. Before it ends, the agent runs `check intent`: the checks of the CLI,
+  questions (at most four) come together, as tabs of one question `intent-question`, each with only its question
+  line (the notes of the agent go to a nested `Context:` line); a deferred one stays in the document, with when
+  it is needed. Before it ends, the agent runs `check intent`: the checks of the CLI,
   with no write. Then the agent makes the document follow your answers. The CLI writes the
-  author and the date, and sets the status `accepted` at your approval. A deferred question whose Needed by is
-  before the approval of the intent fails the check: it is a blocking question. The answer "Not known yet" to a
+  author and the date, and sets the status `accepted` at your approval. The section Decisions names you by
+  `git config user.name`. The slug of the run and the branch name come from the title of the intent, not from the
+  words of the request; the branch keeps the ticket key (`feature/ABC-1-<slug of the title>`). The box of approval
+  1 has the rows Answers (your answers) and Records (each record that the intent changes, supersedes or adds). The answer "Not known yet" to a
   blocking question shows as a failed check that you accepted, and the report and the request list it to confirm
   before the merge.
 - **Plan.** The plan agent writes `plan.md`: groups of tasks, each group with its files and its check
   command, each task with its test command, and a scenario for each criterion. Each existing test that the
   change breaks is a file of a group. Each new decision of the intent gets a task that writes a decision record.
-  The CLI refuses a source marked missing or unconfirmed. The CLI draws the flow of the plan in the summary.
+  The CLI refuses a source marked `[unconfirmed]`. The plan tags its decision records as the intent does, and
+  each line of Choices has a kind (`[design]`, `[record]`, `[cost]`, `[note]`). A task that adds a method to an
+  interface or a port has each class that implements it, the test doubles too. The CLI draws the flow of the plan
+  in the summary.
 - **The review of the plan.** Before your approval, the review agent reads `plan.md` against the intent: a
   criterion with no task, an item of the scope, a decision record or an operational need that the plan leaves
   out. `plan.review` of the config says when it runs by itself: `auto` (the default) for a large plan only (3
@@ -63,36 +74,55 @@ and commit.
   why the review did not run. When it did not run, More > Review the plan at approval 2 starts it. You decide
   at the approval.
 - **What the plan decides.** The section Choices of `plan.md` lists each choice that the intent does not make.
-  The row "each decision record that the plan changes, the intent changes too" fails when a group changes a
-  record that the intent only obeys; the plan agent does not start again for it, and your approval of the plan
+  The row "each decision record that the plan changes, the intent changes too" compares the tags: it fails when
+  the plan tags a record `changes` or `supersedes` (or a group edits it) and the intent tags it `obeys`. A new
+  record that the run wrote is not a record of the project: Temper takes the records from git at the base of the
+  run; the plan agent does not start again for it, and your approval of the plan
   accepts it. The row Decide comes first in the Plan summary: the choices, the changed records, and each
-  finding that you let the plan agent choose for.
+  finding that you let the plan agent choose for. It shows only the choices of the kinds design, record and cost;
+  the notes stay in `plan.md`.
 - **Where the run is.** Under the start line of each agent, the screen shows the row Path (the stages of the
   route, with ✓ for a stage that is done and ▶ for the stage of now) and the steps of the stage of now, for
-  example `write ✓ › checks ✓ › review ✓ › repair ▶ › review again › your approval`. The start line of a
+  example `write ✓ › checks ✓ › review ✓ › repair ▶ › review again › your approval`. The steps repair and review
+  again show "(if needed)" until a blocking finding makes them run. A start line says why an agent starts again
+  ("Intent · update for your 3 answers", "Plan · change for your text (after Build)"); the start line of a
   repair of the plan names the count of its findings, and a start line gives the time of the last start of the
-  same agent in the stage when it took a minute or more. The model gets the start line only.
+  same agent in the stage when it took a minute or more. Before a long command of the CLI (a group check, a test
+  of a task, the baseline again on a new branch), the screen shows its line: "G3 · group check · <command> ·
+  started 08:37". While a question waits, the screen shows the row Path and a wait line. The model gets the start
+  line only. The stage time is the time of Temper; when you took a minute or more, the box also gives the time
+  with your answers, from the first start of the stage to its last end.
 - **Test results.** The CLI reads each test result from the reports that the run wrote, never from the console
   text: the JUnit XML of Maven (Surefire and Failsafe) and Gradle in each module, the report of pytest (the CLI
   adds `--junitxml` with a path in `.temper/reports` to `PYTEST_ADDOPTS`), and the file of the report flag of
   Jest, Vitest or node:test. A run is red when it fails and its reports show a failed test. A failed run shows
   "N tests failed:" with the name and the first lines of each failure, then the path of its full output in
-  `.temper/logs`. A failed run with no report says only that: Temper names no cause that it did not read. When
+  `.temper/logs`, with the number of its ledger record in the name. A run reads only the report files that it
+  wrote or changed (a snapshot of each report file before the command), never a report of an earlier run. A
+  failed run with no report says only that: Temper names no cause that it did not read. When
   the baseline wrote reports, a failed run with no report is not a red; when the baseline wrote none (for
   example `go test`), the exit code decides.
-- **Build.** The acceptance agent writes the acceptance tests from the intent only, in new files. Then the
+- **Build.** The acceptance agent writes the acceptance tests from the intent only, in new files. It reads each
+  decision record that the intent tags, and uses the values of the `Example:` lines. Then the
   build agent starts one time for each task: it writes the test (`task red`: it must fail), then the code
   (`task green`: it must pass). At the end of each group, the CLI runs the check of the group and the due
-  acceptance tests, then makes one commit. Each new helper file of the acceptance tests is in the manifest, and
-  goes into the commit with its test. A file that the run made and that is in no group asks `file-no-group`.
-  A test run that exits 0 with each test skipped (for example, a test that needs Docker when Docker is not
+  acceptance tests, then makes one commit. Its subject has the title of the group, with no group id; its body says
+  "Part 1 of 3 of the plan.". Each new helper file of the acceptance tests is in the manifest, and
+  goes into the commit with its test. A file that the run made and that is in no group asks `file-no-group`;
+  the question shows its `git diff --stat` line and the reason that the agent declared, or "The agent gave no
+  reason". A group check, a green run or an acceptance run that skipped each test, or that wrote no new report
+  when the baseline wrote reports, fails with "No test ran"; a test task that Gradle skips as up to date passes
+  when each report file is as an earlier pass of the same command left it. A test run that exits 0 with each test
+  skipped (for example, a test that needs Docker when Docker is not
   reachable) is never a pass, a red or "already true": the CLI says that no test ran. A `task red` that fails
   with no test report (for example on a compile error) is not a red either: the agent reads the full output
   and writes the signature of the code first. Until its group, an acceptance test is out of the project;
   at the end of each earlier group, the CLI puts it back for one run and checks that it still builds. A group
   that changed a name that the test calls fails there, and its repair keeps the name. An acceptance test
   changes only when a task of the approved plan names it (and each of its changed helper files) in its Files:
-  the group end records the new form, and the report and the text of the merge request list the change.
+  the group end records the new form, and the report and the text of the merge request list the change. When an
+  acceptance test fails after its repair, `build-failed` offers Correct the acceptance test: you type what is
+  wrong, the plan agent adds the test to the Files of a task of the group, and you approve it with the plan.
 - **Review.** A different agent reads each changed file whole, its callers, and the decision records that the
   intent names, against the intent, the plan and defects. Its findings have a level: `critical`, `high`,
   `medium` or `low`. A finding against defects at a level of `review.block-on` names its file and its line, else
@@ -110,13 +140,18 @@ and commit.
   reading, as before. `not confirmed`: the first repair by rule leaves it, and you decide in `findings`, with
   its evidence. A test that is not a red is removed. No proof test on a path of `autonomy.park-on-touch`. When
   the agent fails two times, each finding goes on as before and `report.md` says that verify did not run. When
-  you accept a proven finding, its test is removed and `report.md` names it.
+  you accept a proven finding, its test is removed and `report.md` names it. A repair runs and commits only the
+  proof tests of its own findings; the other proof tests stay out of the work tree until their repair. A rename
+  of an acceptance test (one file deleted, one new file in its folder) is allowed when the acceptance agent
+  declares the new path and its command in the manifest.
 - **Check.** The CLI runs each command of `check.commands`: `test`, `coverage`, `lint`, `security`. A command
   passes when it exits 0. Against a red baseline, the failed tests of the reports decide `test`: a test that did
   not fail in the baseline fails it, and with no failed test named in the reports it is not measured. Coverage
-  passes when it is not below the baseline. Two more rows: each file that the
-  run made is in a commit, and no test of the project was deleted, lost a test, skips more tests or has fewer
-  assertions (a task with `Removes:` can delete one). git and a count decide these rows, with no model. A command that is not set and that the build files show (for example spotless, JaCoCo, npm audit) runs at the
+  passes when it is not below the baseline. The test command must run a test:
+  no new report (when the baseline wrote reports) or each test skipped fails with "ran no test". More rows: each
+  file that the run made is in a commit; no test file was deleted, and no test that ran in the baseline stopped to
+  run or got a skip (the test reports of the baseline and of Check; a task with `Removes:` can delete one); each
+  decision record that the run changed (git) has its tag. git and the reports decide these rows, with no model. A command that is not set and that the build files show (for example spotless, JaCoCo, npm audit) runs at the
   baseline: when it passes there, Check runs it; when it fails there, the summaries of Intent and Plan say so,
   so that you can repair the cause or set another command before Check. Any other command that is not set is
   not measured: the summary and `report.md` say that it did not run, and give the line to add to
@@ -133,7 +168,8 @@ and commit.
   run knows, the open and accepted findings by level, the checks that were not measured, and the acceptance tests
   that changed.
   "Finish and push" pushes the branch and asks the server to open the request as a draft. A server that
-  supports push options for requests opens it; with any other server, open it yourself as a draft from the link.
+  supports push options for requests opens it; when that push fails, the same push runs with no options, and you
+  open the draft yourself from the link.
   When `gh` (a GitHub origin) or `glab` is installed and logged in, Temper opens the draft or writes its
   description from `merge-request.md`: the criteria, the items to confirm, the open findings and the checks that
   did not run. Then Temper reads the description back, and the summary says "description verified" only when
@@ -158,8 +194,10 @@ be the bug.
 ## The questions
 
 Each question has two to four options. The first option repairs the cause. An option that cannot work is not
-offered. You can also type text: text that names an option counts as that option. At an approval, other text
-counts as "Change", and text that starts with "Share it" shares the document.
+offered. Each question has at least one option that goes on with no agent start: there is no dead end. You can
+also type text: text that names an option counts as that option. At an approval, other text counts as "Change",
+text that starts with "Share it" shares the document, and the word Stop stops. At a question of typed text, the
+word Back returns to the question before, and nothing changes.
 
 | Id | When | The options |
 |---|---|---|
@@ -167,18 +205,18 @@ counts as "Change", and text that starts with "Share it" shares the document.
 | `guidelines` | The first run in a repository: the config has no `review.guidelines`, and `REVIEW.md` or `.claude/review-profiles/` exists | Use them / No / Stop |
 | `intent-question` | The intent has open questions | One tab for each question, with two or three ready answers |
 | `baseline` | The baseline is red, or there is no test command | Go on / Stop, or type the test command |
-| `approval-1` | The intent passed its checks | Approve the intent / Approve: no plan (lite) / Share it / More: Change, Grill me, Teach me, Stop |
+| `approval-1` | The intent passed its checks | Approve the intent / Approve: no plan (lite) / Share it / More: Change, Grill me, Teach me or Stop, Back to the approval |
 | `branch` | Lite, after approval 1 | Approve: new branch / Approve: current branch |
-| `approval-2` | The plan passed its checks | Approve: new branch / Approve: current branch / Share it / More: Change the plan, Grill me, Teach me, Stop. When the review of the plan did not run, More is: Change the plan, Review the plan, Grill me or Teach me, Stop |
+| `approval-2` | The plan passed its checks | Approve: new branch / Approve: current branch / Share it / More: Change the plan, (Review the plan, when it did not run), Grill me, Teach me or Stop, Back to the approval |
 | `plan-decide` | A blocking finding of the review of the plan that only you can settle | Change the intent (then type the change) / Let the plan agent choose (not after its one more start) / Go to my approval / Stop |
 | `share` | "Share it" | Publish it (then where) / Keep the file |
 | `file-other-group` | A task needs a file of a different group | Allow / Change the plan / Stop |
 | `file-no-group` | A task changed a file that is in no group | Allow / Remove the change and go on / Change the plan / Stop |
-| `build-failed` | A step failed after its one repair | Repair again / Change the plan / Stop (and Accept the task as done, when its red run passed) |
+| `build-failed` | A step failed after its one repair | Repair again / Change the plan (Correct the acceptance test, when an acceptance test failed) / Check again (you changed the files; no agent starts) / Stop (and Accept the task as done, when its red run passed). In lite: Repair again / Make a plan / Check again / Stop |
 | `findings` | Review or Check found a fault | Repair these findings / Accept a finding / Stop (and Write the test again, Go on, or Change the plan after a repair by rule left a finding open) |
-| `lite-limit` | Lite went above a limit | Make a plan / Stop |
-| `approval-3` | Check is done | Finish / Finish and push / Change / More: Teach me, Stop |
-| `agent-failed` | An agent left work of the wrong form two times | Try again / Stop; for the review of the plan also Go on with no review |
+| `lite-limit` | Lite went above a limit | Make a plan / Check again / Stop |
+| `approval-3` | Check is done | Finish / Finish and push / Change / More: Teach me, Back to the approval, Stop |
+| `agent-failed` | An agent left work of the wrong form two times | Try again / Check my changed files (you correct the file; the same checks run, no agent starts) / Stop; for the review of the plan also Go on with no review; for Write the test again also Back to the findings (the files go back as before the agent) |
 | `second-start` | A start while a run is active | Continue the run / Abandon it and start the new one / Stop |
 | `abandon` | `/temper:temper abandon` | Yes / No |
 
@@ -195,7 +233,8 @@ counts as "Change", and text that starts with "Share it" shares the document.
   open after a repair, Review asks `findings`. A finding that stays open after a repair by rule gets a line:
   the fault can be in the approach of its task, not only in its code. In a full run, with a blocking finding of
   Review open, `findings` then offers Change the plan: each open finding closes, the plan agent changes the plan for them, and after your approval
-  of the plan, Build, Review and Check run again with no old finding. A repair is one start of the build agent, then one commit `fix(<slug>): <the first finding>`. Then the checks of Build, Review and Check
+  of the plan, Build, Review and Check run again with no old finding. A repair is one start of the build agent, then one commit `fix(<slug>): repair of: <title>` (or "repair of 5
+  review findings", with each title in the body). Then the checks of Build, Review and Check
   run again. When a repair puts a file back as it was before an earlier repair, the repairs go back and forth:
   Temper stops the repairs of that finding and asks you.
 - **Stop** saves the run. `/temper:temper` with no text continues at the same question.

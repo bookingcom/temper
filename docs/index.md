@@ -48,7 +48,10 @@ review guidelines of your project (`REVIEW.md`), it asks before the review reads
 
 - **The script decides.** A model never passes a check. Each test run that counts is run by the script, and
   is in the ledger of the run. The script reads each result from the test reports that the run wrote, never
-  from the console text, and it names no cause that it did not read.
+  from the console text, and it names no cause that it did not read. It reads closed tags in the documents and
+  git, never the meaning of free words.
+- **No dead end.** Each question has an option that goes on with no agent start, for example Check again after
+  you change the files yourself.
 - **You see each step.** A summary with a fixed form after each stage. Each finding, each repair and each
   decision of yours is shown, and is in the report. The report and the request text end with a Risk section.
 - **Two reviews, and a proof.** A second agent reviews the change before you approve the result. It also

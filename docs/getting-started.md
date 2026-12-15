@@ -27,7 +27,10 @@ Claude Code again, so that it loads the hooks of the plugin.
    that repository. When `REVIEW.md` or `.claude/review-profiles/` exists, one more question asks if the review
    gets these guidelines (see "Review guidelines" below). Then Temper runs the tests of your project in the background, and the intent agent writes
    `intent.md`. Answer
-   its open questions, then read the summary and approve the intent.
+   its open questions, then read the summary and approve the intent. The intent tags each fact that Temper
+   checks: each decision record is `[obeys]`, `[changes]` or `[supersedes]`, each source is `[confirmed]` or
+   `[unconfirmed]`, and a criterion that checks a value gives an `Example:` line with its source. The slug and
+   the branch name come from the title of the intent; the branch keeps the ticket key (`feature/ABC-1-...`).
 5. The plan agent writes `plan.md`. For a large plan, a second agent reviews it before you see it (see
    `plan.review` below). A finding that blocks gives the plan agent one more start. Read the flow and the
    Review row in the summary. For a small plan, choose More > Review the plan when you want a review. Approve
@@ -51,7 +54,11 @@ criteria, and no new decision record). A bug: `/temper:fix "<the bug>"`.
 
 ## The words
 
-A word counts when it is the first word and nothing follows it. Each other text is a request.
+A word counts when it is the first word and nothing follows it. Each other text is a request. At a question,
+the typed word Stop stops, and at a question of typed text, the word Back returns to the question before with
+no change. Each question has at least one option that goes on with no agent start: Check again (after you
+change the files yourself), Check my changed files (after an agent failed two times), Correct the acceptance
+test, Back to the findings, or Back to the approval in a More menu.
 
 | Type this | What it does |
 |---|---|
@@ -107,8 +114,8 @@ check.env:
   adds `--junitxml` to `PYTEST_ADDOPTS`), and for Jest, Vitest or node:test the report file of a flag in your
   test command (for example `--reporter=junit --outputFile=reports/vitest.xml`). With no report, the exit code
   decides only when the baseline wrote no report either.
-  For coverage, Temper reads the last `NN%` of the output, or a report file (`jacoco.xml`, `coverage.xml`,
-  `lcov.info`).
+  For coverage, Temper reads only a report file that the command wrote (`jacoco.xml`, `coverage.xml`,
+  `lcov.info`, `coverage-summary.json`); with no report file, coverage is not measured.
 - `check.env`: the variables that Temper sets for each command of your project that it runs. A `$NAME` in a
   value is your own variable.
 
@@ -163,8 +170,8 @@ that is too big. It writes findings only. It never passes or blocks the plan: yo
 - **The summary.** The Plan summary has a Review row: each finding of the last review, "no finding", or why the
   review did not run (for example `not run: a small plan (1 task, 1 group; plan.review auto)`).
 - **Start it yourself.** When the review did not run, approval 2 has More > Review the plan. The review runs,
-  then the approval comes again with its findings. In that More menu, Grill me and Teach me are one option,
-  "Grill me or Teach me".
+  then the approval comes again with its findings. In that More menu, Grill me, Teach me and Stop are one
+  option, "Grill me, Teach me or Stop", and "Back to the approval" changes nothing.
 - **A changed plan.** After More > Change the plan, or a change of the plan during Build, the review does not
   run again by itself. Use More > Review the plan for the changed plan.
 - **When the review agent fails.** When it writes a bad `plan-review.json` two times, the question offers "Go

@@ -53,7 +53,7 @@ https://github.com/user-attachments/assets/c2e9d222-0212-495f-9811-d29bf4c48f5e
  Next      Your approval of the plan
 ━━━━━━
   Approve the plan?     > Approve: new branch   Approve: current branch   Share it   More
-                          (More: Change the plan   Review the plan   Grill me or Teach me   Stop)
+                          (More: Change the plan   Review the plan   Grill me, Teach me or Stop   Back to the approval)
                           (until here, Temper changed none of your files; from here, it may change them and commit)
 
 ━━ Temper · Build · done ━━             each test failed first, then passed; one commit for each group
@@ -75,8 +75,8 @@ and the checks that were not measured.
 
 When each finding of Review or each failed command of Check can be repaired, Temper repairs them one time with no
 question. After that, a finding or a file outside the plan stops the run with a question to you first. Each
-check has a limit on its loops: an agent starts at most two times for one failed check, then you decide. A test
-run where each test was skipped never counts as a pass.
+check has a limit on its loops: an agent starts at most two times for one failed check, then you decide. Each
+question has an option that goes on with no agent start (no dead end), and a run that skipped each test never passes.
 
 | Type | The route |
 |---|---|
