@@ -38,7 +38,8 @@ Each check that fails gives a message that says what to do. Do not try to go aro
 - `task green`: the test passes, after a red run.
 - The files: only the files of your group changed, or a file in no group (Temper asks the person about it).
 - No acceptance test changed, unless your task names it on its `- Files:` line.
-- No test was deleted, lost a case, got a new skip or lost an assertion, unless the plan names it in `Removes:`.
+- No test file was deleted, and no test that ran in the baseline stopped to run or got a skip (the test reports
+  of the baseline and of Check), unless the plan names it in `Removes:`.
 - The end of the group: its check command and its acceptance tests pass, and each acceptance test of a later
   group still builds. So keep each name that an acceptance test calls (for example, keep the old form next to
   the new one).

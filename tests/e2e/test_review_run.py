@@ -498,8 +498,8 @@ class Review(object):
 
     def test_a_long_reason_ends_with_a_mark_and_a_file(self):
         """A real run (2026-12-15): the line "The agent:" stopped in the middle of a path, with no mark."""
-        words = ("#1 needs a change to the acceptance test src/test/java/com/example/cart/insurance/"
-                 "CartInsuranceContractIT.java because the class name breaks the rule of the record. ")
+        words = ("#1 needs a change to the acceptance test src/test/java/com/example/cart/discount/"
+                 "CartDiscountRuleCheckIT.java because the class name breaks the rule of the record. ")
         reason = (words * 4)[:400]
 
         def build(path, prompt):

@@ -73,19 +73,19 @@ Lessons of a second real run, a passive measure of use, and a review of the plan
 - The log of a failed run has the line number of its ledger record in its name, so a second run of the same kind
   and id keeps the log of the first.
 - A group check, task green, task guard, acceptance or proof run that skipped each test, or that wrote no new report
-  when the baseline wrote reports, fails with "No test ran"; a test task that Gradle skips as up to date (each report
-  file as the last pass of the same command, or the baseline, left it) still passes, on a new commit too. The plan agent writes check commands
-  that run tests.
-- From an audit of the claims of 0.1.1 (2026-12-15):
+  when the baseline wrote reports, fails with "No test ran"; a test task that Gradle skips as up to date (each
+  report file as the last pass of the same command, or the baseline, left it) still passes, on a new commit too.
+  The plan agent writes check commands that run tests.
+- From an audit of the claims of 0.1.1 (2026-12-15), Temper reads fields, git and the manifest, not words:
   - The form of a ticket key is in one place (`repo.KEY`), and the start keeps the key of the request in the
     state; the scope of the commits and the branch name use it.
-  - A push with the draft options that fails runs again with none, and its exit code decides; Temper does not
-    read the words of git.
-- A time event of a question keeps its kind and the id of the question in two fields (`{"event": "asked", "id":
-  "build-failed"}`); the waits, the report and runs.jsonl read the fields, not the words of the event (an audit
-  of the claims of 0.1.1, 2026-12-15).
-- The rename of an acceptance test takes its new file from git and the manifest of the acceptance agent, not from
-  the words of a file name (an audit of the claims of 0.1.1, 2026-12-15).
+  - A push with the draft options that fails runs again with none, and its exit code decides.
+  - A time event of a question keeps its kind and the id of the question in two fields (`{"event": "asked",
+    "id": "build-failed"}`); the waits, the report and runs.jsonl read the fields.
+  - The rename of an acceptance test takes its new file from git and the manifest of the acceptance agent, not
+    from the words of a file name.
+  - The build agent reads the check of lost tests as the CLI makes it: from the test reports, with no count of
+    cases or assertions.
 - The plan agent puts each class that implements a changed interface or port, the test doubles too, in the task
   that adds the method (a real run, 2026-12-15: a missed test double made the task ask question B).
 - The Check run of the test command in a Gradle project passes when Gradle skips its test task as up to date:
@@ -197,8 +197,9 @@ Lessons of a second real run, a passive measure of use, and a review of the plan
   of the summary names it.
 - The facts give the loops of each agent (`loops=plan:1,build:2`), not only a total, so a team sees which stage
   loses time.
-- A request that is only a URL takes its name from the title of the intent when the intent first has one, not at
-  approval 1: the summary, the questions and approval 1 of a real run named it "run".
+- Each request takes its name (the slug) from the title of the intent when the intent first has one, not at
+  approval 1 and not from the words of the request: the summary, the questions and approval 1 of a real run with
+  a request that was only a URL named it "run".
 - A long title of a finding of the review of the plan is cut at a word and ends with an ellipsis, as each title of a finding is: a real run read
   "AC-06 is marked complete while the wire is", the opposite of the finding.
 - When no red run of a task is a red, the last red run gives the reason. A real test-only task first failed to
@@ -246,7 +247,7 @@ Lessons of a second real run, a passive measure of use, and a review of the plan
   them to `.claude/temper.config.yaml`, so Temper does not ask again there; Change them writes them and stops, so
   you can change them. For Vitest, Jest and node:test the question gives the flag that writes a report; for a
   tool that writes none, Temper uses only its exit code. A run with no command found asks nothing new.
-- The test limit of the CLI is 9100 lines: the reader of the test reports, the questions of the first run, the
+- The test limit of the CLI grows (10200 lines at the end of 0.1.1): the reader of the test reports, the questions of the first run, the
   verify agent, the review guidelines and the way back to the plan from Review. The end-to-end samples hold a config with their test command, and the task commands of the
   Maven and Gradle samples write a JUnit report, as their test tools do.
 - A finding of the review at a level of `review.block-on` must name its file and its line. The CLI refuses a
@@ -304,8 +305,8 @@ Lessons of a second real run, a passive measure of use, and a review of the plan
   them. The config of init no longer keeps its example commands under the commands that it found.
 - A section Risk in `report.md` and `merge-request.md`, from the state, git and the config, with no model: the
   changed files of `autonomy.park-on-touch`, the count of changed files that are not a test that this run knows
-  (the acceptance tests, the proof tests of verify, a file or a class that the test command of a task names, and a test file that a
-  report names; no pattern on a file name), the open and accepted findings by level, the checks that were not
+  (the acceptance tests, the proof tests of verify, and a test file that a report names; no guess from the words of
+  a command or a file name), the open and accepted findings by level, the checks that were not
   measured, and the acceptance tests that changed. One line when each is empty.
 
 ## 0.1.0 (2026-12-09)

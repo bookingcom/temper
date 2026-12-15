@@ -88,7 +88,7 @@ class ReasonText(unittest.TestCase):
         self.assertFalse(os.path.exists(os.path.join(self.p.path, ".temper", "reasons")))
 
     def test_a_reason_of_400_characters_ends_at_a_word_with_a_mark_and_a_file(self):
-        text = ("word src/main/java/com/example/insurance/Claim.java " * 10)[:400]
+        text = ("word src/main/java/com/example/cart/Discount.java " * 10)[:400]
         out = store.reason_text(self.p.path, text, "stop-R1")
         shown, mark, rest = out.partition("… (the full text: ")
         self.assertTrue(mark)
