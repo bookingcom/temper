@@ -95,6 +95,19 @@ class StartFor(unittest.TestCase):
         for state, title in cases:
             self.assertEqual(flow._start_where(state)[0], title, state)
 
+    def test_a_start_after_failed_checks_says_how_many(self):
+        """A real run (2026-12-15): the plan agent started again for a failed check with only "the last start
+        took 10 min" on its start line."""
+        from temper_lib import flow
+        state = {"stage": "plan", "attempts": 0}
+        flow._failed(state, ["T6 names a file that is not a file of its group G2"])
+        self.assertEqual(flow._start_where(state)[0], "Plan · again for 1 failed check")
+        flow._passed(state, "approval-2")
+        self.assertEqual(flow._start_where(state)[0], "Plan")
+        review = {"stage": "review", "attempts": 0}
+        flow._failed(review, ["a"], "plan-review", "plan-review.json")  # another agent than the agent of the stage: no change
+        self.assertNotIn("start_for", review)
+
     def test_a_step_that_runs_only_with_a_blocking_finding_says_so(self):
         """A real run (2026-12-15): the row showed "repair › review again" before the review ran."""
         names = [n for n, _ in terminal.stage_steps({"stage": "plan", "step": "plan-review-agent", "plan_round": 1})]

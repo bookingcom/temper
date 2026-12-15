@@ -362,6 +362,8 @@ def _start_where(state):
         title = "%s · change for your text" % title
     elif why.get("kind") == "intent-again":
         title = "%s · change for the finding of the review of the plan" % title
+    elif why.get("kind") == "checks":
+        title = "%s · again for %s" % (title, _plural(why["n"], "failed check"))
     return title, stage, terminal.model(stage)
 
 
@@ -376,6 +378,8 @@ def _failed(state, reasons, agent=None, what=None):
     state["failed_reasons"], state["failed_agent"], state["failed_what"] = reasons, agent, what or DOCS.get(agent)
     state["step"] = "agent-failed" if state["attempts"] >= 2 else agent + "-agent"
     state["agent_started"] = False
+    if agent == state["stage"]:  # the start line of the stage agent says why it starts again (a real run, 2026-12-15)
+        state["start_for"] = {"kind": "checks", "n": len(reasons)}
 
 
 AGENT_STEP = {"acceptance": ("acceptance-agent", "acceptance"), "rewrite": ("rewrite-agent", "acceptance"),
