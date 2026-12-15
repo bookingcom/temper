@@ -1,5 +1,6 @@
 """ledger.jsonl: one line for each test run that counts; only the CLI writes it."""
 import os
+import subprocess
 import sys
 import shutil
 import tempfile
@@ -209,6 +210,12 @@ class Logs(unittest.TestCase):
                 self.assertEqual(f.read().strip(), word)
 
 
+def commit(path, subject):
+    subprocess.run(["git", "-C", path, "add", "-A"], check=True)
+    subprocess.run(["git", "-C", path, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "-m",
+                    subject], check=True)
+
+
 class NotPassed(unittest.TestCase):
     """One rule says what a pass is, for a group check, task green, task guard and an acceptance run."""
 
@@ -243,13 +250,25 @@ class NotPassed(unittest.TestCase):
         self.assertEqual(ledger.run(self.p.path, "acceptance", "tests/a.sh", "true")[0]["exit"], 0)
 
     def test_a_test_task_that_gradle_skips_as_up_to_date_passes(self):
-        """The reports are as the last pass of the same command left them, on the same tree: its result stands."""
+        """The reports are as the last pass of the same command left them: its result stands, on another commit
+        and another work tree too (a file that is no input of the tests changed)."""
         command = "test -f build/test-results/test/TEST-B.xml || { %s; }" % self.write_b(PASSED_B)
         first, _ = ledger.run(self.p.path, "task-green", "T1", command)
         again, _ = ledger.run(self.p.path, "task-guard", "T1", command)
         self.assertEqual((first["exit"], first["tests"], again["exit"], again["reports_of"]), (0, 1, 0, 1))
-        self.p.write("cart.txt", "11\n")  # the work tree changed: an up-to-date skip is not possible
+        self.p.write("cart.txt", "11\n")
+        commit(self.p.path, "a file that is no input of the tests")
+        self.assertEqual(ledger.run(self.p.path, "task-green", "T1", command)[0]["reports_of"], 1)
+        self.p.write("build/test-results/test/TEST-B.xml", PASSED_B + " ")  # another run wrote the report
         self.assertEqual(ledger.run(self.p.path, "task-green", "T1", command)[0]["no_report"], True)
+
+    def test_the_check_run_takes_the_reports_of_the_baseline_when_gradle_skips_the_tests(self):
+        command = "test -f build/test-results/test/TEST-B.xml || { %s; }" % self.write_b(PASSED_B)
+        first, _ = ledger.run(self.p.path, "baseline", "test", command)
+        self.p.write("docs/decisions/0001-x.md", "# x\n")
+        commit(self.p.path, "Build changed no input of the tests")
+        check, _ = ledger.run(self.p.path, "check", "test", command, passing=True)
+        self.assertEqual((first["tests"], check["exit"], check["reports_of"]), (1, 0, 1))
 
     def test_another_command_does_not_take_the_reports_of_a_pass(self):
         ledger.run(self.p.path, "task-green", "T1", self.write_b(PASSED_B))

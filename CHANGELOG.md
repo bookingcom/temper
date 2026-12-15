@@ -73,9 +73,14 @@ Lessons of a second real run, a passive measure of use, and a review of the plan
 - The log of a failed run has the line number of its ledger record in its name, so a second run of the same kind
   and id keeps the log of the first.
 - A group check, task green, task guard, acceptance or proof run that skipped each test, or that wrote no new report
-  when the baseline wrote reports, fails with "No test ran"; a test task that Gradle skips as up to date (reports,
-  commit and work tree as at the last pass of the same command) still passes. The plan agent writes check commands
+  when the baseline wrote reports, fails with "No test ran"; a test task that Gradle skips as up to date (each report
+  file as the last pass of the same command, or the baseline, left it) still passes, on a new commit too. The plan agent writes check commands
   that run tests.
+- The Check run of the test command in a Gradle project passes when Gradle skips its test task as up to date:
+  Build changed no input of the tests (a full suite run, 2026-12-15: the rule of the commit and the work tree
+  failed each Check run of the Gradle sample).
+- With Python 3.9 and 3.10 (no TOML parser), a table header `[tool.coverage.run]` of pyproject.toml also gives
+  the table `tool.coverage`, as the parser does (CI of Python 3.9, 2026-12-15).
 - The screen, from a real run (2026-12-15):
   - The start line says why an agent starts again: "Intent · update for your 3 answers", "Plan · change for your
     text (after Build)", "· change for your text".

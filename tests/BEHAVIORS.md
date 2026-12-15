@@ -389,7 +389,7 @@ is `built`.
 | B394 | A run that must pass and skipped each test is not a pass | unit/test_ledger.py::NotPassed.test_each_test_skipped_is_not_a_pass | built |
 | B395 | A run that must pass with exit 0 and no new report is not a pass when the baseline wrote reports | unit/test_ledger.py::NotPassed.test_no_report_is_not_a_pass_when_the_baseline_wrote_reports | built |
 | B396 | When the baseline wrote no report, the exit code decides a pass | unit/test_ledger.py::NotPassed.test_the_exit_code_decides_when_the_baseline_wrote_no_report | built |
-| B397 | A test task that Gradle skips as up to date passes; after a change of the work tree it does not | unit/test_ledger.py::NotPassed.test_a_test_task_that_gradle_skips_as_up_to_date_passes | built |
+| B397 | A test task that Gradle skips as up to date passes, on a new commit too; after another run changed a report it does not | unit/test_ledger.py::NotPassed.test_a_test_task_that_gradle_skips_as_up_to_date_passes | built |
 | B398 | A group check whose JUnit report shows each test skipped fails its row with "No test ran" | e2e/test_build_wrong.py::BuildWrong.test_group_check_that_skips_each_test_fails | built |
 | B399 | Another command does not take the reports of an earlier pass | unit/test_ledger.py::NotPassed.test_another_command_does_not_take_the_reports_of_a_pass | built |
 | B410 | The slug comes from the title of intent.md at its first check, not from the words of the request; the folder of the run gets the new name before approval 1 | unit/test_cli.py::WordsRequest.test_the_slug_comes_from_the_title_not_the_words | built |
@@ -409,3 +409,5 @@ is `built`.
 | B438 | The baseline that runs again at the start of Build (and a typed baseline command) shows its line on the screen while it runs | unit/test_baseline.py::AgainOnScreen.test_the_baseline_again_shows_its_line_while_it_runs | built |
 | B439 | An `Example:` line of a criterion has an input, an arrow, the expected value and a source; another form fails the row of the criteria; the acceptance agent uses the values of the examples | unit/test_intent.py::Examples.test_an_example_of_a_criterion_has_an_arrow_and_a_source | built |
 | B440 | An acceptance test that the approved plan names in the Files of a task leaves the list "Do not change these files" of the task and of the repair of its group, and the prompt says that the person approved its change | e2e/test_build_wrong.py::BuildWrong.test_correct_a_wrong_acceptance_test | built |
+| B441 | The Check run of the test command takes the reports of the baseline when Gradle skips the test task as up to date | unit/test_ledger.py::NotPassed.test_the_check_run_takes_the_reports_of_the_baseline_when_gradle_skips_the_tests | built |
+| B442 | With no TOML parser (Python 3.9), a table header `[a.b.c]` also gives the tables `a` and `a.b` | unit/test_detect.py::Suggest.test_a_python_with_no_toml_parser_reads_the_table_headers | built |

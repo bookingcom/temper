@@ -65,9 +65,11 @@ def run(root, kind, ident, command, limit=None, judge=None, cwd=None, passing=Fa
     if (passing or kind in PASS_KINDS) and code == 0 and not record.get("no_test"):
         seen = _seen(root, command, cwd or root, junit)
         record.update(pass_fields(root, command, len(tests), seen))
-        if record.get("no_report"):
-            record["exit"] = 1
-            text = text.rstrip() + "\nTemper: " + NO_REPORT_TEXT + "\n"
+    elif kind == "baseline" and code == 0 and tests and not record.get("no_test"):
+        record["seen"] = _seen(root, command, cwd or root, junit)  # a later up-to-date run can take its reports
+    if record.get("no_report"):
+        record["exit"] = 1
+        text = text.rstrip() + "\nTemper: " + NO_REPORT_TEXT + "\n"
     if judge is not None:
         record.update(judge(code, tests))
     if record["exit"] not in (0, None):  # the record keeps the path of the full output, not the text
@@ -80,21 +82,21 @@ def run(root, kind, ident, command, limit=None, judge=None, cwd=None, passing=Fa
 
 def pass_fields(root, command, tests, seen):
     """The one rule of a pass, for a run with exit 0 that must pass: the fields that it adds to the record.
-    A run whose reports show tests: its place (seen, tree), so that a later run can find it. A run that wrote or
+    A run whose reports show tests: its place (seen), so that a later run can find it. A run that wrote or
     changed no report, in a project whose tests write reports (the baseline wrote reports), ran no test: no_report.
-    The one case of no new report that passes: the report files are as an earlier pass of the same command left
-    them, on the same commit and the same work tree. That is a test task that Gradle skips as up to date: its
-    inputs did not change, so its last result stands (reports_of: the line number of that record).
+    The one case of no new report that passes: each report file is as an earlier pass of the same command (or the
+    baseline) left it. That is a test task that Gradle skips as up to date: its inputs did not change, so its last
+    result stands (reports_of: the line number of that record). The commit and the work tree are not part of the
+    rule: a change of a file that is no input of the tests (a doc, a decision record, a new commit) does not make
+    Gradle run the tests again (a full suite run, 2026-12-15).
     When the baseline wrote no report, the tools of the project write none, and the exit code decides."""
-    from temper_lib import baseline, repo  # baseline reads this module
+    from temper_lib import baseline  # baseline reads this module
     if not tests and not (baseline.load(root) or {}).get("reports"):
         return {}
-    tree = hashlib.sha256(json.dumps([repo.head_commit(root), sorted(repo.dirty(root).items())])
-                          .encode("utf-8")).hexdigest()
     if tests:
-        return {"seen": seen, "tree": tree}
+        return {"seen": seen}
     for n, r in reversed(list(enumerate(records(root), 1))):
-        if r.get("command") == command and r.get("seen") == seen and r.get("tree") == tree and r["exit"] == 0:
+        if r.get("command") == command and r.get("seen") == seen and r["exit"] == 0:
             return {"reports_of": n}
     return {"no_report": True}
 
