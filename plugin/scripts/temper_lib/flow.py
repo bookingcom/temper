@@ -401,6 +401,12 @@ def _passed(state, approval):
     state["step"], state["summary_pending"] = approval, True
 
 
+def _who(root):
+    """The name of the person who answers, from `git config user.name`: a reader of the intent sees who decided (the
+    owner, 2026-12-15). None when git has no name."""
+    return repo.git(root, "config", "user.name").stdout.strip() or None
+
+
 def _author(root):
     """`git config user.name <user.email>` of the project, for the header of intent.md."""
     name = repo.git(root, "config", "user.name").stdout.strip()
@@ -1116,7 +1122,7 @@ def _answer_tabs(root, state, ask, numbers, text):
             took = tab["options"][0]["label"]
             state.setdefault("confirm", []).append({"question": tab["question"], "took": took})
             label = "not known yet: the run takes \"%s\"; confirm it before the merge" % took
-        text_now = intent.decide(text_now, 0, label, time.strftime("%Y-%m-%d"))
+        text_now = intent.decide(text_now, 0, label, time.strftime("%Y-%m-%d"), _who(root))
         state.setdefault("answers", []).append(
             {"id": "intent-question", "answer": "%s %s -> %s" % (tab["header"], tab["question"], label),
              "at": store.now()})

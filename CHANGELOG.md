@@ -77,7 +77,11 @@ Lessons of a second real run, a passive measure of use, and a review of the plan
   - The box of approval 1 has the rows Answers and Records.
   - A blocking question holds only the question; the notes of the agent go to a nested line `Context:`, and the
     section Decisions gets only the question.
-  - The stage time shows the time of Temper and, when you took a minute or more, the time with your answers.
+  - The stage time shows the time of Temper and, when you took a minute or more, the time with your answers, from
+    the first start of the stage to its last end.
+  - An answer in the section Decisions names the person by `git config user.name`, not "the person".
+  - The Check run of the test command, and the test run after a repair, fail with "ran no test" when they write no
+    new report (the baseline wrote reports) or skip each test.
   - The commit of a group has no group id in its subject ("Part 1 of 3 of the plan." is in its body); the commit
     of a review repair says "repair of: <title>" or "repair of 5 review findings".
   - The end of a stage counts one time, and the question of typed text after Change the plan has its own time

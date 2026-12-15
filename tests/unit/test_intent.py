@@ -437,5 +437,14 @@ class SummaryRows(unittest.TestCase):
         self.assertEqual(flow._answer_rows("## Decisions\nNone.\n"), [])
 
 
+class WhoDecided(unittest.TestCase):
+    def test_the_answer_names_the_person_who_gave_it(self):
+        """The owner (2026-12-15): "(the person, ...)" does not say who decided. The name comes from git."""
+        text = GOOD.replace("- Q1: Is the limit", "- Blocking: Is the limit")
+        self.assertIn("-> For each item (Ada Lovelace, %s)" % D, intent.decide(text, 0, "For each item", D,
+                                                                              "Ada Lovelace"))
+        self.assertIn("-> For each item (the person, %s)" % D, intent.decide(text, 0, "For each item", D))
+
+
 if __name__ == "__main__":
     unittest.main()

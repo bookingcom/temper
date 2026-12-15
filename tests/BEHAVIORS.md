@@ -405,3 +405,4 @@ is `built`.
 | B434 | While a question waits with no new text, show.txt says "Temper · <stage> · waits for your answer (<id>)" with the rows of where the run is, not the last start line of an agent | unit/test_no_dead_end.py::NoDeadEnd.test_the_screen_says_that_a_question_waits | built |
 | B435 | The Check run of the test command and the test run after a repair must run a test: no new report when the baseline wrote reports, or each test skipped, fails with "ran no test" | unit/test_check.py::Rows.test_a_test_run_that_ran_no_test_fails | built |
 | B436 | The time of a stage with the answers runs from its first start to its last end, so a wait between two starts counts | unit/test_store.py::StageSpan.test_the_wait_between_two_starts_counts_with_the_answers | built |
+| B437 | An answer in the section Decisions names the person by git user.name, else "the person" | unit/test_intent.py::WhoDecided.test_the_answer_names_the_person_who_gave_it | built |

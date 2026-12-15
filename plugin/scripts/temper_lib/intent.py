@@ -318,7 +318,7 @@ def rows(text):
     return [("fail" if row in failed else "pass", row) for row in ROWS]
 
 
-def decide(text, index, answer, date):
+def decide(text, index, answer, date, who=None):
     """Move the open question number index (from 0), with its answer, from Open questions to Decisions."""
     lines = text.splitlines()
     first, end = _spans(text)["Open questions"]
@@ -345,7 +345,7 @@ def decide(text, index, answer, date):
             end -= 1
             break
     last = max([i for i in range(first, end) if lines[i].strip()] or [first - 1])
-    lines.insert(last + 1, "- %s -> %s (the person, %s)" % (question, " ".join(answer.split()), date))
+    lines.insert(last + 1, "- %s -> %s (%s, %s)" % (question, " ".join(answer.split()), who or "the person", date))
     return "\n".join(lines) + "\n"
 
 
