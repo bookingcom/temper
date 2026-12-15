@@ -407,3 +407,4 @@ is `built`.
 | B436 | The time of a stage with the answers runs from its first start to its last end, so a wait between two starts counts | unit/test_store.py::StageSpan.test_the_wait_between_two_starts_counts_with_the_answers | built |
 | B437 | An answer in the section Decisions names the person by git user.name, else "the person" | unit/test_intent.py::WhoDecided.test_the_answer_names_the_person_who_gave_it | built |
 | B438 | The baseline that runs again at the start of Build (and a typed baseline command) shows its line on the screen while it runs | unit/test_baseline.py::AgainOnScreen.test_the_baseline_again_shows_its_line_while_it_runs | built |
+| B439 | An `Example:` line of a criterion has an input, an arrow, the expected value and a source; another form fails the row of the criteria; the acceptance agent uses the values of the examples | unit/test_intent.py::Examples.test_an_example_of_a_criterion_has_an_arrow_and_a_source | built |

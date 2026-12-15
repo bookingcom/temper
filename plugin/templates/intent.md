@@ -32,6 +32,7 @@ fact (you read it in the code, a ticket or a document: say where) and what is an
 ## Acceptance criteria
 - AC-01 [required] [unit test]: <one result that a test or a person can see> (source: <where it came from>)
   - Why: <the outcome, the risk or the workflow that it serves>
+  - Example: <the input> -> <the expected value> (source: <the file, the rule or the ticket>)   (when it checks a value)
 - AC-02 [optional] [by hand]: <...> (proposed)
   - Why: <...>
   - No test because: <the reason that no test can prove it>

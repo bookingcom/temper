@@ -18,6 +18,10 @@ Lessons of a second real run, a passive measure of use, and a review of the plan
   - Each line of Decision records in `intent.md` and `plan.md` has a closed tag: ``- `<path>`
     [obeys|changes|supersedes]: <how>``, `- New decision record: <title>`, or `None apply: <reason>.` The words of
     a line never count ("with no schema change" counted as a change).
+  - A criterion that checks a value has a line `Example: <the input> -> <the expected value> (source: ...)`; the
+    intent agent reads the rule of the code that gives the value, and the acceptance agent uses these values.
+    Temper checks the form of the line (a real run, 2026-12-15: an acceptance test guessed 100.00 where the rule
+    gives 80.00).
   - `Needed by:` of a deferred question is `[build|review|merge|after merge]`; a question needed before Build is
     a blocking question.
   - Each line of Sources in `plan.md` is `[confirmed|unconfirmed]`, and each line of Choices is

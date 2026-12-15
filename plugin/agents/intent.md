@@ -85,6 +85,10 @@ writes Created, Author, Ticket and Status.
   - The source: `(source: the request)`, a ticket, a document, a decision; or `(proposed)` for your idea.
   - Below it, `  - Why: <the outcome, risk or workflow that it serves>`. A `[by hand]` criterion also has
     `  - No test because: <the reason>`.
+  - A criterion that checks a value (an amount, a count, a status, a text) has at least one line
+    `  - Example: <the input> -> <the expected value> (source: <the file, the rule or the ticket that gives it>)`.
+    Read the code of the rule that gives the value (for example the policy that computes an amount), and write
+    the value that it gives. The acceptance tests use these values, so a value with no source is a guess.
   - When the example of the intent has an end result (a verdict, an amount, a status that the user sees), one
     criterion states that end result.
   - A result that holds only because no code does a thing (no expiry, no limit) is not a criterion: no test

@@ -30,6 +30,11 @@ RECORD_FORM = ("- `<path>` [obeys|changes|supersedes]: <how>, - New decision rec
 LEVELS = ("unit test", "integration test", "end-to-end test", "by hand")
 VALIDATION = re.compile(r"\[(unit test|integration test|end-to-end test|by hand)\]", re.I)
 NO_TEST = re.compile(r"No test because:\s*(.*)$", re.I)
+# The form of an example of a criterion: an input, an arrow, the expected value, and its source. Temper checks the
+# form only; the intent agent decides which criterion needs one (a real run, 2026-12-15: an acceptance test guessed
+# an amount of 100.00 where the rule of the code gives 80.00).
+EXAMPLE = "Example:"
+EXAMPLE_FORM = re.compile(r"^Example:\s*\S.*\s(->|\u2192)\s+\S.*\(source:\s*[^)]*\S[^)]*\)\s*$")
 MAX_QUESTIONS = 4
 
 
@@ -203,6 +208,12 @@ def problems(text):
             out.append((ROW_CRITERIA, "%s is (proposed), so it is [optional], not [required]" % ident))
         if ident and not re.search(r"Why:\s*\S", " ".join([head] + nested)):
             out.append((ROW_WHY, "%s has no line `  - Why: <the outcome or the risk>`" % ident))
+        for line in nested:
+            item = line[2:].strip() if line.startswith("- ") else line
+            if ident and item.startswith(EXAMPLE) and not EXAMPLE_FORM.match(item):
+                out.append((ROW_CRITERIA, "%s has an example that is not in the form `  - Example: <the input> -> "
+                                          "<the expected value> (source: <the file, the rule or the ticket>)`: %s"
+                            % (ident, item)))
     for head, _ in _items(section(text, "Users")):
         if "->" not in head and "\u2192" not in head:
             out.append((ROW_USERS, "the user \"%s\" has no chain: <who> -> <what they do> -> <what happens next>"

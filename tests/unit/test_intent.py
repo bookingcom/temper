@@ -446,5 +446,20 @@ class WhoDecided(unittest.TestCase):
         self.assertIn("-> For each item (the person, %s)" % D, intent.decide(text, 0, "For each item", D))
 
 
+class Examples(unittest.TestCase):
+    def test_an_example_of_a_criterion_has_an_arrow_and_a_source(self):
+        """A real run (2026-12-15): the acceptance test guessed 100.00 where the rule of the code gives 80.00. The
+        intent gives the value with its source; Temper checks the form of the line only."""
+        good = "  - Example: a fee of 100.00 EUR -> a credit of 80.00 EUR (source: FlexCreditPolicy, 0.80 x fee)"
+        text = GOOD.replace("  - Why: ", good + "\n  - Why: ", 1)
+        self.assertEqual([m for r, m in intent.problems(text) if "example" in m], [])
+        for bad in ("  - Example: a fee of 100.00 EUR gives 80.00 EUR (source: the policy)",
+                    "  - Example: a fee of 100.00 EUR -> 80.00 EUR",
+                    "  - Example: a fee -> 80 (source: )"):
+            text = GOOD.replace("  - Why: ", bad + "\n  - Why: ", 1)
+            self.assertEqual(len([m for r, m in intent.problems(text) if "example that is not in the form" in m]), 1,
+                             bad)
+
+
 if __name__ == "__main__":
     unittest.main()
