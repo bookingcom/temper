@@ -124,14 +124,15 @@ class ReviewChecks(unittest.TestCase):
         self.assertIsNone(review.by_hand_line({}))
 
     def test_the_title_of_a_repair(self):
-        """The claim of the first finding with a file, at the highest level."""
+        """A real run (2026-12-15): the subject "Unplanned change to the amount format" read as if the commit made
+        that change. The subject says that the commit repairs findings; the body lists their titles."""
         no_file = dict(finding(1, "high"), file=None, claim="AC-02 is not met")
         medium = dict(finding(2, "medium"), file="a.py", claim="a medium fault")
         high = dict(finding(3, "high"), file="b.py", claim="a high fault")
         title = review.repair_message("ABC-1", 4, [no_file, medium, high]).splitlines()[0]
-        self.assertEqual(title, "fix(ABC-1): a high fault")
-        title = review.repair_message("ABC-1", 4, [no_file, dict(no_file, number=5)]).splitlines()[0]
-        self.assertEqual(title, "fix(ABC-1): 2 findings")
+        self.assertEqual(title, "fix(ABC-1): repair of 3 review findings")
+        title = review.repair_message("ABC-1", 4, [high]).splitlines()[0]
+        self.assertEqual(title, "fix(ABC-1): repair of: a high fault")
 
     def test_out_of_scope_stays_open_and_is_not_repaired(self):
         """Only the person can accept a part of the intent that is left out."""
@@ -308,7 +309,7 @@ class RepairMessage(unittest.TestCase):
         """A real run (2026-12-08): `repair 2: Unrequested global logger switch-off` named the finding and Temper."""
         f = dict(finding(5, "low"), file="application.yaml", line=191, title="Unrequested global logger switch-off")
         text = review.repair_message("ABC-1", 2, [f])
-        self.assertEqual(text.splitlines()[0], "fix(ABC-1): Unrequested global logger switch-off")
+        self.assertEqual(text.splitlines()[0], "fix(ABC-1): repair of: Unrequested global logger switch-off")
         self.assertNotIn("repair 2", text)
 
     def test_the_claim_of_the_owners_run(self):
@@ -316,7 +317,7 @@ class RepairMessage(unittest.TestCase):
                  '"sk_live_sample_0000000000000000" is hard-coded in source.')
         text = review.repair_message("limit-the-quantity-of-one", 1, [f, finding(4, "medium", source="build")])
         title, body = text.split("\n\n")
-        self.assertEqual(title, "fix(limit-the-quantity-of-one): A live-looking payment key\u2026")
+        self.assertEqual(title, "fix(limit-the-quantity-of-one): repair of 2 review findings")
         self.assertLessEqual(len(title), 73)
         self.assertEqual(body.splitlines(), [
             "The findings of the review that this commit repairs:",
@@ -325,7 +326,8 @@ class RepairMessage(unittest.TestCase):
             "- #4 [build check] src/a.py:4: claim 4"])
 
     def test_a_short_claim_is_not_cut(self):
-        self.assertTrue(review.repair_message("s", 2, [finding(1)]).startswith("fix(s): claim 1\n\n"))
+        self.assertTrue(review.repair_message("s", 2, [finding(1)]).startswith("fix(s): repair of: "
+                                                                              "claim 1\n\n"))
 
 
 
@@ -359,16 +361,14 @@ class ScopeAndTitle(unittest.TestCase):
     def test_the_repair_title_uses_the_title(self):
         one = dict(finding(2, level="low"), title="Demo names the views that are asked for")
         message = review.repair_message("ABC-377", 1, [one, finding(3, level="low"), finding(4, level="low")])
-        self.assertEqual(message.splitlines()[0],
-                         "fix(ABC-377): Demo names the views that are asked for (+ 2 more)")
+        self.assertEqual(message.splitlines()[0], "fix(ABC-377): repair of 3 review findings")
+        self.assertIn("- #2 [low] src/a.py:2: Demo names the views that are asked for", message)
         long_scope = review.repair_message("make-the-cart-better-for", 1, [dict(one, title="Deeply nested file raises "
                                                                                        "RecursionError")])
-        self.assertEqual(long_scope.splitlines()[0], "fix(make-the-cart-better-for): Deeply nested file raises RecursionError")
+        self.assertLessEqual(len(long_scope.splitlines()[0]), 73)
         self.assertEqual(long_scope.splitlines()[2], "The findings of the review that this commit repairs:")
-        short = dict(one, title="Demo names the views")
-        self.assertEqual(review.repair_message("ABC-1", 2, [short, finding(3, level="low")]).splitlines()[0],
-                         "fix(ABC-1): Demo names the views (+ 1 more)")
-        self.assertEqual(review.repair_message("S", 1, [finding(2)]).splitlines()[0], "fix(S): claim 2")
+        self.assertEqual(review.repair_message("S", 1, [finding(2)]).splitlines()[0],
+                         "fix(S): repair of: claim 2")
 
     def test_a_test_that_proves_nothing_is_on_its_acceptance_test(self):
         """A real run (2026-12-07): so the question offers Write the test again, not Repair."""

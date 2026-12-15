@@ -216,7 +216,7 @@ class Review(object):
         t = self.play(review, [], build=build)
         self.assertEqual(t[-1], ("done",))
         self.assertEqual([a for a, _ in self.asks(t)], ["approval-1", "approval-2"])  # repair 1 starts by rule
-        title = "fix(%s): the limit is not checked for admin users" % SLUG
+        title = "fix(%s): repair of: the limit is not checked…" % SLUG
         self.assertEqual(self.log(), [title] + TITLES)
         self.assertEqual(git(self.path, "log", "-1", "--format=%B", "HEAD"),
                          title + "\n\nThe findings of the review that this commit repairs:\n"
@@ -244,7 +244,7 @@ class Review(object):
         self.assertIn("- Review, repair 1 (%s, 1 file): #1 [high, confirmed] cart/limit.txt:1 the limit is not checked "
                       "for admin users\n" % sha, report)
         self.assertIn("- verify: 1 start to prove the blocking findings\n", report)
-        self.assertIn("- %s fix(%s): the limit is not checked for admin users\n" % (sha, SLUG), report)
+        self.assertIn("- %s fix(%s): repair of: the limit is not checked…\n" % (sha, SLUG), report)
         self.assertEqual(self.review_json()["answers"], [{"number": 1, "still_open": False}])
 
     def test_the_first_repair_starts_with_no_question(self):
@@ -261,7 +261,7 @@ class Review(object):
         self.assertLess(lines.index(AUTO), lines.index("Temper · Review · repair 1 · agent: build (sonnet) · started"))
         self.assertRegex(build.prompts[-1], r"(?m)^Your repair: repair 1 ")
         self.assertEqual(len(review.prompts), 2)
-        self.assertEqual(self.log(), ["fix(%s): the limit is not checked for admin users" % SLUG] + TITLES)
+        self.assertEqual(self.log(), ["fix(%s): repair of: the limit is not checked…" % SLUG] + TITLES)
         self.tearDown()
         self.setUp()
         build = builder()
@@ -324,7 +324,7 @@ class Review(object):
         self.assertIn("#2 [high, confirmed] cart/error.txt:1 the error does not name the item: accepted by you: the item "
                       "name comes in a later change", box)
         self.assertIn('accepted by you: admins have no limit, it\'s "by design"', box)
-        self.assertEqual(self.log(), ["fix(%s): the limit is not checked for admin users" % SLUG] + TITLES)
+        self.assertEqual(self.log(), ["fix(%s): repair of: the limit is not checked…" % SLUG] + TITLES)
 
     def test_accept_by_number(self):
         six = [high("cart/limit.txt", n, "claim %d" % n) for n in range(1, 7)]
@@ -358,7 +358,7 @@ class Review(object):
         box = " ".join(self.box(t, "━━ Temper · Review · done ━━").split())
         self.assertIn("Findings #1 [low] cart/limit.txt:1 the name is not clear: open, below the blocking level "
                       "(you chose Go on)", box)
-        self.assertEqual(self.log(), ["fix(%s): the name is not clear" % SLUG] + TITLES)
+        self.assertEqual(self.log(), ["fix(%s): repair of: the name is not clear" % SLUG] + TITLES)
 
     def test_repair_takes_low_findings(self):
         build = builder(repairs=[[("cart/limit.txt", "10, for each user\n")]])
@@ -402,7 +402,7 @@ class Review(object):
         self.assertIn("Temper · Review · repair 1 · the acceptance test again · agent: acceptance (sonnet) · started",
                       self.shows(t))
         self.assertEqual(git(self.path, "show", "--name-only", "--format=", "HEAD"), "tests/acceptance/ac01.sh")
-        self.assertTrue(self.log()[0].startswith("fix(%s): the test reads git status" % SLUG), self.log())
+        self.assertTrue(self.log()[0].startswith("fix(%s): repair of: the test reads git status" % SLUG), self.log())
         self.assertIn("This is the review after repair 1.", review.prompts[1])
         self.assertIn("The changed files: tests/acceptance/ac01.sh.", review.prompts[1])
         box = " ".join(self.box(t, "━━ Temper · Review · done ━━").split())
@@ -516,7 +516,7 @@ class Review(object):
         check = [s for s in self.shows(t) if "━━ Temper · Check · done ━━" in s][-1]
         self.assertIn("(after repair 1, on this commit: not run again)", " ".join(check.split()))
         # the second attempt of one repair amends its commit: one commit, not two with the same title
-        self.assertEqual(self.log()[0], "fix(%s): the limit is not checked for admin users" % SLUG)
+        self.assertEqual(self.log()[0], "fix(%s): repair of: the limit is not checked…" % SLUG)
         self.assertNotEqual(self.log()[1], self.log()[0])
 
     def test_a_repair_that_goes_back_and_forth_stops(self):

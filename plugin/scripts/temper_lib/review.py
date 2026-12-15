@@ -680,21 +680,18 @@ def replan(state):
 # A repair
 
 def repair_message(slug, n, findings):
-    """The subject says what the repair fixed: the title of the first finding with a file, at the highest level
-    (else its claim), then `(+ <n> more)`, cut at a word to 72 characters. The body names each finding in one
-    line: its number, level, place and title. The words of Temper (repair <n>) stay out of the history."""
+    """The subject says that the commit repairs findings of the review: "repair of 5 review findings", or for one
+    finding "repair of: <its title>", cut at a word to 72 characters. A finding title names a
+    fault, so it never stands alone as the subject (a real run, 2026-12-15: "Unplanned change to the amount
+    format" read as if the commit made that change). The body names each finding in one line: its number, level,
+    place and title. The words of Temper (repair <n>) stay out of the history."""
     head = "fix(%s): " % slug
-    order = ("critical", "high", "medium", "low")
-    with_file = sorted((f for f in findings if f.get("file")),
-                       key=lambda f: order.index(f["level"]) if f.get("level") in order else len(order))
-    first = with_file[0] if with_file else None
-    more = " (+ %d more)" % (len(findings) - 1) if first and first.get("title") and len(findings) > 1 else ""
-    claim = (first.get("title") or " ".join(first["claim"].split()) if first
-             else "%d finding%s" % (len(findings), "" if len(findings) == 1 else "s"))
-    if len(head) + len(claim) + len(more) > 72:  # the title first: the body lists each finding
-        more = ""
-    claim = terminal.short(claim, 72 - len(head))
-    claim += more
+    if len(findings) == 1:
+        f = findings[0]
+        claim = terminal.short("repair of: %s" % (f.get("title") or " ".join(f["claim"].split())),
+                               72 - len(head))
+    else:
+        claim = "repair of %d review findings" % len(findings)
     lines = ["The findings of the review that this commit repairs:"]
     for f in findings:
         place = _place(f)

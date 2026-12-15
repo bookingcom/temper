@@ -87,8 +87,10 @@ def stage_steps(state):
             out.append((g["id"], DONE if g.get("status") == "done" else NOW if now else NEXT))
         return out
     if stage == "review":
-        names = ["review"] + (["verify"] if state.get("verify_for") or step == "verify-agent" else []) + [
-            "repair", "review again"]
+        repairing = bool(state.get("review_repairs")) or step in ("review-repair-agent", "rewrite-agent",
+                                                                  "change-agent")
+        names = ["review"] + (["verify"] if state.get("verify_for") or step == "verify-agent" else []) + (
+            ["repair", "review again"] if repairing else [IF_NEEDED % "repair", IF_NEEDED % "review again"])
         now = (names.index("verify") if step == "verify-agent" else names.index("repair")
                if step in ("review-repair-agent", "rewrite-agent", "change-agent")
                else names.index("review again") if state.get("review_repairs") else 0)
@@ -96,8 +98,13 @@ def stage_steps(state):
     return []
 
 
+IF_NEEDED = "%s (if needed)"  # a step that runs only with a blocking finding (a real run, 2026-12-15)
+
+
 def _plan_steps(state, step, marks):
-    names = ["write", "checks", "review", "repair", "review again", "your approval"]
+    repairing = bool(state.get("plan_repair")) or state.get("plan_round", 0) > 1
+    names = ["write", "checks", "review"] + (["repair", "review again"] if repairing else [
+        IF_NEEDED % "repair", IF_NEEDED % "review again"]) + ["your approval"]
     if state.get("plan_review_skipped"):
         names = ["write", "checks", "your approval"]
     reviews = state.get("plan_reviews") or []
@@ -187,7 +194,10 @@ def summary(stage, number, total, agent, model, seconds, made, checks, details, 
     A check line longer than the box goes on the next lines, indented by two."""
     lines = ["━━ Temper · %s · done ━━" % stage]
     who = "agent: %s%s" % (agent, " (%s)" % model if model else "") if agent else "the CLI, no model"  # a stage with no agent (5)
-    lines.append(" Stage %d of %d      %s      %s" % (number, total, who, duration(seconds)))
+    work, whole = seconds if isinstance(seconds, tuple) and len(seconds) == 2 else (seconds, None)
+    took = duration(work) + (", %s with your answers" % duration(whole) if whole and whole - (work or 0) >= 60
+                             else "")  # the time of Temper alone, and with the waits for the person (2026-12-15)
+    lines.append(" Stage %d of %d      %s      %s" % (number, total, who, took))
     lines += _row(made_label, made if isinstance(made, list) else [made])
     checked = ["[%s] %s" % (result, text) for result, text in checks]
     lines += _row("Checks", [p for c in checked for p in (wrap(c, 2) if len(c) > WIDTH + 3 else [c])])

@@ -472,7 +472,7 @@ class IntentRun(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         out = self.p.next()
         self.assertEqual(out["action"], "agent")
-        self.assertEqual(out["show"], START_LINE)
+        self.assertEqual(out["show"], "Temper · Intent · change for your text · agent: intent (sonnet) · started")
         self.assertIn("<<<\n%s\n>>>" % TRICKY, out["agent"]["prompt"])
         self.assertFalse(os.path.exists("/tmp/temper-pwned"))
         self.assertEqual(self.p.run("agent-done", "intent").returncode, 0)

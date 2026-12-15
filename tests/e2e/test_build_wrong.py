@@ -10,7 +10,7 @@ from test_build_run import AC01, AC02, PLAN, TITLES, WORK, acceptance_fixture
 from test_start_run import FIXTURES, REQUEST, SLUG
 
 TO_BUILD = [("approval-1", 1), ("approval-2", 2)]
-G1, G2 = "feat(%s): G1 the limit in the cart" % SLUG, "feat(%s): G2 the error text" % SLUG
+G1, G2 = "feat(%s): the limit in the cart" % SLUG, "feat(%s): the error text" % SLUG
 TYPED = 'T2 must say "the limit"; it\'s $(not run).'
 CHANGED = PLAN.replace("""- Does: the limit is 10.
 """, """- Does: the limit is 10.

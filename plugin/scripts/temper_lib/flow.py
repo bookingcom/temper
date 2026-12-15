@@ -350,9 +350,18 @@ def _start_where(state):
     review of the plan says so, and how many findings it is for."""
     stage = state["stage"]
     title = TITLE[stage]
+    why = state.get("start_for") or {}  # why this start of the agent: the first start has none
     if stage == "plan" and state.get("plan_repair"):
         n = state["plan_repair"]
         title = "Plan · repair for %d blocking %s of the review" % (n, "finding" if n == 1 else "findings")
+    elif why.get("kind") == "answers":
+        title = "%s · update for your %s" % (title, _plural(why["n"], "answer"))
+    elif why.get("kind") == "replan":
+        title = "%s · change for your text (after Build)" % title
+    elif why.get("kind") == "change":
+        title = "%s · change for your text" % title
+    elif why.get("kind") == "intent-again":
+        title = "%s · change for the finding of the review of the plan" % title
     return title, stage, terminal.model(stage)
 
 
@@ -388,6 +397,7 @@ def _check_files(root, state):
 
 def _passed(state, approval):
     state["attempts"], state["agent_note"] = 0, None
+    state.pop("start_for", None)
     state["step"], state["summary_pending"] = approval, True
 
 
@@ -753,16 +763,32 @@ def intent_summary(root, state):
         next_text = "Your answer about the tests of your project, then your approval of the intent"
     number, total = terminal.stage_number(state, "intent")
     return terminal.summary(
-        "Intent", number, total, "intent", terminal.model("intent"), _seconds(state, "intent"),
+        "Intent", number, total, "intent", terminal.model("intent"),
+        (_seconds(state, "intent"), store.stage_span(state, "intent")),
         "%s: %d %s" % (rel, len(found), "criterion" if len(found) == 1 else "criteria"),
         _checks(root, "intent"),
         [("Criteria", [line for i, v, w, req, why in found
                        for line in terminal.wrap("%s %s (%s%s)" % (i, w, "" if req else "optional, ",
                                                                     _proof(v, why)), 6)])]
-        + _deferred_rows(text)
+        + _answer_rows(text) + _record_rows(text) + _deferred_rows(text)
         + [("Complexity", terminal.wrap(_complexity(state, text), 2)),
            ("Baseline", terminal.wrap(baseline.line(baseline.load(root)), 0))],
         next_text)
+
+
+def _answer_rows(text):
+    """The row Answers: each answer of the person in the section Decisions (the CLI wrote these lines)."""
+    lines = [p for head, _ in intent.decisions(text) for p in terminal.wrap(head, 2)]
+    return [("Answers", lines)] if lines else []
+
+
+def _record_rows(text):
+    """The row Records: each decision record that the intent changes or supersedes, and each new record (the tags
+    of the section Decision records)."""
+    items = ["%s %s" % (tag, path) for path, tag in intent.record_tags(text).items() if tag != "obeys"]
+    items += ["new: %s" % title for title in intent.new_records(text)]
+    lines = [p for i in items for p in terminal.wrap(i, 2)]
+    return [("Records", lines)] if lines else []
 
 
 def _deferred_rows(text):
@@ -804,7 +830,8 @@ def plan_summary(root, state):
     details.append(("Baseline", terminal.wrap(baseline.line(baseline.load(root)), 0)))
     next_text = ("Your answer about the tests of your project, then your approval of the plan"
                  if state["step"] == "baseline-question" else "Your approval of the plan")
-    return terminal.summary("Plan", 2, 6, "plan", terminal.model("plan"), _seconds(state, "plan"), made,
+    return terminal.summary("Plan", 2, 6, "plan", terminal.model("plan"),
+                            (_seconds(state, "plan"), store.stage_span(state, "plan")), made,
                             _checks(root, "plan"), details, next_text)
 
 
@@ -1091,7 +1118,7 @@ def _answer_tabs(root, state, ask, numbers, text):
                            "Assumptions too. Keep the section Decisions as it is. Write no new blocking "
                            "question: Open questions holds only the deferred questions, or None.")
     state["attempts"], state["agent_started"], state["updating"] = 0, False, True
-    state["step"] = "intent-agent"
+    state["step"], state["start_for"] = "intent-agent", {"kind": "answers", "n": len(chosen)}
 
 
 def _share_text(ask, text):
@@ -1241,6 +1268,7 @@ def _change(state, text):
                                DOCS[stage]))
     state["attempts"], state["agent_started"], state["updating"] = 0, False, False
     state["step"], state["summary_pending"] = stage + "-agent", False
+    state["start_for"] = {"kind": "replan" if state.get("replan") and stage == "plan" else "change"}
 
 
 def _intent_again(root, state, text):
@@ -1256,7 +1284,8 @@ def _intent_again(root, state, text):
         "the document:\n<<<\n%s\n>>>\nChange intent.md for it. Keep each answer of the person that is in it."
         % ("\n".join("- %s: %s" % (planreview.line(f), f["claim"]) for f in found), text))
     state.update({"stage": "intent", "step": "intent-agent", "attempts": 0, "agent_started": False,
-                  "updating": False, "summary_pending": False, "plan_round": 0, "plan_ready_once": False})
+                  "updating": False, "summary_pending": False, "plan_round": 0, "plan_ready_once": False,
+                  "start_for": {"kind": "intent-again"}})
 
 
 def _title_slug(root, state):

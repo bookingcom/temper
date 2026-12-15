@@ -44,6 +44,16 @@ Lessons of a second real run, a passive measure of use, and a review of the plan
   - Coverage comes only from a report file (JaCoCo, Cobertura, lcov, Istanbul), never from a percent in the
     output; the proposal for pytest-cov writes `coverage.xml`, and Go gets no coverage proposal.
   - The section Risk counts as known tests only the acceptance tests, the proofs and the files of the reports.
+- The screen, from a real run (2026-12-15):
+  - The start line says why an agent starts again: "Intent · update for your 3 answers", "Plan · change for your
+    text (after Build)", "· change for your text".
+  - The steps repair and review again show "(if needed)" until a blocking finding makes them run.
+  - The box of approval 1 has the rows Answers and Records.
+  - A blocking question holds only the question; the notes of the agent go to a nested line `Context:`, and the
+    section Decisions gets only the question.
+  - The stage time shows the time of Temper and, when you took a minute or more, the time with your answers.
+  - The commit of a group has no group id in its subject ("Part 1 of 3 of the plan." is in its body); the commit
+    of a review repair says "repair of: <title>" or "repair of 5 review findings".
 - The review of the plan: before your approval of the plan, the review agent reads `plan.md` against the
   intent. A finding that blocks gives the plan agent one more start, then a second review. The Review row of
   the Plan summary shows each finding of the last review, "no finding", or why the review did not run; you

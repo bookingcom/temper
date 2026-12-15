@@ -75,5 +75,50 @@ class Where(unittest.TestCase):
 
 
 
+class StartFor(unittest.TestCase):
+    """A real run (2026-12-15): the update of the intent after the answers and the change of the plan after Build
+    showed the same start line as the first start."""
+
+    def test_the_start_line_says_why_the_agent_starts_again(self):
+        from temper_lib import flow
+        cases = [({"stage": "intent"}, "Intent"),
+                 ({"stage": "intent", "start_for": {"kind": "answers", "n": 3}}, "Intent · update for your 3 answers"),
+                 ({"stage": "intent", "start_for": {"kind": "answers", "n": 1}}, "Intent · update for your 1 answer"),
+                 ({"stage": "plan", "start_for": {"kind": "replan"}}, "Plan · change for your text (after Build)"),
+                 ({"stage": "plan", "start_for": {"kind": "change"}}, "Plan · change for your text"),
+                 ({"stage": "plan", "plan_repair": 2}, "Plan · repair for 2 blocking findings of the review")]
+        for state, title in cases:
+            self.assertEqual(flow._start_where(state)[0], title, state)
+
+    def test_a_step_that_runs_only_with_a_blocking_finding_says_so(self):
+        """A real run (2026-12-15): the row showed "repair › review again" before the review ran."""
+        names = [n for n, _ in terminal.stage_steps({"stage": "plan", "step": "plan-review-agent", "plan_round": 1})]
+        self.assertEqual(names, ["write", "checks", "review", "repair (if needed)", "review again (if needed)",
+                                 "your approval"])
+        names = [n for n, _ in terminal.stage_steps({"stage": "plan", "step": "plan-agent", "plan_repair": 1})]
+        self.assertIn("repair", names)
+        names = [n for n, _ in terminal.stage_steps({"stage": "review", "step": "review-agent"})]
+        self.assertEqual(names, ["review", "repair (if needed)", "review again (if needed)"])
+
+
+class StageTime(unittest.TestCase):
+    def test_the_time_of_temper_and_the_time_with_your_answers(self):
+        """A real run (2026-12-15): "Stage 1 of 6 ... 3 min" counted only the work; the stage took 23 min with the
+        answers of the person."""
+        box = terminal.summary("Intent", 1, 6, "intent", "sonnet", (180, 1380), "x", [], [], "next")
+        self.assertIn(" Stage 1 of 6      agent: intent (sonnet)      3 min, 23 min with your answers\n", box)
+        box = terminal.summary("Intent", 1, 6, "intent", "sonnet", (180, 200), "x", [], [], "next")
+        self.assertIn("agent: intent (sonnet)      3 min\n", box)
+
+
+class LongPath(unittest.TestCase):
+    def test_a_long_path_in_the_row_decide_breaks_at_a_slash(self):
+        """A real run (2026-12-15): long paths of the row Decide went past the width of the box."""
+        line = "[record] the new record supersedes api/src/test/java/com/example/redemption/api/insurance/Contract.md"
+        lines = terminal.wrap(line, 2)
+        self.assertTrue(all(len(p) <= terminal.WIDTH for p in lines), lines)
+        self.assertTrue(lines[0].endswith("/") or lines[1].lstrip().startswith("api/"), lines)
+
+
 if __name__ == "__main__":
     unittest.main()

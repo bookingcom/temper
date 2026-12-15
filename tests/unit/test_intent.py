@@ -404,5 +404,38 @@ class DecisionRecords(unittest.TestCase):
         self.assertEqual(intent.record_problems(none, ["docs/decisions/0013-a.md"]), [])
 
 
+class QuestionLine(unittest.TestCase):
+    def test_a_blocking_question_is_one_question_and_notes_go_to_context(self):
+        """A real run (2026-12-15): Decisions copied the question with the notes of the agent ("I did not search
+        the code ..."). The line holds only the question; Context holds the notes, and decide copies only the
+        question."""
+        text = GOOD.replace("- Q1: Is the limit for each item or for the whole cart?",
+                            "- Blocking: Is the limit for each item or for the whole cart?\n"
+                            "  Context: I did not search the code of the other service.")
+        q = intent.open_questions(text)[0]
+        self.assertEqual(q["question"], "Is the limit for each item or for the whole cart?")
+        self.assertNotIn("Context", " ".join(q["answers"]))
+        answered = intent.decide(text, 0, "For each item", D)
+        self.assertNotIn("I did not search", answered)
+        self.assertEqual(intent.decisions(answered)[0][0],
+                         "Is the limit for each item or for the whole cart? -> For each item (the person, %s)" % D)
+        bad = GOOD.replace("- Q1: Is the limit for each item or for the whole cart?",
+                           "- Blocking: The limit: I did not search the code, so tell me.")
+        self.assertIn("does not end with \"?\"", " ".join(m for _, m in intent.problems(bad)))
+
+
+class SummaryRows(unittest.TestCase):
+    def test_the_rows_answers_and_records_of_approval_1(self):
+        """The box of approval 1 shows the answers of the person and the records that the intent changes or adds."""
+        from temper_lib import flow
+        text = ("## Decisions\n- Who? -> the team (the person, %s)\n\n## Decision records\n"
+                "- `docs/decisions/0009-bind.md` [obeys]: x\n- `docs/decisions/0007-pact.md` [supersedes]: y\n"
+                "- New decision record: the claim gate\n" % D)
+        self.assertEqual(flow._answer_rows(text), [("Answers", ["Who? -> the team (the person, %s)" % D])])
+        self.assertEqual(flow._record_rows(text), [("Records", ["supersedes docs/decisions/0007-pact.md",
+                                                                "new: the claim gate"])])
+        self.assertEqual(flow._answer_rows("## Decisions\nNone.\n"), [])
+
+
 if __name__ == "__main__":
     unittest.main()

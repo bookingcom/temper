@@ -539,6 +539,7 @@ def replan(state, text):
                            % (replan_note(state), text))
     state["replans"] = state.get("replans", 0) + 1
     state.update({"stage": "plan", "step": "plan-agent", "replan": True, "attempts": 0, "agent_started": False,
+                  "start_for": {"kind": "replan"},
                   "summary_pending": False, "failure": None, "named": []})
     store.stamp(state, "build-done")  # the plan and the wait are not time of Build; approve_changed starts it again
 
@@ -876,7 +877,9 @@ def group_end(root, state):
     if not paths:
         fail(root, state, "the group %s changed no file of the group" % g["id"])
         return
-    message = "feat(%s): %s %s%s" % (repo.scope(state), g["id"], g["title"], " (changed)" if again else "")
+    ids = [x["id"] for x in found["groups"]]  # a reviewer does not read plan.md: no group id in the subject
+    message = "feat(%s): %s%s\n\nPart %d of %d of the plan." % (repo.scope(state), g["title"], " (changed)" if again
+                                                               else "", ids.index(g["id"]) + 1, len(ids))
     sha, output = repo.commit(root, paths, repo.signed(message, state))
     if sha is not None:
         store.record_commit(state, sha, message, "group")

@@ -277,7 +277,7 @@ class Lite(object):
         group = self.box(t, "Build · G1")
         self.assertIn(" Stage 3 of 6 ", group)
         self.assertIn("T1 an 11th unit fails: done before the plan", group)
-        self.assertEqual(git_log(self.path)[0], "feat(%s): G1 the limit in the cart" % SLUG)
+        self.assertEqual(git_log(self.path)[0], "feat(%s): the limit in the cart" % SLUG)
         committed = git(self.path, "show", "--name-only", "--format=", "HEAD").splitlines()
         self.assertEqual(sorted(committed), sorted(files + ["tests/acceptance_limit.sh"]))
         report = self.report()

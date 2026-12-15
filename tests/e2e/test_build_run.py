@@ -63,7 +63,7 @@ WORK = {"T1": [("cart/limit.txt", "10\n"), ("tests/limit_test.txt", "the limit i
         "T3": [("cart/error.txt", "more than the limit of 10; the cart stays as it was\n")]}
 ACCEPTANCE_LINE = "Temper · Build · acceptance tests · agent: acceptance (sonnet) · started"
 TO_BUILD = [("approval-1", 1), ("approval-2", 2)]
-TITLES = ["feat(%s): G2 the error text" % SLUG, "feat(%s): G1 the limit in the cart" % SLUG, "The sample project"]
+TITLES = ["feat(%s): the error text" % SLUG, "feat(%s): the limit in the cart" % SLUG, "The sample project"]
 
 
 def write(path, rel, text):

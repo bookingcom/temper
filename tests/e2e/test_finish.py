@@ -91,7 +91,7 @@ class Finish(object):
                      "## Findings\n\nNone.", "## Repairs\n\nNone.", "## Files that you allowed\n\nNone.",
                      "## Tasks\n\n- T1: red, then green", "## Answers of the person", "approval-1: Approve the intent",
                      "approval-2: Approve: current branch",
-                     "## Commits\n\n- %s feat(%s): G1 the limit in the cart\n" % (
+                     "## Commits\n\n- %s feat(%s): the limit in the cart\n" % (
                          git(self.path, "rev-parse", "--short", "HEAD~1"), SLUG),
                      "\n- no commit of the record: this report and the documents of the run stay in "
                      ".temper/specs/%s, not committed" % SLUG):
@@ -99,7 +99,7 @@ class Finish(object):
 
     def test_finish(self):
         t = self.play(FINISH)
-        self.assertTrue(git_log(self.path)[0].startswith("feat(%s): G2 " % SLUG), git_log(self.path)[0])
+        self.assertTrue(git_log(self.path)[0].startswith("feat(%s): the error text" % SLUG), git_log(self.path)[0])
         for name in ("intent.md", "plan.md", "report.md"):
             self.assertTrue(os.path.exists(self.spec(name)), name)
         report = self.read(self.spec("report.md"))
@@ -152,7 +152,7 @@ class Finish(object):
         bare = self.origin()
         t = self.play([("approval-3", 2), ("approval-3", 1)])
         self.assertEqual(self.asks(t)[-2:], [("approval-3", ["Finish", "Finish and push", "Change", "More"]), HOW])
-        self.assertTrue(git_log(self.path)[0].startswith("feat(%s): G2 " % SLUG), git_log(self.path)[0])
+        self.assertTrue(git_log(self.path)[0].startswith("feat(%s): the error text" % SLUG), git_log(self.path)[0])
         remote = subprocess.run(["git", "--git-dir", bare, "rev-parse", "main"], capture_output=True, text=True)
         self.assertEqual(remote.stdout.strip(), git(self.path, "rev-parse", "HEAD"))
         self.assertEqual(git(self.path, "rev-parse", "--abbrev-ref", "main@{upstream}"), "origin/main")
@@ -251,7 +251,7 @@ class Finish(object):
         bare = self.origin()
         t = self.play([("approval-3", 2), ("approval-3", 2)])
         self.assertEqual(self.asks(t)[-1], HOW)
-        g1 = [l for l in git(self.path, "log", "--format=%h %s").splitlines() if " G1 " in l][0].split()[0]
+        g1 = [l for l in git(self.path, "log", "--format=%h %s").splitlines() if " the limit in the cart" in l][0].split()[0]
         remote = subprocess.run(["git", "--git-dir", bare, "rev-parse", "--short", "main-part-1"],
                                 capture_output=True, text=True)
         self.assertEqual(remote.stdout.strip(), g1)
@@ -273,7 +273,7 @@ class Finish(object):
         """Finish writes merge-request.md, and does not commit it."""
         self.play(FINISH)
         text = self.read(self.spec("merge-request.md"))
-        for part in ("# %s: " % SLUG, "\n## Summary\n\n- What: ", "\n## Changes\n\n- feat(%s): G1 " % SLUG,
+        for part in ("# %s: " % SLUG, "\n## Summary\n\n- What: ", "\n## Changes\n\n- feat(%s): the limit" % SLUG,
                      "\n## How it is proved\n\n- AC-01 ", "\n## Open points\n\nNone.",
                      "\n## Tests\n\n- [pass] Check: the tests of your project pass (test)"):
             self.assertIn(part, text)

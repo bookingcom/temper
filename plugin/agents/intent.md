@@ -114,7 +114,9 @@ writes Created, Author, Ticket and Status.
   <reason>.` A line in another form fails the check.
 - **Open questions:** only a decision that the code cannot answer and that only the person can make, or `None.`
   - `- Blocking: <question>`: the work cannot be accepted without the answer. At most four. Below it, two or
-    three ready answers, each on a line `  - <answer>`, the best first. The CLI asks them.
+    three ready answers, each on a line `  - <answer>`, the best first. The CLI asks them. The line holds only the
+    question, and it ends with `?`; put your notes on a nested line `  Context: <notes>` (the CLI copies only the
+    question to Decisions).
   - `- Deferred: <question>`: the work can start without the answer. Below it, the lines
     `  - Why the work can go on: <why>` and `  - Needed by: [build|review|merge|after merge]` (one of the four
     tags). Nobody is asked now. A question that is needed before Build is a blocking question.

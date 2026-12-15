@@ -33,6 +33,11 @@ NO_TEST = re.compile(r"No test because:\s*(.*)$", re.I)
 MAX_QUESTIONS = 4
 
 
+def terminal_short(text, most=80):
+    words = " ".join(text.split())
+    return words if len(words) <= most else words[:most].rsplit(" ", 1)[0] + "\u2026"
+
+
 def _spans(text):
     """{heading: (first line, end line)} for each level 2 heading, as line numbers of text.splitlines()."""
     lines = text.splitlines()
@@ -126,6 +131,11 @@ def _questions(text):
     return out
 
 
+def decisions(text):
+    """The items of the section Decisions: (the line, its nested lines)."""
+    return [(h, n) for h, n in _items(section(text, "Decisions")) if h.rstrip(".").lower() != "none"]
+
+
 def open_questions(text):
     """The blocking questions: the CLI asks them."""
     return [q for q in _questions(text) if not q["deferred"]]
@@ -209,6 +219,10 @@ def problems(text):
                         "needed before Build is a blocking question: write it as `- Blocking:` with two or three "
                         "ready answers" % (q["question"], "|".join(NEEDED))))
     for q in open_questions(text):
+        if not q["question"].rstrip().endswith("?"):  # notes of the agent go in a line `  Context: ...`
+            out.append((ROW_QUESTIONS, "the blocking question \"%s\" does not end with \"?\": write only the "
+                        "question on its line, and your notes on a nested line `  Context: <notes>`"
+                        % terminal_short(q["question"])))
         if not 2 <= len(q["answers"]) <= 3:
             out.append((ROW_QUESTIONS, "the open question \"%s\" has %d ready answers, not two or three"
                         % (q["question"], len(q["answers"]))))

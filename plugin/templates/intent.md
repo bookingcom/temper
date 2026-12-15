@@ -54,7 +54,8 @@ fact (you read it in the code, a ticket or a document: say where) and what is an
 - <what you took as true for a rule that nobody decided> (because <why>)
 
 ## Open questions
-- Blocking: <a decision that only the person can make, and without which the work cannot be accepted>
+- Blocking: <a decision that only the person can make, and without which the work cannot be accepted: one question, ending with ?>
+  Context: <optional: your notes for the question; they are not copied to Decisions>
   - <the ready answer that you think is best>
   - <another ready answer>
 - Deferred: <a decision that can come later>
