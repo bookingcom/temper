@@ -436,6 +436,31 @@ class Review(object):
         self.assertIn("tests/acceptance/ac01.sh did not change", acceptance.prompts[1])
         self.assertIn("The acceptance agent failed two times", self._questions[-1])
 
+    def test_back_to_the_findings_after_a_failed_rewrite(self):
+        """A real run (2026-12-15): Write the test again failed two times, and agent-failed offered only Try again
+        and Stop, with the refused files left in the work tree. Back to the findings puts the tree back as before
+        the agent and asks the findings again, with the line Tried."""
+        base, prompts = acceptance_fixture(), []
+
+        def acceptance(path, prompt):
+            if "Your work: write again " not in prompt:
+                return base(path, prompt)
+            prompts.append(prompt)
+            write(path, "tests/acceptance/ac01.sh", "test -s cart/limit.txt\n")
+            write(path, "cart/note.txt", "a file that the rewrite may not make\n")
+        t = self.play(reviewer([LOCKED]), [("findings", 1), ("agent-failed", "Back to the findings"),
+                                           ("findings", "Accept a finding"), ("findings", "the test is right")],
+                      acceptance=acceptance)
+        self.assertEqual(len(prompts), 2)
+        self.assertIn(("ask", "agent-failed", ["Try again", "Back to the findings", "Check my changed files",
+                                               "Stop"]), t)
+        question = " ".join(self.questions()[-2].split())
+        self.assertIn("Tried: repair 1 (no commit, 0 files, for #1): write again tests/acceptance/ac01.sh. The "
+                      "acceptance agent failed two times. Temper put back the files that it changed.", question)
+        self.assertFalse(os.path.exists(os.path.join(self.path, "cart", "note.txt")))
+        self.assertEqual(git(self.path, "status", "--porcelain", "--", "cart", "tests"), "")
+        self.assertEqual(t[-1], ("done",))
+
     def test_a_reason_that_names_an_option_is_refused(self):
         build = builder(repairs=[[("cart/limit.txt", "10, for each user\n")]])
         t = self.play(reviewer([LIMIT], keep_open(1)), [("findings", 2), ("findings", "Accept a finding"),

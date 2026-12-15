@@ -54,4 +54,7 @@ manifest, the command that records your tests, and the packs to obey.
 
 When the prompt says "Your work: write again <file>", Review found that the test is wrong. Write only that file
 again, from the intent and the findings of the prompt. Keep its path and its command. The code exists already,
-so the test must pass on it. Do not write a manifest, and do not run the command that records the tests.
+so the test must pass on it. Do not run the command that records the tests. Write no manifest, with one
+exception: when a finding asks for a new name of the file, delete the file, write one new test file in the same
+folder, and write the manifest with one entry for the new file (its path, its criteria and the command that runs
+only it). Temper reads the rename from git and the new path and command from the manifest.

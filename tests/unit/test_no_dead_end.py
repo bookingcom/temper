@@ -153,6 +153,11 @@ class NoDeadEnd(unittest.TestCase):
         self.assertEqual(sorted(set(catalog.QUESTION_IDS) - ids - ELSEWHERE), [])
         self.assertEqual(sorted(STEPS - named - set(catalog.QUESTION_IDS) - ELSEWHERE), [])
 
+    def test_a_failed_rewrite_goes_back_to_the_findings(self):
+        """A real run (2026-12-15): Write the test again failed two times, and the person could not go back."""
+        labels = [o["label"] for o in self.ask(dict(agent_failed("rewrite"), stage="review"))["options"]]
+        self.assertEqual(labels, ["Try again", review.BACK, "Check my changed files", "Stop"])
+
     def test_try_again_and_stop_alone_is_a_dead_end(self):
         ask = {"id": "agent-failed", "free_text": False,
                "options": [{"label": "Try again", "description": ""}, {"label": "Stop", "description": ""}]}

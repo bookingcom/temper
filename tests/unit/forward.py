@@ -15,8 +15,8 @@ FORWARD = {
     "Approve the intent", flow.LITE, flow.AGAIN, flow.NEW_BRANCH, flow.CURRENT_BRANCH, flow.BRANCH_NEW,
     flow.BRANCH_CURRENT, flow.CHECK_FILES, flow.NO_PLAN_REVIEW, flow.BACK, "Use them", "No", "Yes", "Go on",
     "Publish it", "Keep the file", "Abandon it and start the new one", failure.CHECK[0], "Accept the task as done",
-    build.REMOVE, review.ACCEPT, review.GO_ON, planreview.TO_APPROVAL, finish.FINISH, finish.PUSH, finish.ONE,
-    finish.STACKED, finish.NO_PUSH, finish.BACK, flow.NOT_KNOWN,
+    build.REMOVE, review.ACCEPT, review.GO_ON, review.BACK, planreview.TO_APPROVAL, finish.FINISH, finish.PUSH,
+    finish.ONE, finish.STACKED, finish.NO_PUSH, finish.BACK, flow.NOT_KNOWN,
 }
 # The rest: an agent starts, the run stops, or the same question comes again.
 OTHER = {

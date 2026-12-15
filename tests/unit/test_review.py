@@ -279,6 +279,153 @@ class Effects(unittest.TestCase):
         self.assertEqual([f["status"] for f in state["findings"]], ["open"] * 7)
 
 
+def git_project():
+    """A throwaway git project with a commit, and its first commit id."""
+    import subprocess
+    import tempfile
+    root = os.path.realpath(tempfile.mkdtemp(prefix="temper-test-"))
+    for args in (["init", "-q"], ["config", "user.name", "T"], ["config", "user.email", "t@example.invalid"]):
+        subprocess.run(["git", "-C", root] + args, check=True)
+    return root
+
+
+def git(root, *args):
+    import subprocess
+    return subprocess.run(["git", "-C", root] + list(args), capture_output=True, text=True, check=True).stdout.strip()
+
+
+def put(root, rel, text):
+    path = os.path.join(root, rel)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(text)
+
+
+class RepairProofs(unittest.TestCase):
+    """A real run (2026-12-15): the repair of #2-#6 committed and ran the proof test of #1, which failed, so the build
+    agent started again with no need. A repair runs and commits only the proof tests of its own findings."""
+
+    def setUp(self):
+        import shutil
+        self.root = root = git_project()
+        self.addCleanup(shutil.rmtree, root, True)
+        put(root, "src/a.py", "A = 1\n")
+        put(root, "tests/ac01.sh", "exit 0\n")
+        git(root, "add", "-A")
+        git(root, "commit", "-q", "-m", "start")
+        put(root, "tests/proof_1.sh", "exit 1\n")  # the proof of #1: it fails while #1 is open
+        put(root, "tests/proof_2.sh", "exit 0\n")  # the proof of #2: the repair makes it pass
+        proof = lambda n: {"path": "tests/proof_%d.sh" % n, "command": "sh tests/proof_%d.sh" % n,  # noqa: E731
+                           "message": "x", "digest": store.digest(os.path.join(root, "tests/proof_%d.sh" % n))}
+        self.state = {"slug": "run", "stage": "review", "step": "findings", "base": git(root, "rev-parse", "HEAD"),
+                      "request": "x", "start_dirty": {}, "review_repairs": [], "review_runs": 1, "commits": [],
+                      "acceptance": [{"path": "tests/ac01.sh", "criteria": ["AC-01"], "command": "sh tests/ac01.sh",
+                                      "where": "project",
+                                      "digest": store.digest(os.path.join(root, "tests/ac01.sh"))}],
+                      "findings": [dict(finding(1), file="tests/ac01.sh", verify="proven", proof=proof(1)),
+                                   dict(finding(2), verify="proven", proof=proof(2))]}
+
+    def test_the_proof_of_a_finding_out_of_the_repair_does_not_run_and_is_not_committed(self):
+        review.choose(self.root, self.state, review.REPAIR)
+        self.assertEqual(self.state["review_repairs"][-1]["for"], [2])  # #1 is on an acceptance test
+        self.assertFalse(os.path.exists(os.path.join(self.root, "tests/proof_1.sh")))
+        self.assertTrue(os.path.isfile(verify.hidden(self.root, "tests/proof_1.sh")))
+        self.assertNotIn("tests/proof_1.sh", review.repair_prompt(self.root, self.state, [], []))
+        put(self.root, "src/a.py", "A = 2\n")  # the repair of #2
+        review.repair_after(self.root, self.state)
+        self.assertEqual(self.state["step"], "review-agent")  # no second start of the build agent
+        self.assertEqual([f["number"] for f in self.state["findings"]], [1, 2])  # no finding of Build
+        self.assertEqual(sorted(git(self.root, "show", "--name-only", "--format=", "HEAD").split()),
+                         ["src/a.py", "tests/proof_2.sh"])
+        with open(os.path.join(self.root, ".temper", "ledger.jsonl"), encoding="utf-8") as f:
+            runs = [json.loads(line)["id"] for line in f if line.strip()]
+        self.assertEqual(runs, ["tests/ac01.sh", "tests/proof_2.sh"])
+
+    def test_the_proof_comes_back_with_the_repair_of_its_finding_and_an_accept_removes_it(self):
+        review.choose(self.root, self.state, review.REPAIR)
+        verify.place(self.root, self.state, [1])
+        self.assertTrue(os.path.isfile(os.path.join(self.root, "tests/proof_1.sh")))
+        verify.place(self.root, self.state, [2])
+        verify.accept(self.root, self.state["findings"][0])
+        self.assertTrue(self.state["findings"][0]["proof_removed"])
+        self.assertFalse(os.path.exists(verify.hidden(self.root, "tests/proof_1.sh")))
+
+    def test_a_failed_proof_is_linked_to_its_finding_and_is_not_repaired(self):
+        """The proof of #2 fails after the repair of #2: the finding of Build has proof_of 2, the question says that
+        it comes from #2, and Repair does not offer it."""
+        put(self.root, "tests/proof_2.sh", "exit 1\n")
+        self.state["findings"][1]["proof"]["digest"] = store.digest(os.path.join(self.root, "tests/proof_2.sh"))
+        review.choose(self.root, self.state, review.REPAIR)
+        put(self.root, "src/a.py", "A = 2\n")
+        review.repair_after(self.root, self.state)
+        self.assertEqual(self.state["step"], "review-repair-agent")  # the one start by rule
+        review.repair_after(self.root, self.state)
+        added = self.state["findings"][2]
+        self.assertEqual((added["source"], added["effect"], added["proof_of"]), ("build", "proof", 2))
+        self.assertIs(review.cause(self.state, added), self.state["findings"][1])
+        self.assertNotIn(added, review.repairable(self.state, self.state["findings"]))
+        self.state["step"] = "findings"
+        old, review._levels = review._levels, lambda root: ["critical", "high"]
+        try:
+            question = review._findings_ask(self.root, self.state)["question"]
+        finally:
+            review._levels = old
+        self.assertIn("#3 comes from #2: a repair does not take it.", question)
+
+
+class RewriteRename(unittest.TestCase):
+    """A real run (2026-12-15): the finding asked to rename the acceptance test A_IT.java to A_PactTest.java, and
+    Write the test again refused the new file. A deleted file of the rewrite with one new test file in its folder is
+    a rename, from git; the manifest gives the new path and command."""
+
+    def setUp(self):
+        import shutil
+        self.root = root = git_project()
+        self.addCleanup(shutil.rmtree, root, True)
+        self.old, self.new = "src/test/java/a/A_IT.java", "src/test/java/a/A_PactTest.java"
+        put(root, self.old, "class A_IT {}\n")
+        git(root, "add", "-A")
+        git(root, "commit", "-q", "-m", "start")
+        self.entry = {"path": self.old, "criteria": ["AC-01"], "command": "mvn -q verify -Dit.test=A_IT",
+                      "where": "project", "digest": store.digest(os.path.join(root, self.old))}
+        self.state = {"slug": "run", "stage": "review", "step": "findings", "acceptance": [self.entry],
+                      "review_repairs": [], "findings": [dict(finding(1), file=self.old)]}
+        review.choose(root, self.state, review.WRITE)
+
+    def manifest(self, path):
+        put(self.root, review.acceptance.MANIFEST, json.dumps({"tests": [
+            {"path": path, "criteria": ["AC-01"], "command": "mvn -q test -Dtest=A_PactTest"}]}))
+
+    def test_a_rename_with_a_manifest_line_moves_the_entry(self):
+        os.remove(os.path.join(self.root, self.old))
+        put(self.root, self.new, "class A_PactTest {}\n")
+        self.manifest(self.new)
+        self.assertEqual(review.agent_done(self.root, self.state, "acceptance")[0], [])
+        self.assertEqual((self.entry["path"], self.entry["command"]), (self.new, "mvn -q test -Dtest=A_PactTest"))
+        self.assertEqual(self.entry["digest"], store.digest(os.path.join(self.root, self.new)))
+        self.assertEqual(self.state["findings"][0]["file"], self.new)
+        self.assertEqual(self.state["step"], "repair-after")
+
+    def test_a_rename_with_no_manifest_line_fails_with_its_reason(self):
+        os.remove(os.path.join(self.root, self.old))
+        put(self.root, self.new, "class A_PactTest {}\n")
+        reasons = review.agent_done(self.root, self.state, "acceptance")[0]
+        self.assertEqual(len(reasons), 1)
+        self.assertTrue(reasons[0].startswith("%s is deleted and %s is new: for a rename, write " % (
+            self.old, self.new)), reasons)
+        self.assertEqual(self.entry["path"], self.old)
+
+    def test_a_new_file_in_another_folder_is_no_rename(self):
+        os.remove(os.path.join(self.root, self.old))
+        put(self.root, "src/test/java/b/A_PactTest.java", "class A_PactTest {}\n")
+        self.manifest("src/test/java/b/A_PactTest.java")
+        reasons = review.agent_done(self.root, self.state, "acceptance")[0]
+        self.assertIn("%s is deleted: write it again at its path, or rename it to one new test file in its folder"
+                      % self.old, reasons)
+        self.assertIn("only the acceptance tests may change; these changed too: src/test/java/b/A_PactTest.java",
+                      reasons)
+
+
 class Decisions(unittest.TestCase):
     """The first review says, for each decision record of the intent, if the change obeys it."""
 

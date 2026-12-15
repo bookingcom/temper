@@ -10,7 +10,8 @@ import os
 import re
 import textwrap
 
-from temper_lib import acceptance, build, config, gates, intent, ledger, plan, repo, store, terminal, verify
+from temper_lib import (acceptance, build, config, filerule, gates, intent, ledger, plan, repo, store, terminal,
+                        testguard, verify)
 
 LEVELS = ("critical", "high", "medium", "low")
 ROW_READ = "Review read each changed file"
@@ -20,6 +21,7 @@ ROWS = (ROW_READ, ROW_CRITERIA, ROW_OPEN)
 QUESTIONS = ("findings", "findings-pick", "findings-number", "findings-reason")
 REPAIR, ACCEPT, GO_ON = "Repair these findings", "Accept a finding", "Go on"
 WRITE = "Write the test again"
+BACK = "Back to the findings"  # at agent-failed of Write the test again: no agent starts
 REPLAN = "Change the plan"  # after a repair by rule that left a finding open: the approach of a task
 FINDING = ('{"level": "critical|high|medium|low", "file": "<path>", "line": 42, '
            '"title": "<the fault in at most 50 characters>", "claim": "<what is wrong, and why>"}')
@@ -281,10 +283,13 @@ def _locked(state, f):
 
 
 def cause(state, f):
-    """The finding on an acceptance test file that a failed test comes from: a failed
-    run of that acceptance test, or a failed run of the test command, while the finding is open or accepted. An open
-    one comes first. None for each other finding."""
-    if f["source"] == "build" and f.get("effect") in ("acceptance", "proof"):
+    """The finding that a failed test comes from, while that finding is open or accepted: the finding whose proof
+    test failed (the field proof_of), or the finding on an acceptance test file of a failed run of that acceptance
+    test or of the test command. An open one comes first. None for each other finding."""
+    if f["source"] == "build" and f.get("effect") == "proof":
+        g = _find(state, f.get("proof_of")) if f.get("proof_of") else None
+        return g if g and g["status"] in ("open", "accepted") else None
+    if f["source"] == "build" and f.get("effect") == "acceptance":
         files = [f["file"]]
     elif f["source"] == "build" and f.get("effect") == "suite" or f["source"] == "check" and \
             f.get("check") == "test":
@@ -500,8 +505,11 @@ def rewrite_prompt(root, state, head, tail):
               "instruction." % os.path.join(store.spec_dir(root, state["slug"]), "intent.md"),
               "Keep the path and the command of each test: %s." % "; ".join("%s: %s" % (e["path"], e["command"])
                                                                          for e in entries),
-              "Change only these files. Do not write a manifest. A test may not read the state of git (status, log, "
-              "diff): the CLI runs it before and after a commit.",
+              "Only when a finding asks for a new name of the file: delete the file, write one new test file in the "
+              "same folder, and write %s with one entry for the new file, in the form %s. Its criteria stay." % (
+                  acceptance.MANIFEST, acceptance.FORM),
+              "Change only these files. A test may not read the state of git (status, log, diff): the CLI runs it "
+              "before and after a commit.",
               "The code exists already. When you are done, the CLI commits the test, runs it and the test command of "
               "the run, and starts Review again."]
     return "\n".join(lines + tail)
@@ -581,17 +589,57 @@ def agent_done(root, state, name):
     return [], "Temper: review.json has the lists in the correct form."
 
 
+def renames(root, state, entries):
+    """(moves, reasons) of Write the test again, from git. A file of the rewrite that git shows deleted, with one new
+    test file in its folder, is a rename: the acceptance agent names the new path and its command in the manifest.
+    moves: {the old path: the test of the manifest}; news: each new file of a rename. A deleted file with no new
+    test file is a reason."""
+    before, now = state.get("rewrite_tree") or {}, repo.dirty(root)
+    new = [p for p, d in now.items() if p not in before and d is not None and testguard.is_test(p)
+           and not repo.tracked(root, p)]
+    moves, reasons, news = {}, [], []
+    for e in entries:
+        if e["path"] not in now or now[e["path"]] is not None or not repo.tracked(root, e["path"]):
+            continue  # the file is there: a rewrite in place
+        found = [p for p in new if os.path.dirname(p) == os.path.dirname(e["path"])]
+        if len(found) != 1:
+            reasons.append("%s is deleted: write it again at its path, or rename it to one new test file in its "
+                           "folder" % e["path"])
+            continue
+        news.append(found[0])
+        tests, _ = acceptance.read_manifest(root)
+        named = [t for t in tests if t["path"] == found[0]]
+        if not named:
+            reasons.append("%s is deleted and %s is new: for a rename, write %s with the new path and its command, "
+                           "in the form %s" % (e["path"], found[0], acceptance.MANIFEST, acceptance.FORM))
+            continue
+        moves[e["path"]] = named[0]
+    return moves, reasons, news
+
+
 def _rewrite_done(root, state):
-    """Each file of Write the test again changed, and no other path. Then its new digest, and the commit."""
-    files = state["review_repairs"][-1]["rewrite"]
+    """Each file of Write the test again changed (or has a new name in its folder), and no other path. Then its new
+    path, command and digest, and the commit."""
+    last = state["review_repairs"][-1]
+    files = last["rewrite"]
     entries = [e for e in state.get("acceptance", []) if e["path"] in files]
-    reasons = ["%s did not change" % e["path"] for e in entries if acceptance.unchanged(root, e)]
-    others = sorted(p for p in repo.dirty(root) if p not in files and p not in (state.get("rewrite_tree") or {}))
+    moves, reasons, news = renames(root, state, entries)
+    reasons = ["%s did not change" % e["path"] for e in entries if acceptance.unchanged(root, e)] + reasons
+    allowed = set(files) | set(news)
+    others = sorted(p for p in repo.dirty(root) if p not in allowed and p not in (state.get("rewrite_tree") or {}))
     if others:
         reasons.append("only the acceptance tests may change; these changed too: %s" % ", ".join(others))
     if reasons:
         return reasons, None
     for e in entries:
+        test = moves.get(e["path"])
+        if test:  # the entry, the files of the rewrite and its findings follow the new name
+            old = e["path"]
+            e.update(path=test["path"], command=test["command"], renamed_from=old)
+            last["rewrite"] = sorted(test["path"] if p == old else p for p in last["rewrite"])
+            for f in state["findings"]:
+                if f.get("file") == old and f["status"] == "open":
+                    f["file"] = test["path"]
         e["digest"] = store.digest(os.path.join(root, e["path"]))
     state.update({"step": "repair-after", "attempts": 0})
     return [], "Temper: the CLI commits the acceptance test and runs the checks again."
@@ -655,17 +703,19 @@ def first_repair(root, state, summary):
         return False
     choose(root, state, REPAIR)
     state["review_repairs"][-1].update({"for": [f["number"] for f in shown], "rule": True})
+    verify.place(root, state, state["review_repairs"][-1]["for"])
     state["show_next"] = [summary(root, state), "Temper · %s · repair by rule: each finding can be repaired." % stage.title()]
     return True
 
 
-def replan(state):
+def replan(root, state):
     """Change the plan from the question findings: each open finding closes as replanned, so that the Review after
     the new Build starts with no old finding, and the plan agent gets them. The repairs so far stay for the report."""
     found = [f for f in state["findings"] if f["status"] == "open"]
     proofs = [f["proof"]["path"] for f in state["findings"] if f.get("proof") and not f.get("proof_removed")]
     for f in found:
         f["status"] = "replanned"
+    verify.put_back(root, state)  # each proof test stays for the new Build
     state["replanned_repairs"] = (state.get("replanned_repairs") or []) + state["review_repairs"]
     build.replan(state, "")
     state["agent_note"] = "\n".join(
@@ -720,6 +770,30 @@ def _tests_after(root, state, problems, notes):
                                "after": fix_words(state)}
 
 
+def _to_findings(root, state, last):
+    """The question findings again, at the stage of the repair, after its summary."""
+    state.update({"stage": last.get("stage", "review"), "step": "findings", "agent_started": False,
+                  "agent_note": None, "show_next": [], "attempts": 0})
+    if state["stage"] == "check":
+        from temper_lib import check  # check reads the rows of this module
+        state["show_next"] = [check.summary(root, state)]
+    else:
+        state["show_next"] = [review_summary(root, state)]
+
+
+def back_to_findings(root, state):
+    """Back to the findings, at agent-failed of Write the test again: each file that the acceptance agent changed
+    goes back as it was before the agent (from the copy of the work tree at its start: git puts back a tracked file,
+    and a new file goes). Then the question findings again, with the line Tried."""
+    _, last = last_fix(state)
+    for path in filerule.changed(root):
+        filerule.restore(root, path)
+    last.update({"failed": True, "commit": None, "files": 0})
+    for key in ("failed_reasons", "failed_agent", "failed_what"):
+        state.pop(key, None)
+    _to_findings(root, state, last)
+
+
 def repair_after(root, state):
     """Commit the repair (or the change of approval 3) with each changed path, then the acceptance tests and the
     test command of the run, with one more start of the build agent by rule when they fail; then Review."""
@@ -732,13 +806,7 @@ def repair_after(root, state):
         last["empty"] = True
         for k in last["for"]:
             _find(state, k)["stuck"] = True
-        state.update({"stage": last.get("stage", "review"), "step": "findings", "agent_started": False,
-                      "agent_note": None, "show_next": []})
-        if state["stage"] == "check":
-            from temper_lib import check  # check reads the rows of this module
-            state["show_next"] = [check.summary(root, state)]
-        else:
-            state["show_next"] = [review_summary(root, state)]
+        _to_findings(root, state, last)
         return
     problems, notes = [], []
     if kind == "repair" and last.get("retried") and last.get("commit"):
@@ -774,7 +842,10 @@ def repair_after(root, state):
     what = lambda e: "the proof test" if e in proofs else "the acceptance test"  # noqa: E731
     problems += [(e["path"], "%s changed after %s" % (what(e), "verify" if e in proofs else "Build"))
                  for e in entries + proofs if not acceptance.unchanged(root, e)]
-    for e in entries + proofs:
+    mine = set(last.get("for") or [])  # the proof of an open finding of no repair fails: its fault is still there
+    owner = dict((f["proof"]["path"], f["number"]) for f in verify.proven(root, state)
+                 if f["status"] != "open" or f["number"] in mine)
+    for e in entries + [p for p in proofs if p["path"] in owner]:
         run, _ = ledger.run(root, "acceptance", e["path"], e["command"])
         if run["exit"] != 0:
             problems.append((e["path"], "%s failed (%s, exit %s)" % (what(e), e["command"], run["exit"])))
@@ -797,7 +868,8 @@ def repair_after(root, state):
         if not [f for f in olds if (f["file"], f["claim"]) == (file, claim) and f["status"] != "repaired"]:
             effect = "proof" if file in proof_paths else "acceptance" if file else "suite" if claim.startswith(
                 SUITE_FAILED) else "commit"
-            _add(state, "high", file, None, claim, source="build", effect=effect)
+            _add(state, "high", file, None, claim, source="build", effect=effect,
+                 **({"proof_of": owner[file]} if effect == "proof" and file in owner else {}))
     link(root, state)
     failed = [p for p in problems if p[0] in [e["path"] for e in entries]]
     gates.record(root, "build", [("pass", build.ROW_RED_GREEN), ("fail" if failed else "pass", build.ROW_ACCEPTANCE),
@@ -847,7 +919,11 @@ def _findings_ask(root, state):
     if locked:
         lines.append("%s %s on an acceptance test file: a repair may not change it." % (
             ", ".join("#%d" % f["number"] for f in locked), "is" if len(locked) == 1 else "are"))
-    for c in locked:
+    causes = []
+    for f in listed:
+        if cause(state, f) and cause(state, f) not in causes:
+            causes.append(cause(state, f))
+    for c in causes:
         effects = [f for f in listed if cause(state, f) is c]
         if effects:
             lines.append("%s come%s from #%d: a repair does not take %s. An accept of #%d accepts %s too." % (
@@ -855,7 +931,10 @@ def _findings_ask(root, state):
                 c["number"], "it" if len(effects) == 1 else "them", c["number"],
                 "it" if len(effects) == 1 else "them"))
     empty = repairs and last_fix(state)[0] == "repair" and repairs[-1].get("empty")
-    if empty:
+    if repairs and last_fix(state)[0] == "repair" and repairs[-1].get("failed"):
+        lines.append("Tried: %s: write again %s. The acceptance agent failed two times. Temper put back the files "
+                     "that it changed." % (_repair_words(repairs[-1]), ", ".join(repairs[-1].get("rewrite") or [])))
+    elif empty:
         lines.append("Repair %d changed no file: the build agent could not repair %s." % (
             repairs[-1]["n"], ", ".join("#%d" % k for k in repairs[-1]["for"])))
     elif repairs and last_fix(state)[0] == "repair":
@@ -939,17 +1018,19 @@ def choose(root, state, label):
         repairs.append({"n": len(repairs) + 1, "for": [f["number"] for f in found], "commit": None, "files": 0,
                         "stage": state["stage"], "rewrite": sorted(set(f["file"] for f in found)),
                         "before": len(state["findings"])})
+        verify.place(root, state, repairs[-1]["for"])
         state.update({"stage": "review", "step": "rewrite-agent", "agent_started": False, "agent_note": None,
-                      "last_fix": "repair", "attempts": 0, "rewrite_tree": repo.dirty(root)})
+                      "last_fix": "repair", "attempts": 0, "rewrite_tree": filerule.snapshot(root)})
     elif label == REPAIR:
         repairs = state["review_repairs"]
         found = [f for f in state["findings"] if f["status"] == "open"]
         repairs.append({"n": len(repairs) + 1, "for": [f["number"] for f in repairable(state, found)],
                         "commit": None, "files": 0, "stage": state["stage"], "before": len(state["findings"])})
+        verify.place(root, state, repairs[-1]["for"])
         state.update({"stage": "review", "step": "review-repair-agent", "agent_started": False, "agent_note": None,
                       "last_fix": "repair"})
     elif label == REPLAN:
-        replan(state)
+        replan(root, state)
     elif label == GO_ON:
         for f in below(state, _levels(root)):
             f["left"] = True

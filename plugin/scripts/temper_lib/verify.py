@@ -149,15 +149,57 @@ def done(root, state):
     return []
 
 
+def proven(root, state):
+    """Each proven finding whose proof test is still on disk."""
+    return [f for f in state.get("findings") or [] if f.get("proof") and not f.get("proof_removed")
+            and os.path.isfile(os.path.join(root, f["proof"]["path"]))]
+
+
 def proofs(root, state):
     """The proof test of each proven finding that is still on disk: no repair may change it, and it must pass."""
-    return [f["proof"] for f in state.get("findings") or [] if f.get("proof") and not f.get("proof_removed")
-            and os.path.isfile(os.path.join(root, f["proof"]["path"]))]
+    return [f["proof"] for f in proven(root, state)]
+
+
+def hidden(root, rel):
+    return os.path.join(store.temper_dir(root), "review", "proofs", rel)
+
+
+def _move(source, target):
+    if os.path.isfile(source):
+        os.makedirs(os.path.dirname(target), exist_ok=True)
+        os.replace(source, target)
+
+
+def place(root, state, numbers):
+    """Before a repair: the proof test of each finding in numbers, and of each finding that is not open, is at its
+    path. The proof test of each other open finding that no commit holds goes into .temper/review/proofs/: so the
+    commit of the repair does not take it, and the test command does not run it. It comes back with the repair of
+    its finding."""
+    for f in state.get("findings") or []:
+        proof = f.get("proof")
+        if not proof or f.get("proof_removed"):
+            continue
+        here, away = os.path.join(root, proof["path"]), hidden(root, proof["path"])
+        if f["number"] in numbers or f["status"] != "open":
+            if f.pop("proof_hidden", None):
+                _move(away, here)
+        elif os.path.isfile(here) and not repo.tracked(root, proof["path"]):
+            _move(here, away)
+            f["proof_hidden"] = True
+
+
+def put_back(root, state):
+    """Each hidden proof test back at its path (Change the plan, abandon)."""
+    place(root, state, [f["number"] for f in state.get("findings") or []])
 
 
 def accept(root, f):
     """The person accepts a proven finding: its test that is not in a commit goes, so no skipped test stays."""
-    if f.get("proof") and not repo.tracked(root, f["proof"]["path"]):
+    if f.get("proof") and f.pop("proof_hidden", None):
+        if os.path.isfile(hidden(root, f["proof"]["path"])):
+            os.remove(hidden(root, f["proof"]["path"]))
+        f["proof_removed"] = True
+    elif f.get("proof") and not repo.tracked(root, f["proof"]["path"]):
         _remove(root, f["proof"]["path"])
         f["proof_removed"] = True
 

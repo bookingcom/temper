@@ -155,6 +155,7 @@ def _answer_interrupt(state, number):
 def _abandon(root, state):
     baseline.stop(root)
     acceptance.put_back_all(root, state.get("acceptance") or [])
+    verify.put_back(root, state)
     store.record_end(root, state)
     store.abandon(root)
     text = "The run %s is abandoned. Its commits, its branch and its files stay." % state["slug"]
@@ -712,7 +713,9 @@ def current_ask(root, state):
     if step == "agent-failed":
         reasons, agent = state.get("failed_reasons") or [], state.get("failed_agent") or stage
         skip = [(NO_PLAN_REVIEW, "Go to your approval of the plan. The review of the plan only advises.")] \
-            if agent == "plan-review" else []
+            if agent == "plan-review" else [(review.BACK, "Temper puts back the files that the acceptance agent "
+                                                         "changed, as they were before it. Then the findings come "
+                                                         "again.")] if agent == "rewrite" else []
         what = state.get("failed_what") or DOCS.get(agent, "the files")
         agent = {"rewrite": "acceptance", "plan-review": "review"}.get(agent, agent)
         return _ask("agent-failed", "The %s agent failed two times:\n%s"
@@ -1407,6 +1410,8 @@ def _choose(root, state, label, frozen):
         elif planreview.decided(root, state, label):  # Go to my approval
             state["plan_round"] = 0
             _passed(state, "plan-ready")
+    elif step == "agent-failed" and label == review.BACK:
+        review.back_to_findings(root, state)
     elif step == "agent-failed" and label == CHECK_FILES:
         _check_files(root, state)
     elif step == "agent-failed" and label == NO_PLAN_REVIEW:  # the review of the plan only advises
