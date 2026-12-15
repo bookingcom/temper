@@ -47,11 +47,17 @@ class Check(object):
         t = self.play([])
         box = self.box(t)
         command = [r for r in self.ledger() if r["kind"] == "baseline"][0]["command"]
+        # The guard of the tests compares the names of the test reports: make test writes none; Gradle writes none
+        # when its test task is up to date (the tests ran on this code before); Maven writes them each time.
+        passed = "           [pass] no test of the project was deleted or lost a test\n"
+        unmeasured = "           [not measured] no test of the project was deleted or lost a\n             test\n"
+        guard = passed if self.kind == "maven" else unmeasured
+        if self.kind == "gradle" and passed in box:
+            guard = passed
         for part in (" Stage 5 of 6      the CLI, no model      ",
                      " Ran       test: %s, exit 0, " % command,
                      " Checks    [pass] the tests of your project pass (test)\n"
-                     "           [pass] each file that the run changed is in a commit\n"
-                     "           [pass] no test of the project was deleted or lost a test\n"
+                     "           [pass] each file that the run changed is in a commit\n" + guard +
                      "           [pass] each decision record that the run changed has its tag\n"
                      "           [not measured] coverage, lint, security: not run, because\n"
                      "             .claude/temper.config.yaml has no such command\n"

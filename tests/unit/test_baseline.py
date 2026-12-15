@@ -73,6 +73,25 @@ class FindCommand(unittest.TestCase):
         self.assertIsNone(baseline.find_command(self.p.path))
 
 
+class GradleTasks(unittest.TestCase):
+    def test_the_baseline_asks_gradle_for_its_tasks(self):
+        """The separate process of the baseline runs `gradlew tasks --all -q` one time, keeps the task names, and adds
+        the command of each task that Temper knows as a found command."""
+        p = Project()
+        try:
+            p.write("build.gradle", "")
+            p.write("gradlew", "#!/bin/sh\necho 'Verification tasks'\necho 'jacocoTestReport - the report'\n"
+                               "echo 'spotlessCheck - the format'\n")
+            os.chmod(p.file("gradlew"), 0o755)
+            record = {"found": {}}
+            baseline._gradle_tasks(p.path, record)
+            self.assertEqual(record["gradle_tasks"], ["jacocoTestReport", "spotlessCheck"])
+            self.assertEqual(record["found"], {"coverage": {"command": "./gradlew jacocoTestReport"},
+                                               "lint": {"command": "./gradlew spotlessCheck"}})
+        finally:
+            p.remove()
+
+
 class Output(unittest.TestCase):
     def test_compare_ignores_digits(self):
         self.assertEqual(baseline.compare_form("FAIL test_a (0.12 s) line 42"),

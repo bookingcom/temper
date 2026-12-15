@@ -161,7 +161,7 @@ class Guards(unittest.TestCase):
 
     def test_a_deleted_test_fails_and_a_kept_one_passes(self):
         check.run(self.project.path, self.state, PASSED)
-        self.assertEqual(self.rows()[check.ROW["tests"]], "pass")
+        self.assertEqual(self.rows()[check.ROW["tests"]], "not measured")  # make test writes no report
         self.assertEqual(self.rows()[check.ROW["committed"]], "pass")
         os.remove(self.project.file("tests/test_fx.py"))
         self.git("add", "-A")

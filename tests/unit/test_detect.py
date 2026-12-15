@@ -24,8 +24,10 @@ class Suggest(unittest.TestCase):
     def test_a_maven_project_with_jacoco_in_a_module_pom(self):
         """A real run (2026-12-08): jacoco was in api/pom.xml, and Temper said coverage was not measured."""
         self.p.write("pom.xml", "<project><modules><module>api</module></modules></project>")
-        self.p.write("api/pom.xml", "<project><artifactId>jacoco-maven-plugin</artifactId>"
-                                    "<artifactId>spotless-maven-plugin</artifactId></project>")
+        self.p.write("api/pom.xml", '<project xmlns="http://maven.apache.org/POM/4.0.0"><build><plugins>'
+                                    "<plugin><artifactId>jacoco-maven-plugin</artifactId></plugin>"
+                                    "<plugin><artifactId>spotless-maven-plugin</artifactId></plugin>"
+                                    "</plugins></build></project>")
         found = detect.suggest(self.p.path)
         self.assertEqual(found["coverage"][0], "mvn -q verify")
         self.assertEqual(found["lint"][0], "mvn -q spotless:check")
@@ -63,13 +65,70 @@ class Suggest(unittest.TestCase):
             empty.remove()
 
     def test_init_writes_the_commands_that_it_finds_and_the_config_reads_them(self):
-        self.p.write("pom.xml", "<project><artifactId>jacoco-maven-plugin</artifactId></project>")
+        self.p.write("pom.xml", "<project><build><plugins><plugin><artifactId>jacoco-maven-plugin</artifactId>"
+                                "</plugin></plugins></build></project>")
         text = install.template(self.p.path)
         commands = config.parse(text)["check.commands"]
         self.assertEqual(commands["coverage"], "mvn -q verify")
         self.assertEqual(commands["test"], "mvn -q test")
         self.assertNotIn("lint", commands)
         self.assertIn("#  lint: <the lint command of your project>   # not found in the build files", text)
+
+
+class Structured(unittest.TestCase):
+    """Temper reads the build files as data, never as text: a word in a comment, a property or a dependency of
+    another kind proposes nothing."""
+
+    def setUp(self):
+        self.p = Project()
+
+    def tearDown(self):
+        self.p.remove()
+
+    def test_a_word_in_a_pom_that_is_not_a_plugin_proposes_nothing(self):
+        self.p.write("pom.xml", "<project><!-- jacoco-maven-plugin later --><properties><x>spotless-maven-plugin"
+                                "</x></properties><dependencies><dependency><artifactId>maven-checkstyle-plugin"
+                                "</artifactId></dependency></dependencies></project>")
+        self.assertEqual(detect.suggest(self.p.path), {})
+        self.p.write("pom.xml", "<project><build><pluginManagement><plugins><plugin><artifactId>maven-pmd-plugin"
+                                "</artifactId></plugin></plugins></pluginManagement></build></project>")
+        self.assertEqual(detect.suggest(self.p.path)["lint"][0], "mvn -q pmd:check")
+        self.p.write("pom.xml", "<project><build><plugins>")  # a pom that does not parse
+        self.assertEqual(detect.suggest(self.p.path), {})
+
+    def test_gradle_proposes_only_the_tasks_that_gradle_names(self):
+        """A Gradle file is code: the baseline asks Gradle for its tasks, and Temper compares their exact names."""
+        self.p.write("build.gradle", "// spotless and jacoco are not applied here\n")
+        self.p.write("gradlew", "")
+        self.assertEqual(detect.suggest(self.p.path, {}), {})
+        output = "Verification tasks\n------------------\napi:jacocoTestReport - the report\ncheck - all\n" \
+                 "detekt\nspotlessCheckX - not ours\n"
+        names = detect.gradle_task_names(output)
+        self.assertEqual(names, {"jacocoTestReport", "check", "detekt", "spotlessCheckX"})
+        found = detect.suggest(self.p.path, {"gradle_tasks": sorted(names)})
+        self.assertEqual((found["coverage"][0], found["lint"][0]), ("./gradlew jacocoTestReport", "./gradlew detekt"))
+        self.assertNotIn("security", found)
+
+    def test_python_reads_toml_tables_requirement_names_and_cfg_sections(self):
+        self.p.write("pyproject.toml", "# [tool.ruff] in a comment\n[project]\nname = 'x'\n")
+        self.p.write("requirements-dev.txt", "pytest-cov>=4\n# bandit later\nflake8-bugbear==1\n")
+        found = detect.suggest(self.p.path)
+        self.assertEqual(sorted(found), ["coverage"])  # flake8-bugbear is not flake8, a comment is not a package
+        self.p.write("setup.cfg", "[flake8]\nmax-line-length = 120\n")
+        self.p.write("requirements.txt", "Bandit[toml]\n")
+        found = detect.suggest(self.p.path)
+        self.assertEqual((found["lint"][0], found["security"][0]), ("python3 -m flake8", "bandit -q -r ."))
+        self.assertEqual(detect.requirement_names("ruff==0.1\n-r base.txt\nPy_Yaml>=6 ; python_version>'3'\n"),
+                         {"ruff", "py-yaml"})
+
+    def test_the_report_hint_compares_exact_tool_names(self):
+        self.assertIsNone(detect.report_hint(self.p.path, "mvn -q verify"))
+        self.assertIsNone(detect.report_hint(self.p.path, "./gradlew test"))
+        self.assertIsNone(detect.report_hint(self.p.path, "python3 -m pytest -q"))
+        self.assertIn("--json --outputFile=<path>", detect.report_hint(self.p.path, "npx jest"))
+        self.assertIn("Temper uses only its exit code", detect.report_hint(self.p.path, "./run-mvn-like-tests.sh"))
+        self.p.write("package.json", '{"scripts": {"test": "vitest run"}}')
+        self.assertIn("--reporter=junit", detect.report_hint(self.p.path, "npm test"))
 
 
 class Coverage(unittest.TestCase):

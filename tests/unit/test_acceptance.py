@@ -210,30 +210,5 @@ class Places(unittest.TestCase):
 
 
 
-class NamesRemoved(unittest.TestCase):
-    """An acceptance test may not name a file that the plan removes."""
-
-    def setUp(self):
-        self.p = Project()
-
-    def tearDown(self):
-        self.p.remove()
-
-    def test_a_name_as_a_whole_word(self):
-        self.p.write("t/FeeTest.java", "import a.FeeComponents;\nclass FeeTest { FeeComponentsX y; }\n")
-        self.p.write("t/OtherTest.java", "class OtherTest { FeeComponentsX y; }\n")
-        tests = [{"path": "t/FeeTest.java"}, {"path": "t/OtherTest.java"}]
-        self.assertEqual(acceptance.names_removed(self.p.path, tests, ["src/FeeComponents.java"]), [
-            "t/FeeTest.java names FeeComponents, a file that the plan removes (src/FeeComponents.java). Call the "
-            "code only through the entry points of the intent, as they are after the change"])
-
-    def test_a_name_in_a_string_or_a_comment_does_not_count(self):
-        """A real run (2026-12-07): a test that checks that a removed file is gone names it as text."""
-        self.p.write("t/GoneTest.java", '// LegacyCodes is gone\nclass GoneTest { String p = "src/LegacyCodes.java"; '
-                                        'char c = \'x\'; }\n')
-        self.assertEqual(acceptance.names_removed(self.p.path, [{"path": "t/GoneTest.java"}],
-                                                  ["src/LegacyCodes.java"]), [])
-
-
 if __name__ == "__main__":
     unittest.main()

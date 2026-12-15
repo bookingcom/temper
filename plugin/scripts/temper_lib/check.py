@@ -138,12 +138,17 @@ def guards(root, state):
                                "group that needs them, or remove them" % ", ".join(left)) if left else
                     "the work tree has no change of the run that is not in a commit"})
     if state.get("base"):
-        lost = testguard.lost(root, state["base"], "HEAD", removes(root, state))
+        command = state.get("test_command")
+        last = [r for r in ledger.records(root) if r["kind"] in ledger.SUITE_KINDS[1:] and r["command"] == command]
+        lost, measured = testguard.lost(root, state["base"], "HEAD", removes(root, state), baseline.load(root),
+                                        last[-1] if last else None)
         out.append({"name": "tests", "command": None, "guard": True, "exit": None, "seconds": None, "reused": None,
-                    "result": "fail" if lost else "pass",
+                    "result": "fail" if lost else "pass" if measured else "not measured",
                     "detail": ("a test of the project is gone: %s. A test can pin a decision record; put it back, "
                                "or change only its expected value when the behaviour changes on purpose"
-                               % "; ".join(lost)) if lost else "each test file of the project has its tests"})
+                               % "; ".join(lost)) if lost else "each test of the baseline ran in the last test run"
+                    if measured else "no test file was deleted; the reports do not name the tests of the baseline "
+                    "and of the last test run, so Temper did not compare them"})
     if state.get("base") and state.get("route") != "bug":
         found = record_problems(root, state)
         out.append({"name": "records", "command": None, "guard": True, "exit": None, "seconds": None,

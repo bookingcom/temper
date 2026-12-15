@@ -58,11 +58,9 @@ def find_command(root):
 
 
 def _failsafe(root):
-    try:
-        with open(os.path.join(root, "pom.xml"), encoding="utf-8") as f:
-            return "maven-failsafe-plugin" in f.read()
-    except (OSError, UnicodeDecodeError):
-        return False
+    """The poms of the project have the plugin maven-failsafe-plugin (read with an XML parser)."""
+    from temper_lib import detect
+    return "maven-failsafe-plugin" in detect.maven_plugins(root)
 
 
 def not_run(root, command):
@@ -115,7 +113,8 @@ def _of(result, output):
     """The fields of a baseline run: whether it wrote a test report, the tests that failed in its reports, and the
     path of its full output. Temper reads no console text."""
     return {"exit": result["exit"], "seconds": result["seconds"], "reports": result["tests"] > 0,
-            "failed_tests": [n for n, _ in result.get("failed", [])], "log": result.get("log")}
+            "failed_tests": [n for n, _ in result.get("failed", [])], "log": result.get("log"),
+            "ran": result.get("ran") or [], "skipped": result.get("skipped") or []}
 
 
 def _save(root, record):
@@ -207,6 +206,7 @@ def run_here(root):
         record["coverage"] = coverage_of(root, cov_output, since)
     record["pid"] = None
     _save(root, record)
+    _gradle_tasks(root, record)
     for name in sorted(record.get("found") or {}):  # after the result of the tests: they never wait for these
         since = time.time()
         result, output = ledger.run(root, "baseline", name, record["found"][name]["command"], limit=FOUND_LIMIT)
@@ -217,6 +217,22 @@ def run_here(root):
         if name == "coverage" and result["exit"] == 0 and record.get("coverage") is None:
             record["coverage"] = coverage_of(root, output, since)
         _save(root, record)
+
+
+def _gradle_tasks(root, record):
+    """A Gradle file is code: Gradle tells its tasks. Ask it one time, keep the names, and add each command of a task
+    that Temper knows and that the config does not set, so it runs on the code before any change too."""
+    from temper_lib import config, detect
+    tool = detect.gradle_tool(root)
+    if tool is None:
+        return
+    result, output = ledger.run(root, "baseline", "gradle-tasks", "%s tasks --all -q" % tool, limit=FOUND_LIMIT)
+    record["gradle_tasks"] = sorted(detect.gradle_task_names(output)) if result["exit"] == 0 else []
+    taken = set(config.load(root)["check.commands"]) | set(record.get("found") or {})
+    for name, (command, _) in sorted(detect.suggest(root, record).items()):
+        if name not in taken and command.split()[0] == tool:
+            record.setdefault("found", {})[name] = {"command": command}
+    _save(root, record)
 
 
 def found(root):

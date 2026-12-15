@@ -7,7 +7,7 @@ import unittest
 from helpers import ROOT, plugin_files, read
 
 MAX_FILES = 100
-MAX_CLI_LINES = 9600
+MAX_CLI_LINES = 9800
 # the review guidelines, the way back to the plan from Review, and the question plan-decide with the rows of where
 MAX_AGENTS = 8  # 0.1.1: the verify agent proves a blocking finding with a test before a repair by rule
 MAX_PROMPT_BYTES = 80000

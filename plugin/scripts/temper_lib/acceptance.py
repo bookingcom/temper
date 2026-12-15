@@ -5,7 +5,6 @@ group that completes its criteria starts. So a test that cannot pass yet is not 
 """
 import json
 import os
-import re
 
 from temper_lib import baseline, ledger, repo, store
 
@@ -149,34 +148,6 @@ def problems(root, tests, recorded, needed, before):
 def stem(path):
     """The name of a file with no folder and no extension: the name that code uses for it (FeeComponents)."""
     return os.path.splitext(os.path.basename(path))[0]
-
-
-CODE_TEXT = re.compile(r'"""[\s\S]*?"""|\'\'\'[\s\S]*?\'\'\'|"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])*\''
-                       r"|/\*[\s\S]*?\*/|//[^\n]*|#[^\n]*")
-
-
-def code_only(text):
-    """The text with no strings and no comments: only code can keep a removed file alive."""
-    return CODE_TEXT.sub(" ", text)
-
-
-def names_removed(root, tests, removed):
-    """The reasons that an acceptance test names a file that the plan removes: the test would keep
-    that code alive. The name of the file with no extension, as a whole word of the code (a string or a comment,
-    such as a path that the test checks is gone, does not count)."""
-    out = []
-    for t in tests:
-        try:
-            with open(os.path.join(root, t["path"]), encoding="utf-8", errors="replace") as f:
-                text = f.read()
-        except OSError:
-            continue
-        for path in removed:
-            name = stem(path)
-            if len(name) >= 3 and re.search(r"(?<![\w$])%s(?![\w$])" % re.escape(name), code_only(text)):
-                out.append("%s names %s, a file that the plan removes (%s). Call the code only through the entry "
-                           "points of the intent, as they are after the change" % (t["path"], name, path))
-    return out
 
 
 def _move(source, target):

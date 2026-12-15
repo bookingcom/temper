@@ -31,8 +31,22 @@ def _files(root, names, depth=DEPTH):
     return sorted(out)
 
 
-def _text_of(root, names):
-    return "\n".join(_read(p) for p in _files(root, names))
+def _tag(element):
+    return element.tag.rsplit("}", 1)[-1]  # a pom has a namespace: {http://maven.apache.org/POM/4.0.0}plugin
+
+
+def maven_plugins(root):
+    """The artifactId of each plugin of each pom of the project, read with an XML parser (build/plugins and
+    pluginManagement). A pom that does not parse gives none: Temper does not search its text."""
+    out = set()
+    for path in _files(root, {"pom.xml"}):
+        try:
+            tree = ElementTree.parse(path).getroot()
+        except (OSError, ElementTree.ParseError):
+            continue
+        for plugin in (e for e in tree.iter() if _tag(e) == "plugin"):
+            out.update((c.text or "").strip() for c in plugin if _tag(c) == "artifactId")
+    return out
 
 
 def _npm_scripts(root):
@@ -45,47 +59,69 @@ def _npm_scripts(root):
 
 
 def _make_targets(root):
+    """The targets of the Makefile: a name at the start of a line, then a colon (the form of the file)."""
     return set(re.findall(r"^([A-Za-z][\w-]*)\s*:", _read(os.path.join(root, "Makefile")), re.M))
 
 
 def _maven(root, has):
     if not has("pom.xml"):
         return {}
-    poms = _text_of(root, {"pom.xml"})
+    plugins = maven_plugins(root)
     out = {}
-    if "jacoco-maven-plugin" in poms:
-        out["coverage"] = ("mvn -q verify", "the poms have jacoco-maven-plugin; Temper reads "
+    if "jacoco-maven-plugin" in plugins:
+        out["coverage"] = ("mvn -q verify", "the poms have the plugin jacoco-maven-plugin; Temper reads "
                            "target/site/jacoco/jacoco.xml after the command")
     for plugin, command in (("maven-checkstyle-plugin", "mvn -q checkstyle:check"),
                             ("spotless-maven-plugin", "mvn -q spotless:check"),
                             ("maven-pmd-plugin", "mvn -q pmd:check")):
-        if plugin in poms:
-            out["lint"] = (command, "the poms have %s" % plugin)
+        if plugin in plugins:
+            out["lint"] = (command, "the poms have the plugin %s" % plugin)
             break
     for plugin, command in (("dependency-check-maven", "mvn -q org.owasp:dependency-check-maven:check"),
                             ("spotbugs-maven-plugin", "mvn -q spotbugs:check")):
-        if plugin in poms:
-            out["security"] = (command, "the poms have %s" % plugin)
+        if plugin in plugins:
+            out["security"] = (command, "the poms have the plugin %s" % plugin)
             break
     return out
 
 
-def _gradle(root, has):
+# The tasks of Gradle that Temper knows, by their exact names. Gradle tells its tasks (`gradle tasks --all -q`); the
+# separate process of the baseline asks it one time, because a Gradle file is code, not data.
+GRADLE_TASKS = (("coverage", "jacocoTestReport", "Temper reads build/reports/jacoco/**/*.xml after the command"),
+                ("lint", "spotlessCheck", ""), ("lint", "checkstyleMain", ""), ("lint", "detekt", ""),
+                ("lint", "ktlintCheck", ""), ("security", "dependencyCheckAnalyze", ""))
+
+
+def gradle_tool(root):
+    has = lambda name: os.path.exists(os.path.join(root, name))  # noqa: E731
     if not (has("build.gradle") or has("build.gradle.kts")):
+        return None
+    return "./gradlew" if has("gradlew") else "gradle"
+
+
+def gradle_task_names(output):
+    """The task names of the output of `gradle tasks --all -q`: the first word of a line `<name> - <text>` or a
+    line that is only a name (with a project path such as api:detekt). A heading or a rule is not a task."""
+    out = set()
+    for line in output.splitlines():
+        match = re.match(r"^([A-Za-z][\w-]*(?::[A-Za-z][\w-]*)*)(?:\s+-\s.*)?$", line.strip())
+        if match and not set(line.strip()) <= set("-"):
+            out.add(match.group(1).rsplit(":", 1)[-1])
+    return out
+
+
+def _gradle(root, has, record=None):
+    tool = gradle_tool(root)
+    if tool is None:
         return {}
-    text = _text_of(root, {"build.gradle", "build.gradle.kts"})
-    tool = "./gradlew" if has("gradlew") else "gradle"
+    if record is None:
+        from temper_lib import baseline  # the separate process of the baseline asked Gradle for its tasks
+        record = baseline.load(root) or {}
+    tasks = set(record.get("gradle_tasks") or [])
     out = {}
-    if "jacoco" in text:
-        out["coverage"] = ("%s jacocoTestReport" % tool, "the Gradle files apply jacoco; Temper reads "
-                           "build/reports/jacoco/**/*.xml after the command")
-    for word, task in (("spotless", "spotlessCheck"), ("checkstyle", "checkstyleMain"), ("detekt", "detekt"),
-                       ("ktlint", "ktlintCheck")):
-        if word in text:
-            out["lint"] = ("%s %s" % (tool, task), "the Gradle files apply %s" % word)
-            break
-    if "dependencycheck" in text.lower():
-        out["security"] = ("%s dependencyCheckAnalyze" % tool, "the Gradle files apply dependency-check")
+    for name, task, note in GRADLE_TASKS:
+        if task in tasks and name not in out:
+            out[name] = ("%s %s" % (tool, task), "Gradle has the task %s%s" % (task, "; " + note if note else ""))
     return out
 
 
@@ -103,19 +139,79 @@ def _npm(root, has):
     return out
 
 
+def requirement_names(text):
+    """The package names of a requirements file: the name at the start of each line (the form of the file)."""
+    return set(m.group(1).lower().replace("_", "-") for m in (
+        re.match(r"^\s*([A-Za-z0-9][A-Za-z0-9._-]*)", line) for line in text.splitlines()
+        if not line.lstrip().startswith(("#", "-"))) if m)
+
+
+def _toml(root, name):
+    """The data of a TOML file with the parser of Python 3.11 and later, else None."""
+    try:
+        import tomllib
+    except ImportError:
+        return None
+    try:
+        return tomllib.loads(_read(os.path.join(root, name)))
+    except (ValueError, TypeError):
+        return {}
+
+
+def _toml_tables(root, name):
+    """The table names of a TOML file: with a parser, each key path that holds a table; with no parser, the lines
+    that are only a table header (the form of TOML)."""
+    data = _toml(root, name)
+    if data is None:
+        return set(m.group(1).replace('"', "") for m in (re.match(r"^\[([\w.\-\"]+)\]\s*$", line.strip())
+                                                         for line in _read(os.path.join(root, name)).splitlines()) if m)
+    out = set()
+
+    def walk(prefix, table):
+        for key, value in table.items():
+            if isinstance(value, dict):
+                out.add(prefix + key)
+                walk(prefix + key + ".", value)
+    walk("", data)
+    return out
+
+
+def _pyproject_names(root):
+    """The package names of the dependencies of pyproject.toml, with a parser (Python 3.11 and later)."""
+    data = _toml(root, "pyproject.toml") or {}
+    project = data.get("project") if isinstance(data.get("project"), dict) else {}
+    lists = [project.get("dependencies") or []] + list((project.get("optional-dependencies") or {}).values()) + \
+        list((data.get("dependency-groups") or {}).values())
+    return requirement_names("\n".join(str(i) for items in lists if isinstance(items, list) for i in items))
+
+
+def _cfg_sections(root, name):
+    import configparser
+    parser = configparser.ConfigParser(interpolation=None)
+    try:
+        parser.read_string(_read(os.path.join(root, name)))
+    except configparser.Error:
+        return set()
+    return set(parser.sections())
+
+
 def _python(root, has):
     if not (has("pyproject.toml") or has("setup.cfg") or has("setup.py") or has("requirements.txt")):
         return {}
-    text = "\n".join(_read(os.path.join(root, n)) for n in
-                     ("pyproject.toml", "setup.cfg", "requirements.txt", "requirements-dev.txt", "tox.ini"))
+    names = _pyproject_names(root)
+    for n in ("requirements.txt", "requirements-dev.txt", "requirements-test.txt"):
+        names |= requirement_names(_read(os.path.join(root, n)))
+    tables = _toml_tables(root, "pyproject.toml") if has("pyproject.toml") else set()
+    sections = _cfg_sections(root, "setup.cfg") | _cfg_sections(root, "tox.ini")
     out = {}
-    if "pytest-cov" in text or "[tool.coverage" in text:
-        out["coverage"] = ("python3 -m pytest -q --cov --cov-report=term", "the project uses pytest-cov")
-    if has("ruff.toml") or has(".ruff.toml") or "[tool.ruff" in text or "ruff" in text:
+    if "pytest-cov" in names or "tool.coverage" in tables or {"coverage:run", "coverage:report"} & sections:
+        out["coverage"] = ("python3 -m pytest -q --cov --cov-report=term", "the project uses pytest-cov or has a "
+                           "coverage config")
+    if has("ruff.toml") or has(".ruff.toml") or "tool.ruff" in tables or "ruff" in names:
         out["lint"] = ("ruff check .", "the project uses ruff")
-    elif has(".flake8") or "flake8" in text:
+    elif has(".flake8") or "flake8" in sections or "flake8" in names:
         out["lint"] = ("python3 -m flake8", "the project uses flake8")
-    if "bandit" in text:
+    if "bandit" in names or has(".bandit") or "tool.bandit" in tables:
         out["security"] = ("bandit -q -r .", "the project uses bandit")
     return out
 
@@ -139,27 +235,44 @@ def _make(root):
     return out
 
 
-def suggest(root):
-    """{name: (command, why)} for coverage, lint and security: what the build files of the project show. A
-    target of the Makefile wins, because the project chose it."""
+def suggest(root, record=None):
+    """{name: (command, why)} for coverage, lint and security: what the build files of the project show, read as
+    data (XML, JSON, TOML, the task names of Gradle), never searched as text. A target of the Makefile wins, because
+    the project chose it. record: the baseline record, with the task names of Gradle."""
     has = lambda name: os.path.exists(os.path.join(root, name))  # noqa: E731
     out = {}
-    for finder in (_go, _python, _npm, _gradle, _maven):
-        found = finder(root, has)
-        out.update(found)
+    for finder in (_go, _python, _npm, _maven):
+        out.update(finder(root, has))
+    out.update(_gradle(root, has, record))
     out.update(_make(root))
     return out
 
 
+REPORT_TOOLS = {"mvn", "mvnw", "gradle", "gradlew", "pytest"}  # the tools whose reports Temper reads by itself
+REPORT_FLAGS = ("--outputFile", "--test-reporter-destination")
+HINTS = (("vitest", "--reporter=junit --outputFile=<path>"), ("jest", "--json --outputFile=<path>"),
+         ("node", "--test-reporter=junit --test-reporter-destination=<path>"))
+
+
+def _words(command):
+    import shlex
+    try:
+        return [os.path.basename(w) for w in shlex.split(command or "")]
+    except ValueError:
+        return []
+
+
 def report_hint(root, command):
-    """The line of the question about the commands for a test tool whose report Temper does not read by itself."""
-    text = command + " " + str(_npm_scripts(root).get("test"))
-    flag = [f for t, f in (("vitest", "--reporter=junit --outputFile=<path>"), ("jest", "--json --outputFile=<path>"),
-                           ("node --test", "--test-reporter=junit --test-reporter-destination=<path>")) if t in text]
-    return None if re.search(r"\bmvn|gradle|pytest|--outputFile|--test-reporter-destination", text) else (
-        "Your test tool writes no report that Temper can read. Add %s to it, so that Temper can read the results."
-        % flag[0] if flag else "If your test tool writes no report that Temper can read (JUnit XML, or the JSON of "
-        "Jest), Temper uses only its exit code.")
+    """The line of the question about the commands for a test tool whose report Temper does not read by itself. The
+    words of the command and of the npm script test are compared with exact tool names, never searched."""
+    words = _words(command) + _words(_npm_scripts(root).get("test") if isinstance(_npm_scripts(root).get("test"),
+                                                                                 str) else "")
+    if REPORT_TOOLS & set(words) or any(w.startswith(REPORT_FLAGS) for w in words):
+        return None
+    flag = [f for t, f in HINTS if t in words and (t != "node" or "--test" in words)]
+    return ("Your test tool writes no report that Temper can read. Add %s to it, so that Temper can read the "
+            "results." % flag[0] if flag else "If your test tool writes no report that Temper can read (JUnit XML, "
+            "or the JSON of Jest), Temper uses only its exit code.")
 
 
 def how_to_set(root, names):

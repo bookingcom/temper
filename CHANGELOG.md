@@ -29,6 +29,14 @@ Lessons of a second real run, a passive measure of use, and a review of the plan
     a record that a new record supersedes (its header `Supersedes:`), needs its tag.
   - A record that the review says the change does not obey needs a high finding with the field `record`.
   - The acceptance agent reads each decision record of the intent.
+  - The guard of the tests reads git (a deleted test file) and the names of the test reports (a test of the
+    baseline that did not run, or is skipped, in the last run of the test command). It reads no text of a test
+    file: no count of test functions, skip marks or assertions. With no report names, the row is not measured.
+  - The check of an acceptance test that names a removed file is gone: the acceptance run at the group end is
+    the truth.
+  - The proposals of check commands read the build files as data (the plugins of each pom, the scripts of
+    `package.json`, the tables of `pyproject.toml`, requirement names, `setup.cfg` sections); for Gradle, the
+    baseline asks Gradle for its task names. A word in a comment proposes nothing.
 - The review of the plan: before your approval of the plan, the review agent reads `plan.md` against the
   intent. A finding that blocks gives the plan agent one more start, then a second review. The Review row of
   the Plan summary shows each finding of the last review, "no finding", or why the review did not run; you

@@ -158,6 +158,19 @@ class AcceptancePrompt(unittest.TestCase):
         finally:
             p.remove()
 
+    def test_the_prompt_names_the_removed_files_and_no_check_reads_the_test(self):
+        p = Project()
+        try:
+            p.write(".temper/specs/s/intent.md", "# Intent\n\n## Acceptance criteria\n- AC-01 [required] "
+                                                  "[unit test]: x\n  - Why: y\n")
+            p.write(".temper/specs/s/plan.md", "## Groups\n\n### G1: a\n- Files: `src/Fee.java`\n\n#### T1: b\n"
+                                                "- Files: `src/Fee.java`\n- Test: `make test`\n- Removes: `src/Fee.java`\n")
+            text = build.acceptance_prompt(p.path, {"slug": "s", "route": "full"}, [], [])
+            self.assertIn("The change removes these files: src/Fee.java. A test may not name them (Fee)", text)
+            self.assertFalse(hasattr(acceptance, "names_removed"))
+        finally:
+            p.remove()
+
 
 if __name__ == "__main__":
     unittest.main()

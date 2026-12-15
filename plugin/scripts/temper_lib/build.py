@@ -570,8 +570,8 @@ def approve_changed(root, state, path):
 def acceptance_problems(root, state, tests, entries):
     """The one list of the checks of agent-done acceptance: for acceptance record and for agent-done."""
     needed = [(i, v) for i, v, _ in _intent(root, state)[1] if i and v]
-    return acceptance.problems(root, tests, entries, needed, state["acceptance_before"]) \
-        + acceptance.names_removed(root, tests, _removed(root, state))
+    return acceptance.problems(root, tests, entries, needed, state["acceptance_before"])
+
 
 
 def cmd_record(root, state):

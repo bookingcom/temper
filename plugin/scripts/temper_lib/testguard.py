@@ -1,6 +1,6 @@
-"""The guard of the tests of the project: no test file deleted, and no test file with fewer tests, more skipped
-tests or fewer assertions. git and a count decide it, with no model. A weaker assertion that keeps its count
-(an exact value that becomes "not null") is for Review: no count can see it.
+"""The guard of the tests of the project: no test file deleted (git), and no test of the baseline that did not run
+or is skipped in the last run of the test command (the names in the test reports). Temper reads no text of a test
+file: a weaker assertion is for Review, and with no report names the tests are not compared.
 
 A test of the project can pin a decision (a decision record, a bug that came back). A run that deletes it hides the
 decision. A deletion is allowed only when a task of the plan names the file in its line `- Removes:`.
@@ -12,62 +12,37 @@ from temper_lib import repo
 
 NAME = re.compile(r"(^|/)(tests?|spec|__tests__|it|integrationTest)/|(^|/)test_[^/]*\.py$|_test\.(py|go)$|"
                   r"(Test|Tests|IT|Spec)\.(java|kt|scala|groovy)$|\.(test|spec)\.[jt]sx?$")
-CASE = re.compile(r"@(Test|ParameterizedTest|RepeatedTest|TestFactory|TestTemplate)\b|^\s*(async\s+)?def\s+test\w*\s*\(|"
-                  r"^\s*func\s+Test\w*\s*\(|^\s*(it|test)(\.each\([^)]*\))?\s*\(\s*['\"`]", re.M)
-
-
-SKIP = re.compile(r"@(Disabled|Ignore)\b|@pytest\.mark\.(skip|xfail)\b|@unittest\.skip|\b(it|describe|test)\.skip\(|"
-                  r"\bx(it|describe)\(|\bt\.Skip\w*\(|\bpytest\.skip\(|\bself\.skipTest\(")
-ASSERT = re.compile(r"\bassert\w*\s*[(\s]|\bexpect\s*\(|\bverify\s*\(|\bt\.(Error|Fatal|Fail)\w*\(|"
-                    r"\b(assertThat|assertEquals|assertTrue|assertFalse|assertThrows)\b")
-
-
 def is_test(path):
     return bool(NAME.search(path.replace(os.sep, "/")))
 
 
-def count(text):
-    """The number of test cases in the text of a test file."""
-    return len(CASE.findall(text or ""))
+def _removed_by_plan(name, removes):
+    """A test of a file that the plan removes: a part of its dotted name is the name of that file."""
+    stems = set(os.path.splitext(os.path.basename(p))[0] for p in removes)
+    return bool(stems & set(name.replace("/", ".").split(".")))
 
 
-def skips(text):
-    return len(SKIP.findall(text or ""))
-
-
-def asserts(text):
-    return len(ASSERT.findall(text or ""))
-
-
-def _show(root, commit, path):
-    out = repo.git(root, "show", "%s:%s" % (commit, path))
-    return out.stdout if out.returncode == 0 else ""
-
-
-def lost(root, base, head, removes=()):
-    """Each test file that the commits base..head deleted, or that has fewer test cases now, with the reason. A
-    file in removes (the lines `- Removes:` of the plan) is allowed."""
+def lost(root, base, head, removes=(), before=None, after=None):
+    """(problems, measured): each test file that the commits base..head deleted (git), and each test that ran in
+    the baseline (before: its report names) and did not run or was skipped in the last run of the test command
+    (after). A test or a file that the plan removes (its lines `- Removes:`) is allowed. With no report names before
+    or after, the tests are not compared (measured is False): Temper does not guess from the text of a test file."""
     out = repo.git(root, "diff", "--name-status", "--find-renames", base, head)
-    if out.returncode != 0:
-        return []
     allowed, found = set(removes), []
-    for line in out.stdout.splitlines():
+    for line in out.stdout.splitlines() if out.returncode == 0 else []:
         parts = line.split("\t")
         status, path = parts[0], parts[1] if len(parts) > 1 else ""
-        if not path or not is_test(path) or path in allowed:
-            continue
-        if status.startswith("D"):
-            found.append("%s: the run deleted this test file (%d tests), and no task of the plan removes it"
-                         % (path, count(_show(root, base, path))))
-        elif status.startswith(("M", "R")):
-            new = parts[2] if status.startswith("R") and len(parts) > 2 else path
-            old_text, new_text = _show(root, base, path), _show(root, head, new)
-            before, after = count(old_text), count(new_text)
-            if after < before:
-                found.append("%s: it had %d tests before the run and has %d now" % (new, before, after))
-            if skips(new_text) > skips(old_text):
-                found.append("%s: the run made %d more of its tests skip" % (new, skips(new_text) - skips(old_text)))
-            if asserts(new_text) < asserts(old_text):
-                found.append("%s: it had %d assertions before the run and has %d now" % (
-                    new, asserts(old_text), asserts(new_text)))
-    return found
+        if path and is_test(path) and path not in allowed and status.startswith("D"):
+            found.append("%s: the run deleted this test file, and no task of the plan removes it" % path)
+    ran = set((before or {}).get("ran") or [])
+    if not ran or not after or "ran" not in after or not after.get("tests"):  # a run that wrote no new report (a
+        return found, False  # Gradle task that is up to date) names no test: Temper does not compare
+    gone = sorted(n for n in ran - set(after["ran"]) - set(after.get("skipped") or [])
+                  if not _removed_by_plan(n, removes))
+    skipped = sorted(n for n in ran & set(after.get("skipped") or []) if not _removed_by_plan(n, removes))
+    for names, words in ((gone, "ran before the run and did not run in the last test run"),
+                         (skipped, "ran before the run and is skipped now")):
+        if names:
+            found.append("%d test(s) %s: %s%s" % (len(names), words, ", ".join(names[:5]),
+                                                   " and %d more" % (len(names) - 5) if len(names) > 5 else ""))
+    return found, True
