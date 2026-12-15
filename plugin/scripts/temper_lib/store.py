@@ -275,6 +275,8 @@ def keep_show(root, action, where=None):
     where (where the run is) come under it, on the screen only."""
     if action.get("show"):
         write_file(os.path.join(temper_dir(root), "show.txt"), "\n".join([action["show"]] + list(where or [])))
+    elif action.get("action") == "ask" and where:  # a question with no new text: the line of the wait, then where
+        write_file(os.path.join(temper_dir(root), "show.txt"), "\n".join(where))
 
 
 REASON_LIMIT = 300  # the characters of the reason of an agent that a question shows

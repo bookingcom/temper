@@ -87,6 +87,8 @@ Lessons of a second real run, a passive measure of use, and a review of the plan
     shows `Temper · Build · G3 · group check · <command> · started 08:37`.
   - Question B (`file-no-group`) shows the size of each change from git (`+10 -1`, `new file`, `deleted`) and the
     reason that the agent declared with `task need`, or "The agent gave no reason".
+  - While a question waits, the screen says "Temper · Build · waits for your answer (build-failed)", under the box
+    of the question or with the rows of where the run is, not the start line of the last agent.
   - A reason of an agent longer than 300 characters ends at a word with "…" and the path of a file under
     `.temper/reasons/` that holds the whole text.
   - The box of a review of the plan names the round of that review: after Change the intent, the first review of

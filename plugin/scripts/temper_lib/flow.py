@@ -903,6 +903,11 @@ def next_action(root, state):
         action = dict(action, show=start)
     if action["action"] == "agent":  # where the run is: on the screen only, under the start line (store.keep_show)
         action["where"] = terminal.where(state)
+    if action["action"] == "ask" and not action.get("show"):  # a question waits: the screen says so, not the last
+        wait = "Temper · %s · waits for your answer (%s)" % (  # start line (a real run, 2026-12-15)
+            TITLE.get(state.get("stage"), state.get("stage")), action["ask"]["id"])
+        box = state.get("last_summary") if state.get("boxed") == state["step"] else None  # the box of this question
+        action["where"] = [box, wait] if box else [wait] + terminal.where(state)
     if action["action"] == "agent" and not state.get("agent_began"):  # the time of the agent starts here
         state["agent_began"] = {"name": action["agent"]["name"], "epoch": time.time(),
                                 "stage": AGENT_STAGE.get(state["step"], state["stage"])}

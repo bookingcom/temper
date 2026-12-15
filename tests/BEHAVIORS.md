@@ -402,3 +402,4 @@ is `built`.
 | B417 | The size of a change comes from git: +added -removed, new file, deleted | unit/test_repo.py::DiffStat.test_a_changed_a_new_and_a_deleted_file | built |
 | B418 | A reason of an agent over 300 characters ends at a word with "…" and the path of a file that holds the whole text | unit/test_store.py::ReasonText.test_a_reason_of_400_characters_ends_at_a_word_with_a_mark_and_a_file | built |
 | B419 | The question findings shows a long reason of a repair cut at a word, with the mark and the file | e2e/test_review_run.py::Review.test_a_long_reason_ends_with_a_mark_and_a_file | built |
+| B434 | While a question waits with no new text, show.txt says "Temper · <stage> · waits for your answer (<id>)" with the rows of where the run is, not the last start line of an agent | unit/test_no_dead_end.py::NoDeadEnd.test_the_screen_says_that_a_question_waits | built |

@@ -143,8 +143,8 @@ class IntentRun(unittest.TestCase):
                                                   " Intent    write \u25b6 \u203a checks \u203a your approval"]))
         approval = self.to_approval()
         self.assertTrue(approval["show"].startswith("━━ Temper · Intent · done ━━"))
-        with open(self.p.file(".temper/show.txt"), encoding="utf-8") as f:
-            self.assertEqual(f.read(), approval["show"])
+        with open(self.p.file(".temper/show.txt"), encoding="utf-8") as f:  # the box stays, the wait comes under it
+            self.assertEqual(f.read(), approval["show"] + "\nTemper · Intent · waits for your answer (approval-1)")
 
     def answer(self, qid, n):
         result = self.p.run("answer", qid, str(n))

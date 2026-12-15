@@ -173,6 +173,14 @@ class NoDeadEnd(unittest.TestCase):
         self.assertEqual((state["step"], state["resume"]), ("stopped", "approval-2"))
         self.assertIsNone(state.get("agent_note"))
 
+    def test_the_screen_says_that_a_question_waits(self):
+        """A real run (2026-12-15): show.txt kept the last start line of an agent while build-failed waited."""
+        self.ask(build_failed())
+        with open(self.p.file(".temper/show.txt"), encoding="utf-8") as f:
+            lines = f.read().splitlines()
+        self.assertEqual(lines[0], "Temper · Build · waits for your answer (build-failed)")
+        self.assertTrue(any(line.lstrip().startswith("Path") for line in lines[1:]), lines)
+
     def test_typed_text_takes_back(self):
         ask = self.ask({"step": "approval-2-change"})
         self.assertTrue(ask["question"].endswith("Or type Back: the question before comes again, and nothing "

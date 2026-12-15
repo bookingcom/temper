@@ -105,7 +105,7 @@ def _plan_steps(state, step, marks):
     repairing = bool(state.get("plan_repair")) or state.get("plan_round", 0) > 1
     names = ["write", "checks", "review"] + (["repair", "review again"] if repairing else [
         IF_NEEDED % "repair", IF_NEEDED % "review again"]) + ["your approval"]
-    if state.get("plan_review_skipped"):
+    if state.get("plan_review_skipped") and not step.startswith("plan-decide"):  # a decision comes from a review
         names = ["write", "checks", "your approval"]
     reviews = state.get("plan_reviews") or []
     if step.startswith("plan-decide"):
