@@ -680,8 +680,8 @@ class Review(object):
         still = lambda prompt: clean_review(prompt, answers=[{"number": 1, "still_open": True,  # noqa: E731
                                                               "reason": "no"}])
         self.play(reviewer([LIMIT], still), [("findings", 1), ("findings", 3)], build=build)
-        self.assertTrue(self.questions()[-1].endswith(
-            "\nRepair 1 changed a path of autonomy.park-on-touch: cart/limit.txt."), self.questions()[-1])
+        self.assertIn("\nRepair 1 changed a path of autonomy.park-on-touch: cart/limit.txt.\nWhat to do: ",
+                      self.questions()[-1])
 
 
 for _kind in SAMPLES:
