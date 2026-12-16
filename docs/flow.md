@@ -280,6 +280,11 @@ word Back returns to the question before, and nothing changes.
   review findings", with each title in the body). Then the checks of Build, Review and Check
   run again. Before it ends, the build agent of a repair declares its design: `repair design same`, or `repair design changed` with the reason (a new setting or flag, a new public behavior, a new class). A repair that changes files with no declaration fails its check. With `changed`, Temper does not commit: the question `repair-design` shows the reason and the changed files. Keep this repair commits it as before; Undo the repair puts the files back as they were before the agent, and the findings come again with no agent start; Change the plan puts the files back, closes each open finding and gives the reason to the plan agent, then your approval of the plan. When a repair puts a file back as it was before an earlier repair, the repairs go back and forth:
   Temper stops the repairs of that finding and asks you.
+  A finding on an acceptance test file is not repaired by the build agent: Write the test again starts the
+  acceptance agent, which may change only that test. Its new test can fail until the code is repaired; that failure
+  goes to `findings`, never back to the acceptance agent. One more start by rule goes only to an agent that may
+  change the failed files. The question `findings` says what to do, for example "1. Write the test again. 2. Then
+  Repair these findings."
 - **Stop** saves the run. `/temper:temper` with no text continues at the same question.
 
 ## The files of a run
