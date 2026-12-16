@@ -184,8 +184,10 @@ def rewrite_prompt(root, state, head, tail):
     r = state["build_rewrite"]
     path, _ = _intent(root, state)
     entries = [e for e in state.get("acceptance", []) if e["path"] in r["tests"]]
-    lines = head + ["Your work: write again %s. The end of the group %s failed on it, and the person says that the "
-                    "test is wrong, as typed:" % (", ".join(r["tests"]), r["group"]), "<<<", r["why"], ">>>",
+    where = ("The end of the group %s failed on it" % r["group"] if r.get("unit", "G").startswith("G") else
+             "The task %s of the group %s stopped on it" % (r["unit"], r["group"]))
+    lines = head + ["Your work: write again %s. %s, and the person says that the test is wrong, as typed:"
+                    % (", ".join(r["tests"]), where), "<<<", r["why"], ">>>",
                     "The failure:"] + ["  " + line for line in r["reason"].splitlines()[:20]]
     lines += ["The criteria of %s: %s." % (e["path"], terminal.id_list(e["criteria"])) for e in entries]
     lines += ["The approved intent: %s. Write the test from the intent, the text of the person and the code that is "
@@ -197,15 +199,19 @@ def rewrite_prompt(root, state, head, tail):
               "stay." % (acceptance.MANIFEST, acceptance.FORM),
               DOUBLES,
               "Change only these files and their support files. Do not run acceptance record. When you are done, the "
-              "CLI runs the end of %s again." % r["group"]]
+              "CLI runs %s again." % ("the end of %s" % r["group"] if r.get("unit", "G").startswith("G") else
+                                      "the task %s" % r["unit"])]
     return "\n".join(lines + tail)
 
 
 def _tell(unit):
-    """The two commands of an agent that cannot go on."""
+    """The three commands of an agent that cannot go on."""
     return ["If the %s cannot pass without a change to a file that you must not change, run: %s   (the reason "
             "on standard input). Then stop." % ("task" if unit.startswith("T") else "repair",
                                                 _command("task", "need", unit, "<path>")),
+            "If an acceptance test is wrong (it asks for more than the intent, or it calls a name that the code "
+            "cannot have), do not change it: run %s   (what is wrong, on standard input). Then stop: the person "
+            "decides, with your reason." % _command("task", "wrong", unit, "<path of the test>"),
             "If you stop for a different reason, run: %s   (the reason on standard input)."
             % _command("task", "stop", unit)]
 
@@ -349,11 +355,11 @@ def _rewrite_done(root, state):
         state.setdefault("acceptance_changes", []).append({"group": r["group"], "path": e["path"], "why": r["why"]})
     state.pop("build_rewrite")
     state["failure"] = None
-    _next_agent(state, "group-end")
+    _next_agent(state, "group-end" if r.get("unit", "G").startswith("G") else "task-start")
     state["show_next"] = ["Temper · Build · %s · %s written again (your reason)%s" % (
         r["group"], ", ".join(e["path"] for e in entries),
         "".join(" · %s is now %s" % (o, n) for o, n in renamed.items()))]
-    return [], "Temper: the acceptance test is written again. The CLI runs the end of %s again." % r["group"]
+    return [], "Temper: the acceptance test is written again. The CLI goes on with %s." % r.get("unit", r["group"])
 
 
 def _next_agent(state, step):
@@ -400,7 +406,10 @@ def unit_after(root, state):
     _, found = _plan(root, state)
     gid, unit = state["group"], state["unit"]
     task = not unit.startswith("G")
-    other, none = filerule.sort(found, gid, state.get("allowed", []), filerule.changed(root))
+    same = set(p for e in state.get("acceptance", []) if acceptance.unchanged(root, e)  # a test as recorded (also
+               for p in [e["path"]] + list(e.get("support") or []))  # after Write the test again) is no change
+    other, none = filerule.sort(found, gid, state.get("allowed", []), [p for p in filerule.changed(root)
+                                                                       if p not in same])
     for path, _ in other:
         filerule.restore(root, path)
     needed = state.get("needed") or []
@@ -478,12 +487,15 @@ def fail(root, state, reason, kind="other", tests=()):
     planned = [x for x in plan.tasks(found) if x["id"] == unit]
     left = _left(root, planned[0]) if planned else []  # a removed file still there: the task is not done
     before = state.get("attempt_tree") or {}
+    wrong = state.pop("wrong_tests", None) or []  # the agent declared these tests wrong: the person decides at once
+    tests = list(tests) + [p for p in wrong if p not in tests]
     passed = kind == "red-passed" and not left
     by_rule = failure.record(root, state, unit, reason, kind=kind, red_passed=passed, acceptance=list(tests),
                              protected=plan.protected(root, files),
                              leftover=sorted(p for p in files if p in before) if passed else [])
     f = state["failure"]
-    if by_rule and not f["protected"] and not passed:  # a test that passed before the code: a repair cannot help
+    if by_rule and not f["protected"] and not passed and not wrong:  # a test that passed before the code: a repair
+        # cannot help
         _repair(root, state, "by rule")
     else:
         state["step"] = "build-failed"
@@ -659,7 +671,7 @@ def rewrite(root, state, text):
     """The typed text of Write the test again: the acceptance agent writes the failed tests again. The text of the
     person is the approval of the change: no plan agent and no approval of the plan."""
     tests = state.pop("correct_tests")
-    state["build_rewrite"] = {"tests": tests, "why": text.strip(), "group": state["group"],
+    state["build_rewrite"] = {"tests": tests, "why": text.strip(), "group": state["group"], "unit": state["unit"],
                               "reason": (state.get("failure") or {}).get("reason") or "", "tree": repo.dirty(root)}
     state.pop("change_id", None)
     state.pop("acceptance_for", None)
@@ -829,6 +841,27 @@ def cmd_need(root, state, unit, path, why):
     store.save_state(root, state)
     return ("Temper: %s (group %s) is recorded with your reason. Stop now: after you, the person decides if "
             "%s can change it." % (rel, other[0][1], state["group"]))
+
+
+def cmd_wrong(root, state, unit, path, why):
+    """`temper task wrong <unit> <path>`: the agent declares that an acceptance test is wrong, as a field (the
+    path), with its reason. build-failed then offers Write the test again for that test, with the reason."""
+    if not _unit_now(state, unit) or state["step"] not in ("task-agent", "group-repair-agent"):
+        raise store.Stop("No task or repair %s runs now." % unit, 2)
+    rel = os.path.normpath(path.strip())
+    if os.path.isabs(rel):
+        rel = os.path.relpath(rel, root)
+    tests = [e["path"] for e in state.get("acceptance", [])]
+    if rel not in tests:
+        raise store.Stop("%s is not an acceptance test of the run: %s." % (rel, ", ".join(tests) or "none yet"), 2)
+    lines = [line.strip() for line in (why or "").splitlines() if line.strip()]
+    if not lines:
+        raise store.Stop("Give the reason on standard input: what is wrong in the test.", 2)
+    state["stopped"] = store.reason_text(root, "\n".join(lines), "wrong-" + unit)
+    state["wrong_tests"] = sorted(set(state.get("wrong_tests") or []) | {rel})
+    store.save_state(root, state)
+    return ("Temper: %s is recorded as wrong, with your reason. Stop now: the person decides if the acceptance agent "
+            "writes it again." % rel)
 
 
 def cmd_stop(root, state, unit, why):

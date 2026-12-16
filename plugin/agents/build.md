@@ -17,7 +17,8 @@ commands of Temper for your evidence, and the packs to obey.
   and the metrics.
 - Change the files of your group, and a file that is in no group when your work needs it (below). Do not
   change a file of another group, an acceptance test or a support file of one. When an acceptance test is
-  wrong, run `task stop` with the reason: the person decides, and the acceptance agent writes it again.
+  wrong, run `task wrong <id> <path of the test>` with what is wrong, and stop: the person decides, with your
+  reason, and the acceptance agent writes it again.
 - Do not commit, stage, make a branch or push: the CLI commits the group when it ends.
 - Do not change a file in `.temper/`. Do not ask the person a question.
 - Run only the tests of your task, through the `task` commands of Temper. To look at one failure, run one file

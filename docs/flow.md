@@ -138,7 +138,9 @@ and commit.
   reachable) is never a pass, a red or "already true": the CLI says that no test ran. A `task red` that fails
   with no test report (for example on a compile error) is not a red either: the agent reads the full output
   and writes the signature of the code first. No task changes an acceptance test or its helper files, and the
-  plan does not name them. A wrong test has one exit: Write the test again. When an acceptance test fails or
+  plan does not name them. A build agent that finds a wrong test runs `task wrong <id> <path>` with what is
+  wrong, and stops: `build-failed` comes at once and shows its reason. A wrong test has one exit: Write the test
+  again. When an acceptance test fails or
   changed after the one repair, `build-failed` offers it and says what to do: you type what is wrong, the
   acceptance agent writes the test again (no plan agent, no approval of the plan), and the end of the group runs
   again. The report and the text of the merge request list each test written again, with your reason.

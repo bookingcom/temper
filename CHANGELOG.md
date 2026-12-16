@@ -17,6 +17,11 @@ Lessons of a second real run, a passive measure of use, and a review of the plan
     acceptance test offers it and says what to do; the acceptance agent writes the test again, with no plan agent
     and no approval of the plan, and the end of the group runs again. "Correct the acceptance test" is gone. The
     report and the text of the merge request list each test written again, with the reason.
+  - The build agent declares a wrong acceptance test with `task wrong <id> <path>` and its reason (a field, not a
+    text that Temper reads): `build-failed` comes at once, with the reason as evidence, and offers Write the test
+    again. After it, the task runs again.
+  - An e2e sample has a support file: it goes into the commit of its group, and a task that changes it gets the
+    file question with no Allow.
   - Write the test again in Build and in Review uses one check: a change in place, or a rename that the manifest
     declares, and no other changed file.
 - No dead end, from a real run (2026-12-15): each question has an option that goes on with no agent start.

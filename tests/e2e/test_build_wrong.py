@@ -42,6 +42,9 @@ def builder(script=None, work=WORK):
         for action in actions:
             if action in ("red", "green"):
                 cli(path, "task", action, unit)
+            elif action[0] == "wrong":  # ("wrong", the test, the reason): the agent declares a wrong test
+                out = cli(path, "task", "wrong", unit, action[1], stdin=action[2])
+                assert out.returncode == 0, out.stdout
             else:
                 write(path, action[0], action[1])
     fixture.starts = starts
@@ -169,6 +172,42 @@ class BuildWrong(object):
         self.assertEqual(t[-1], ("done",))
         self.assertEqual(self.asks(t)[2], ("file-no-group", QUESTION_B[1:]))
         self.assertEqual(self.read(AC01[0]), reported_body(self.path, AC01[2]))
+
+    def test_a_support_file_of_an_acceptance_test(self):
+        """A helper file of an acceptance test (support in the manifest) goes into the commit of its group; a task
+        that changes it gets the file question with no Allow, and Remove puts it back."""
+        helper = "tests/acceptance/limit_helper.sh"
+        accept = acceptance_fixture(support={AC01[0]: {helper: "LIMIT=10\n"}})
+        t1 = ["red"] + WORK["T1"] + [(helper, "LIMIT=100\n"), "green"]
+        t = play(self.path, dict(fixtures(builder({"T1": [t1]})), acceptance=accept),
+                 TO_BUILD + [("file-no-group", "Remove the change and go on")], request=REQUEST)
+        self.assertEqual(t[-1], ("done",))
+        question = [e for e in t if e[0] == "ask" and e[1] == "file-no-group"][0]
+        self.assertEqual(question[2], QUESTION_B[1:])
+        self.assertEqual(self.read(helper), "LIMIT=10\n")
+        self.assertIn(helper, self.committed("HEAD~1"))
+
+    def test_the_agent_declares_a_wrong_acceptance_test(self):
+        """The build agent runs task wrong with the path of the test and its reason, and stops: build-failed comes
+        at once (no repair by rule), shows the reason and offers Write the test again; after it, the task runs
+        again."""
+        wrong = ("tests/acceptance/ac01.sh", ["AC-01"], "grep -q 100 cart/limit.txt\n")
+        why = "The intent says 10, the test asks for 100."
+        accept = acceptance_fixture(tests=(wrong, AC02), again={AC01[0]: AC01[2]})
+        build = builder({"T1": [[("wrong", AC01[0], why)]]})
+        kinds = dict(fixtures(build), acceptance=accept)
+        with self.assertRaises(Unexpected):
+            play(self.path, kinds, TO_BUILD, request=REQUEST)
+        with open(os.path.join(self.path, ".temper", "ask.json"), encoding="utf-8") as f:
+            ask = json.load(f)
+        self.assertEqual([o["label"] for o in ask["options"]], ["Repair again", "Write the test again", "Check again",
+                                                                "Stop"])
+        self.assertIn("The agent: " + why, ask["question"])
+        self.assertEqual(self.units(build), ["T1"])
+        t = play(self.path, kinds, [("build-failed", "Write the test again"), ("build-failed", "Ask for 10.")])
+        self.assertEqual(t[-1], ("done",))
+        self.assertIn("The task T1 of the group G1 stopped on it", accept.prompts[1])
+        self.assertEqual(self.units(build), ["T1", "T1", "T2", "T3"])
 
     def test_files_changed_before(self):
         write(self.path, "REQUESTS.md", "changed by the person\n")

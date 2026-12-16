@@ -74,14 +74,14 @@ def write(path, rel, text):
         f.write(text)
 
 
-def acceptance_fixture(tests=(AC01, AC02), record=True, also=None, again=None):
+def acceptance_fixture(tests=(AC01, AC02), record=True, also=None, again=None, support=None):
     """The acceptance agent: when a group starts, the tests of the criteria of its prompt; for Write the test again,
     the text of again (path: text) for each test that the prompt names."""
     prompts, outputs = [], []
 
     def fixture(path, prompt):
         prompts.append(prompt)
-        rewrite = re.search(r"^Your work: write again (.*)\. The end of the group", prompt, re.M)
+        rewrite = re.search(r"^Your work: write again (.*?)\. (?:The end of the group|The task )", prompt, re.M)
         if rewrite:
             for rel in rewrite.group(1).split(", "):
                 write(path, rel, reported_body(path, (again or {})[rel]))
@@ -96,7 +96,12 @@ def acceptance_fixture(tests=(AC01, AC02), record=True, also=None, again=None):
             write(path, rel, reported_body(path, text))
         for rel, text in (also or {}).items():
             write(path, rel, text)
-        manifest = {"tests": [{"path": rel, "criteria": crit, "command": "sh " + rel} for rel, crit, _ in chosen]}
+        for rel, _, _ in chosen:
+            for helper, text in ((support or {}).get(rel) or {}).items():
+                write(path, helper, text)
+        manifest = {"tests": [dict({"path": rel, "criteria": crit, "command": "sh " + rel},
+                                   **({"support": sorted((support or {})[rel])} if (support or {}).get(rel) else {}))
+                              for rel, crit, _ in chosen]}
         write(path, ".temper/acceptance/manifest.json", json.dumps(manifest))
         if record:
             out = cli(path, "acceptance", "record")

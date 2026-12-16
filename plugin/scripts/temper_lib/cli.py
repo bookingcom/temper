@@ -7,7 +7,7 @@ from temper_lib import baseline, build, config, flow, install, repo, review, sto
 
 USAGE = ("Usage: temper.py start [--lite | --fix] --stdin | next | agent-done <name> | answer <id> <n> [<n> ...] | "
          "answer <id> --stdin\nFor agents: temper.py task red|green|guard <id> | task need <id> <path> | "
-         "task stop <id> | repair design same|changed | acceptance record | check intent | verify run <finding> <path>")
+         "task stop <id> | task wrong <id> <path> | repair design same|changed | acceptance record | check intent | verify run <finding> <path>")
 
 
 def _utf8():
@@ -155,6 +155,9 @@ def cmd_task(args):
         return 0
     if len(args) == 2 and args[0] == "stop":
         print(build.cmd_stop(root, _active(root), args[1], sys.stdin.read()))
+        return 0
+    if len(args) == 3 and args[0] == "wrong":
+        print(build.cmd_wrong(root, _active(root), args[1], args[2], sys.stdin.read()))
         return 0
     if len(args) != 2 or args[0] not in ("red", "green", "guard"):
         raise store.Stop(USAGE, 2)
