@@ -15,7 +15,7 @@ Only people of Booking.com contribute code to this repository. Other people can 
 1. Actions > release-bump > Run workflow, with the new version (`0.y.z`). It sets the version in
    `plugin/.claude-plugin/plugin.json`, turns the lines under "Unreleased" in `CHANGELOG.md` into the section of
    the version, and pushes the branch `release/<version>`.
-2. Open a pull request from `release/<version>`, and merge it when `quality` passes.
+2. Open a pull request from `release/<version>`, and merge it when each check of `quality` passes.
 3. Make the tag `v<version>` on the merged `main`, in one of two ways:
    - With git: `git checkout main && git pull`, then `git tag v<version> && git push origin v<version>`.
    - In the page of the repository: Releases > Draft a new release, a new tag `v<version>` on `main`, then

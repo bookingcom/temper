@@ -23,10 +23,11 @@ class Workflows(unittest.TestCase):
             for action in re.findall(r"uses:\s*(\S+)", read(name)):
                 self.assertRegex(action, r"@v\d+(\.\d+)*$", "%s: %s" % (name, action))
 
-    def test_quality_has_one_required_job_that_needs_the_others(self):
+    def test_quality_has_three_jobs(self):
         text = read("quality.yml")
         self.assertIn("pull_request:", text)
-        self.assertRegex(text, r"\n  quality:\n(    .*\n)*    needs: \[tests, secrets, words\]")
+        self.assertEqual(re.findall(r"^  (\w+):$", text.split("\njobs:\n")[1], re.M), ["tests", "secrets", "words"])
+        self.assertIn("ghcr.io/gitleaks/gitleaks:", text)  # not Docker Hub: its pulls failed on the runner
         self.assertIn("python3 tests/run.py", text)
         self.assertIn("gitleaks", text)
         self.assertIn("python3 tests/plugin/test_rules.py", text)

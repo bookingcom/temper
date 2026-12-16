@@ -1,5 +1,4 @@
-# The checks of each pull request. The job "quality" is the one required job: it passes only when each other
-# job passed.
+# The checks of each pull request: tests, secrets and words. Each one must pass before a merge.
 #
 # To save the minutes of Actions:
 # - A pull request runs the tests on one system: Ubuntu with Python 3.9, the lowest version that Temper supports,
@@ -81,7 +80,7 @@ jobs:
         with:
           fetch-depth: 0
       - name: A scan for secrets in each commit
-        run: docker run --rm -v "$PWD:/repo" zricethezav/gitleaks:v8.18.4 detect --source /repo --redact --verbose
+        run: docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:v8.18.4 detect --source /repo --redact --verbose
 
   words:
     runs-on: ubuntu-24.04
@@ -93,14 +92,3 @@ jobs:
           python-version: "3.9"
       - name: No internal word and no refused text
         run: python3 tests/plugin/test_rules.py
-
-  quality:
-    if: always()
-    runs-on: ubuntu-24.04
-    needs: [tests, secrets, words]
-    steps:
-      - name: Each job passed
-        run: |
-          test "${{ needs.tests.result }}" = success
-          test "${{ needs.secrets.result }}" = success
-          test "${{ needs.words.result }}" = success
