@@ -36,9 +36,7 @@ def commands(root, state, step):
         out = [("the check of %s" % g["id"], g["check"])] if g.get("check") else []
         entries = state.get("acceptance") or []
         out += [("acceptance test %s" % _name(e["path"]), e["command"]) for e in entries
-                if e.get("where") == "project" and acceptance.due_group(e, found) == g["id"]]
-        out += [("acceptance test %s builds" % _name(e["path"]), e["command"]) for e in entries
-                if e.get("where") == "hidden" and e.get("built") and acceptance.due_group(e, found) != g["id"]]
+                if acceptance.due_group(e, found) == g["id"]]
         return "%s · end of the group" % g["id"], out
     if step == "repair-after":
         from temper_lib import review

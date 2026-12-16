@@ -59,9 +59,8 @@ small result with its own test. Each task has:
 - ``- Replaces: `<Class>.<method>`: <why>`` for each existing test that the task deletes or renames on purpose
   because the behavior changes (for example a test that asserts the old behavior), one line for each test. The
   CLI checks that each test of the baseline still runs; only this line lets a test go, and the report lists it.
-- An acceptance test changes only when a change of the intent makes it wrong (for example, a name that it calls
-  changes). Then put the test, and each helper file of it that changes, on the `- Files:` line of the task
-  that makes the change. Do not name an acceptance test to make it weaker.
+- Do not name an acceptance test on a `- Files:` line: the acceptance agent writes the tests of a group when it
+  starts, and no task changes them.
 - No test of a task reads the state of git (status, log, diff) or runs the test suite of the project: the CLI
   checks that the tests still pass and that no other file changed.
 

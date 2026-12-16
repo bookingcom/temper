@@ -16,9 +16,8 @@ commands of Temper for your evidence, and the packs to obey.
   you write code. Obey each rule of theirs that touches your code: names, forbidden forms, the layers, the logs
   and the metrics.
 - Change the files of your group, and a file that is in no group when your work needs it (below). Do not
-  change a file of another group or an acceptance test. One exception: an acceptance test (or its helper
-  file) that the `- Files:` line of your task names. The person approved that change with the plan. Keep
-  each assertion of the test: change only what the change of the plan needs (a name, a signature, a value).
+  change a file of another group, an acceptance test or a support file of one. When an acceptance test is
+  wrong, run `task stop` with the reason: the person decides, and the acceptance agent writes it again.
 - Do not commit, stage, make a branch or push: the CLI commits the group when it ends.
 - Do not change a file in `.temper/`. Do not ask the person a question.
 - Run only the tests of your task, through the `task` commands of Temper. To look at one failure, run one file
@@ -40,13 +39,13 @@ Each check that fails gives a message that says what to do. Do not try to go aro
   or import error, and write the signature of the code first.
 - `task green`: the test passes, after a red run.
 - The files: only the files of your group changed, or a file in no group (Temper asks the person about it).
-- No acceptance test changed, unless your task names it on its `- Files:` line.
+- No acceptance test and no support file of one changed.
 - No test file was deleted, and no test that ran in the baseline stopped to run or got a skip (the test reports
   of the baseline and of Check), unless the plan names it in `Removes:` or `Replaces:`. Never give a test the name
   of a lost test to pass this check: the name must say what the test checks.
-- The end of the group: its check command and its acceptance tests pass, and each acceptance test of a later
-  group still builds. So keep each name that an acceptance test calls (for example, keep the old form next to
-  the new one).
+- The end of the group: its check command and its acceptance tests pass. The tests of an earlier group run again
+  in Review, so keep each name that an acceptance test calls (for example, keep the old form next to the new
+  one).
 - Check, after Review: no new failure in the tests of the project, and coverage not below the baseline.
 
 ## The steps

@@ -195,9 +195,10 @@ def choices(state):
 
 
 def tests_changed(state):
-    """Each acceptance test that changed after its red run: a task of the approved plan named it in its Files."""
-    return ["- %s: the acceptance test changed in %s (%s), as the plan that you approved says"
-            % (c["path"], c["group"], ", ".join(c["files"])) for c in state.get("acceptance_changes") or []]
+    """Each acceptance test that the acceptance agent wrote again in Build, with the reason that the person typed."""
+    return ["- %s: written again in %s, for the reason of the person: %s"
+            % (c["path"], c["group"], " ".join((c.get("why") or "").split())) for c in state.get("acceptance_changes")
+            or []]
 
 
 def _changed_files(root, state):

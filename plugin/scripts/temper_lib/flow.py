@@ -10,7 +10,7 @@ import re
 import tempfile
 import time
 
-from temper_lib import (acceptance, announce, baseline, build, catalog, check, config, detect, finish, fix, gates,
+from temper_lib import (announce, baseline, build, catalog, check, config, detect, finish, fix, gates,
                         install, intent, lite, packs, plan, planreview, repo, review, rules, store, terminal, verify)
 
 APPROVAL_IDS = ("approval-1", "approval-2", "approval-3")
@@ -153,7 +153,6 @@ def _answer_interrupt(state, number):
 
 def _abandon(root, state):
     baseline.stop(root)
-    acceptance.put_back_all(root, state.get("acceptance") or [])
     verify.put_back(root, state)
     store.record_end(root, state)
     store.abandon(root)
@@ -1228,7 +1227,7 @@ def answer(root, state, qid, numbers=None, text=None):
         if state["step"] == "share-where":
             state["step"], state["share_where"] = "share", text.strip()
         elif state["step"] == "build-change":
-            build.replan(state, text)
+            build.typed(root, state, text)
         elif state["step"] == planreview.DECIDE_ID + "-intent":
             _intent_again(root, state, text)
         elif state["step"] in review.QUESTIONS:

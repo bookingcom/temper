@@ -1,7 +1,8 @@
-"""The acceptance tests: the manifest, their recorded runs and digests, and the place of each file.
+"""The acceptance tests: the manifest, their recorded runs and digests, and Write the test again.
 
-After `agent-done acceptance`, each file goes into .temper/acceptance/files/, and comes back at its path when the
-group that completes its criteria starts. So a test that cannot pass yet is not in the project.
+The acceptance agent writes the tests of a group when that group starts, from the intent and the code of the earlier
+groups: so each test stays at its path, and it uses the real names of the code that is there. After it, no task
+changes a test. A wrong test has one exit: Write the test again, with the reason of the person.
 """
 import json
 import os
@@ -14,10 +15,6 @@ RED, ALREADY, SAME, NO_TEST = "red", "already true", "fails as the baseline", "r
 
 
 digest = store.digest
-
-
-def hidden(root, rel):
-    return os.path.join(store.temper_dir(root), "acceptance", "files", rel)
 
 
 def _good(item):
@@ -96,7 +93,7 @@ def record(root, tests, earlier=()):
         result, _ = ledger.run(root, "acceptance", t["path"], t["command"], judge=baseline.judge(root))
         state = {None: RED, "no-test": NO_TEST, "same": SAME, "passed": ALREADY}[
             ledger.not_red(result, compile_error_is_red=True)]
-        entries.append(dict(t, result=state, digest=digest(os.path.join(root, t["path"])), where="project",
+        entries.append(dict(t, result=state, digest=digest(os.path.join(root, t["path"])),
                             built=bool(result["tests"]),
                             support_digests=dict((p, digest(os.path.join(root, p))) for p in t.get("support") or [])))
         lines.append("%s: exit %s, %s (%s)." % (t["path"], result["exit"], state, t["command"]))
@@ -160,63 +157,92 @@ def stem(path):
     return os.path.splitext(os.path.basename(path))[0]
 
 
-def _move(source, target):
-    if os.path.isfile(source):
-        os.makedirs(os.path.dirname(target), exist_ok=True)
-        os.replace(source, target)
-
-
-def hide(root, entry, keep=()):
-    """The test and its support files go into .temper/acceptance/files/ (a support file of two tests moves once).
-    A path in keep stays: a support file that a test in the project also needs."""
-    for rel in [p for p in [entry["path"]] + list(entry.get("support") or []) if p not in keep]:
-        _move(os.path.join(root, rel), hidden(root, rel))
-    entry["where"] = "hidden"
-
-
-def bring_back(root, entry):
-    for rel in [entry["path"]] + list(entry.get("support") or []):
-        _move(hidden(root, rel), os.path.join(root, rel))
-    entry["where"] = "project"
-
-
-def put_back_all(root, entries):
-    """Each hidden file back at its path (abandon, and a run that ends early)."""
-    for entry in entries:
-        if entry.get("where") == "hidden" and (os.path.isfile(hidden(root, entry["path"])) or any(
-                os.path.isfile(hidden(root, p)) for p in entry.get("support") or [])):
-            bring_back(root, entry)
-
-
-def _place(root, entry, rel):
-    if rel == entry["path"]:
-        return hidden(root, rel) if entry.get("where") == "hidden" else os.path.join(root, rel)
-    here = os.path.join(root, rel)
-    return here if os.path.isfile(here) else hidden(root, rel)
-
-
 def changed_files(root, entry):
     """The test and the support files of the entry that do not have their recorded digests."""
     known = dict(entry.get("support_digests") or {}, **{entry["path"]: entry["digest"]})
     return [rel for rel in [entry["path"]] + sorted(known.keys() - {entry["path"]})
-            if digest(_place(root, entry, rel)) != known[rel]]
+            if digest(os.path.join(root, rel)) != known[rel]]
 
 
 def unchanged(root, entry):
-    """The test and each of its support files have their recorded digests, in the project or in .temper/."""
+    """The test and each of its support files have their recorded digests."""
     return not changed_files(root, entry)
 
 
 def record_digests(root, entry):
-    """The digests of now become the recorded digests: the person approved the change in the plan."""
-    entry["digest"] = digest(_place(root, entry, entry["path"]))
-    entry["support_digests"] = dict((rel, digest(_place(root, entry, rel)))
+    """The digests of now become the recorded digests: after Write the test again."""
+    entry["digest"] = digest(os.path.join(root, entry["path"]))
+    entry["support_digests"] = dict((rel, digest(os.path.join(root, rel)))
                                     for rel in entry.get("support_digests") or {})
 
 
+def renames(root, tree, entries):
+    """(moves, reasons, news) of Write the test again, from git and the manifest. tree: repo.dirty() when the agent
+    started. A file of the rewrite that is deleted, with one new file in its folder that the acceptance agent declares
+    in the manifest (its new path and its command), is a rename. Temper does not guess a test from a file name: the
+    manifest declares it. moves: {the old path: the test of the manifest}; news: each new file of a rename. A deleted
+    file with no declared new file is a reason."""
+    now = repo.dirty(root)
+    new = [p for p, d in now.items() if p not in tree and d is not None and not repo.tracked(root, p)]
+    declared = read_manifest(root)[0]
+    moves, reasons, news = {}, [], []
+    for e in entries:
+        if os.path.isfile(os.path.join(root, e["path"])):
+            continue  # the file is there: a rewrite in place
+        found = [p for p in new if os.path.dirname(p) == os.path.dirname(e["path"])]
+        named = [t for t in declared if t["path"] in found]
+        if len(named) == 1:
+            news.append(named[0]["path"])
+            moves[e["path"]] = named[0]
+        elif len(found) == 1:
+            news.append(found[0])
+            reasons.append("%s is deleted and %s is new: for a rename, write %s with the new path and its command, "
+                           "in the form %s" % (e["path"], found[0], MANIFEST, FORM))
+        else:
+            reasons.append("%s is deleted: write it again at its path, or rename it to one new test file in its "
+                           "folder and declare it in %s" % (e["path"], MANIFEST))
+    return moves, reasons, news
+
+
+def rewrite(root, tree, entries):
+    """(reasons, moves) of Write the test again: each test changed (or has a new name in its folder), and no path
+    changed that is not a test of the rewrite or one of its support files. With no reason, the caller applies the
+    moves (apply_rewrite)."""
+    moves, reasons, news = renames(root, tree, entries)
+    reasons = ["%s did not change" % e["path"] for e in entries
+               if e["path"] not in moves and unchanged(root, e)] + reasons
+    allowed = set(e["path"] for e in entries) | set(support_of(entries)) | set(news)
+    others = [p for p in repo.changed_since(root, tree) if p not in allowed]
+    others += sorted(p for p in repo.dirty(root) if p not in tree and p not in allowed and p not in others)
+    if others:
+        reasons.append("only the acceptance tests may change; these changed too: %s" % ", ".join(others))
+    return reasons, moves
+
+
+def apply_rewrite(root, entries, moves):
+    """The new path and command of each renamed test, then the digests of now. Returns {old path: new path}."""
+    renamed = {}
+    for e in entries:
+        test = moves.get(e["path"])
+        if test:
+            renamed[e["path"]] = test["path"]
+            e.update(path=test["path"], command=test["command"], renamed_from=e["path"])
+        record_digests(root, e)
+    return renamed
+
+
 def due_group(entry, found):
-    """The group that completes the criteria of a file: the later one in the plan of now, or None."""
+    """The group that completes the criteria of a file: the later one in the plan of now. With none, the group whose
+    start wrote it."""
     order = [g["id"] for g in found["groups"]]
     groups = [found["criteria"].get(c, {}).get("group") for c in entry["criteria"]]
     known = [order.index(g) for g in groups if g in order]
-    return order[max(known)] if known else None
+    return order[max(known)] if known else entry.get("group")
+
+
+def needed(found, criteria, entries, gid):
+    """The criteria with a test validation that the group gid completes and that no acceptance test proves yet: the
+    acceptance agent writes their tests when the group starts. criteria: [(id, validation)] of intent.md."""
+    done = set(c for e in entries for c in e["criteria"])
+    mine = set(c for c, entry in found["criteria"].items() if entry.get("group") == gid)
+    return [i for i, v in criteria if i and v and v != "by hand" and i in mine and i not in done]

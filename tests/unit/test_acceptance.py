@@ -1,4 +1,4 @@
-"""The acceptance tests: the manifest, the form that agent-done needs, the digests and the move."""
+"""The acceptance tests: the manifest, the form that agent-done needs, the digests and Write the test again."""
 import json
 import os
 import subprocess
@@ -163,39 +163,23 @@ class Form(unittest.TestCase):
 
 
 class Places(unittest.TestCase):
-    """The digest, the move into .temper/acceptance/ and back, and the group that completes a file."""
+    """The digest, the criteria that a group needs, the group that completes a file, and Write the test again."""
 
     def setUp(self):
         self.p = Project()
         self.p.write(TESTS[0]["path"], "exit 1\n")
-        self.entry = dict(TESTS[0], result="red", digest=acceptance.digest(self.p.file(TESTS[0]["path"])),
-                          where="project")
+        self.entry = dict(TESTS[0], result="red", digest=acceptance.digest(self.p.file(TESTS[0]["path"])))
 
     def tearDown(self):
         self.p.remove()
 
-    def test_hide_and_bring_back_keep_the_content(self):
-        acceptance.hide(self.p.path, self.entry)
-        self.assertFalse(os.path.exists(self.p.file(TESTS[0]["path"])))
-        self.assertTrue(os.path.exists(self.p.file(".temper/acceptance/files/tests/acceptance/ac01.sh")))
-        self.assertEqual(self.entry["where"], "hidden")
-        self.assertTrue(acceptance.unchanged(self.p.path, self.entry))
-        acceptance.bring_back(self.p.path, self.entry)
-        self.assertEqual(self.entry["where"], "project")
-        with open(self.p.file(TESTS[0]["path"])) as f:
-            self.assertEqual(f.read(), "exit 1\n")
-
-    def test_a_support_file_moves_with_its_test_and_keeps_its_digest(self):
+    def test_a_support_file_keeps_its_digest(self):
         self.p.write("tests/acceptance/Base.sh", "true\n")
         entry = dict(self.entry, support=["tests/acceptance/Base.sh"],
                      support_digests={"tests/acceptance/Base.sh": acceptance.digest(self.p.file("tests/acceptance/Base.sh"))})
-        acceptance.hide(self.p.path, entry)
-        self.assertFalse(os.path.exists(self.p.file("tests/acceptance/Base.sh")))
         self.assertTrue(acceptance.unchanged(self.p.path, entry))
-        acceptance.bring_back(self.p.path, entry)
-        self.assertTrue(os.path.exists(self.p.file("tests/acceptance/Base.sh")))
         self.p.write("tests/acceptance/Base.sh", "false\n")
-        self.assertFalse(acceptance.unchanged(self.p.path, entry))
+        self.assertEqual(acceptance.changed_files(self.p.path, entry), ["tests/acceptance/Base.sh"])
 
     def test_a_manifest_with_support(self):
         self.p.write(acceptance.MANIFEST, json.dumps({"tests": [dict(TESTS[0], support=["t/Base.sh", "../x"])]}))
@@ -210,18 +194,44 @@ class Places(unittest.TestCase):
         os.remove(self.p.file(TESTS[0]["path"]))
         self.assertFalse(acceptance.unchanged(self.p.path, self.entry))
 
-    def test_put_back_all(self):
-        acceptance.hide(self.p.path, self.entry)
-        acceptance.put_back_all(self.p.path, [self.entry])
-        self.assertTrue(os.path.exists(self.p.file(TESTS[0]["path"])))
-
     def test_the_group_that_completes_a_file_is_the_later_one(self):
         found = {"groups": [{"id": "G1"}, {"id": "G2"}],
                  "criteria": {"AC-01": {"group": "G2"}, "AC-02": {"group": "G1"}}}
         self.assertEqual(acceptance.due_group({"criteria": ["AC-02"]}, found), "G1")
         self.assertEqual(acceptance.due_group({"criteria": ["AC-01", "AC-02"]}, found), "G2")
         self.assertIsNone(acceptance.due_group({"criteria": ["AC-09"]}, found))
+        self.assertEqual(acceptance.due_group({"criteria": ["AC-09"], "group": "G1"}, found), "G1")
 
+    def test_a_group_needs_the_tests_of_its_criteria_that_no_test_proves(self):
+        found = {"groups": [{"id": "G1"}, {"id": "G2"}],
+                 "criteria": {"AC-01": {"group": "G1"}, "AC-02": {"group": "G2"}, "AC-03": {"group": "G2"}}}
+        self.assertEqual(acceptance.needed(found, NEEDED, [], "G1"), ["AC-01"])
+        self.assertEqual(acceptance.needed(found, NEEDED, [], "G2"), ["AC-02"])  # AC-03 is by hand
+        self.assertEqual(acceptance.needed(found, NEEDED, [{"criteria": ["AC-01", "AC-02"]}], "G2"), [])
+
+    def test_write_the_test_again_in_place_and_by_a_rename(self):
+        git(self.p.path, "init", "-q")
+        git(self.p.path, "add", "-A")
+        git(self.p.path, "commit", "-q", "-m", "x")
+        tree = repo.dirty(self.p.path)
+        self.assertEqual(acceptance.rewrite(self.p.path, tree, [self.entry])[0],
+                         ["tests/acceptance/ac01.sh did not change"])
+        self.p.write(TESTS[0]["path"], "exit 0\n")
+        self.p.write("src/code.py", "x\n")
+        self.assertEqual(acceptance.rewrite(self.p.path, tree, [self.entry])[0],
+                         ["only the acceptance tests may change; these changed too: src/code.py"])
+        os.remove(self.p.file("src/code.py"))
+        os.remove(self.p.file(TESTS[0]["path"]))
+        self.p.write("tests/acceptance/limit.sh", "exit 0\n")
+        self.p.write(acceptance.MANIFEST, json.dumps({"tests": [{"path": "tests/acceptance/limit.sh",
+                                                                  "criteria": ["AC-01"], "command": "sh limit"}]}))
+        reasons, moves = acceptance.rewrite(self.p.path, tree, [self.entry])
+        self.assertEqual(reasons, [])
+        self.assertEqual(acceptance.apply_rewrite(self.p.path, [self.entry], moves),
+                         {TESTS[0]["path"]: "tests/acceptance/limit.sh"})
+        self.assertEqual((self.entry["path"], self.entry["command"], self.entry["renamed_from"]),
+                         ("tests/acceptance/limit.sh", "sh limit", TESTS[0]["path"]))
+        self.assertTrue(acceptance.unchanged(self.p.path, self.entry))
 
 
 if __name__ == "__main__":

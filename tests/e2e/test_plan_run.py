@@ -273,7 +273,7 @@ class Plan(object):
             self.assertIn(part, summary)
         end = tail(t)
         for part in ("You approved the plan of %s." % SLUG, "The branch: main, the current branch.",
-                     "The commit gate is installed", "Temper · Build · acceptance tests · agent: acceptance (sonnet)"):
+                     "The commit gate is installed", "Temper · Build · G1 · acceptance tests · agent: acceptance (sonnet)"):
             self.assertIn(part, end)
         self.assertEqual(git(self.path, "branch", "--show-current"), "main")
         self.assert_nothing_changed_outside_temper()

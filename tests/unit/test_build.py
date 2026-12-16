@@ -85,12 +85,10 @@ class BuildChecks(unittest.TestCase):
             p.write("tests/a.sh", "exit 1\n")
             p.write("tests/b.sh", "exit 1\n")
             entries = [{"path": rel, "criteria": ["AC-01"], "command": "sh " + rel, "result": "red",
-                        "digest": acceptance.digest(p.file(rel)), "where": "project"}
-                       for rel in ("tests/a.sh", "tests/b.sh")]
-            acceptance.hide(p.path, entries[1])
+                        "digest": acceptance.digest(p.file(rel))} for rel in ("tests/a.sh", "tests/b.sh")]
             self.assertEqual(build.changed_tests(p.path, entries), [])
             p.write("tests/a.sh", "exit 0\n")
-            p.write(".temper/acceptance/files/tests/b.sh", "exit 0\n")
+            p.write("tests/b.sh", "exit 0\n")
             self.assertEqual(build.changed_tests(p.path, entries), ["tests/a.sh", "tests/b.sh"])
         finally:
             p.remove()
@@ -172,9 +170,6 @@ class AcceptancePrompt(unittest.TestCase):
             p.remove()
 
 
-if __name__ == "__main__":
-    unittest.main()
-
 
 class RepairNote(unittest.TestCase):
     def test_no_red_run_asks_for_a_red_run_not_a_repair_of_the_code(self):
@@ -195,10 +190,13 @@ class RepairNote(unittest.TestCase):
         self.assertIn("run task stop with the reason", note)
         state = {"unit": "G2", "group": "G2", "failure": {"unit": "G2", "repairs": 1, "reason": reason,
                                                           "red_passed": False, "protected": [], "same": False,
-                                                          "kind": "changed"}}
-        question = " ".join(build._failed_ask(state)["question"].split())
-        self.assertIn("What to do: when the acceptance test is wrong, choose Change the plan and name the test and "
-                      "each changed support file in the Files of a task", question)
+                                                          "kind": "changed", "acceptance": ["tests/test_accept.py"]}}
+        ask = build._failed_ask(state)
+        self.assertEqual([o["label"] for o in ask["options"]], ["Repair again", "Write the test again", "Check again",
+                                                                "Stop"])
+        question = " ".join(ask["question"].split())
+        self.assertIn("What to do: when the acceptance test is wrong, choose Write the test again and type what is "
+                      "wrong: the acceptance agent writes it again.", question)
         self.assertIn("When the code is wrong, choose Repair again: the agent puts the test back", question)
 
     def test_an_agent_that_stopped_gets_its_reason_not_the_note_for_no_red_run(self):
@@ -207,8 +205,8 @@ class RepairNote(unittest.TestCase):
         self.assertIn("run task stop again with it", note)
         self.assertNotIn("git stash", note)
 
-class ApprovedChanges(unittest.TestCase):
-    """An acceptance test changes only when a task of the group names it, and each changed helper, in its Files."""
+class ChangedAcceptance(unittest.TestCase):
+    """No task changes an acceptance test or a helper of it: each changed file is named, with its test."""
 
     def setUp(self):
         self.p = Project()
@@ -217,7 +215,7 @@ class ApprovedChanges(unittest.TestCase):
             os.makedirs(os.path.dirname(os.path.join(self.root, rel)), exist_ok=True)
             with open(os.path.join(self.root, rel), "w") as f:
                 f.write("x\n")
-        self.e = {"path": "tests/test_accept.py", "where": "project", "criteria": ["AC-01"],
+        self.e = {"path": "tests/test_accept.py", "criteria": ["AC-01"],
                   "digest": acceptance.digest(os.path.join(self.root, "tests/test_accept.py")),
                   "support_digests": {"tests/fixtures.py": acceptance.digest(
                       os.path.join(self.root, "tests/fixtures.py"))}}
@@ -229,43 +227,25 @@ class ApprovedChanges(unittest.TestCase):
         with open(os.path.join(self.root, rel), "a") as f:
             f.write("y\n")
 
-    def group(self, *files):
-        return {"id": "G2", "tasks": [{"id": "T8", "files": ["src/a.py"] + list(files)}]}
-
-    def test_a_test_that_no_task_names_may_not_change(self):
+    def test_a_changed_test_is_named(self):
+        self.assertEqual(build.changed_acceptance(self.root, {"acceptance": [self.e]}), ([], []))
         self.change("tests/test_accept.py")
-        self.assertEqual(build.approved_changes(self.root, {"acceptance": [self.e]}, self.group()),
-                         (["tests/test_accept.py"], []))
-
-    def test_a_test_that_a_task_names_may_change_and_its_new_digest_is_recorded(self):
-        self.change("tests/test_accept.py")
-        changed, approved = build.approved_changes(self.root, {"acceptance": [self.e]},
-                                                   self.group("tests/test_accept.py"))
-        self.assertEqual((changed, approved), ([], [(self.e, ["tests/test_accept.py"])]))
-        acceptance.record_digests(self.root, self.e)
-        self.assertTrue(acceptance.unchanged(self.root, self.e))
-
-    def test_a_changed_helper_that_no_task_names_keeps_the_test_closed(self):
-        self.change("tests/test_accept.py")
-        self.change("tests/fixtures.py")
-        changed, _ = build.approved_changes(self.root, {"acceptance": [self.e]}, self.group("tests/test_accept.py"))
-        self.assertEqual(changed, ["tests/test_accept.py", "tests/fixtures.py"])  # the support file is named too
-        self.assertEqual(acceptance.changed_files(self.root, self.e), ["tests/test_accept.py", "tests/fixtures.py"])
+        self.assertEqual(build.changed_acceptance(self.root, {"acceptance": [self.e]}),
+                         (["tests/test_accept.py"], ["tests/test_accept.py"]))
 
     def test_a_changed_support_file_alone_is_named(self):
         """A real run (2026-12-16): a repair changed the support file of an acceptance test; the question named only
         the tests, and file-no-group offered Allow for the support file."""
         self.change("tests/fixtures.py")
-        self.assertEqual(build.approved_changes(self.root, {"acceptance": [self.e]}, self.group()),
-                         (["tests/fixtures.py"], []))
+        self.assertEqual(build.changed_acceptance(self.root, {"acceptance": [self.e]}),
+                         (["tests/fixtures.py"], ["tests/test_accept.py"]))
 
-    def test_the_report_and_the_text_of_the_merge_request_list_each_changed_test(self):
+    def test_the_report_and_the_text_of_the_merge_request_list_each_test_written_again(self):
         from temper_lib import finish
         state = {"acceptance_changes": [{"group": "G2", "path": "tests/test_accept.py",
-                                         "files": ["tests/test_accept.py"]}]}
+                                         "why": "The limit is 10,\nnot 100."}]}
         self.assertEqual(finish.tests_changed(state), [
-            "- tests/test_accept.py: the acceptance test changed in G2 (tests/test_accept.py), as the plan that you "
-            "approved says"])
+            "- tests/test_accept.py: written again in G2, for the reason of the person: The limit is 10, not 100."])
         self.assertEqual(finish.tests_changed({}), [])
 
 
@@ -286,43 +266,5 @@ class Choices(unittest.TestCase):
         self.assertEqual(finish.choices({}), "none")
 
 
-class StillBuild(unittest.TestCase):
-    """A hidden acceptance test that a later group needs must still build at the end of each group."""
-
-    def setUp(self):
-        self.p = Project()
-        self.root = self.p.path
-        self.found = {"groups": [{"id": "G1"}, {"id": "G2"}], "criteria": {"AC-01": {"group": "G2"}}}
-
-    def tearDown(self):
-        self.p.remove()
-
-    def entry(self, command, built=True):
-        rel = "tests/test_accept.py"
-        os.makedirs(os.path.join(self.root, "tests"), exist_ok=True)
-        with open(os.path.join(self.root, rel), "w") as f:
-            f.write("x\n")
-        e = {"path": rel, "criteria": ["AC-01"], "command": command, "where": "project", "built": built}
-        acceptance.hide(self.root, e)
-        return e
-
-    def test_a_test_that_does_not_build_after_the_group_fails_the_group(self):
-        e = self.entry("test -f tests/test_accept.py && echo 'E   ImportError: cannot import name find' && exit 1")
-        problems = build.still_build(self.root, {"acceptance": [e]}, self.found, {"id": "G1"})
-        self.assertTrue(problems[0].startswith("the acceptance test tests/test_accept.py (AC-01) built at its red run "
-                                               "and does not build after G1"), problems)
-        self.assertEqual(problems[1:], ["This run wrote no test report.",
-                                        "The full output: .temper/logs/1-acceptance-builds-tests_test_accept.py.log"])
-        self.assertEqual(e["where"], "hidden")
-        self.assertFalse(os.path.exists(os.path.join(self.root, e["path"])))
-
-    def test_a_test_that_is_red_on_its_assertion_is_right(self):
-        report = os.path.join(ROOT, "tests", "unit", "reports", "pytest.xml")
-        e = self.entry('cp %s "${PYTEST_ADDOPTS##*--junitxml=}"; exit 1' % report)
-        self.assertEqual(build.still_build(self.root, {"acceptance": [e]}, self.found, {"id": "G1"}), [])
-
-    def test_no_check_for_a_test_that_did_not_build_at_its_red_run_or_that_is_due_now(self):
-        e = self.entry("echo 'COMPILATION ERROR'; exit 1", built=False)
-        self.assertEqual(build.still_build(self.root, {"acceptance": [e]}, self.found, {"id": "G1"}), [])
-        e["built"] = True
-        self.assertEqual(build.still_build(self.root, {"acceptance": [e]}, self.found, {"id": "G2"}), [])
+if __name__ == "__main__":
+    unittest.main()

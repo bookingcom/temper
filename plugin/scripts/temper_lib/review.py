@@ -621,57 +621,24 @@ def agent_done(root, state, name):
 
 
 def renames(root, state, entries):
-    """(moves, reasons, news) of Write the test again, from git and the manifest. A file of the rewrite that git
-    shows deleted, with one new file in its folder that the acceptance agent declares in the manifest (its new path
-    and its command), is a rename. Temper does not guess a test from a file name: the manifest declares it.
-    moves: {the old path: the test of the manifest}; news: each new file of a rename. A deleted file with no
-    declared new file is a reason."""
-    before, now = state.get("rewrite_tree") or {}, repo.dirty(root)
-    new = [p for p, d in now.items() if p not in before and d is not None and not repo.tracked(root, p)]
-    declared = acceptance.read_manifest(root)[0]
-    moves, reasons, news = {}, [], []
-    for e in entries:
-        if e["path"] not in now or now[e["path"]] is not None or not repo.tracked(root, e["path"]):
-            continue  # the file is there: a rewrite in place
-        found = [p for p in new if os.path.dirname(p) == os.path.dirname(e["path"])]
-        named = [t for t in declared if t["path"] in found]
-        if len(named) == 1:
-            news.append(named[0]["path"])
-            moves[e["path"]] = named[0]
-        elif len(found) == 1:
-            news.append(found[0])
-            reasons.append("%s is deleted and %s is new: for a rename, write %s with the new path and its command, "
-                           "in the form %s" % (e["path"], found[0], acceptance.MANIFEST, acceptance.FORM))
-        else:
-            reasons.append("%s is deleted: write it again at its path, or rename it to one new test file in its "
-                           "folder and declare it in %s" % (e["path"], acceptance.MANIFEST))
-    return moves, reasons, news
+    """(moves, reasons, news) of Write the test again: acceptance.renames with the work tree at the start of the
+    agent."""
+    return acceptance.renames(root, state.get("rewrite_tree") or {}, entries)
 
 
 def _rewrite_done(root, state):
     """Each file of Write the test again changed (or has a new name in its folder), and no other path. Then its new
     path, command and digest, and the commit."""
     last = state["review_repairs"][-1]
-    files = last["rewrite"]
-    entries = [e for e in state.get("acceptance", []) if e["path"] in files]
-    moves, reasons, news = renames(root, state, entries)
-    reasons = ["%s did not change" % e["path"] for e in entries if acceptance.unchanged(root, e)] + reasons
-    allowed = set(files) | set(news)
-    others = sorted(p for p in repo.dirty(root) if p not in allowed and p not in (state.get("rewrite_tree") or {}))
-    if others:
-        reasons.append("only the acceptance tests may change; these changed too: %s" % ", ".join(others))
+    entries = [e for e in state.get("acceptance", []) if e["path"] in last["rewrite"]]
+    reasons, moves = acceptance.rewrite(root, state.get("rewrite_tree") or {}, entries)
     if reasons:
         return reasons, None
-    for e in entries:
-        test = moves.get(e["path"])
-        if test:  # the entry, the files of the rewrite and its findings follow the new name
-            old = e["path"]
-            e.update(path=test["path"], command=test["command"], renamed_from=old)
-            last["rewrite"] = sorted(test["path"] if p == old else p for p in last["rewrite"])
-            for f in state["findings"]:
-                if f.get("file") == old and f["status"] == "open":
-                    f["file"] = test["path"]
-        e["digest"] = store.digest(os.path.join(root, e["path"]))
+    for old, new in acceptance.apply_rewrite(root, entries, moves).items():
+        last["rewrite"] = sorted(new if p == old else p for p in last["rewrite"])  # the files of the rewrite and
+        for f in state["findings"]:  # its findings follow the new name
+            if f.get("file") == old and f["status"] == "open":
+                f["file"] = new
     state.update({"step": "repair-after", "attempts": 0})
     return [], "Temper: the CLI commits the acceptance test and runs the checks again."
 

@@ -46,10 +46,10 @@ def note(reason, stopped=None, kind="other"):
                 "Temper asks the person. Do not make a test weaker, and do not change an acceptance test."
                 % (" ".join(stopped.split()), first))
     if kind == "changed":
-        return ("Your last attempt failed: %s\nNo task of the plan names this acceptance test in its Files, so it may "
-                "not change. Undo your change to it, then make the code pass the test as it was. When the code "
-                "cannot pass without a change to the test, run task stop with the reason, and stop: Temper asks the "
-                "person, who can change the plan." % reason)
+        return ("Your last attempt failed: %s\nNo task changes an acceptance test. Undo your change to it, then make "
+                "the code pass the test as it was. When the code cannot pass without a change to the test, run task "
+                "stop with the reason, and stop: Temper asks the person, who can have the test written again."
+                % reason)
     if kind == "no-red":
         return ("Your last attempt failed: %s\nYou ran no task red, so Temper has no proof that your test failed "
                 "before your code. %s Do not make a test weaker, and do not change an acceptance test."
@@ -80,11 +80,15 @@ def head(f, who, why=None):
 
 def ask(f, first, options, change_label="Change the plan"):
     """The question build-failed: the head, the reason, the reason of the agent, and the exit for a changed
-    acceptance test."""
+    acceptance test (change_label: Write the test again)."""
     lines = f["reason"].splitlines() + ["The agent: %s" % line for line in (f.get("stopped") or "").splitlines()
                                         if line.strip()]
     if f.get("kind") == "changed":
-        lines.append("What to do: when the acceptance test is wrong, choose %s and name the test and each changed "
-                     "support file in the Files of a task: you approve the change with the plan. When the code is "
-                     "wrong, choose Repair again: the agent puts the test back and repairs the code." % change_label)
+        lines.append("What to do: when the acceptance test is wrong, choose %s and type what is wrong: the acceptance "
+                     "agent writes it again. When the code is wrong, choose Repair again: the agent puts the test back "
+                     "and repairs the code." % change_label)
+    elif f.get("acceptance") and f.get("kind") != "red-passed":
+        lines.append("What to do: read the output of the test. When the code is wrong, choose Repair again. When the "
+                     "test is wrong (it asks for more than the intent, or it calls a name that the code does not "
+                     "have), choose %s and type what is wrong." % change_label)
     return terminal.ask("build-failed", "\n".join([first] + ["  " + line for line in lines]), options)

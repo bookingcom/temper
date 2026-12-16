@@ -6,6 +6,19 @@
 
 Lessons of a second real run, a passive measure of use, and a review of the plan before you approve it.
 
+- Simpler acceptance tests, from real runs 4 to 6 (2026-12-16): most bugs came from the hidden tests and from the
+  exceptions for a changed test.
+  - The acceptance agent writes the tests of a group when that group starts, for the criteria that the group
+    completes, from the intent and the code of the earlier groups: so a test calls the real names. Each test
+    stays in the project; no file moves into `.temper/acceptance/files/`, and the check "a hidden test still
+    builds" is gone.
+  - No task changes an acceptance test or its support files, and the plan does not name them. A wrong test has
+    one exit: Write the test again, with the text of the person. In Build, `build-failed` of a failed or changed
+    acceptance test offers it and says what to do; the acceptance agent writes the test again, with no plan agent
+    and no approval of the plan, and the end of the group runs again. "Correct the acceptance test" is gone. The
+    report and the text of the merge request list each test written again, with the reason.
+  - Write the test again in Build and in Review uses one check: a change in place, or a rename that the manifest
+    declares, and no other changed file.
 - No dead end, from a real run (2026-12-15): each question has an option that goes on with no agent start.
   `agent-failed` offers Check my changed files (you correct the file, the same checks run again); `build-failed`
   of each route and `lite-limit` offer Check again (you change the files, the checks run again); a file question

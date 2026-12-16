@@ -82,10 +82,9 @@ def stage_steps(state):
     if stage == "plan":
         return _plan_steps(state, step, marks)
     if stage == "build" and state.get("groups"):
-        out = [("acceptance tests", NOW if step == "acceptance-agent" else DONE if state.get("build_started")
-                else NEXT)]
+        out = []
         for g in state["groups"]:
-            now = g["id"] == state.get("group") and step != "acceptance-agent" and g.get("status") != "done"
+            now = g["id"] == state.get("group") and g.get("status") != "done"
             out.append((g["id"], DONE if g.get("status") == "done" else NOW if now else NEXT))
         return out
     if stage == "review":

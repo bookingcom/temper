@@ -61,7 +61,7 @@ class Where(unittest.TestCase):
     def test_build_marks_each_group(self):
         groups = [{"id": "G1", "status": "done"}, {"id": "G2", "status": "open"}, {"id": "G3", "status": "open"}]
         rows = self.rows(stage="build", step="task-agent", build_started=True, group="G2", groups=groups)
-        self.assertEqual(rows[-1], " Build     acceptance tests \u2713 \u203a G1 \u2713 \u203a G2 \u25b6 \u203a G3")
+        self.assertEqual(rows[-1], " Build     G1 \u2713 \u203a G2 \u25b6 \u203a G3")
 
     def test_review_repair_and_the_bug_route(self):
         rows = self.rows(stage="review", step="review-repair-agent", review_repairs=[{"n": 1}])

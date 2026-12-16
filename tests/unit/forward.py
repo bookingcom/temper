@@ -23,7 +23,7 @@ FORWARD = {
 OTHER = {
     "Try again", "Change them", failure.REPAIR[0], build.CHANGE, "Change", lite.MAKE_PLAN[0], "Stop", "More",
     "Grill me", "Teach me", flow.LEARN, planreview.ASK, planreview.INTENT, planreview.CHOOSE, review.REPAIR, review.WRITE,
-    review.REPLAN, "Share it", finish.AGAIN, finish.CHANGE, finish.TEACH, build.CORRECT,
+    review.REPLAN, "Share it", finish.AGAIN, finish.CHANGE, finish.TEACH, build.WRITE_AGAIN,
 }
 # Labels with a part that changes: an Allow names the file, a pick names the finding, Continue names the run.
 FORWARD_HEADS = ("Allow: ", "#", "Continue the run ")

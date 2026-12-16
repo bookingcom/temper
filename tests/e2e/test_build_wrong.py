@@ -433,50 +433,36 @@ class BuildWrong(object):
         self.assertEqual(t[-1], ("done",))
         self.assertEqual(git_log(self.path)[:2], [G2, G1 + " (changed)"])
 
-    def test_correct_a_wrong_acceptance_test(self):
-        """The acceptance test of G1 is wrong (100, not 10): the end of G1 fails two times; the option "Correct the
-        acceptance test" takes a text; the plan agent gets a note that names the test; approval 2 shows the plan
-        with the test in the Files of T1; the build agent corrects the test and the commit holds it."""
+    def test_write_a_wrong_acceptance_test_again(self):
+        """The acceptance test of G1 is wrong (100, not 10): the end of G1 fails two times; the option "Write the
+        test again" takes a text; the acceptance agent writes the test again with that text, and no plan agent and
+        no approval come; the end of G1 runs again and its commit holds the test; the report lists the change."""
         wrong = ("tests/acceptance/ac01.sh", ["AC-01"], "grep -q 100 cart/limit.txt\n")
-        fixed = PLAN.replace("- Files: `cart/limit.txt`, `tests/limit_test.txt`\n- Check:",
-                             "- Files: `cart/limit.txt`, `tests/limit_test.txt`, `tests/acceptance/ac01.sh`\n- Check:"
-                             ).replace("- Does: the limit is 10.\n", "- Does: the limit is 10.\n\n#### T4: the "
-                                       "acceptance test checks 10\n- Files: `tests/acceptance/ac01.sh`\n- Test: "
-                                       "`grep -qx 'grep -q 10 cart/limit.txt' tests/acceptance/ac01.sh`\n- Does: "
-                                       "the test checks the limit of 10.\n", 1)
-        work = dict(WORK, T4=[(AC01[0], AC01[2])])
-        plans, prompts = [PLAN, fixed], []
-
-        def plan(path, prompt):
-            prompts.append(prompt)
-            plan_fixture(path, prompt, plans[min(len(prompts), 2) - 1])
-        build = builder(work=work)
-        kinds = dict(fixtures(build), plan=plan, acceptance=acceptance_fixture(tests=(wrong, AC02)))
+        accept = acceptance_fixture(tests=(wrong, AC02), again={AC01[0]: AC01[2]})
+        build = builder()
+        kinds = dict(fixtures(build), acceptance=accept)
         with self.assertRaises(Unexpected):
             play(self.path, kinds, TO_BUILD, request=REQUEST)
         with open(os.path.join(self.path, ".temper", "ask.json"), encoding="utf-8") as f:
             ask = json.load(f)
         self.assertEqual((ask["id"], [o["label"] for o in ask["options"]]),
-                         ("build-failed", ["Repair again", "Correct the acceptance test", "Check again", "Stop"]))
+                         ("build-failed", ["Repair again", "Write the test again", "Check again", "Stop"]))
+        self.assertIn("What to do: ", ask["question"])
         what = "The limit is 10, not 100."
-        with self.assertRaises(Unexpected):
-            play(self.path, kinds, [("build-failed", "Correct the acceptance test"), ("build-failed", what)])
-        self.assertTrue(self.question("approval-2").startswith("Approve the changed plan of %s?" % SLUG))
-        self.assertIn("The person says that the acceptance test tests/acceptance/ac01.sh of G1 is wrong. Add this "
-                      "file to the Files of the task of G1", prompts[1])
-        self.assertIn(what, prompts[1])
-        t = play(self.path, kinds, [("approval-2", 1)])
+        t = play(self.path, kinds, [("build-failed", "Write the test again"), ("build-failed", what)])
         self.assertEqual(t[-1], ("done",))
+        self.assertNotIn(("agent", "plan"), t)
+        self.assertEqual([e[1] for e in t if e[0] == "ask"], ["build-failed", "build-failed", "approval-3", "approval-3"])
+        rewrite = accept.prompts[1]
+        self.assertTrue(rewrite.split("\n")[3].startswith("Your work: write again tests/acceptance/ac01.sh. The end "
+                                                           "of the group G1 failed on it"), rewrite)
+        self.assertIn(what, rewrite)
+        self.assertIn("Keep the path and the command of each test: tests/acceptance/ac01.sh: sh "
+                      "tests/acceptance/ac01.sh.", rewrite)
         self.assertIn(AC01[0], self.committed("HEAD~1"))
         with open(os.path.join(self.path, ".temper", "state.json"), encoding="utf-8") as f:
             changes = json.load(f)["acceptance_changes"]
-        self.assertEqual([(c["group"], c["path"]) for c in changes], [("G1", AC01[0])])
-        # A real run (2026-12-15): the prompt of the task still said "do not change" for the approved test.
-        task = [p for _, p in build.starts if "Your task: T4 " in p][-1]
-        self.assertIn("Change these acceptance tests as the plan says: the person approved the change with the plan, "
-                      "and they are files of your task: %s." % AC01[0], task)
-        keep = [line for line in task.splitlines() if line.startswith("Do not change these files:")]
-        self.assertNotIn(AC01[0], " ".join(keep))
+        self.assertEqual([(c["group"], c["path"], c["why"]) for c in changes], [("G1", AC01[0], what)])
 
 
 for _kind in SAMPLES:
