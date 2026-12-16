@@ -170,8 +170,11 @@ def _with_rules(root, result):
             declared = (json.load(f) or {}).get("project_rules") or {}
     except (OSError, ValueError, AttributeError):
         return result
-    commands = dict(result["check.commands"])
-    commands.update((n, r["command"]) for n, r in (declared.get("commands") or {}).items() if n in COMMANDS)
+    commands, rules = dict(result["check.commands"]), declared.get("commands") or {}
+    commands.update((n, r["command"]) for n, r in rules.items() if n in COMMANDS)
+    if "test" in rules and "coverage" not in rules and commands.get("coverage") and \
+            result["check.commands"].get("coverage") == result["check.commands"].get("test"):
+        commands["coverage"] = commands["test"]  # one run for both, as the config had (a real run, 2026-12-16)
     result["check.commands"] = commands
     if declared.get("branch"):
         result["branch.name"] = declared["branch"]["form"]

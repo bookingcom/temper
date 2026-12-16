@@ -8,7 +8,7 @@ after each group, and the summary of Build after the last one.
 import os
 import shutil
 
-from temper_lib import acceptance, baseline, failure, filerule, gates, intent, ledger, plan, repo, store, terminal
+from temper_lib import acceptance, baseline, config, failure, filerule, gates, intent, ledger, plan, repo, store, terminal
 
 ROW_RED_GREEN = "each task has a red run then a green run"
 ROW_GROUP_CHECK = "the check command of the group passes"
@@ -104,13 +104,15 @@ def baseline_again(root, state):
     rules declare a test command that is not the command of the baseline."""
     record, head, command = baseline.load(root), repo.head_commit(root), state.get("test_command")
     declared = (state.get("project_rules") or {}).get("commands") or {}
-    rule, cover = declared.get("test"), declared.get("coverage")
+    rule, want = declared.get("test"), config.load(root)["check.commands"].get("coverage")
+    cover = bool(declared) and not state.get("rules_baseline") and record is not None and want and \
+        record.get("coverage_command") != want  # the coverage command of the run, with the declared rules
     if state.get("rules_baseline"):  # one time in a run
-        rule = cover = None
-    if cover and record is not None and record.get("coverage_command") != cover["command"]:
-        record["coverage_command"] = cover["command"]  # the coverage of the baseline with the declared command
+        rule = None
+    if cover:
+        record["coverage_command"] = want  # the coverage of the baseline with the command of the run
         baseline.save(root, record)
-        rule = rule or {"command": command, "source": cover["source"]}
+        rule = rule or {"command": command, "source": (declared.get("coverage") or {}).get("source", "the rules")}
     if rule and (rule["command"] != command or cover):
         state["test_command"] = rule["command"]
         state["show_next"].append("Temper · Baseline · runs again with the commands of the project rules (%s, "

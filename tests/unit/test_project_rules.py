@@ -94,6 +94,12 @@ class Config(unittest.TestCase):
             self.assertEqual(config.load(root)["check.commands"], {"test": "mvn -q verify", "lint": "make lint"})
             self.assertEqual(config.load(root)["branch.name"], "feature/{user}/{key}_{slug}")
             self.assertEqual(config.load(root, rules=False)["check.commands"]["test"], "make test")
+            with open(os.path.join(root, config.REL), "w") as f:  # coverage was the test command: it follows
+                f.write("check.commands:\n  test: make test\n  coverage: make test\n")
+            self.assertEqual(config.load(root)["check.commands"], {"test": "mvn -q verify", "coverage": "mvn -q verify"})
+            with open(os.path.join(root, config.REL), "w") as f:  # another coverage command stays
+                f.write("check.commands:\n  test: make test\n  coverage: make cover\n")
+            self.assertEqual(config.load(root)["check.commands"]["coverage"], "make cover")
             self.assertEqual(rules.box_lines(root, {"project_rules": declared}), [
                 "Branch feature/{user}/{key}_{slug} (AGENTS.md:3): wins over the default of Temper "
                 "(feature/{key}-{slug})",

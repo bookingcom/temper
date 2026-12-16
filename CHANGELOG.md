@@ -104,7 +104,9 @@ Lessons of a second real run, a passive measure of use, and a review of the plan
   intent row "each project rule has its form and its source" checks the form, that the source is a project
   instruction and that its line exists. A declared rule wins over `.claude/temper.config.yaml` for the run; the
   box of approval 1 has the row Project rules, and says when a rule differs from the config. A declared test
-  command that is not the command of the baseline runs the baseline again before Build.
+  command that is not the command of the baseline runs the baseline again before Build. When the config gives
+  coverage the same command as test, a declared test command is the coverage command too, so the suite runs one
+  time for both (a real run, 2026-12-16: it ran two times, at the baseline and at Check).
 - The new config key `branch.name` sets the form of the branch name, with the fields `{user}` (the local part of
   `git config user.email`), `{key}` (the ticket key) and `{slug}`. The default is `feature/{key}-{slug}`
   (`fix/{key}-{slug}` for a bug run). With no key, the field goes with the `-` or `_` next to it. A name that git
