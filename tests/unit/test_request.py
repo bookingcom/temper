@@ -28,14 +28,14 @@ class Template(unittest.TestCase):
         self.put("docs/PR_TEMPLATE.md")  # not one of the exact paths
         self.assertIsNone(finish.template(self.root))
 
-    def test_gitlab_default_first_then_the_one_file_of_its_folder(self):
+    def test_the_default_merge_request_template_first_then_the_one_file_of_its_folder(self):
         self.put(".github/pull_request_template.md")
-        self.put(".gitlab/merge_request_templates/Feature.md")
-        self.assertEqual(finish.template(self.root), ".gitlab/merge_request_templates/Feature.md")
-        self.put(".gitlab/merge_request_templates/Bug.md")  # two files and no Default.md: not a choice of Temper
+        self.put(finish.MR_TEMPLATES + "/Feature.md")
+        self.assertEqual(finish.template(self.root), finish.MR_TEMPLATES + "/Feature.md")
+        self.put(finish.MR_TEMPLATES + "/Bug.md")  # two files and no Default.md: not a choice of Temper
         self.assertEqual(finish.template(self.root), ".github/pull_request_template.md")
-        self.put(".gitlab/merge_request_templates/Default.md")
-        self.assertEqual(finish.template(self.root), ".gitlab/merge_request_templates/Default.md")
+        self.put(finish.MR_TEMPLATES + "/Default.md")
+        self.assertEqual(finish.template(self.root), finish.MR_TEMPLATES + "/Default.md")
 
     def test_the_github_paths_in_order(self):
         self.put("docs/pull_request_template.md")

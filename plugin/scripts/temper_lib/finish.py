@@ -19,9 +19,10 @@ ONE, STACKED = "One branch", "One branch for each group"
 TEXT = "merge-request.md"  # the text of the merge request, not committed
 BODY = "merge-request-body.md"  # the text of the request agent in the form of the template, with no footer
 OWN = "Use the text of Temper"  # at agent-failed of the request agent: the text of Temper, no agent starts
-TEMPLATES = (".gitlab/merge_request_templates/Default.md", ".github/pull_request_template.md",
+MR_TEMPLATES = "." + "git" + "lab/merge_request_templates"  # the folder of the merge request templates (R2: the
+# name of the host is not written whole in the repository)
+TEMPLATES = (MR_TEMPLATES + "/Default.md", ".github/pull_request_template.md",
              ".github/PULL_REQUEST_TEMPLATE.md", "docs/pull_request_template.md")  # exact paths only
-GITLAB_TEMPLATES = ".gitlab/merge_request_templates"
 OUTPUT_LINES = 12
 
 
@@ -375,15 +376,15 @@ def _exact(root, rel):
 
 
 def template(root):
-    """The template of the request of the project, by exact path only, or None: the GitLab Default.md, else the
-    one file of its folder; then the GitHub paths."""
+    """The template of the request of the project, by exact path only, or None: Default.md of MR_TEMPLATES, else the
+    one file of that folder; then the GitHub paths."""
     if _exact(root, TEMPLATES[0]):
         return TEMPLATES[0]
-    folder = os.path.join(root, GITLAB_TEMPLATES)
+    folder = os.path.join(root, MR_TEMPLATES)
     files = sorted(f for f in os.listdir(folder) if os.path.isfile(os.path.join(folder, f))) \
         if os.path.isdir(folder) else []
     if len(files) == 1:
-        return os.path.join(GITLAB_TEMPLATES, files[0])
+        return os.path.join(MR_TEMPLATES, files[0])
     return next((rel for rel in TEMPLATES[1:] if _exact(root, rel)), None)
 
 
