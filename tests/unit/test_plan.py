@@ -394,3 +394,16 @@ class ChangedRecords(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Mergeable(unittest.TestCase):
+    """A real run (2026-12-16): one enum value was a task of its own, one start of about 1M tokens."""
+
+    def test_a_task_whose_files_another_task_of_its_group_holds(self):
+        found = {"groups": [
+            {"id": "G1", "tasks": [{"id": "T1", "files": ["a.py", "test_a.py", "b.py"]},
+                                   {"id": "T2", "files": ["a.py", "test_a.py"]},
+                                   {"id": "T3", "files": ["c.py"]},
+                                   {"id": "T4", "files": ["b.py"], "guard": "it passes now"}]},
+            {"id": "G2", "tasks": [{"id": "T5", "files": ["c.py", "d.py"]}, {"id": "T6", "files": ["d.py", "c.py"]}]}]}
+        self.assertEqual(plan.mergeable(found), [("T2", "T1"), ("T6", "T5")])  # c.py of G1 is in no other task of G1

@@ -81,6 +81,17 @@ def prompt(root, state, head, tail):
         "an accepted criterion or of the scope of the intent, or a choice that the intent leaves to the person "
         "(two designs with different costs, a change to a decision record that the intent obeys). Else plan.",
         "Write only the file %s, in this form: %s" % (path(root, state), FORM)] + config.guideline_lines(root)
+    try:
+        with open(os.path.join(spec, "plan.md"), encoding="utf-8") as f:
+            found = plan.parse(f.read())
+    except (OSError, UnicodeDecodeError):
+        found = {"groups": []}
+    small = plan.mergeable(found)
+    if small:  # from the Files lines: each task is one agent start, which reads the project again
+        lines.append("Each of these tasks changes only files that another task of its group changes too: %s. Each task "
+                     "is one start of the build agent, which reads the project again (about 1M tokens). When such a "
+                     "task is small (one value, one record, one signature), write a finding of level low, decide "
+                     "plan: merge it into that task." % ", ".join("%s (into %s)" % pair for pair in small))
     if state.get("plan_round", 1) > 1 and state.get("plan_reviews"):  # the second review of this plan
         lines.append("This is the review after the plan agent changed the plan for the findings of the first "
                      "review: %s. Write each finding that is still true, and each new one."

@@ -33,6 +33,9 @@ Lessons of a second real run, a passive measure of use, and a review of the plan
   baseline red). Temper matches the names of the test reports to the paths of git, and reads no text of a file.
 - CI: the secrets scan takes the gitleaks image from the GitHub registry (Docker Hub refused the pull on the
   runner), and the job `quality`, which only repeated the result of the other jobs, is removed.
+- Fewer agent starts, from a real run (2026-12-16: one enum value was a task of its own, about 1M tokens): the
+  plan agent puts a task of one value, one record or one signature into the task that uses it, and the review of
+  the plan gets the list of the tasks whose files another task of their group holds, to ask for a merge.
 - No dead end, from a real run (2026-12-15): each question has an option that goes on with no agent start.
   `agent-failed` offers Check my changed files (you correct the file, the same checks run again); `build-failed`
   of each route and `lite-limit` offer Check again (you change the files, the checks run again); a file question

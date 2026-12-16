@@ -276,6 +276,22 @@ def text_rows(problems_found):
     return [("fail" if row in failed else "pass", row) for row in (ROW_SOURCES, ROW_RECORDS)]
 
 
+def mergeable(found):
+    """[(task id, the task that holds each of its files)]: each task whose files are all in the Files of another
+    task of the same group. Each task is one agent start, which reads the project again (a real run, 2026-12-16:
+    one enum value cost a start of about 1M tokens). Temper reads the Files lines, no text of a task."""
+    out = []
+    for g in found["groups"]:
+        for t in g["tasks"]:
+            if t.get("guard") or t.get("removes"):
+                continue
+            bigger = [o["id"] for o in g["tasks"] if o is not t and set(t["files"]) <= set(o["files"])
+                      and (len(o["files"]) > len(t["files"]) or o["id"] < t["id"])]
+            if t["files"] and bigger:
+                out.append((t["id"], bigger[0]))
+    return out
+
+
 def completes(found):
     """{group id: [criterion ids]}: the criteria that each group completes."""
     out = dict((g["id"], []) for g in found["groups"])

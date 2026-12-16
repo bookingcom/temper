@@ -43,7 +43,8 @@ what it does in words that the reviewer knows. Each group has:
   tests that write a report (the test tool of the project): a check that runs no test, or skips each test, fails.
 
 **Tasks** (`#### T1: <title>`), below their group. The ids go on across groups (T1, T2, T3 ...). A task is one
-small result with its own test. Each task has:
+small result with its own test. Each task is one start of the build agent, which reads the project again: do not
+make a task of one value, one record or one signature alone. Put it into the task that uses it. Each task has:
 
 - `- Files:` only files of its group.
 - `- Test:` one command that runs the test of this task only. Its test fails when the tasks before it are

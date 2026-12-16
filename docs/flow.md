@@ -81,7 +81,8 @@ and commit.
   the plan in the summary.
 - **The review of the plan.** Before your approval, the review agent reads `plan.md` against the intent: a
   criterion with no task, an item of the scope, a decision record or an operational need that the plan leaves
-  out. `plan.review` of the config says when it runs by itself: `auto` (the default) for a large plan only (3
+  out. Each task is one start of the build agent, so Temper also gives it each task whose files another task of
+  its group holds, and a small one becomes a finding: merge it. `plan.review` of the config says when it runs by itself: `auto` (the default) for a large plan only (3
   tasks or more, 2 groups or more, a task of more than 12 files, or a file of `autonomy.park-on-touch`), `always` for the first plan of each
   run, or `never`. A changed plan is not reviewed again by itself. When the review ends, a box shows each
   finding, the blocking ones first, and what comes next. A finding at a level of `review.block-on` gives the

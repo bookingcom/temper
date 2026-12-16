@@ -179,6 +179,19 @@ class PlanReviewDecide(unittest.TestCase):
         self.assertEqual(state["plan_box"].splitlines()[0],
                          "━━ Temper · Plan · second review of the plan · 1 finding ━━")
 
+    def test_the_prompt_names_the_tasks_that_can_merge(self):
+        spec = store.spec_dir(self.root, "run")
+        os.makedirs(spec)
+        with open(os.path.join(spec, "plan.md"), "w") as f:
+            f.write("## Groups\n\n### G1: one\n- Files: `a.py`, `b.py`\n- Check: `true`\n\n#### T1: big\n"
+                    "- Files: `a.py`, `b.py`\n- Test: `true`\n- Does: x.\n\n#### T2: small\n- Files: `a.py`\n"
+                    "- Test: `true`\n- Does: y.\n")
+        text = planreview.prompt(self.root, {"slug": "run"}, [], [])
+        self.assertIn("Each of these tasks changes only files that another task of its group changes too: T2 (into "
+                      "T1).", text)
+        os.remove(os.path.join(spec, "plan.md"))
+        self.assertNotIn("Each of these tasks", planreview.prompt(self.root, {"slug": "run"}, [], []))
+
     def test_decide_has_two_values(self):
         self.assertEqual(planreview.form_problems({"findings": [dict(self.HIGH, decide="maybe")]}),
                          ["finding 1 of plan-review.json has a decide that is not plan or person"])
