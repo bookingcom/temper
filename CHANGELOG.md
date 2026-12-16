@@ -299,8 +299,9 @@ Lessons of a second real run, a passive measure of use, and a review of the plan
   them to `.claude/temper.config.yaml`, so Temper does not ask again there; Change them writes them and stops, so
   you can change them. For Vitest, Jest and node:test the question gives the flag that writes a report; for a
   tool that writes none, Temper uses only its exit code. A run with no command found asks nothing new.
-- The test limit of the CLI grows (10200 lines at the end of 0.1.1): the reader of the test reports, the questions of the first run, the
-  verify agent, the review guidelines and the way back to the plan from Review. The end-to-end samples hold a config with their test command, and the task commands of the
+- The test limit of the CLI grows (10900 lines at the end of 0.1.1): the reader of the test reports, the questions of the first run, the
+  verify agent, the review guidelines, the way back to the plan from Review, the design of a repair, the request
+  agent and the project rules. The end-to-end samples hold a config with their test command, and the task commands of the
   Maven and Gradle samples write a JUnit report, as their test tools do.
 - A finding of the review at a level of `review.block-on` must name its file and its line. The CLI refuses a
   `review.json` with a blocking finding with no place, as each other form fault: one more start of the review
