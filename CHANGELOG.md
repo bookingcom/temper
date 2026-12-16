@@ -78,6 +78,10 @@ Lessons of a second real run, a passive measure of use, and a review of the plan
   The plan agent writes check commands that run tests.
 - The intent agent runs on opus (it was sonnet): the intent is the base of each later stage, and two real runs
   (2026-12-15) missed a rule of the code in the intent, so an acceptance test was wrong (the owner, 2026-12-15).
+- After a push with the draft options, Temper asks the host for the request up to 5 times, 2 seconds apart, and a
+  create that fails because the request came in the meantime updates that request (a real run, 2026-12-16: the
+  host made the request a moment after the push, `glab mr create` failed, and the description stayed empty).
+  The Next row says "With no gh or glab" only when no program is installed.
 - A test that a task replaces on purpose has its own line in the plan: ``- Replaces: `<Class>.<method>`: <why>``.
   The guard of lost tests accepts a declared name and Check lists it; another form fails the plan check. A lost
   test gets no repair by rule: the question comes at once (a real run, 2026-12-16: the repair by rule renamed new

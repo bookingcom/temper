@@ -8,8 +8,10 @@ Each program uses the login of the person. With no program, or when it fails, th
 import json
 import shutil
 import subprocess
+import time
 
 TIMEOUT = 60
+TRIES, PAUSE = 5, 2.0  # the host makes the request of the push options a moment after the push (a real run, 2026-12-16)
 
 
 def kind(root):
@@ -23,6 +25,12 @@ def kind(root):
     rest = url.split("://", 1)[1].split("/", 1)[0] if "://" in url else url.split(":", 1)[0]
     host = rest.split("@")[-1].split(":")[0]
     return "gh" if host and "github" in host.lower() else "glab"
+
+
+def program(root):
+    """The program of the host when it is installed (gh or glab), else None."""
+    tool = kind(root)
+    return tool if tool in ("gh", "glab") and shutil.which(tool) else None
 
 
 def _run(root, args):
@@ -60,6 +68,19 @@ def request(root, branch):
     if not isinstance(data, dict) or not isinstance(data.get(keys[0]), str):
         return None
     return {"url": data[keys[0]], "draft": bool(data.get(keys[1]))}
+
+
+def request_after_push(root, branch, tries=TRIES, pause=PAUSE):
+    """The request of branch after a push with the draft options: the host can make it a moment after the push
+    ends, so Temper asks again a few times. None when no request comes, at once with no program to ask."""
+    if program(root) is None:
+        return None
+    for n in range(tries):
+        found = request(root, branch)
+        if found is not None or n == tries - 1:
+            return found
+        time.sleep(pause)
+    return None
 
 
 def read_back(root, tool, branch):
@@ -123,6 +144,9 @@ def _set(root, branch, base, title, text, opened):
             return ("description set with gh" if code == 0 else "gh pr edit failed: %s" % _last(done)), code == 0
         args = ["gh", "pr", "create", "--draft", "--head", branch, "--title", title, "--body", text]
         code, out = _run(root, args + (["--base", base] if base else []))
+        if code != 0 and request(root, branch):  # the request came in the meantime: give it the text
+            code, out = _run(root, ["gh", "pr", "edit", branch, "--body", text])
+            return ("description set with gh" if code == 0 else "gh pr edit failed: %s" % _last(out)), code == 0
         return ("draft pull request opened with gh, with its description" if code == 0
                 else "gh pr create failed: %s" % _last(out)), code == 0
     if opened:
@@ -131,5 +155,8 @@ def _set(root, branch, base, title, text, opened):
     args = ["glab", "mr", "create", "--draft", "--yes", "--source-branch", branch, "--title", title,
             "--description", text]
     code, out = _run(root, args + (["--target-branch", base] if base else []))
+    if code != 0 and request(root, branch):  # the request of the push options came in the meantime: update it
+        code, out = _run(root, ["glab", "mr", "update", branch, "--description", text])
+        return ("description set with glab" if code == 0 else "glab mr update failed: %s" % _last(out)), code == 0
     return ("draft merge request opened with glab, with its description" if code == 0
             else "glab mr create failed: %s" % _last(out)), code == 0

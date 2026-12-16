@@ -119,6 +119,50 @@ class Describe(unittest.TestCase):
         self.assertEqual(self.calls()[-3], "mr create --draft --yes --source-branch c --title S: t --description text "
                                            "--target-branch main")
 
+    RACE = """#!/usr/bin/env python3
+import json, os, sys
+args = sys.argv[1:]
+log, views = %(log)r, %(log)r + ".views"
+with open(log, "a") as f:
+    f.write(" ".join(args) + "\\n")
+if args[:2] == ["mr", "view"]:
+    n = int(open(views).read()) if os.path.exists(views) else 0
+    open(views, "w").write(str(n + 1))
+    if n < %(late)d:  # the host makes the request of the push options a moment after the push
+        sys.exit(1)
+    body = open(log + ".body").read() if os.path.exists(log + ".body") else ""
+    print(json.dumps({"description": body, "web_url": "https://host.example/o/r/-/merge_requests/170", "draft": True}))
+elif args[:2] == ["mr", "create"]:
+    print("Another open merge request already exists for this source branch: !170")
+    sys.exit(1)
+elif args[:2] == ["mr", "update"]:
+    open(log + ".body", "w").write(args[args.index("--description") + 1])
+"""
+
+    def race(self, late):
+        path = os.path.join(self.bin, "glab")
+        with open(path, "w") as f:
+            f.write(self.RACE % {"log": self.log, "late": late})
+        os.chmod(path, os.stat(path).st_mode | stat.S_IEXEC)
+
+    def test_a_request_that_comes_a_moment_after_the_push_gets_its_description(self):
+        """A real run (2026-12-16): the push options made !170 a moment after the push. Temper asked one time, found
+        no request, ran glab mr create, which failed, and the request kept an empty description."""
+        self.origin("https://code.example.com/o/r.git")
+        self.race(late=2)
+        self.assertIsNotNone(host.request_after_push(self.p.path, "b", tries=5, pause=0))
+        self.assertEqual([c for c in self.calls() if c.startswith("mr view")], ["mr view b --output json"] * 3)
+        self.assertEqual(host.describe(self.p.path, "b", None, "S: t", "text", True)[0],
+                         "description verified: glab reads back the text of the file")
+
+    def test_a_create_that_fails_because_the_request_came_updates_it(self):
+        self.origin("https://code.example.com/o/r.git")
+        self.race(late=0)  # the push said no request; when create fails, the request is there
+        line, made = host.describe(self.p.path, "b", None, "S: t", "text", False)
+        self.assertEqual(line, "description verified: glab reads back the text of the file")
+        self.assertIn("mr update b --description text", self.calls())
+        self.assertEqual(made["url"], "https://host.example/o/r/-/merge_requests/170")
+
     def test_no_program_leaves_the_text_to_copy(self):
         """The PATH holds only git: a gh of the computer (a CI runner has one in /usr/bin) is not found."""
         import shutil

@@ -552,7 +552,7 @@ def _describe(root, state, branch, base, title, name, drafted):
     """Give the request of branch its text, with the program of the host. (the line, the request or None). After a
     push with the draft options, the program of the host says if a request is open (its JSON), not the push text."""
     text = _read(os.path.join(store.spec_dir(root, state["slug"]), name)) or ""
-    opened = drafted and host.request(root, branch) is not None
+    opened = drafted and host.request_after_push(root, branch) is not None
     line, made = host.describe(root, branch, base, title, text, opened)
     state.setdefault("described", []).append({"branch": branch, "line": line,
                                               "verified": bool(made and made.get("verified"))})
@@ -812,9 +812,12 @@ def summary(root, state):
         after = "The merge request is a draft. Mark it ready for review when you want a reviewer. Its text: %s" % text
     elif merge_link(state):
         after = "The merge request is open: %s\nIts text: %s" % (merge_link(state), text)
-    elif state.get("push_drafted"):
+    elif state.get("push_drafted") and not host.program(root):
         after = ("The push asked the remote for a draft request. With no gh or glab, Temper cannot read the request: "
                  "see the links of the remote in Push. Its text: %s" % text)
+    elif state.get("push_drafted"):
+        after = ("The push asked the remote for a draft request, and %s could not read it. See the links of the "
+                 "remote in Push. Its text: %s" % (host.kind(root), text))
     else:
         after = "Open a merge request as a draft, with the text in %s" % text
     described = state.get("described") or []
