@@ -45,6 +45,8 @@ def commands(root, state, step):
         kind, last = review.last_fix(state)
         if kind == "repair" and not repo.run_changes(root, state.get("start_dirty")) and not last.get("commit"):
             return None  # nothing changed: no command runs
+        if kind == "repair" and last.get("design") == "changed" and not last.get("design_answer"):
+            return None  # the question repair-design comes first: no command runs before the answer
         out = [("acceptance test %s" % _name(e["path"]), e["command"]) for e in state.get("acceptance") or []]
         if state.get("test_command"):
             out.append(("the test command", state["test_command"]))

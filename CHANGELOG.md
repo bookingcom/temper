@@ -83,6 +83,11 @@ Lessons of a second real run, a passive measure of use, and a review of the plan
   gives a finding (medium or higher) for each broken rule, with the file and line of the rule. The review keeps a
   finding open when its repair does less than it asked, and gives a high finding for a criterion that holds only
   when a flag or setting is on while its default is off.
+- A repair may not change the design without you (a real run, 2026-12-16: a repair of a medium finding added a
+  feature flag, a config key and a test class of 165 lines). Before it ends, the build agent of a repair runs
+  `repair design same` or `repair design changed` with the reason; a repair that changes files with no
+  declaration fails its check. With `changed`, Temper does not commit: the new question `repair-design` offers
+  Change the plan, Keep this repair, Undo the repair (the files go back, the findings come again) and Stop.
 - The report, from a real run (2026-12-16): a repair of Check is named "Check, repair n" in Repairs, Loops and
   Flow, not a repair of Review; each line of Repairs gives "#n [level] title", and the full text stays in
   Findings; the row Check and the question findings name a failed row of git and reports a row, not a command.

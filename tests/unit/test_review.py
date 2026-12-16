@@ -453,6 +453,46 @@ class Decisions(unittest.TestCase):
         self.assertEqual(review.form_problems(found, False, [], False, [self.RECORD]), [])
 
 
+class RepairDesign(unittest.TestCase):
+    """A repair declares one closed fact before it ends: `repair design same` or `repair design changed`."""
+
+    def state(self, step="review-repair-agent", **more):
+        return dict({"step": step, "review_repairs": [{"n": 1, "for": [1], "commit": None, "files": 0}]}, **more)
+
+    def test_the_closed_values(self):
+        with mock.patch.object(store, "save_state"):
+            state = self.state()
+            review.cmd_design("/x", state, "same", "")
+            self.assertEqual((state["review_repairs"][-1]["design"], state["review_repairs"][-1]["design_reason"]),
+                             ("same", None))
+            with self.assertRaises(store.Stop) as stop:
+                review.cmd_design("/x", self.state(), "bigger", "")
+            self.assertEqual(stop.exception.line, "Give same or changed: temper.py repair design same|changed")
+
+    def test_changed_needs_the_reason(self):
+        with mock.patch.object(store, "save_state"):
+            with self.assertRaises(store.Stop) as stop:
+                review.cmd_design("/x", self.state(), "changed", " \n")
+            self.assertIn("Give the reason on standard input", stop.exception.line)
+            state = self.state()
+            review.cmd_design("/x", state, "changed", "a new flag\n")
+            self.assertEqual(state["review_repairs"][-1]["design_reason"], "a new flag")
+
+    def test_only_while_a_repair_runs_or_waits_at_agent_failed(self):
+        with self.assertRaises(store.Stop):
+            review.cmd_design("/x", self.state(step="task-agent"), "same", "")
+        with mock.patch.object(store, "save_state"):
+            state = self.state(step="agent-failed", failed_agent="repair")
+            review.cmd_design("/x", state, "same", "")
+            self.assertEqual(state["review_repairs"][-1]["design"], "same")
+
+    def test_the_row_repairs_says_what_the_person_chose(self):
+        r = {"n": 1, "for": [1], "commit": "abc1234", "files": 2, "design": "changed", "design_answer": "kept"}
+        self.assertEqual(review.fix_line({}, "repair", r), "repair 1 (abc1234, 2 files): #1; it changed the design: "
+                                                            "you kept it")
+        self.assertEqual(review.fix_line({}, "repair", dict(r, design="same")), "repair 1 (abc1234, 2 files): #1")
+
+
 class RepairMessage(unittest.TestCase):
     def test_no_word_of_temper_in_the_history(self):
         """A real run (2026-12-08): `repair 2: Unrequested global logger switch-off` named the finding and Temper."""

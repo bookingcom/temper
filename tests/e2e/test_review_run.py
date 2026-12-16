@@ -532,6 +532,43 @@ class Review(object):
         self.assertNotIn("Tried:", question)
         self.assertEqual(t[-1], ("done",))
 
+    def test_a_repair_that_changes_the_design_asks_first(self):
+        """A real run (2026-12-16): a repair of a medium finding added a flag, a config key and a test class, with no
+        approval. A repair that declares `changed` is not committed: the person keeps it here."""
+        build = builder(repairs=[[("cart/limit.txt", "10, for each user\n"), ("cart/flag.txt", "on\n")]])
+        build.design, build.design_reason = "changed", "a new flag cart/flag.txt turns the check on"
+        t = self.play(reviewer([LIMIT]), [("repair-design", 2)], build=build)
+        self.assertEqual(t[-1], ("done",))
+        self.assertIn("repair design same", build.prompts[-1])
+        self.assertIn(("repair-design", ["Change the plan", "Keep this repair", "Undo the repair", "Stop"]),
+                      self.asks(t))
+        question = " ".join(self.questions()[0].split())
+        self.assertIn("Repair 1 of #1 changes the design. Temper did not commit it. The build agent says: a new flag "
+                      "cart/flag.txt turns the check on The changed files: cart/flag.txt, cart/limit.txt.", question)
+        self.assertEqual(self.log()[0], "fix(%s): repair of: the limit is not checked…" % SLUG)
+        box = " ".join(self.box(t, "━━ Temper · Review · done ━━").split())
+        self.assertIn("#1; it changed the design: you kept it", box)
+        shows = self.shows(t)
+        self.assertEqual(len([s for s in shows if "checks after repair 1" in s]), 1)  # after the answer only
+
+    def test_undo_a_repair_that_changes_the_design(self):
+        """No declaration two times: agent-failed offers I decide the design (no agent). Undo the repair puts the
+        files back, and the finding stays open."""
+        build = builder(repairs=[[("cart/flag.txt", "on\n")], [("cart/flag.txt", "on\n")]])
+        build.design = None
+        t = self.play(reviewer([LIMIT]), [("agent-failed", 2), ("repair-design", 3), ("findings", 2),
+                                          ("findings", "a flag is not the way")], build=build)
+        self.assertEqual(t[-1], ("done",))
+        failed = [o for a, o in self.asks(t) if a == "agent-failed"][0]
+        self.assertEqual(failed, ["Try again", "I decide the design", "Check my changed files", "Stop"])
+        self.assertIn("the repair has no declaration of its design", self.questions()[0])
+        self.assertIn("The build agent did not declare if the repair changes the design.", self.questions()[1])
+        self.assertFalse(os.path.exists(os.path.join(self.path, "cart", "flag.txt")))
+        self.assertIn("Repair 1 changed the design, and you chose Undo the repair: its files are as they were before "
+                      "it. #1 is open.", " ".join(self.questions()[2].split()))
+        self.assertEqual(self.log(), TITLES)
+        self.assertFalse([s for s in self.shows(t) if "checks after repair 1" in s])  # no command ran before the answer
+
     def test_tests_after_a_repair(self):
         """The repair breaks the tests of the project: one more start by rule repairs it, with no question; Check
         does not run the test command again on that commit."""

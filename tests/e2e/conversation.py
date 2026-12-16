@@ -255,6 +255,13 @@ def check_ask(ask):
         raise Unexpected("; ".join(dead))
 
 
+def _declared(path):
+    """True when the last repair has a declaration of its design (the fixture ran `repair design`)."""
+    with open(os.path.join(path, ".temper", "state.json"), encoding="utf-8") as f:
+        repairs = json.load(f).get("review_repairs") or []
+    return bool(repairs and repairs[-1].get("design"))
+
+
 def play(path, fixtures, answers, request=None, limit=60, until=None, questions=None):
     """Start with the request (or continue with `next`), then play to `done`, or to the start of the agent
     `until`. With a list questions: the text of each question is added to it."""
@@ -297,7 +304,12 @@ def play(path, fixtures, answers, request=None, limit=60, until=None, questions=
             transcript.append(("agent", name))
             if name == until:
                 return transcript
-            (fixtures.get(name) or DEFAULT_FIXTURES[name])(path, obj["agent"]["prompt"])
+            fixture = fixtures.get(name) or DEFAULT_FIXTURES[name]
+            fixture(path, obj["agent"]["prompt"])
+            if name == "build" and "\nYour repair: repair " in obj["agent"]["prompt"] and \
+                    getattr(fixture, "design", "same") and not _declared(path):  # the declaration of a repair
+                cli(path, "repair", "design", getattr(fixture, "design", "same"),
+                    stdin=getattr(fixture, "design_reason", ""))
             done = cli(path, "agent-done", "review" if name == "plan-review" else name)
             transcript.append(("agent-done", name, done.returncode))
         elif action == "ask":

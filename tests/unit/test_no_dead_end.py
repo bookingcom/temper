@@ -22,6 +22,8 @@ FINDING = {"number": 1, "level": "high", "file": "hello.py", "line": 1, "claim":
 PERSON = {"level": "high", "claim": "only you can settle it", "decide": "person", "file": None, "title": "x"}
 
 
+DESIGN = {"n": 1, "for": [1], "commit": None, "files": 0, "stage": "review", "design": "changed",
+          "design_reason": "a new flag"}
 REVIEW = {"review_repairs": [], "review_runs": 1, "changes": [], "review_decisions": [], "by_hand": []}
 
 
@@ -62,6 +64,14 @@ CASES = [
 ] + [("agent-failed of %s" % a, "agent-failed", dict(agent_failed(a), stage=s)) for a, s in (
     ("intent", "intent"), ("plan", "plan"), ("rca", "rca"), ("acceptance", "build"), ("rewrite", "review"),
     ("review", "review"), ("plan-review", "plan"))] + [
+    ("agent-failed of a repair", "agent-failed",
+     dict(agent_failed("repair"), stage="review", findings=[dict(FINDING)], review_repairs=[DESIGN])),
+    ("repair-design", "repair-design", dict(REVIEW, stage="review", step="repair-design", findings=[dict(FINDING)],
+                                            review_repairs=[DESIGN])),
+    ("repair-design of lite, after a commit", "repair-design",
+     dict(REVIEW, stage="review", step="repair-design", route="lite", findings=[dict(FINDING)],
+          review_repairs=[dict(DESIGN, commit="abc1234")])),
+] + [
     ("build-failed", "build-failed", build_failed()),
     ("build-failed, test passed before the code", "build-failed",
      build_failed(failure=dict(FAILURE, red_passed=True))),

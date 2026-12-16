@@ -217,9 +217,10 @@ word Back returns to the question before, and nothing changes.
 | `file-no-group` | A task changed a file that is in no group | Allow / Remove the change and go on / Change the plan / Stop |
 | `build-failed` | A step failed after its one repair | Repair again / Change the plan (Correct the acceptance test, when an acceptance test failed) / Check again (you changed the files; no agent starts) / Stop (and Accept the task as done, when its red run passed). In lite: Repair again / Make a plan / Check again / Stop |
 | `findings` | Review or Check found a fault | Repair these findings / Accept a finding / Stop (and Write the test again, Go on, or Change the plan after a repair by rule left a finding open) |
+| `repair-design` | A repair declared that it changes the design (a new setting or flag, a new public behavior, a new class) | Change the plan (full run) / Keep this repair / Undo the repair (when it has no commit) / Stop |
 | `lite-limit` | Lite went above a limit | Make a plan / Check again / Stop |
 | `approval-3` | Check is done | Finish / Finish and push / Change / More: Teach me, Back to the approval, Stop |
-| `agent-failed` | An agent left work of the wrong form two times | Try again / Check my changed files (you correct the file; the same checks run, no agent starts) / Stop; for the review of the plan also Go on with no review; for Write the test again also Back to the findings (the files go back as before the agent) |
+| `agent-failed` | An agent left work of the wrong form two times | Try again / Check my changed files (you correct the file; the same checks run, no agent starts) / Stop; for the review of the plan also Go on with no review; for Write the test again also Back to the findings (the files go back as before the agent); for a repair with no declaration of its design also I decide the design (the question `repair-design`) |
 | `second-start` | A start while a run is active | Continue the run / Abandon it and start the new one / Stop |
 | `abandon` | `/temper:temper abandon` | Yes / No |
 
@@ -238,7 +239,7 @@ word Back returns to the question before, and nothing changes.
   Review open, `findings` then offers Change the plan: each open finding closes, the plan agent changes the plan for them, and after your approval
   of the plan, Build, Review and Check run again with no old finding. A repair is one start of the build agent, then one commit `fix(<slug>): repair of: <title>` (or "repair of 5
   review findings", with each title in the body). Then the checks of Build, Review and Check
-  run again. When a repair puts a file back as it was before an earlier repair, the repairs go back and forth:
+  run again. Before it ends, the build agent of a repair declares its design: `repair design same`, or `repair design changed` with the reason (a new setting or flag, a new public behavior, a new class). A repair that changes files with no declaration fails its check. With `changed`, Temper does not commit: the question `repair-design` shows the reason and the changed files. Keep this repair commits it as before; Undo the repair puts the files back as they were before the agent, and the findings come again with no agent start; Change the plan puts the files back and gives the reason to the plan agent, then your approval of the plan. When a repair puts a file back as it was before an earlier repair, the repairs go back and forth:
   Temper stops the repairs of that finding and asks you.
 - **Stop** saves the run. `/temper:temper` with no text continues at the same question.
 

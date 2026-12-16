@@ -3,11 +3,11 @@ import json
 import os
 import sys
 
-from temper_lib import baseline, build, config, flow, install, repo, store, verify, words
+from temper_lib import baseline, build, config, flow, install, repo, review, store, verify, words
 
 USAGE = ("Usage: temper.py start [--lite | --fix] --stdin | next | agent-done <name> | answer <id> <n> [<n> ...] | "
          "answer <id> --stdin\nFor agents: temper.py task red|green|guard <id> | task need <id> <path> | "
-         "task stop <id> | acceptance record | check intent | verify run <finding> <path>")
+         "task stop <id> | repair design same|changed | acceptance record | check intent | verify run <finding> <path>")
 
 
 def _utf8():
@@ -150,6 +150,16 @@ def cmd_task(args):
     return build.cmd_task(root, _active(root), args[0], args[1])
 
 
+def cmd_repair(args):
+    """For the build agent of a repair of findings: declare if the repair changes the design, with the reason on
+    standard input for `changed`."""
+    if len(args) != 2 or args[0] != "design":
+        raise store.Stop(USAGE, 2)
+    root = repo.find_root()
+    print(review.cmd_design(root, _active(root), args[1], sys.stdin.read()))
+    return 0
+
+
 def cmd_verify(args):
     """For the verify agent: run its one test of a finding, with the command on standard input, and record it."""
     if len(args) != 3 or args[0] != "run" or not args[1].isdigit():
@@ -183,7 +193,7 @@ def cmd_baseline(args):
 
 
 COMMANDS = {"_baseline": cmd_baseline, "start": cmd_start, "next": cmd_next, "agent-done": cmd_agent_done,
-            "answer": cmd_answer, "task": cmd_task, "acceptance": cmd_acceptance,
+            "answer": cmd_answer, "task": cmd_task, "repair": cmd_repair, "acceptance": cmd_acceptance,
             "check": cmd_check, "verify": cmd_verify}
 
 

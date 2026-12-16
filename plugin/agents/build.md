@@ -99,7 +99,11 @@ test must pass on the code as it is.
   reason on standard input. A change that does not do what a finding asks is not a repair. When the repair
   would undo an earlier repair, or the finding conflicts with an acceptance test, do not change the code back:
   run `task stop R<n>` and say why, so that the person decides. A line "Review after
-  repair <n>: still open" says what the last repair did not do.
+  repair <n>: still open" says what the last repair did not do. Before you end, declare the design of the
+  repair: run `repair design same` when it changes only what the findings name, or `repair design changed`
+  with the reason on standard input when it adds a new setting or flag, a new public behavior or a new class.
+  A repair is not the place for a new design: with `changed`, Temper does not commit, and the person keeps
+  the repair, undoes it, or changes the plan. A repair that changes files with no declaration fails.
 - The prompt says "Your change": change only what the text of the person asks, in the fewest lines. Do not
   change a message, a test or a behavior that the intent says must keep working. Do not change a test to fit
   the new code. There is no group. Do not run `task red` or `task green`. Reply `change <n>: done`.

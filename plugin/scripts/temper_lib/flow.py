@@ -293,6 +293,8 @@ def agent_done(root, state, name):
         reasons, text = review.agent_done(root, state, name)
         if reasons and state["step"] == "rewrite-agent":
             _failed(state, reasons, "rewrite", ", ".join(review.last_fix(state)[1]["rewrite"]))
+        elif reasons and state["step"] == "review-repair-agent":
+            _failed(state, reasons, "repair", "the declaration of the design of the repair")
         elif reasons:
             _failed(state, reasons, "review", "review.json")
         if reasons:
@@ -375,14 +377,19 @@ def _failed(state, reasons, agent=None, what=None):
     state["agent_note"] = ("Your last attempt failed these checks. Repair each one in %s:\n" % (what or DOCS[agent])
                            + "\n".join("- " + r for r in reasons))
     state["failed_reasons"], state["failed_agent"], state["failed_what"] = reasons, agent, what or DOCS.get(agent)
-    state["step"] = "agent-failed" if state["attempts"] >= 2 else agent + "-agent"
+    state["step"] = "agent-failed" if state["attempts"] >= 2 else _agent_step(agent)
     state["agent_started"] = False
     if agent == state["stage"]:  # the start line of the stage agent says why it starts again (a real run, 2026-12-15)
         state["start_for"] = {"kind": "checks", "n": len(reasons)}
 
 
 AGENT_STEP = {"acceptance": ("acceptance-agent", "acceptance"), "rewrite": ("rewrite-agent", "acceptance"),
-              "review": ("review-agent", "review"), "plan-review": ("plan-review-agent", "review")}
+              "review": ("review-agent", "review"), "plan-review": ("plan-review-agent", "review"),
+              "repair": ("review-repair-agent", "build")}
+
+
+def _agent_step(agent):
+    return AGENT_STEP.get(agent, (agent + "-agent",))[0]
 
 
 def _check_files(root, state):
@@ -723,9 +730,11 @@ def current_ask(root, state):
         skip = [(NO_PLAN_REVIEW, "Go to your approval of the plan. The review of the plan only advises.")] \
             if agent == "plan-review" else [(review.BACK, "Temper puts back the files that the acceptance agent "
                                                          "changed, as they were before it. Then the findings come "
-                                                         "again.")] if agent == "rewrite" else []
+                                                         "again.")] if agent == "rewrite" else [
+                (review.DECIDE, "No agent starts. Temper shows you the repair, and you keep it, undo it or change "
+                                "the plan.")] if agent == "repair" else []
         what = state.get("failed_what") or DOCS.get(agent, "the files")
-        agent = {"rewrite": "acceptance", "plan-review": "review"}.get(agent, agent)
+        agent = {"rewrite": "acceptance", "plan-review": "review", "repair": "build"}.get(agent, agent)
         return _ask("agent-failed", "The %s agent failed two times:\n%s"
                     % (agent, "\n".join("  " + r for r in reasons)), [
                         ("Try again", "Start the %s agent one more time, with the reason." % agent)] + skip + [
@@ -1442,6 +1451,8 @@ def _choose(root, state, label, frozen):
             _passed(state, "plan-ready")
     elif step == "agent-failed" and label == review.BACK:
         review.back_to_findings(root, state)
+    elif step == "agent-failed" and label == review.DECIDE:
+        review.decide_design(root, state)
     elif step == "agent-failed" and label == CHECK_FILES:
         _check_files(root, state)
     elif step == "agent-failed" and label == NO_PLAN_REVIEW:  # the review of the plan only advises
@@ -1451,4 +1462,4 @@ def _choose(root, state, label, frozen):
         _passed(state, "plan-ready")
     elif step == "agent-failed":
         state["attempts"], state["agent_started"] = 1, False
-        state["step"] = (state.get("failed_agent") or state["stage"]) + "-agent"
+        state["step"] = _agent_step(state.get("failed_agent") or state["stage"])
