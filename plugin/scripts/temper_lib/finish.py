@@ -17,6 +17,11 @@ BACK = "Back to the approval"
 AGAIN, NO_PUSH = "Push again", "Finish with no push"
 ONE, STACKED = "One branch", "One branch for each group"
 TEXT = "merge-request.md"  # the text of the merge request, not committed
+BODY = "merge-request-body.md"  # the text of the request agent in the form of the template, with no footer
+OWN = "Use the text of Temper"  # at agent-failed of the request agent: the text of Temper, no agent starts
+TEMPLATES = (".gitlab/merge_request_templates/Default.md", ".github/pull_request_template.md",
+             ".github/PULL_REQUEST_TEMPLATE.md", "docs/pull_request_template.md")  # exact paths only
+GITLAB_TEMPLATES = ".gitlab/merge_request_templates"
 OUTPUT_LINES = 12
 
 
@@ -347,10 +352,137 @@ def report(root, state, status):
 
 
 def report_step(root, state):
-    """After Check: report.md, then approval 3 with its path and the summary of Check. The report is
-    printed after Finish."""
+    """After Check: report.md and merge-request.md, so that the person reads both at approval 3. With a template of
+    the project, the request agent first writes merge-request.md in its form. The report is printed after Finish."""
     store.write_file(path(root, state), report(root, state, "waits for your approval of the result"))
-    state.update({"stage": "finish", "step": "approval-3", "summary_pending": True, "show_next": []})
+    store.write_file(text_path(root, state), merge_text(root, state))
+    state["templated"] = False
+    step = "request-agent" if template(root) else "approval-3"
+    state.update({"stage": "finish", "step": step, "summary_pending": True, "show_next": [], "attempts": 0,
+                  "agent_started": False, "agent_note": None})
+
+
+# The text of the request in the form of the template of the project
+
+def text_path(root, state):
+    return os.path.join(store.spec_dir(root, state["slug"]), TEXT)
+
+
+def _exact(root, rel):
+    """True when the file is there with this exact name: a disk that ignores case finds another name too."""
+    folder, name = os.path.split(os.path.join(root, rel))
+    return os.path.isdir(folder) and name in os.listdir(folder) and os.path.isfile(os.path.join(folder, name))
+
+
+def template(root):
+    """The template of the request of the project, by exact path only, or None: the GitLab Default.md, else the
+    one file of its folder; then the GitHub paths."""
+    if _exact(root, TEMPLATES[0]):
+        return TEMPLATES[0]
+    folder = os.path.join(root, GITLAB_TEMPLATES)
+    files = sorted(f for f in os.listdir(folder) if os.path.isfile(os.path.join(folder, f))) \
+        if os.path.isdir(folder) else []
+    if len(files) == 1:
+        return os.path.join(GITLAB_TEMPLATES, files[0])
+    return next((rel for rel in TEMPLATES[1:] if _exact(root, rel)), None)
+
+
+def _heading(line):
+    return re.match(r"^#{1,6}\s+\S", line.strip()) is not None
+
+
+def template_problems(template_text, text):
+    """The form of merge-request.md against the template: each heading line of the template is in the text, in its
+    order; no other line of the template stays as it is (a placeholder, a comment, a check box). A line with no
+    letter or digit (a rule) and a table row (its header) may stay."""
+    body = [line.strip() for line in text.splitlines()]
+    lines = [line.strip() for line in template_text.splitlines() if line.strip()]
+    problems, at = [], 0
+    for h in [line for line in lines if _heading(line)]:
+        if h in body[at:]:
+            at = body.index(h, at) + 1
+        else:
+            problems.append('the heading line "%s" of the template is not in merge-request.md, in its order' % h)
+    kept = set(body)
+    left = []
+    for line in lines:
+        if not _heading(line) and not line.startswith("|") and re.search(r"\w", line) and line in kept \
+                and line not in left:
+            left.append(line)
+    problems += ['the line "%s" of the template stays as it is: write the fact of the run in its place' % line
+                 for line in left]
+    return problems
+
+
+def _footer(line):
+    return "Made with [Temper]" in line or line.startswith("<!-- temper ")
+
+
+def request_prompt(root, state, head, tail):
+    spec = store.spec_dir(root, state["slug"])
+    doc = os.path.join(spec, "intent.md" if state.get("route") != "bug" else "rca.md")
+    lines = head + ["Your work: write the text of the merge request of the run in the form of the template of the "
+                    "project.",
+                    "The template: %s. Keep each heading line of it, as it is and in its order. In place of each "
+                    "other line (a placeholder, a comment, a check box) write the facts of the run. Leave out a part "
+                    "that has no fact, but keep its heading." % os.path.join(root, template(root)),
+                    "The facts: the report %s, %s, and the text of Temper %s. Its section How it is proved lists the "
+                    "runs of the ledger: each acceptance test and the test command, with the count of tests and the "
+                    "result. Put them in the part of the template about tests. Use only facts of these files." % (
+                        path(root, state), doc, text_path(root, state)),
+                    "Write the file %s in place of the text of Temper. Write no footer: Temper adds its line Made "
+                    "with Temper and the facts of the run. Change no other file." % text_path(root, state)]
+    return "\n".join(lines + tail)
+
+
+def agent_action(root, state, head, tail):
+    if not state.get("agent_started"):
+        state["agent_started"] = True
+        store.save_state(root, state)
+    where = "Finish · the text of the request in the form of %s" % template(root)
+    return {"show": terminal.start_line(where, "request", terminal.model("request"), state=state),
+            "action": "agent", "agent": {"name": "request", "prompt": request_prompt(root, state, head, tail)}}
+
+
+def request_done(root, state):
+    """The reasons that merge-request.md does not follow the template, or []. With none: its text, with no footer,
+    is the body, and the CLI adds its own footer; then approval 3."""
+    state["agent_started"] = False
+    rel = template(root)
+    text = _read(text_path(root, state))
+    if rel is None:  # the template is gone: the text of Temper
+        use_own(root, state)
+        return []
+    if not text:
+        return ["merge-request.md does not exist: write it in the form of %s" % rel]
+    problems = template_problems(_read(os.path.join(root, rel)) or "", text)
+    if problems:
+        return problems
+    body = "\n".join(line for line in text.rstrip("\n").splitlines() if not _footer(line)).rstrip()
+    body = re.sub(r"\n---\s*$", "", body)  # the rule of a footer that the agent wrote
+    store.write_file(os.path.join(store.spec_dir(root, state["slug"]), BODY), body + "\n")
+    state["templated"] = True
+    store.write_file(text_path(root, state), request_text(root, state))
+    state.update({"step": "approval-3", "attempts": 0, "agent_note": None})
+    return []
+
+
+def use_own(root, state):
+    """Use the text of Temper, at agent-failed of the request agent: merge-request.md in the form of Temper."""
+    state["templated"] = False
+    store.write_file(text_path(root, state), merge_text(root, state))
+    for key in ("failed_reasons", "failed_agent", "failed_what"):
+        state.pop(key, None)
+    state.update({"stage": "finish", "step": "approval-3", "attempts": 0, "agent_started": False,
+                  "agent_note": None, "summary_pending": True})
+
+
+def request_text(root, state):
+    """The text of the request: the body of the request agent with the footer of the CLI, or the text of Temper."""
+    body = _read(os.path.join(store.spec_dir(root, state["slug"]), BODY)) if state.get("templated") else None
+    if not body:
+        return merge_text(root, state)
+    return body.rstrip("\n") + "\n\n" + "\n".join(attribution(root, state)) + "\n"
 
 
 # Approval 3
@@ -397,6 +529,9 @@ def current_ask(root, state):
              if state.get("stacked") else "Run git push -u origin %s one more time." % branch),
             (NO_PUSH, "The run ends. No new commit: the commits stay on %s." % branch), stop])
     lines = ["Approve the result of %s?" % state["slug"], "The report: %s" % os.path.relpath(path(root, state), root),
+             "The text of the request: %s%s" % (os.path.relpath(text_path(root, state), root),
+                                                " (in the form of %s)" % template(root) if state.get("templated")
+                                                else ""),
              "Nothing is pushed without your click."]  # short lines: a dialog cuts a long one
     lines += review.protected_lines(state, ("change",))
     if red_suite(state):
@@ -470,7 +605,7 @@ def _prepare(root, state):
     """Before the push: the text of each request, then for stacked requests the parts (made again when a repair
     changed a file of an earlier group), and one build of each part alone, one part at each step."""
     state.pop("push_parts", None)
-    store.write_file(os.path.join(store.spec_dir(root, state["slug"]), TEXT), merge_text(root, state))
+    store.write_file(text_path(root, state), request_text(root, state))
     found = parts(root, state) if state.get("stacked") else []
     if found and stack.needed(root, state, found):
         found, reason = stack.rebuild(root, state, found)
@@ -639,7 +774,7 @@ def _end(root, state):
     store.stamp(state, "finish-done")
     text = os.path.join(store.spec_dir(root, state["slug"]), TEXT)
     if not (state.get("push") and os.path.exists(text)):  # after a push, the text stays the text that the server got
-        store.write_file(text, merge_text(root, state))
+        store.write_file(text, request_text(root, state))
     store.mark_reported(root)  # the stopped runs are in this text: the next one does not count them again
     state["end_text"], state["step"] = summary(root, state), "end"
 
@@ -677,6 +812,8 @@ def merge_text(root, state, part=None):
     criteria = _criteria(root, state) if state.get("route") != "bug" else [
         "Review judged the fix against the root cause, and its test fails without the fix."]
     lines += ["", "## How it is proved", ""] + criteria + verify.proved_lines(state)
+    if ledger_lines(root, state):
+        lines += ["", "The runs of the ledger:", ""] + ledger_lines(root, state)
     lines += ["", "## Risk", ""] + risk_lines(root, state)
     if confirm_lines(state):
         lines += ["", "## To confirm before the merge", ""] + ["- " + c for c in confirm_lines(state)]
@@ -698,6 +835,35 @@ def merge_text(root, state, part=None):
                   "did not run %s." % (", ".join(unset), "it" if len(unset) == 1 else "them",
                                        "it" if len(unset) == 1 else "them")]
     return "\n".join(lines + [""] + attribution(root, state, part)) + "\n"
+
+
+def _run_line(r):
+    """`make test: 1912 tests passed`, from one record of the ledger."""
+    n, failed = r.get("tests") or 0, len(r.get("failed") or [])
+    if r.get("no_test"):
+        result = "ran no test"
+    elif r.get("exit") == 0:
+        result = "%s passed" % _plural(n, "test") if n else "passed (exit 0)"
+    elif failed:
+        result = "%s failed of %d (exit %s)" % (_plural(failed, "test"), n, r.get("exit"))
+    else:
+        result = "failed (exit %s)" % r.get("exit")
+    return "%s: %s" % (r["command"], result)
+
+
+def ledger_lines(root, state):
+    """The last run of each acceptance test and of the test command of the run, from the ledger of the run: what
+    ran, the count of tests, and the result (a real review asked which integration tests ran)."""
+    records = [r for r in ledger.records(root) if r.get("run") == state["slug"]]
+    lines = []
+    for e in state.get("acceptance") or []:
+        runs = [r for r in records if r["kind"] == "acceptance" and r["id"] == e["path"]]
+        if runs:
+            lines.append("- Acceptance test %s: %s" % (e["path"], _run_line(runs[-1])))
+    suite = [r for r in records if r["kind"] == "repair-test" or (r["kind"] == "check" and r["id"] == "test")]
+    if suite:
+        lines.append("- The test command: %s" % _run_line(suite[-1]))
+    return lines
 
 
 HOMEPAGE = "https://github.com/bookingcom/temper"

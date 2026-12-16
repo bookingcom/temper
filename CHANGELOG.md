@@ -88,6 +88,15 @@ Lessons of a second real run, a passive measure of use, and a review of the plan
   `repair design same` or `repair design changed` with the reason; a repair that changes files with no
   declaration fails its check. With `changed`, Temper does not commit: the new question `repair-design` offers
   Change the plan, Keep this repair, Undo the repair (the files go back, the findings come again) and Stop.
+- The text of the request follows the template of the project (a real review, 2026-12-16). Temper reads the
+  template by exact path only: `.gitlab/merge_request_templates/Default.md` (else the one file of that folder),
+  `.github/pull_request_template.md`, `.github/PULL_REQUEST_TEMPLATE.md`, `docs/pull_request_template.md`. After
+  Check, the new request agent (sonnet) writes `merge-request.md` in that form from the report, the intent and the
+  facts; the CLI checks that each heading of the template is there in its order and that no other line of the
+  template stays as it is, then adds its own footer. When the agent fails two times, `agent-failed` offers Use
+  the text of Temper. Approval 3 names the text, so you read it before you approve.
+- The section How it is proved of `merge-request.md` lists the runs of the ledger: each acceptance test and the
+  test command, with the count of tests and the result (for example "mvn -q verify: 1912 tests passed").
 - The report, from a real run (2026-12-16): a repair of Check is named "Check, repair n" in Repairs, Loops and
   Flow, not a repair of Review; each line of Repairs gives "#n [level] title", and the full text stays in
   Findings; the row Check and the question findings name a failed row of git and reports a row, not a command.

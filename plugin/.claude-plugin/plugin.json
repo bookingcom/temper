@@ -29,7 +29,8 @@
     "./agents/review.md",
     "./agents/rca.md",
     "./agents/verify.md",
-    "./agents/fix.md"
+    "./agents/fix.md",
+    "./agents/request.md"
   ],
   "skills": [
     "./skills/grill-me",

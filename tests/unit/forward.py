@@ -17,7 +17,7 @@ FORWARD = {
     "Publish it", "Keep the file", "Abandon it and start the new one", failure.CHECK[0], "Accept the task as done",
     build.REMOVE, review.ACCEPT, review.GO_ON, review.BACK, planreview.TO_APPROVAL, finish.FINISH, finish.PUSH,
     finish.ONE, finish.STACKED, finish.NO_PUSH, finish.BACK, flow.NOT_KNOWN, review.KEEP, review.UNDO,
-    review.DECIDE,
+    review.DECIDE, finish.OWN,
 }
 # The rest: an agent starts, the run stops, or the same question comes again.
 OTHER = {

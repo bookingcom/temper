@@ -47,16 +47,16 @@ only in git and in the request. Delete the lines if you do not want them.
   Gradle, of pytest (Temper adds `--junitxml` to `PYTEST_ADDOPTS`), and the report file of a flag in the command
   for Jest, Vitest or node:test. The full output of a failed run goes to `.temper/logs`.
 
-**The agents.** Each agent file names its model, and the CLI reads it from there: `agents/intent.md`
-(`opus`), `agents/plan.md` (`opus`), `agents/acceptance.md` (`sonnet`), `agents/build.md` (`sonnet`),
-`agents/review.md` (`opus`), `agents/rca.md` (`opus`), `agents/fix.md` (`sonnet`) and `agents/verify.md`
-(`sonnet`).
+**The agents.** Each agent file names its model (the CLI reads it there): `agents/intent.md` (`opus`), `agents/plan.md`
+(`opus`), `agents/acceptance.md` (`sonnet`), `agents/build.md` (`sonnet`), `agents/review.md` (`opus`), `agents/rca.md`
+(`opus`), `agents/fix.md` (`sonnet`), `agents/verify.md` (`sonnet`), `agents/request.md` (`sonnet`).
 
 - Before your approval: intent writes only `intent.md`, plan only `plan.md`, rca only `rca.md`.
 - After it: acceptance writes new test files from the intent only; build and fix write the test and the code of
-  one task; review writes only `review.json`, and also reads the files of `review.guidelines` of the config.
-- verify writes, for each new blocking finding, one new test file that must fail on an assertion with its `expect` message, and
-  `verify.json`. A proven test goes into the repair commit; a test that is not a red is removed.
+  one task; review writes only `review.json`, and also reads the files of `review.guidelines` of the config;
+  request writes only `merge-request.md`, in the form of the request template of your project.
+- verify writes, for each new blocking finding, one test file that must fail on an assertion with its `expect`
+  message, and `verify.json`. A proven test goes into the repair commit; a test that is not a red is removed.
 - Before your approval of the plan, review also reads `plan.md` and writes only `plan-review.json`: for a large
   plan (`plan.review`) or from More. A finding that only you can settle comes to you (`plan-decide`).
 - They can read other repositories with a code search tool of your session. They write only in this one.

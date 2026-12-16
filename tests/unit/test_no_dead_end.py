@@ -64,6 +64,7 @@ CASES = [
 ] + [("agent-failed of %s" % a, "agent-failed", dict(agent_failed(a), stage=s)) for a, s in (
     ("intent", "intent"), ("plan", "plan"), ("rca", "rca"), ("acceptance", "build"), ("rewrite", "review"),
     ("review", "review"), ("plan-review", "plan"))] + [
+    ("agent-failed of the request agent", "agent-failed", dict(agent_failed("request"), stage="finish")),
     ("agent-failed of a repair", "agent-failed",
      dict(agent_failed("repair"), stage="review", findings=[dict(FINDING)], review_repairs=[DESIGN])),
     ("repair-design", "repair-design", dict(REVIEW, stage="review", step="repair-design", findings=[dict(FINDING)],

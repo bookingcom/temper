@@ -27,6 +27,11 @@ def changer(*changes):
     fixture.prompts = prompts
     return fixture
 NO_ORIGIN = ["Finish", "Change", "More"]
+TEMPLATE = ("## What changes\n\n<!-- Say what changes and why. -->\n\n## How it was tested\n\n- [ ] Unit tests\n\n"
+            "| Check | Result |\n|---|---|\n")
+FILLED = ("## What changes\n\nA unit of the cart stops at 10.\n\n## How it was tested\n\n- [x] Unit tests: make test "
+          "passed\n\n| Check | Result |\n|---|---|\n| test | pass |\n")
+FOOTER = "\n---\nMade with [Temper](https://example.invalid) 0\n"
 HOW = ("approval-3", ["One branch", "One branch for each group", "Stop"])
 
 
@@ -71,7 +76,8 @@ class Finish(object):
         self.assertEqual([s for s in self.shows(t) if "# Temper report: " in s], [])
         question = [q for q in self.questions if q.startswith("Approve the result of ")][0]
         self.assertEqual(question, "Approve the result of %s?\nThe report: .temper/specs/%s/report.md\n"
-                                   "Nothing is pushed without your click." % (SLUG, SLUG))
+                                   "The text of the request: .temper/specs/%s/merge-request.md\n"
+                                   "Nothing is pushed without your click." % (SLUG, SLUG, SLUG))
         self.assertNotIn(" Next      ", question)
         report = [self.read(self.spec("report.md"))]
         text = report[0]
@@ -275,12 +281,57 @@ class Finish(object):
         text = self.read(self.spec("merge-request.md"))
         for part in ("# %s: " % SLUG, "\n## Summary\n\n- What: ", "\n## Changes\n\n- feat(%s): the limit" % SLUG,
                      "\n## How it is proved\n\n- AC-01 ", "\n## Open points\n\nNone.",
+                     "\nThe runs of the ledger:\n\n- Acceptance test tests/acceptance/ac01.sh: ",
                      "\n## Tests\n\n- [pass] Check: the tests of your project pass (test)"):
             self.assertIn(part, text)
         self.assertIn("\n- The record of the run: .temper/specs/%s (on this computer, not committed)\n" % SLUG, text)
         self.assertIn("## For the merge request\n\n- Its text: .temper/specs/%s/merge-request.md (not committed: copy "
                       "it)" % SLUG, self.read(self.spec("report.md")))
         self.assertNotIn("merge-request.md", git(self.path, "ls-files", ".temper"))
+
+    def template(self):
+        write(self.path, ".github/pull_request_template.md", TEMPLATE)
+        git(self.path, "add", ".github")
+        git(self.path, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "-m", "template")
+
+    def test_the_request_follows_the_template_of_the_project(self):
+        """A real review (2026-12-16): the text of the request did not follow the template of the project. The
+        request agent writes it in that form after Check; the CLI checks the form and adds its own footer."""
+        self.template()
+        prompts = []
+
+        def request(path, prompt):
+            prompts.append(prompt)
+            write(path, os.path.join(".temper", "specs", SLUG, "merge-request.md"), FILLED + FOOTER)
+        self.questions = []
+        t = play(self.path, dict(fixtures(reviewer()), request=request), TO_REVIEW + FINISH, request=REQUEST,
+                 questions=self.questions)
+        self.assertEqual(t[-1], ("done",))
+        self.assertIn("Temper · Finish · the text of the request in the form of .github/pull_request_template.md · "
+                      "agent: request (sonnet) · started", " ".join(self.shows(t)))
+        self.assertIn("The template: %s." % os.path.join(self.path, ".github", "pull_request_template.md"), prompts[0])
+        question = [q for q in self.questions if q.startswith("Approve the result of ")][0]
+        self.assertIn("The text of the request: .temper/specs/%s/merge-request.md (in the form of "
+                      ".github/pull_request_template.md)" % SLUG, question)
+        text = self.read(self.spec("merge-request.md"))
+        self.assertTrue(text.startswith(FILLED.rstrip("\n") + "\n\n---\n"), text)
+        self.assertEqual(text.count("Made with [Temper]"), 1)
+        self.assertTrue(text.rstrip("\n").splitlines()[-1].startswith("<!-- temper format="), text)
+
+    def test_a_request_text_that_keeps_a_placeholder_can_use_the_text_of_temper(self):
+        self.template()
+
+        def request(path, prompt):
+            write(path, os.path.join(".temper", "specs", SLUG, "merge-request.md"), TEMPLATE)
+        self.questions = []
+        t = play(self.path, dict(fixtures(reviewer()), request=request), TO_REVIEW + [("agent-failed", 2)] + FINISH,
+                 request=REQUEST, questions=self.questions)
+        self.assertEqual(t[-1], ("done",))
+        self.assertIn(("agent-failed", ["Try again", "Use the text of Temper", "Check my changed files", "Stop"]),
+                      self.asks(t))
+        failed = [q for q in self.questions if q.startswith("The request agent failed two times")][0]
+        self.assertIn('the line "<!-- Say what changes and why. -->" of the template stays as it is', failed)
+        self.assertTrue(self.read(self.spec("merge-request.md")).startswith("# %s: " % SLUG))
 
     def test_the_marks_of_temper(self):
         """Each commit has the two trailers, and the text ends with "Made with Temper" and the facts of the run, with

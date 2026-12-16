@@ -254,7 +254,8 @@ PROMPTS = {"intent": intent_prompt, "plan": plan_prompt, "rca": rca_prompt}
 
 AGENT_STAGE = {"fix-agent": "fix", "acceptance-agent": "build", "task-agent": "build", "group-repair-agent": "build",
                "lite-agent": "build",
-               "review-agent": "review", "review-repair-agent": "review", "change-agent": "finish", "rewrite-agent": "review"}
+               "review-agent": "review", "review-repair-agent": "review", "change-agent": "finish", "rewrite-agent": "review",
+               "request-agent": "finish"}
 
 
 def _agent_run(state, name):
@@ -304,6 +305,14 @@ def agent_done(root, state, name):
         return text
     if state["step"] == "plan-review-agent" and name == "review":
         return _plan_review_done(root, state)
+    if state["step"] == "request-agent" and name == "request":
+        reasons = finish.request_done(root, state)
+        if reasons:
+            _failed(state, reasons, "request", "merge-request.md")
+            store.save_state(root, state)
+            raise store.Stop("Temper: %s." % "; ".join(reasons))
+        store.save_state(root, state)
+        return "Temper: merge-request.md has the form of the template; the CLI added its footer."
     if state["step"] != stage + "-agent" or name != stage:
         raise store.Stop("No agent %s is running now." % name, 2)
     text = _read(doc_path(root, state))
@@ -385,7 +394,7 @@ def _failed(state, reasons, agent=None, what=None):
 
 AGENT_STEP = {"acceptance": ("acceptance-agent", "acceptance"), "rewrite": ("rewrite-agent", "acceptance"),
               "review": ("review-agent", "review"), "plan-review": ("plan-review-agent", "review"),
-              "repair": ("review-repair-agent", "build")}
+              "repair": ("review-repair-agent", "build"), "request": ("request-agent", "request")}
 
 
 def _agent_step(agent):
@@ -732,7 +741,9 @@ def current_ask(root, state):
                                                          "changed, as they were before it. Then the findings come "
                                                          "again.")] if agent == "rewrite" else [
                 (review.DECIDE, "No agent starts. Temper shows you the repair, and you keep it, undo it or change "
-                                "the plan.")] if agent == "repair" else []
+                                "the plan.")] if agent == "repair" else [
+                (finish.OWN, "Temper writes merge-request.md in its own form, as with no template. Then your "
+                             "approval of the result. No agent starts.")] if agent == "request" else []
         what = state.get("failed_what") or DOCS.get(agent, "the files")
         agent = {"rewrite": "acceptance", "plan-review": "review", "repair": "build"}.get(agent, agent)
         return _ask("agent-failed", "The %s agent failed two times:\n%s"
@@ -982,6 +993,8 @@ def _next_action(root, state):
                                    _tail(root, state, "review" if step == "review-agent" else "build"))
     if step == "review-done":
         return review.done_action(root, state)
+    if step == "request-agent":
+        return finish.agent_action(root, state, _head(root, state, "finish"), _tail(root, state, "finish"))
     if step == "verify-agent":
         return verify.agent_action(root, state, _head(root, state, "review"), _tail(root, state, "review"))
     if step == "plan-review-agent":
@@ -1451,6 +1464,8 @@ def _choose(root, state, label, frozen):
             _passed(state, "plan-ready")
     elif step == "agent-failed" and label == review.BACK:
         review.back_to_findings(root, state)
+    elif step == "agent-failed" and label == finish.OWN:
+        finish.use_own(root, state)
     elif step == "agent-failed" and label == review.DECIDE:
         review.decide_design(root, state)
     elif step == "agent-failed" and label == CHECK_FILES:
