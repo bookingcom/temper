@@ -422,3 +422,4 @@ is `built`.
 | B451 | A test that the plan declares on a line `- Replaces: <Class>.<method>: <why>` is not a lost test; a part of a name is not the name | unit/test_testguard.py::Guard.test_the_report_names_before_and_after_decide | built |
 | B452 | A line `- Replaces:` of another form fails the plan check with the form | unit/test_plan.py::Parse.test_a_test_replaced_on_purpose_is_a_declared_line | built |
 | B453 | A lost-test finding of Check gets no repair by rule: the question findings comes at once | unit/test_review.py::LostTest.test_a_lost_test_gets_no_repair_by_rule | built |
+| B454 | In Review, a failed row of Check has its own line in the question findings, not under the findings below the blocking level | unit/test_review.py::LostTest.test_in_review_a_check_finding_is_not_below_the_blocking_level | built |

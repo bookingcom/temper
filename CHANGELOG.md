@@ -104,6 +104,8 @@ Lessons of a second real run, a passive measure of use, and a review of the plan
     text (after Build)", "· change for your text".
   - The steps repair and review again show "(if needed)" until a blocking finding makes them run.
   - A start of the agent of a stage after failed checks says so: "Plan · again for 1 failed check".
+  - In Review, a failed row of Check has its own line in the question findings ("Check found 1 failed row.
+    Check runs again after Review, and it blocks there"), not under "below the blocking level".
   - While the questions of the intent wait, the steps show "your answers ▶", not "your approval ▶".
   - The box of approval 1 has the rows Answers and Records. A file name longer than the box breaks after a "-"
     inside the box.

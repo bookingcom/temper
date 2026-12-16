@@ -901,7 +901,8 @@ def _findings_ask(root, state):
     found = [f for f in block if f["source"] == "review"]
     failed = [f for f in block if f["source"] == "build"]
     commands = [f for f in block if f["source"] == "check"]
-    low = [f for f in state["findings"] if f["status"] == "open" and f not in block]
+    later = [f for f in state["findings"] if f["status"] == "open" and f not in block and f["source"] == "check"]
+    low = [f for f in state["findings"] if f["status"] == "open" and f not in block and f not in later]
     lines = []
     if found:
         lines.append("Review found %s that block%s:" % (_plural(len(found), "finding"), "s" if len(found) == 1 else ""))
@@ -916,12 +917,16 @@ def _findings_ask(root, state):
     if block and low:
         lines.append("Also in the repair, below the blocking level:")
         lines += ["  " + finding_line(f) for f in low]
-    elif not block:
+    elif not block and low:
         lines.append("Review found %s below the blocking level (%s). %s:" % (
             _plural(len(low), "finding"), ", ".join(levels) or "no level blocks",
             "It does not block" if len(low) == 1 else "They do not block"))
         lines += ["  " + finding_line(f) for f in low]
-    listed = block + low
+    if later:  # a failed row of Check blocks at Check, not in Review (a real run, 2026-12-16)
+        lines.append("Check found %s. Check runs again after Review, and %s there:" % (
+            _plural(len(later), "failed row"), "it blocks" if len(later) == 1 else "they block"))
+        lines += ["  " + finding_line(f) for f in later]
+    listed = block + low + later
     locked = [f for f in listed if _locked(state, f)]
     if locked:
         lines.append("%s %s on an acceptance test file: a repair may not change it." % (

@@ -552,6 +552,24 @@ class LostTest(unittest.TestCase):
         state["findings"][0].update(check="lint", claim="the command lint failed", row="lint")
         self.assertTrue(review.first_repair(root, state, lambda root, state: "the summary"))
 
+    def test_in_review_a_check_finding_is_not_below_the_blocking_level(self):
+        """A real run (2026-12-16): in Review, the question listed a high finding of Check under "below the blocking
+        level ... They do not block"; it blocks at Check."""
+        import shutil
+        root = git_project()
+        self.addCleanup(shutil.rmtree, root, True)
+        check = {"number": 13, "level": "high", "file": None, "line": None, "claim": "a test of the project is gone",
+                 "status": "open", "reason": None, "source": "check", "check": "tests", "row": "tests"}
+        low = {"number": 17, "level": "low", "file": "a.py", "line": 1, "claim": "a name", "status": "open",
+               "reason": None, "source": "review", "title": "a name"}
+        state = {"slug": "run", "stage": "review", "step": "findings", "findings": [check, low], "review_repairs": []}
+        text = review._findings_ask(root, state)["question"]
+        below, _, later = text.partition("Check found 1 failed row. Check runs again after Review, and it blocks")
+        self.assertIn("Review found 1 finding below the blocking level", below)
+        self.assertIn("#17", below)
+        self.assertNotIn("#13", below)
+        self.assertIn("#13", later)
+
 
 class VerifyResults(unittest.TestCase):
     """What the CLI does with each result of the verify agent."""
