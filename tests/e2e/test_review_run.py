@@ -433,6 +433,23 @@ class Review(object):
         self.assertIn("the effect of #2: the test is wrong, I fix it later", " ".join(report.split()))
         self.assertEqual(t[-1], ("done",))
 
+    def test_a_rewritten_test_that_fails_goes_to_a_repair_of_the_code(self):
+        """A real run (2026-12-16): the new test failed as it must, because the code was not repaired yet. Temper
+        sent that failure back to the acceptance agent, which may change only the test, refused its "no change", and
+        started it again. Now the failure goes to Review, then the question advises the repair of the code."""
+        acceptance = rewriter(text="grep -q 'each user' cart/limit.txt\n")
+        build = builder(repairs=[[], [("cart/limit.txt", "10, for each user\n")]])  # repair 2 repairs the code
+        t = self.play(reviewer([LOCKED]), [("findings", 1), ("findings", 1)], acceptance=acceptance, build=build)
+        self.assertEqual(t[-1], ("done",))
+        self.assertEqual(len(acceptance.prompts), 1)  # no start again by rule
+        self.assertNotIn("again: the tests failed after it · agent: acceptance", " ".join(self.shows(t)))
+        first, second = [" ".join(q.split()) for q in self.questions()[:2]]
+        self.assertIn("What to do: 1. Write the test again. The new test can fail until the code is repaired: that "
+                      "is right. 2. Then Repair these findings.", first)
+        self.assertIn("The new test fails because the code is not repaired yet. What to do: Repair these findings.",
+                      second)
+        self.assertEqual(self.asks(t)[3][1][0], "Repair these findings")
+
     def test_write_again_must_change_the_test(self):
         acceptance = rewriter(change=False)
         t = self.play(reviewer([LOCKED]), [("findings", 1), ("agent-failed", "Stop")], acceptance=acceptance)

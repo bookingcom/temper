@@ -814,6 +814,17 @@ def back_to_findings(root, state):
     _to_findings(root, state, last)
 
 
+def retry_step(kind, last):
+    """The agent that gets one more start by rule when the checks after a fix fail, or None. Only an agent that may
+    change the failed files gets it: the build agent of a repair or a change (the code). Never the acceptance agent
+    of Write the test again: it may change only the test, and its new test fails as it must until the code is
+    repaired (a real run, 2026-12-16: Temper sent it the failure of the code, refused its correct "no change", and
+    started it again). Such a failure goes to Review, then to a repair of the code."""
+    if kind == "change":
+        return "change-agent"
+    return None if last.get("rewrite") else "review-repair-agent"
+
+
 def repair_after(root, state):
     """Commit the repair (or the change of approval 3) with each changed path, then the acceptance tests and the
     test command of the run, with one more start of the build agent by rule when they fail; then Review."""
@@ -874,12 +885,12 @@ def repair_after(root, state):
             problems.append((e["path"], "%s failed (%s, exit %s)" % (what(e), e["command"], run["exit"])))
             notes += ["%s, exit %s:" % (e["command"], run["exit"])] + ledger.failed_text(run)
     _tests_after(root, state, problems, notes)
-    if problems and not last.get("retried"):  # one more start of the build agent by rule, with no question
+    step = retry_step(kind, last)
+    if problems and not last.get("retried") and step:  # one more start of the build agent by rule, no question
         last["retried"] = True
         state["agent_note"] = "\n".join(
             ["The CLI committed your work and ran the tests, and a step failed. Repair this. Do not change an "
              "acceptance test, and do not make a test weaker:"] + ["- " + claim for _, claim in problems] + notes)
-        step = "change-agent" if kind == "change" else "rewrite-agent" if last.get("rewrite") else "review-repair-agent"
         state.update({"step": step, "agent_started": False, "show_next": []})
         return
     olds = [f for f in state["findings"] if f["source"] == "build"]
@@ -1012,7 +1023,27 @@ def _findings_ask(root, state):
         options.append((REPLAN, "Each open finding closes, and the plan agent changes the plan for them. Then your "
                                 "approval of the plan, Build, Review and Check run again."))
     options.append(("Stop", "Save the run and stop. Nothing is removed."))
-    return _ask("findings", "\n".join(lines), options)
+    return _ask("findings", "\n".join(lines + advice(state, [o[0] for o in options], listed)), options)
+
+
+def advice(state, labels, listed):
+    """The line What to do of the question findings, from the options and the fields of the findings: the person
+    does not need to know the inner flow (the owner, 2026-12-16: "what should the user do?")."""
+    code = ", ".join("#%d" % f["number"] for f in listed if f["source"] == "review" and not _locked(state, f)
+                     and f["status"] == "open")
+    if WRITE in labels:
+        return ["What to do: 1. %s. The new test can fail until the code is repaired: that is right. 2. Then %s%s."
+                % (WRITE, REPAIR, " (%s)" % code if code else "")]
+    repairs = state.get("review_repairs") or []
+    failed = [f for f in listed if f["source"] == "build" and f.get("effect") in ("acceptance", "suite", "proof")]
+    if REPAIR in labels and repairs and repairs[-1].get("rewrite") and not repairs[-1].get("failed") and failed:
+        return ["The new test fails because the code is not repaired yet%s. What to do: %s." % (
+            " (%s is open)" % code if code else "", REPAIR)]
+    if REPAIR in labels:
+        return ["What to do: %s. Or %s with your reason, when a finding is not a fault." % (REPAIR, ACCEPT.lower())]
+    if REPLAN in labels:
+        return ["What to do: %s, or %s with your reason." % (REPLAN, ACCEPT.lower())]
+    return []
 
 
 def _ask(qid, question, options=None):

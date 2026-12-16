@@ -493,6 +493,28 @@ class RepairDesign(unittest.TestCase):
         self.assertEqual(review.fix_line({}, "repair", dict(r, design="same")), "repair 1 (abc1234, 2 files): #1")
 
 
+class RetryByRule(unittest.TestCase):
+    """No impossible task: one more start by rule goes only to an agent that may change the failed files."""
+
+    def test_the_agent_of_each_fix(self):
+        self.assertEqual(review.retry_step("repair", {"n": 1}), "review-repair-agent")  # the build agent: the code
+        self.assertEqual(review.retry_step("change", {"n": 1}), "change-agent")
+        # the acceptance agent may change only the test; its new test fails until the code is repaired
+        self.assertIsNone(review.retry_step("repair", {"n": 1, "rewrite": ["tests/ac01.sh"]}))
+
+    def test_the_advice_of_the_question(self):
+        locked = dict(finding(1), file="tests/ac01.sh")
+        state = {"acceptance": [{"path": "tests/ac01.sh"}], "review_repairs": []}
+        self.assertEqual(review.advice(state, [review.WRITE, review.ACCEPT, "Stop"], [locked, finding(2)]),
+                         ["What to do: 1. Write the test again. The new test can fail until the code is repaired: "
+                          "that is right. 2. Then Repair these findings (#2)."])
+        failed = dict(finding(3, source="build"), effect="acceptance")
+        state["review_repairs"] = [{"n": 1, "rewrite": ["tests/ac01.sh"], "for": [1]}]
+        self.assertEqual(review.advice(state, [review.REPAIR, review.ACCEPT, "Stop"], [failed, finding(2)]),
+                         ["The new test fails because the code is not repaired yet (#2 is open). What to do: Repair "
+                          "these findings."])
+
+
 class RepairMessage(unittest.TestCase):
     def test_no_word_of_temper_in_the_history(self):
         """A real run (2026-12-08): `repair 2: Unrequested global logger switch-off` named the finding and Temper."""
