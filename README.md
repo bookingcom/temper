@@ -26,7 +26,7 @@ https://github.com/user-attachments/assets/c2e9d222-0212-495f-9811-d29bf4c48f5e
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/flow-dark.svg">
-  <img alt="The routes of Temper: Intent, Plan, Build, Review, Check and Finish, with three approvals; the review agent reads a large plan before approval 2, or a plan that you ask it to read; the verify agent proves each blocking finding with a test that fails; the lite route has no plan; the bug route starts with the root cause" src="docs/assets/flow-light.svg" width="960">
+  <img alt="The routes of Temper: Intent, Plan, Build, Review, Check and Finish, with three approvals; the review agent reads a large plan before approval 2, or a plan that you ask it to read; the verify agent proves each blocking finding with a test that fails; with a request template, the request agent writes the text of the request before approval 3; the lite route has no plan; the bug route starts with the root cause" src="docs/assets/flow-light.svg" width="960">
 </picture>
 
 ## One run, as you see it
@@ -64,18 +64,18 @@ https://github.com/user-attachments/assets/c2e9d222-0212-495f-9811-d29bf4c48f5e
 ```
 
 Temper reads each test result from the reports that the run wrote (JUnit XML, the JSON of Jest), never from the
-console text, and it names no cause that it did not read. A failed run shows its failed tests and the path of
-its full output in `.temper/logs`. The review reads your review guidelines with the packs (`review.guidelines`, for example `REVIEW.md`).
+console text. A failed run shows its failed tests and the path of its full output in `.temper/logs`. Each agent reads
+`AGENTS.md`, `CLAUDE.md` and `CONTRIBUTING.md` whole; the review also reads your guidelines (`review.guidelines`).
 
 Before the first repair of a Review, the verify agent tries to prove each blocking finding with one new test that
-fails on an assertion because of the fault. A proven finding keeps its test: the repair must make it pass, and the test goes into
-the repair commit. A finding that nothing confirmed waits for you. `report.md` and the request text end with a
-Risk section: the protected paths that changed, the changed files that are not a known test, the open findings
-and the checks that were not measured.
+fails on an assertion because of the fault. A proven finding keeps its test: the repair must make it pass, and the
+test goes into the repair commit. A finding that nothing confirmed waits for you. `report.md` and the request text
+end with a Risk section: the protected paths that changed, the changed files that are not a known test, the open
+findings and the checks that were not measured. With a request template, the request agent writes the text in its form.
 
 When each finding of Review or each failed command of Check can be repaired, Temper repairs them one time with no
-question. After that, a finding or a file outside the plan stops the run with a question to you first. Each
-check has a limit on its loops: an agent starts at most two times for one failed check, then you decide. Each
+question. After that, a finding or a file outside the plan stops the run with a question to you first. A repair that
+changes the design waits for you. An agent starts at most two times for one failed check, then you decide. Each
 question has an option that goes on with no agent start (no dead end), and a run that skipped each test never passes.
 
 | Type | The route |

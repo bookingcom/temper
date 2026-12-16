@@ -33,20 +33,30 @@ Claude Code again, so that it loads the hooks of the plugin.
    the branch name come from the title of the intent; the branch keeps the ticket key (`feature/ABC-1-...`).
 5. The plan agent writes `plan.md`. For a large plan, a second agent reviews it before you see it (see
    `plan.review` below). A finding that blocks gives the plan agent one more start. Read the flow and the
-   Review row in the summary. For a small plan, choose More > Review the plan when you want a review. Approve
+   Review row in the summary. For a small plan, choose More > Review the plan when you want a review. A task
+   that replaces an existing test on purpose names it on a line ``- Replaces: `<Class>.<method>`: <why>``. Approve
    the plan on a new branch or on the current branch. From here, Temper writes project files and makes local
    commits. Nothing is pushed.
-6. Temper builds the change group after group, then reviews it and runs your checks. Temper reads each test
+6. Temper builds the change group after group, then reviews it and runs your checks. When your project has
+   `AGENTS.md`, `CLAUDE.md` or `CONTRIBUTING.md` at the root, each agent reads them whole: the build agent obeys
+   their rules, and the review gives a finding for each broken rule. Before a step that runs your commands (the
+   end of a group, the checks after a repair, Check), the screen shows what runs and about how long. Temper reads each test
    result from the reports that the run wrote, not from the console; a failed run names its failed tests and the
    path of its full output in `.temper/logs`. Each blocking finding of the review names its file and its line,
    and the verify agent tries to prove it with a new test that fails on an assertion with the expected message.
    A proven finding keeps its test, and the
    repair must make it pass; a finding that nothing confirmed asks you. When each finding (or failed command)
    can be repaired, Temper repairs them one time with no question; after that, a finding that blocks asks you.
-7. At approval 3, read the summary and `report.md`, with its section Risk. Choose "Finish" or "Finish and push". With "Finish and
+   A test of the baseline that is gone asks you at once. A repair that changes the design (a new setting or
+   flag, a new public behavior, a new class) is not committed: the question `repair-design` asks you to keep it,
+   undo it or change the plan.
+7. At approval 3, read the summary, `report.md` with its section Risk, and `merge-request.md`. When your
+   project has a request template (for example `.github/pull_request_template.md`), the request agent writes
+   `merge-request.md` in its form before approval 3. Choose "Finish" or "Finish and push". With "Finish and
    push", each request is a draft. When `gh` (GitHub) or `glab` is installed and logged in, Temper writes the
    description of the draft from `merge-request.md`, then reads it back to verify it. Else it prints the text
-   for you to copy. The text ends with "Made with Temper" and a hidden line of counts and times, and each
+   for you to copy. When the server opens the draft a moment after the push, Temper asks for it again, up to 5
+   times. The text ends with "Made with Temper" and a hidden line of counts and times, and each
    commit has the trailers `Made-with` and `Temper-Run`. They hold no name, no text of yours and no code.
 
 A small change: `/temper:temper lite "<what you want>"` (no plan; at most 10 files that are not tests and 8
@@ -58,7 +68,7 @@ A word counts when it is the first word and nothing follows it. Each other text 
 the typed word Stop stops, and at a question of typed text, the word Back returns to the question before with
 no change. Each question has at least one option that goes on with no agent start: Check again (after you
 change the files yourself), Check my changed files (after an agent failed two times), Correct the acceptance
-test, Back to the findings, or Back to the approval in a More menu.
+test, Back to the findings, Undo the repair, Use the text of Temper, or Back to the approval in a More menu.
 
 | Type this | What it does |
 |---|---|

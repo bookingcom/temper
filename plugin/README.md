@@ -35,8 +35,8 @@ only in git and in the request. Delete the lines if you do not want them.
   that push fails, the same push runs with no options. With stacked parts, the CLI first builds each part alone
   in a temporary `git worktree`, and puts each repair into the part of its group.
 - `gh` (a GitHub origin) or `glab` (any other origin with `glab` logged in), only when installed and logged in:
-  after the push, to open the draft or to write its description from `merge-request.md`. Else Temper prints the
-  text to copy.
+  after the push, to open the draft or to write its description from `merge-request.md` (it asks for the request
+  up to 5 times, as the server can open it a moment after the push). Else Temper prints the text to copy.
 - The test command of your project: `check.commands.test`, else the first that fits the root (`npm test`,
   `mvn -q test`, `./gradlew test` or `gradle test`, `python3 -m pytest -q`, `make test`); the first run in a
   repository asks before it runs one (`commands`). It runs at the baseline, for each test of a task, and at Check. With it, the other commands
@@ -54,16 +54,16 @@ only in git and in the request. Delete the lines if you do not want them.
 - Before your approval: intent writes only `intent.md`, plan only `plan.md`, rca only `rca.md`.
 - After it: acceptance writes new test files from the intent only; build and fix write the test and the code of
   one task; review writes only `review.json`, and also reads the files of `review.guidelines` of the config;
-  request writes only `merge-request.md`, in the form of the request template of your project.
+  request writes only `merge-request.md` in the form of the request template of your project, after Check.
 - verify writes, for each new blocking finding, one test file that must fail on an assertion with its `expect`
   message, and `verify.json`. A proven test goes into the repair commit; a test that is not a red is removed.
 - Before your approval of the plan, review also reads `plan.md` and writes only `plan-review.json`: for a large
   plan (`plan.review`) or from More. A finding that only you can settle comes to you (`plan-decide`).
-- They can read other repositories with a code search tool of your session. They write only in this one.
+- Each agent reads `AGENTS.md`, `CLAUDE.md` and `CONTRIBUTING.md` of the root whole; build obeys their rules, and
+  review checks them. They can read other repositories with a code search tool; they write only in this one.
 
-**The commits** (none is pushed without your click): one for each group (`feat(<slug>): <title>`, "Part 1 of 3"
-in the body), one for each repair or change (`fix(<slug>): repair of: ...`). A ticket key of the request is the
-scope in the place of the slug, and the branch keeps it. No file of `.temper/` is committed: git ignores the whole folder. Your own git hooks run on each one.
+**The commits** (none is pushed without your click): one for each group (`feat(<slug>): <title>`, "Part 1 of 3" in the body), one for each repair or change (`fix(<slug>): repair of: ...`).
+A ticket key of the request is the scope in the place of the slug, and the branch keeps it. No file of `.temper/` is committed: git ignores the whole folder. Your own git hooks run on each one.
 
 **The skills and the packs.** `skills/grill-me` and `skills/teach-me` are talks with you behind "More"; they
 change no file. `packs/*.md` are rules that the agents read: `tdd`, `security`, `architecture` (these three on by
