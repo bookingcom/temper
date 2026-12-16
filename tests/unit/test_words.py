@@ -3,13 +3,13 @@ import json
 import os
 import unittest
 
-from clihelp import Project
+from clihelp import Project, whole
 from test_cli import INTENT
 
 
 def out(result):
     assert result.returncode == 0, result.stdout + result.stderr
-    return json.loads(result.stdout)
+    return whole(json.loads(result.stdout))
 
 
 class StartOutput(unittest.TestCase):

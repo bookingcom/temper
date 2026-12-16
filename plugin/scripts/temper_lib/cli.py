@@ -18,12 +18,23 @@ def _utf8():
             pass
 
 
+POINTER = ("Your prompt from Temper is the file %s. Read it whole before anything else, then do what it says. "
+           "Its text is your prompt, as if it were here.")
+
+
 def _emit(root, action):
-    """Print an action of the loop, and keep the question that waits for the hook."""
+    """Print an action of the loop, and keep the question that waits for the hook. The prompt of an agent goes to a
+    file, and the agent gets one line with its path: the prompt never enters the main conversation, where each turn
+    reads it again (a real run, 2026-12-16: the context of the main conversation grew to 259K tokens, the prompts in
+    it two times). The JSON is compact for the same reason."""
     where = action.pop("where", None)  # for the screen only: the model does not get it
     store.keep_ask(root, action)
     store.keep_show(root, action, where)
-    print(json.dumps(action, ensure_ascii=False, indent=2))
+    if action.get("action") == "agent":
+        action["agent"] = dict(action["agent"], prompt_file=store.keep_prompt(root, action["agent"]["name"],
+                                                                                action["agent"]["prompt"]))
+        action["agent"]["prompt"] = POINTER % action["agent"]["prompt_file"]
+    print(json.dumps(action, ensure_ascii=False, separators=(",", ":")))
 
 
 def cmd_start(args):

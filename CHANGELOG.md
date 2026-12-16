@@ -84,6 +84,9 @@ Lessons of a second real run, a passive measure of use, and a review of the plan
 - A finding that Review keeps open after Write the test again took it is not locked to the test any more: its test
   half is done, and the next repair of the build agent takes the rest (a real run, 2026-12-16: Temper offered
   Write the test again for the same finding, with nothing left in the test to change).
+- Fewer tokens in the main conversation (a real run, 2026-12-16: its context grew to 259K tokens, and each turn
+  read it again). The prompt of each agent goes to a file under `.temper/prompts/`; the agent gets one line with
+  its path, so the prompt never enters the main conversation. `next` prints compact JSON.
 - The question findings says what to do, from its options and the fields of the findings: for example "1. Write
   the test again. The new test can fail until the code is repaired: that is right. 2. Then Repair these
   findings."

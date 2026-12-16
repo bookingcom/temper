@@ -284,6 +284,15 @@ def keep_show(root, action, where=None):
 REASON_LIMIT = 300  # the characters of the reason of an agent that a question shows
 
 
+def keep_prompt(root, name, text):
+    """Write the prompt of an agent to .temper/prompts/<name>-<digest>.md; return its absolute path. The same prompt
+    (a next again before agent-done) is the same file."""
+    key = hashlib.sha256(text.encode("utf-8")).hexdigest()[:12]
+    path = os.path.join(temper_dir(root), "prompts", "%s-%s.md" % (re.sub(r"[^\w.-]", "_", name), key))
+    write_file(path, text + "\n")
+    return path
+
+
 def reason_text(root, text, name):
     """The reason of an agent for a question: the whole text when it is short. Else the text up to the last space
     before REASON_LIMIT, then "…" and the path of a file under .temper/reasons/ that holds the whole text."""

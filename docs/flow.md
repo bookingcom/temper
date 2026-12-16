@@ -298,6 +298,7 @@ word Back returns to the question before, and nothing changes.
 | `.temper/specs/<slug>/review.json`, `plan-review.json` | agent review | No |
 | `.temper/specs/<slug>/verify.json` | agent verify | No |
 | `.temper/logs/`, `.temper/reports/` | the CLI: the full output of each failed run, the reports of pytest | No |
+| `.temper/prompts/` | the CLI: the prompt of each agent (the agent gets only its path) | No |
 | `.temper/specs/<slug>/merge-request.md` | the CLI, or agent request in the form of your template (the CLI adds the footer) | No |
 | `.temper/state.json`, `ledger.jsonl`, `gates.json`, `baseline.json`, `lock`, `runs.jsonl` | the CLI | No |
 | The acceptance tests | agent acceptance | Yes, in the test folders of your project |

@@ -7,6 +7,8 @@
 - macOS or Linux. Windows is not supported in 0.1.1.
 - A git repository with a test command (`npm test`, `mvn -q test`, `./gradlew test`, `python3 -m pytest -q`,
   `make test`, or a command that you set).
+- For fewer tokens, start the run in a Claude Code session with few MCP servers and skills: each turn of the run
+  reads the tools of the session again. Each agent reads its prompt from a file under `.temper/prompts/`.
 
 ## Install
 

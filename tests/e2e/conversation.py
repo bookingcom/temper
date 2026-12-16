@@ -255,6 +255,14 @@ def check_ask(ask):
         raise Unexpected("; ".join(dead))
 
 
+def whole(out):
+    """The action with the text of the prompt file of an agent in agent.prompt, as the agent reads it."""
+    if out.get("action") == "agent" and out["agent"].get("prompt_file"):
+        with open(out["agent"]["prompt_file"], encoding="utf-8") as f:
+            out["agent"]["prompt"] = f.read().rstrip("\n")
+    return out
+
+
 def _declared(path):
     """True when the last repair has a declaration of its design (the fixture ran `repair design`)."""
     with open(os.path.join(path, ".temper", "state.json"), encoding="utf-8") as f:
@@ -273,7 +281,7 @@ def play(path, fixtures, answers, request=None, limit=60, until=None, questions=
         result = cli(path, "next")
     if result.returncode != 0:
         return transcript + [("stop", result.stdout.strip())]
-    obj = json.loads(result.stdout)
+    obj = whole(json.loads(result.stdout))
     for _ in range(limit):
         if obj["show"]:
             transcript.append(("show", obj["show"]))
@@ -358,5 +366,5 @@ def play(path, fixtures, answers, request=None, limit=60, until=None, questions=
         result = cli(path, "next")
         if result.returncode != 0:
             raise Unexpected("next failed: %s" % result.stdout)
-        obj = json.loads(result.stdout)
+        obj = whole(json.loads(result.stdout))
     raise Unexpected("The run did not end in %d actions" % limit)

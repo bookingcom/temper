@@ -173,6 +173,19 @@ class IntentRun(unittest.TestCase):
         self.assertEqual(out["agent"]["name"], "intent")
         self.assertIn(".temper/specs/hello/intent.md", out["agent"]["prompt"])
 
+    def test_the_prompt_of_an_agent_is_a_file(self):
+        """A real run (2026-12-16): each prompt went into the main conversation two times, and each turn read it
+        again. The agent gets one line with the path of its prompt file; the JSON is compact."""
+        raw = self.p.run("next").stdout
+        out = json.loads(raw)
+        self.assertNotIn("\n  ", raw)
+        path = out["agent"]["prompt_file"]
+        self.assertTrue(path.startswith(self.p.file(".temper/prompts/intent-")), path)
+        self.assertEqual(out["agent"]["prompt"], "Your prompt from Temper is the file %s. Read it whole before "
+                         "anything else, then do what it says. Its text is your prompt, as if it were here." % path)
+        with open(path, encoding="utf-8") as f:
+            self.assertIn(".temper/specs/hello/intent.md", f.read())
+
     def test_next_gives_the_same_action_until_agent_done(self):
         self.assertEqual(self.p.next(), self.p.next())
 
