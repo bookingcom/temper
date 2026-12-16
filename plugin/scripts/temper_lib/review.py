@@ -283,8 +283,18 @@ def below(state, levels):
 
 
 def _locked(state, f):
-    """A finding on an acceptance test file: a repair may not change the file."""
-    return f["source"] == "review" and f["file"] in [e["path"] for e in state.get("acceptance", [])]
+    """A finding on an acceptance test file: a repair may not change the file. After Write the test again took it
+    (a commit of the rewrite), a finding that Review keeps open is not locked: its test half is done, and the rest is
+    code for the build agent (a real run, 2026-12-16: Temper offered Write the test again for the same finding, with
+    nothing left in the test to change)."""
+    return f["source"] == "review" and f["file"] in [e["path"] for e in state.get("acceptance", [])] \
+        and not rewritten(state, f)
+
+
+def rewritten(state, f):
+    """True when a Write the test again with a commit took the finding f."""
+    return any(f["number"] in r["for"] and r.get("rewrite") and r.get("commit") and not r.get("failed")
+               for r in state.get("review_repairs") or [])
 
 
 def cause(state, f):
@@ -484,6 +494,9 @@ def repair_prompt(root, state, head, tail):
         lines.append("  " + finding_line(f))
         if f.get("still"):
             lines.append("  Review after repair %d: still open: %s" % (n - 1, f["still"]))
+        if rewritten(state, f):
+            lines.append("  #%d: its acceptance test was written again. Repair the code that it names, not the test."
+                         % f["number"])
     lines += _documents(root, state)
     if tests:
         lines.append("Do not change these files: %s (acceptance tests)." % ", ".join(tests))

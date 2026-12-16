@@ -446,9 +446,29 @@ class Review(object):
         first, second = [" ".join(q.split()) for q in self.questions()[:2]]
         self.assertIn("What to do: 1. Write the test again. The new test can fail until the code is repaired: that "
                       "is right. 2. Then Repair these findings.", first)
-        self.assertIn("The new test fails because the code is not repaired yet. What to do: Repair these findings.",
+        self.assertIn("The new test fails because the code is not repaired yet (#1 is open). What to do: Repair these "
+                      "findings.",
                       second)
         self.assertEqual(self.asks(t)[3][1][0], "Repair these findings")
+
+    def test_a_finding_that_stays_open_after_its_rewrite_goes_to_the_build_agent(self):
+        """A real run (2026-12-16): Write the test again did the test half of a finding, and Review kept it open for
+        its code half. Temper offered Write the test again for it once more, with nothing left in the test. Now the
+        finding is not locked after its rewrite: Repair takes it, and the advice does not offer the rewrite again."""
+        acceptance = rewriter()
+        build = builder(repairs=[[], [("cart/limit.txt", "10, for each user\n")]])
+        keep = lambda prompt: clean_review(prompt, answers=[  # noqa: E731
+            {"number": 1, "still_open": True, "reason": "the code half is not done"}])
+        t = self.play(reviewer([LOCKED], keep), [("findings", 1), ("findings", 1)], acceptance=acceptance,
+                      build=build)
+        self.assertEqual(t[-1], ("done",))
+        self.assertEqual(len(acceptance.prompts), 1)
+        second = " ".join(self.questions()[1].split())
+        self.assertNotIn("is on an acceptance test file", second)
+        self.assertNotIn("Write the test again", second)
+        self.assertIn("What to do: Repair these findings.", second)
+        self.assertIn("#1: its acceptance test was written again. Repair the code that it names, not the test.",
+                      build.prompts[-1])
 
     def test_write_again_must_change_the_test(self):
         acceptance = rewriter(change=False)
