@@ -85,6 +85,9 @@ CASES = [
     ("file-other-group of an acceptance test", "file-other-group",
      file_question("file-other-group", [["test_hello.py", "G2"]], ["test_hello.py"])),
     ("file-no-group", "file-no-group", file_question("file-no-group", ["c.py"])),
+    ("file-no-group of a support file of an acceptance test", "file-no-group",
+     dict(file_question("file-no-group", ["t/Support.java"]),
+          acceptance=[{"path": "t/AcIT.java", "criteria": ["AC-01"], "support": ["t/Support.java"]}])),
     ("build-change", "build-failed", dict(build_failed(), step="build-change", change_id="build-failed")),
     ("findings", "findings", dict(REVIEW, stage="review", step="findings", findings=[dict(FINDING)])),
     ("findings below the block level", "findings",
@@ -168,6 +171,14 @@ class NoDeadEnd(unittest.TestCase):
         """A real run (2026-12-15): Write the test again failed two times, and the person could not go back."""
         labels = [o["label"] for o in self.ask(dict(agent_failed("rewrite"), stage="review"))["options"]]
         self.assertEqual(labels, ["Try again", review.BACK, "Check my changed files", "Stop"])
+
+    def test_a_support_file_of_an_acceptance_test_gets_no_allow(self):
+        """A real run (2026-12-16): a repair changed the helper of two acceptance tests, and Allow was offered."""
+        ask = self.ask(dict(file_question("file-no-group", ["t/Support.java"]),
+                            acceptance=[{"path": "t/AcIT.java", "criteria": ["AC-01"], "support": ["t/Support.java"]}]))
+        self.assertEqual([o["label"] for o in ask["options"]][0], build.REMOVE)
+        self.assertNotIn("Allow", " ".join(o["label"] for o in ask["options"]))
+        self.assertIn("t/Support.java is a support file of an acceptance test", ask["question"])
 
     def test_try_again_and_stop_alone_is_a_dead_end(self):
         ask = {"id": "agent-failed", "free_text": False,

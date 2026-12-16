@@ -343,10 +343,7 @@ def unit_after(root, state):
     _, found = _plan(root, state)
     gid, unit = state["group"], state["unit"]
     task = not unit.startswith("G")
-    locked = set(e["path"] for e in state.get("acceptance", [])) | set(acceptance.support_of(state.get("acceptance",
-                                                                                                         [])))
-    other, none = filerule.sort(found, gid, state.get("allowed", []),  # an acceptance file is never a file to allow:
-                                [p for p in filerule.changed(root) if p not in locked])  # the group end judges it
+    other, none = filerule.sort(found, gid, state.get("allowed", []), filerule.changed(root))
     for path, _ in other:
         filerule.restore(root, path)
     needed = state.get("needed") or []
@@ -522,7 +519,9 @@ def current_ask(root, state):
         allow = (ALLOW_B % ("this file" if len(paths) == 1 else "these files", gid),
                  "Keep the change. The file goes into the commit of %s." % gid)
     tests = set(e["path"] for e in state.get("acceptance", []))
+    support = set(acceptance.support_of(state.get("acceptance", []))) - tests  # a helper is part of its test
     no_allow = [p + " is an acceptance test" for p in paths if p in tests] + \
+        [p + " is a support file of an acceptance test" for p in paths if p in support] + \
         [p + " is a path of autonomy.park-on-touch" for p in plan.protected(root, paths)]
     options = [] if no_allow else [allow]
     if no_allow:

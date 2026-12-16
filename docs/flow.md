@@ -127,7 +127,8 @@ and commit.
   (`task green`: it must pass). At the end of each group, the CLI runs the check of the group and the due
   acceptance tests, then makes one commit. Its subject has the title of the group, with no group id; its body says
   "Part 1 of 3 of the plan.". Each new helper file of the acceptance tests is in the manifest, and
-  goes into the commit with its test. A file that the run made and that is in no group asks `file-no-group`;
+  goes into the commit with its test. A helper file has the protection of its test: the build agent may not
+  change it, and its file question offers no Allow. A file that the run made and that is in no group asks `file-no-group`;
   the question shows its `git diff --stat` line and the reason that the agent declared, or "The agent gave no
   reason". A group check, a green run or an acceptance run that skipped each test, or that wrote no new report
   when the baseline wrote reports, fails with "No test ran"; a test task that Gradle skips as up to date passes
