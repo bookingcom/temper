@@ -169,8 +169,7 @@ def _abandon(root, state):
 def _head(root, state, stage):
     lines = ["Temper run: %s. Stage: %s." % (state["slug"], TITLE[stage]), "Project root: %s" % root,
              "Today: %s" % time.strftime("%Y-%m-%d")]
-    records = repo.decision_line(root)
-    return lines + [records] if records else lines
+    return lines + [line for line in (repo.instruction_line(root), repo.decision_line(root)) if line]
 
 
 def _tail(root, state, stage):

@@ -78,6 +78,11 @@ Lessons of a second real run, a passive measure of use, and a review of the plan
   The plan agent writes check commands that run tests.
 - The intent agent runs on opus (it was sonnet): the intent is the base of each later stage, and two real runs
   (2026-12-15) missed a rule of the code in the intent, so an acceptance test was wrong (the owner, 2026-12-15).
+- From a review of a real merge request (2026-12-16): each agent prompt names the project instructions
+  (`AGENTS.md`, `CLAUDE.md`, `CONTRIBUTING.md`) to read whole; the build agent obeys their rules, and the review
+  gives a finding (medium or higher) for each broken rule, with the file and line of the rule. The review keeps a
+  finding open when its repair does less than it asked, and gives a high finding for a criterion that holds only
+  when a flag or setting is on while its default is off.
 - The report, from a real run (2026-12-16): a repair of Check is named "Check, repair n" in Repairs, Loops and
   Flow, not a repair of Review; each line of Repairs gives "#n [level] title", and the full text stays in
   Findings; the row Check and the question findings name a failed row of git and reports a row, not a command.

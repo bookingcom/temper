@@ -213,6 +213,20 @@ class Agents(unittest.TestCase):
         self.assertIn("An assertion on each item of a list first checks its size, or that it is not empty",
                       " ".join(read("plugin/packs/tdd.md").split()))
 
+    def test_the_build_and_review_agents_obey_the_project_instructions(self):
+        """A real run (2026-12-16): the build agent named a constant that AGENTS.md forbids, the review did not see
+        it, and the review closed a finding whose repair did less than it asked."""
+        build = " ".join(read("plugin/agents/build.md").split())
+        review = " ".join(read("plugin/agents/review.md").split())
+        self.assertIn("Read the project instructions that the prompt names (`AGENTS.md`, `CLAUDE.md`, "
+                      "`CONTRIBUTING.md`) whole before you write code.", build)
+        self.assertIn("A change that breaks one of their rules is a finding at the level medium or higher. Its claim "
+                      "names the file and the line of the rule", review)
+        self.assertIn("When the repair of a kept finding does less (a comment where the finding asks for a change of "
+                      "the code, a log where it asks for a counter), the finding stays open", review)
+        self.assertIn("A criterion that holds only when a flag or a setting is on, while its default is off, is a "
+                      "finding at the level high, unless the intent says so.", review)
+
     def test_a_new_method_of_a_port_puts_each_implementation_in_the_task(self):
         """A real run (2026-12-15): the plan missed a test double of a changed port, so the task asked question B."""
         self.assertIn("A task that adds a method to an interface, a port or an abstract class has each class that "

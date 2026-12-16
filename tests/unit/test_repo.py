@@ -152,6 +152,21 @@ class Slug(unittest.TestCase):
             p.remove()
 
 
+class Instructions(unittest.TestCase):
+    def test_each_agent_prompt_names_the_project_instructions(self):
+        from temper_lib import flow
+        p = Project()
+        try:
+            self.assertIsNone(repo.instruction_line(p.path))
+            p.write("AGENTS.md", "# rules\n")
+            p.write("CONTRIBUTING.md", "# how\n")
+            head = flow._head(p.path, {"slug": "x"}, "build")
+            self.assertIn("The project instructions: AGENTS.md, CONTRIBUTING.md. Read each one whole before you work.",
+                          "\n".join(head))
+        finally:
+            p.remove()
+
+
 class BranchName(unittest.TestCase):
     """The name of the new branch: a ticket key of the request."""
 

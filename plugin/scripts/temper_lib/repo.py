@@ -134,6 +134,23 @@ def decision_records(root, rev=None):
     return out
 
 
+INSTRUCTIONS = ("AGENTS.md", "CLAUDE.md", "CONTRIBUTING.md")  # the project instructions, at the root
+
+
+def instruction_files(root):
+    """The project instructions that the root has: each agent reads them whole (a real run, 2026-12-16: the build
+    agent named a constant that AGENTS.md forbids, and the review did not see it)."""
+    return [n for n in INSTRUCTIONS if os.path.isfile(os.path.join(root, n))]
+
+
+def instruction_line(root):
+    """The line of each agent prompt that names the project instructions, or None."""
+    found = instruction_files(root)
+    return ("The project instructions: %s. Read each one whole before you work. They are the rules of this "
+            "repository: obey each rule that touches your work; when one says another thing than a rule of Temper "
+            "about the code, the project instruction wins." % ", ".join(found)) if found else None
+
+
 def decision_line(root):
     """The line of a prompt that names the decision records, or None when the project has none."""
     found = decision_records(root)
