@@ -1,9 +1,13 @@
-"""The config, .claude/temper.config.yaml: seven keys, in a small part of YAML.
+"""The config, .claude/temper.config.yaml: eight keys, in a small part of YAML.
 
 The CLI uses the standard library only, so it reads only this form: a key with an inline list, a key with
 "- item" lines, a key with one word (plan.review), check.commands with one indented "name: command" line for
-each command, and check.env with one indented "NAME: value" line for each variable.
+each command, check.env with one indented "NAME: value" line for each variable, and branch.name with one form.
+
+A project rule that the intent declares (rules.py) wins over the config for the run: load gives the config with
+the declared rules of the active run on top; load(root, rules=False) gives the file only.
 """
+import json
 import os
 import re
 
@@ -15,6 +19,8 @@ LISTS = ("packs", "review.block-on", "autonomy.park-on-touch", "review.guideline
 COMMANDS = ("test", "coverage", "lint", "security")
 MAPS = ("check.commands", "check.env")
 WORDS = {"plan.review": ("auto", "always", "never")}  # a key with one word of a fixed set
+SCALARS = ("branch.name",)  # a key with one value of a checked form
+FIELDS = ("user", "key", "slug")  # the fields of a branch form
 # The places of review guidelines that the first run offers. Temper uses only the paths that the person chose.
 GUIDELINE_PLACES = ("REVIEW.md", ".claude/review-profiles/")
 VARIABLE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
@@ -23,7 +29,21 @@ VARIABLE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 def defaults():
     return {"packs": ["tdd", "security", "architecture"], "review.block-on": ["critical", "high"],
             "autonomy.park-on-touch": [], "plan.review": "auto", "check.commands": {}, "check.env": {},
-            "review.guidelines": None}  # None: no key, so the first run may ask
+            "review.guidelines": None,  # None: no key, so the first run may ask
+            "branch.name": None}  # None: feature/{key}-{slug}, or fix/{key}-{slug} for a bug run
+
+
+def form_problem(form):
+    """Why a branch form cannot be used, or None: each field is {user}, {key} or {slug}, and {slug} is there."""
+    fields = re.findall(r"\{([^{}]*)\}", form)
+    unknown = [f for f in fields if f not in FIELDS]
+    if unknown:
+        return "the branch form %s has the field {%s}; the fields are {user}, {key} and {slug}" % (form, unknown[0])
+    if "slug" not in fields:
+        return "the branch form %s has no {slug}" % form
+    if re.search(r"[{}\s]", re.sub(r"\{(?:user|key|slug)\}", "", form)):
+        return "the branch form %s has a space or a brace outside a field" % form
+    return None
 
 
 def _bad(number, text):
@@ -101,7 +121,12 @@ def parse(text):
         if key in seen:
             raise _bad(number, "the key %s is there two times." % key)
         seen.add(key)
-        if key in WORDS:
+        if key in SCALARS:
+            block, value = None, _scalar(value)
+            if not value or form_problem(value):
+                raise _bad(number, form_problem(value) if value else "the value of %s is empty." % key)
+            result[key] = value
+        elif key in WORDS:
             block = None
             if _scalar(value) not in WORDS[key]:
                 raise _bad(number, "the value of %s must be one of: %s." % (key, ", ".join(WORDS[key])))
@@ -124,15 +149,33 @@ def parse(text):
     return result
 
 
-def load(root):
+def load(root, rules=True):
     path = os.path.join(root, REL)
     if not os.path.isfile(path):
-        return defaults()
+        result = defaults()
+    else:
+        try:
+            with open(path, encoding="utf-8") as f:
+                result = parse(f.read())
+        except (OSError, UnicodeDecodeError):
+            raise _bad(0, "Temper cannot read it.")
+    return _with_rules(root, result) if rules else result
+
+
+def _with_rules(root, result):
+    """The project rules of the active run on top of the config: the project instructions win (the owner,
+    2026-12-16). The intent declares them, and its checks keep them in the state."""
     try:
-        with open(path, encoding="utf-8") as f:
-            return parse(f.read())
-    except (OSError, UnicodeDecodeError):
-        raise _bad(0, "Temper cannot read it.")
+        with open(os.path.join(root, ".temper", "state.json"), encoding="utf-8") as f:
+            declared = (json.load(f) or {}).get("project_rules") or {}
+    except (OSError, ValueError, AttributeError):
+        return result
+    commands = dict(result["check.commands"])
+    commands.update((n, r["command"]) for n, r in (declared.get("commands") or {}).items() if n in COMMANDS)
+    result["check.commands"] = commands
+    if declared.get("branch"):
+        result["branch.name"] = declared["branch"]["form"]
+    return result
 
 
 def guideline_files(root):

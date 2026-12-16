@@ -1,7 +1,7 @@
 """intent.md: its sections, its checks and its open questions."""
 import re
 
-from temper_lib import repo
+from temper_lib import config, repo
 
 SECTIONS = ("Summary", "Request", "Problem", "Users", "What exists today", "Entry points", "Acceptance criteria", "Scope", "Constraints",
             "Assumptions", "Open questions", "Decisions", "Other repositories", "Complexity")
@@ -10,7 +10,13 @@ ROW_CRITERIA = "each criterion has an id and a validation"
 ROW_WHY = "each criterion has a Why"
 ROW_USERS = "each user has a chain"
 ROW_QUESTIONS = "no blocking question is left"
-ROWS = (ROW_SECTIONS, ROW_CRITERIA, ROW_WHY, ROW_USERS, ROW_QUESTIONS)
+ROW_RULES = "each project rule has its form and its source"
+ROWS = (ROW_SECTIONS, ROW_CRITERIA, ROW_WHY, ROW_USERS, ROW_QUESTIONS, ROW_RULES)
+# The optional section Project rules: each rule of the project instructions that the config of Temper does not
+# have, one fixed line each, with its source (the owner, 2026-12-16: the project instructions win).
+RULES = "Project rules"
+RULE_BRANCH = re.compile(r"^- Branch: `([^`]+)` \(source: ([^():\s]+):(\d+)\)$")
+RULE_COMMAND = re.compile(r"^- Command (test|coverage|lint|security): `([^`]+)` \(source: ([^():\s]+):(\d+)\)$")
 CRITERION = re.compile(r"^- (AC-\d+)\b")
 OPTIONAL = ("Other repositories", "Business Outcome", "Source Traceability", "Decision records")
 NEW_RECORD = re.compile(r"^[-*]\s+New decision record:\s*(\S.*)$", re.I)
@@ -168,9 +174,36 @@ def entry_points(text):
     return out
 
 
+def project_rules(text):
+    """(rules, reasons) of the section Project rules: {"branch": {form, source}, "commands": {name: {command,
+    source}}}, each source as `<file>:<line>`. A line of another form is a reason; None. is no rule."""
+    rules, reasons = {"branch": None, "commands": {}}, []
+    for raw in section(text, RULES) or []:
+        line = raw.strip()
+        if not line or line.rstrip(".").lower() == "none":
+            continue
+        branch, command = RULE_BRANCH.match(line), RULE_COMMAND.match(line)
+        if branch and not rules["branch"]:
+            problem = config.form_problem(branch.group(1))
+            if problem:
+                reasons.append("Project rules: %s" % problem)
+            rules["branch"] = {"form": branch.group(1), "source": "%s:%s" % branch.group(2, 3)}
+        elif command and command.group(1) not in rules["commands"]:
+            rules["commands"][command.group(1)] = {"command": command.group(2),
+                                                   "source": "%s:%s" % command.group(3, 4)}
+        elif branch or command:
+            reasons.append("Project rules has two lines for the %s" % ("branch" if branch else "command %s"
+                                                                       % command.group(1)))
+        else:
+            reasons.append("the line \"%s\" of Project rules is not in a form of Temper: ``- Branch: `<form with "
+                           "{user} {key} {slug}>` (source: <file>:<line>)`` or ``- Command <test|coverage|lint|"
+                           "security>: `<command>` (source: <file>:<line>)``" % terminal_short(line))
+    return rules, reasons
+
+
 def problems(text):
     """The failed rows that send the document back to its agent: [(row, reason)]."""
-    out = []
+    out = [(ROW_RULES, reason) for reason in project_rules(text)[1]]
     missing = missing_sections(text)
     if missing:
         out.append((ROW_SECTIONS, "intent.md has no section: %s" % ", ".join(missing)))

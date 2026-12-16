@@ -46,6 +46,12 @@ fact (you read it in the code, a ticket or a document: say where) and what is an
 - <a rule that the change must obey> (source: <where> | proposed)
 - <network access, config and secrets, performance, log and metric fields, rollout and fallback: each that applies>
 
+## Project rules
+<Only when a project instruction (AGENTS.md, CLAUDE.md, CONTRIBUTING.md) sets a rule that the config of Temper
+does not have. Else leave out this section.>
+- Branch: `<form with {user} {key} {slug}>` (source: <file>:<line>)
+- Command <test|coverage|lint|security>: `<command>` (source: <file>:<line>)
+
 ## Decision records
 - `<the path of a decision record that touches the change>` [obeys|changes|supersedes]: <how the change obeys it, or which decision of it the change changes or replaces>
 - New decision record: <title>   (only when the change makes a new decision)

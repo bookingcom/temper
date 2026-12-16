@@ -11,7 +11,7 @@ import tempfile
 import time
 
 from temper_lib import (acceptance, announce, baseline, build, catalog, check, config, detect, finish, fix, gates,
-                        install, intent, lite, packs, plan, planreview, repo, review, store, terminal, verify)
+                        install, intent, lite, packs, plan, planreview, repo, review, rules, store, terminal, verify)
 
 APPROVAL_IDS = ("approval-1", "approval-2", "approval-3")
 STOP = {"label": "Stop", "description": "Save the run and stop. Nothing is removed."}
@@ -202,12 +202,29 @@ def intent_prompt(root, state):
             _template("intent.md"), _sections(names, optional)),
         "The command that checks the file, with the checks of the CLI (it changes no file): %s" % build._command(
             "check", "intent"),
-    ] + _tail(root, state, "intent"))
+    ] + _rules_lines(root) + _tail(root, state, "intent"))
+
+
+def _rules_lines(root):
+    """The lines of the intent prompt about the section Project rules, when the root has project instructions."""
+    if not repo.instruction_files(root):
+        return []
+    conf = config.load(root, rules=False)
+    now = ["branch.name: %s" % (conf["branch.name"] or "not set (Temper uses %s)" % rules.DEFAULT)] + [
+        "check.commands %s: %s" % (n, conf["check.commands"].get(n) or "not set") for n in config.COMMANDS]
+    return ["The project instructions are the source of truth of this repository. When one sets the form of a "
+            "branch name or a check command (test, coverage, lint, security) that is not what the config of Temper "
+            "says, add the section ## Project rules after Constraints, with one line for each such rule: ``- Branch: "
+            "`<the form with {user} {key} {slug}>` (source: <file>:<line>)`` or ``- Command <test|coverage|lint|"
+            "security>: `<the command>` (source: <file>:<line>)``. The source is the line of the instruction that "
+            "says it. A declared rule wins over the config for the run. With no such rule, leave out the section.",
+            "The config of Temper now: %s." % "; ".join(now)]
 
 
 def intent_problems(root, state, text):
     """The one list of the intent checks: [(row, reason)], for the self-check and for the checks after the agent."""
-    found = intent.problems(text) + intent.record_problems(text, repo.decision_records(root, state.get("base")))
+    found = intent.problems(text) + intent.record_problems(text, repo.decision_records(root, state.get("base"))) \
+        + rules.problems(root, text)
     if not found and intent.open_questions(text) and state.get("updating"):
         found = [(intent.ROW_QUESTIONS, "the update after the answers wrote a new blocking question; Open questions "
                                         "may hold only deferred questions")]
@@ -449,6 +466,7 @@ def _run_checks(root, state):
         state["step"] = "intent-question"
         return
     state["updating"] = False
+    state["project_rules"] = rules.declared(text)  # each declared rule wins over the config for the run
     rows = intent.rows(text)
     if state.get("confirm"):  # a blocking question with the answer "Not known yet" is a guess, not a pass
         rows = [("fail" if r == intent.ROW_QUESTIONS else result, r) for result, r in rows]
@@ -628,8 +646,7 @@ def _approval_2(root, state):
     elif not repo.can_start_from(root, default):
         lines.append("A new branch is not offered: there is no branch %s here or on origin." % default)
     else:
-        new = state.get("branch_name") or repo.free_branch(
-            root, repo.branch_base("fix/" if bug else "feature/", repo.run_key(state) or "", slug))
+        new = state.get("branch_name") or repo.free_branch(root, rules.branch_for(root, state))
     on_new = (NEW_BRANCH, "%s on a new branch %s, from the updated %s. Temper runs git fetch origin; your "
                           "local %s does not change." % (verb, new, default, default))
     on_current = (CURRENT_BRANCH, "%s on the current branch %s. Temper makes its commits on %s."
@@ -802,6 +819,8 @@ def intent_summary(root, state):
                        for line in terminal.wrap("%s %s (%s%s)" % (i, w, "" if req else "optional, ",
                                                                     _proof(v, why)), 6)])]
         + _answer_rows(text) + _record_rows(text) + _deferred_rows(text)
+        + ([("Project rules", [p for line in rules.box_lines(root, state) for p in terminal.wrap(line, 2)])]
+           if rules.box_lines(root, state) else [])
         + [("Complexity", terminal.wrap(_complexity(state, text), 2)),
            ("Baseline", terminal.wrap(baseline.line(baseline.load(root)), 0))],
         next_text)

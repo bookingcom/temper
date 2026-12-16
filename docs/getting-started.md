@@ -83,13 +83,14 @@ test, Back to the findings, Undo the repair, Use the text of Temper, or Back to 
 
 ## The config
 
-The file `.claude/temper.config.yaml` has seven keys. Each key that is not there has its default.
+The file `.claude/temper.config.yaml` has eight keys. Each key that is not there has its default.
 
 ```yaml
 packs: [tdd, security, architecture]
 review.block-on: [critical, high]
 autonomy.park-on-touch: ["**/auth/**", "**/payment/**"]
 plan.review: auto
+branch.name: feature/{user}/{key}_{slug}
 review.guidelines: [REVIEW.md]
 check.commands:
   test: mvn -q test
@@ -112,6 +113,10 @@ check.env:
 - `autonomy.park-on-touch`: paths where Temper does no repair by rule and asks you first. The default is empty.
 - `plan.review`: when the review agent reads the plan by itself, before your approval of the plan. The default
   is `auto`. See "The review of the plan" below.
+- `branch.name`: the form of the name of the new branch. The fields are `{user}` (the part before `@` of
+  `git config user.email`), `{key}` (the ticket key of the request) and `{slug}` (from the title of the intent);
+  `{slug}` must be there. The default is `feature/{key}-{slug}`, and `fix/{key}-{slug}` for a bug run. With no
+  key, the field goes with the `-` or `_` next to it. A name that git refuses falls back to the default form.
 - `review.guidelines`: files or folders of review rules of your project, relative to the root (each `.md` file
   of a folder). They add to the packs. No key: the first run may ask (see "Review guidelines" below). `[]`: no
   guidelines, and no question. A path that does not exist stops the run at the start.
@@ -130,6 +135,11 @@ check.env:
   value is your own variable.
 
 An unknown key or a value of the wrong form stops Temper with one clear line.
+
+Your project instructions win over this file. When `AGENTS.md`, `CLAUDE.md` or `CONTRIBUTING.md` sets the form of
+a branch name or a check command, the intent declares it in its section Project rules, with the line of the
+instruction that says it. Temper checks that the line exists, then uses the rule for the run; the box of
+approval 1 shows each rule and says when it differs from this file.
 
 ### Review guidelines
 

@@ -439,3 +439,9 @@ is `built`.
 | B468 | After Check, the request agent writes merge-request.md in the form of the template; the CLI adds its footer once, and approval 3 names the text | e2e/test_finish.py::Finish.test_the_request_follows_the_template_of_the_project | built |
 | B469 | A request text that fails the form two times: agent-failed offers Use the text of Temper, with no agent start | e2e/test_finish.py::Finish.test_a_request_text_that_keeps_a_placeholder_can_use_the_text_of_temper | built |
 | B470 | How it is proved lists the last run of each acceptance test and of the test command, with the count of tests and the result | unit/test_request.py::LedgerLines.test_the_line_of_a_run | built |
+| B471 | The section Project rules has two fixed line forms; another form, a second line for one rule or an unknown branch field fails the intent row | unit/test_project_rules.py::Section.test_another_form_fails | built |
+| B472 | The source of a project rule is a project instruction of the root, and its line exists | unit/test_project_rules.py::Sources.test_a_line_that_does_not_exist_and_a_file_that_is_no_instruction | built |
+| B473 | The branch form takes {user}, {key} and {slug}; with no key or user, the field goes with the sign next to it | unit/test_project_rules.py::Render.test_with_no_key_or_user_the_parts_around_go | built |
+| B474 | A declared rule wins over the config for the run; the box row says when it differs | unit/test_project_rules.py::Config.test_a_declared_rule_wins_over_the_config_for_the_run | built |
+| B475 | The config key branch.name sets the form of the new branch, with the user of git | unit/test_project_rules.py::BranchFor.test_the_form_of_the_config_with_the_user_of_git | built |
+| B476 | The project rules of the intent: the box of approval 1 names them, the branch takes the declared form, and the baseline runs again with the declared test command | e2e/test_plan_run.py::Plan.test_the_project_rules_win_over_the_config | built |

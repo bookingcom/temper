@@ -38,6 +38,14 @@ and commit.
   the prompt of each agent names these files. The agent reads each one whole before it works. The build agent
   obeys each rule that touches its code (names, forbidden forms, layers, logs, metrics). When a project
   instruction and a rule of Temper about the code differ, the project instruction wins. The review checks them.
+  When an instruction sets the form of a branch name or a check command that the config does not have, the
+  intent agent declares it in the optional section `## Project rules`, one fixed line each, with its source:
+  ``- Branch: `<form with {user} {key} {slug}>` (source: AGENTS.md:103)`` or ``- Command
+  <test|coverage|lint|security>: `<command>` (source: <file>:<line>)``. The intent row "each project rule has
+  its form and its source" fails a line of another form, a source that is not a project instruction, or a line
+  that does not exist. A declared rule wins over `.claude/temper.config.yaml` for the run. The box of approval 1
+  has the row Project rules, and says when a rule differs from the config. A declared test command that is not
+  the command of the baseline runs the baseline again before Build, with its screen line.
 - **Intent.** The intent agent reads the code and writes `intent.md`: a summary for a reader who is not in the
   run (what, who, why, how, done when), the problem, the users, the entry points (the functions or commands
   that a caller uses; the plan and the acceptance tests use them), the acceptance criteria (`AC-01` ...), the
@@ -55,7 +63,8 @@ and commit.
   with no write. Then the agent makes the document follow your answers. The CLI writes the
   author and the date, and sets the status `accepted` at your approval. The section Decisions names you by
   `git config user.name`. The slug of the run and the branch name come from the title of the intent, not from the
-  words of the request; the branch keeps the ticket key (`feature/ABC-1-<slug of the title>`). The box of approval
+  words of the request; the branch keeps the ticket key (`feature/ABC-1-<slug of the title>`). The config key
+  `branch.name` (or a declared project rule) sets another form, with `{user}`, `{key}` and `{slug}`. The box of approval
   1 has the rows Answers (your answers) and Records (each record that the intent changes, supersedes or adds). The answer "Not known yet" to a
   blocking question shows as a failed check that you accepted, and the report and the request list it to confirm
   before the merge.

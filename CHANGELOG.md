@@ -97,6 +97,18 @@ Lessons of a second real run, a passive measure of use, and a review of the plan
   text of Temper. Approval 3 names the text, so you read it before you approve.
 - The section How it is proved of `merge-request.md` lists the runs of the ledger: each acceptance test and the
   test command, with the count of tests and the result (for example "mvn -q verify: 1912 tests passed").
+- The project instructions are the source of truth of the repository (the owner, 2026-12-16). The intent agent
+  declares each rule of `AGENTS.md`, `CLAUDE.md` or `CONTRIBUTING.md` that the config of Temper does not have, in
+  the optional section `## Project rules`, one fixed line each with its source: ``- Branch: `<form>` (source:
+  AGENTS.md:103)`` or ``- Command <test|coverage|lint|security>: `<command>` (source: <file>:<line>)``. The new
+  intent row "each project rule has its form and its source" checks the form, that the source is a project
+  instruction and that its line exists. A declared rule wins over `.claude/temper.config.yaml` for the run; the
+  box of approval 1 has the row Project rules, and says when a rule differs from the config. A declared test
+  command that is not the command of the baseline runs the baseline again before Build.
+- The new config key `branch.name` sets the form of the branch name, with the fields `{user}` (the local part of
+  `git config user.email`), `{key}` (the ticket key) and `{slug}`. The default is `feature/{key}-{slug}`
+  (`fix/{key}-{slug}` for a bug run). With no key, the field goes with the `-` or `_` next to it. A name that git
+  refuses falls back to the default form.
 - The report, from a real run (2026-12-16): a repair of Check is named "Check, repair n" in Repairs, Loops and
   Flow, not a repair of Review; each line of Repairs gives "#n [level] title", and the full text stays in
   Findings; the row Check and the question findings name a failed row of git and reports a row, not a command.

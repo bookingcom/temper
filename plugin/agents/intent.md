@@ -116,6 +116,13 @@ writes Created, Author, Ticket and Status.
   can have the same number. A new decision (a new source of data, a new outside service, a change to a decision
   of a record) adds a line `- New decision record: <title>`. When no record applies, write `None apply:
   <reason>.` A line in another form fails the check.
+- **Project rules (optional):** the project instructions are the source of truth of the repository. When one
+  sets the form of a branch name or a check command (test, coverage, lint, security) that is not what the
+  config of Temper says (the prompt gives the config), write one line for each such rule, after Constraints:
+  ``- Branch: `<form with {user} {key} {slug}>` (source: <file>:<line>)`` or ``- Command <test|coverage|lint|
+  security>: `<command>` (source: <file>:<line>)``. The source is the line of the instruction that says it.
+  The CLI checks the form and that the line exists; a declared rule wins over the config for the run. With no
+  such rule, leave out the section.
 - **Open questions:** only a decision that the code cannot answer and that only the person can make, or `None.`
   - `- Blocking: <question>`: the work cannot be accepted without the answer. At most four. Below it, two or
     three ready answers, each on a line `  - <answer>`, the best first. The CLI asks them. The line holds only the

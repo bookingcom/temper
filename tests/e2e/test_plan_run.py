@@ -7,7 +7,7 @@ import unittest
 
 import conversation
 from conversation import PLAN, ROOT, SAMPLES, changed_paths, cli, git_log, make_sample, plan_fixture, remove, write
-from test_start_run import FIXTURES, LEARN, REQUEST, SLUG, TYPED
+from test_start_run import FIXTURES, INTENT, LEARN, REQUEST, SLUG, TYPED, file_in_prompt
 
 PLAN_LINE = "Temper · Plan · agent: plan (opus) · started"
 NEW = "Approve: new branch"
@@ -79,6 +79,35 @@ class Plan(object):
     def assert_nothing_changed_outside_temper(self):
         self.assertEqual(git_log(self.path), self.log)
         self.assertEqual([p for p in changed_paths(self.path) if not p.startswith(".temper/")], [])
+
+    def test_the_project_rules_win_over_the_config(self):
+        """The owner (2026-12-16): the project instructions are the source of truth of the repository. The intent
+        declares each rule with its source line; the box of approval 1 names it, the branch takes its form, and the
+        baseline runs again with the declared test command before Build."""
+        if self.kind != "python":
+            self.skipTest("the rules do not depend on the build tool")
+        write(self.path, "AGENTS.md", "# Rules\n\nBranch: feature/<user>/<key>_<slug>\n\nTests: run `true`\n")
+        git(self.path, "add", "AGENTS.md")
+        git(self.path, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "-m", "rules")
+        git(self.path, "config", "user.email", "ana@example.invalid")
+        prompts = []
+
+        def intent_fixture(path, prompt):
+            prompts.append(prompt)
+            text = INTENT.format(title="Limit the quantity of one item", request=REQUEST).replace(
+                "## Constraints\nNone.\n", "## Constraints\nNone.\n\n## Project rules\n"
+                "- Branch: `feature/{user}/{key}_{slug}` (source: AGENTS.md:3)\n"
+                "- Command test: `true` (source: AGENTS.md:5)\n")
+            write(path, file_in_prompt(prompt), text)
+        t = play(self.path, dict(FIXTURES, intent=intent_fixture), TO_PLAN + [("approval-2", 1)], request=REQUEST)
+        self.assertIn("add the section ## Project rules after Constraints", prompts[0])
+        box = " ".join([e[1] for e in t if e[0] == "show" and "━━ Temper · Intent · done" in e[1]][0].split())
+        self.assertIn("Project rules Branch feature/{user}/{key}_{slug} (AGENTS.md:3): wins over the default of "
+                      "Temper (feature/{key}-{slug}) Command test true (AGENTS.md:5): wins over the config", box)
+        self.assertIn("[pass] each project rule has its form and its source", box)
+        self.assertEqual(git(self.path, "rev-parse", "--abbrev-ref", "HEAD"), "feature/ana/" + SLUG)
+        self.assertIn("Temper · Baseline · runs again with the commands of the project rules (true, AGENTS.md:5) · "
+                      "started", "\n".join(e[1] for e in t if e[0] == "show"))
 
     def test_the_review_of_the_plan(self):
         """A finding that blocks starts the plan agent one more time; the second review goes to the person."""

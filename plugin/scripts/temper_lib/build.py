@@ -100,9 +100,24 @@ def start_step(root, state):
 
 
 def baseline_again(root, state):
-    """The baseline again, in the foreground, when the branch starts from a different commit."""
+    """The baseline again, in the foreground, when the branch starts from a different commit, or when the project
+    rules declare a test command that is not the command of the baseline."""
     record, head, command = baseline.load(root), repo.head_commit(root), state.get("test_command")
-    if record is not None and record.get("commit") != head and command:
+    declared = (state.get("project_rules") or {}).get("commands") or {}
+    rule, cover = declared.get("test"), declared.get("coverage")
+    if state.get("rules_baseline"):  # one time in a run
+        rule = cover = None
+    if cover and record is not None and record.get("coverage_command") != cover["command"]:
+        record["coverage_command"] = cover["command"]  # the coverage of the baseline with the declared command
+        baseline.save(root, record)
+        rule = rule or {"command": command, "source": cover["source"]}
+    if rule and (rule["command"] != command or cover):
+        state["test_command"] = rule["command"]
+        state["show_next"].append("Temper · Baseline · runs again with the commands of the project rules (%s, "
+                                  "%s) · started" % (rule["command"], rule["source"]))
+        baseline.again(root, rule["command"], head)
+        state["baseline_again"] = state["rules_baseline"] = True
+    elif record is not None and record.get("commit") != head and command:
         state["show_next"].append("Temper · Baseline · runs again on the start of the branch %s (%s) · started"
                                   % (state["branch"], command))
         baseline.again(root, command, head)

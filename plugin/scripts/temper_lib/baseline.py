@@ -118,6 +118,10 @@ def _of(result, output):
             "ran": result.get("ran") or [], "skipped": result.get("skipped") or []}
 
 
+def save(root, record):
+    _save(root, record)
+
+
 def _save(root, record):
     store.write_file(path(root), json.dumps(record, indent=2, ensure_ascii=False) + "\n")
 
