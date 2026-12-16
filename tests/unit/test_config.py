@@ -9,7 +9,8 @@ sys.path.insert(0, os.path.join(ROOT, "plugin", "scripts"))
 from temper_lib import config, store  # noqa: E402
 
 DEFAULTS = {"packs": ["tdd", "security", "architecture"], "review.block-on": ["critical", "high"],
-            "autonomy.park-on-touch": [], "plan.review": "auto", "check.commands": {}, "check.env": {}, "review.guidelines": None}
+            "autonomy.park-on-touch": [], "plan.review": "auto", "check.commands": {}, "check.env": {}, "review.guidelines": None,
+            "branch.name": None}
 
 FULL = """# Temper
 packs: [tdd, security, quality]

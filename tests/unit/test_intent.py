@@ -75,7 +75,7 @@ Why: one file and two criteria.
 
 D = "2026-11-29"
 ROWS = ["each section exists", "each criterion has an id and a validation", "each criterion has a Why",
-        "each user has a chain", "no blocking question is left"]
+        "each user has a chain", "no blocking question is left", "each project rule has its form and its source"]
 
 
 def results(text):
@@ -86,7 +86,7 @@ class IntentChecks(unittest.TestCase):
     def test_each_row(self):
         self.assertEqual([row for _, row in intent.rows(GOOD)], ROWS)
         answered = intent.decide(intent.decide(GOOD, 0, "For each item", D), 0, "Too many items", D)
-        self.assertEqual([r for r, _ in intent.rows(answered)], ["pass"] * 5)
+        self.assertEqual([r for r, _ in intent.rows(answered)], ["pass"] * 6)
 
     def test_a_missing_section_fails(self):
         text = GOOD.replace("## Users\n- A customer: adds items -> gets an error above 10\n\n", "")
@@ -143,7 +143,7 @@ class IntentChecks(unittest.TestCase):
         self.assertEqual(intent.criteria(text)[1], ("AC-02", "by hand", "a person reads it"))
 
     def test_an_open_question_fails_the_last_row_but_is_not_a_problem(self):
-        self.assertEqual(intent.rows(GOOD)[-1][0], "fail")
+        self.assertEqual(dict((row, r) for r, row in intent.rows(GOOD))[intent.ROW_QUESTIONS], "fail")
         self.assertEqual(intent.problems(GOOD), [])
 
     def test_a_question_with_one_ready_answer_is_a_problem(self):
@@ -282,7 +282,7 @@ class OpenQuestions(unittest.TestCase):
         self.assertEqual([q["question"] for q in intent.deferred(text)],
                          ["Does the limit change for business customers?"])
         answered = intent.decide(text, 0, "For each item", D)
-        self.assertEqual([r for r, _ in intent.rows(answered)], ["pass"] * 5)
+        self.assertEqual([r for r, _ in intent.rows(answered)], ["pass"] * 6)
         self.assertIn("- Deferred: Does the limit change for business customers?", answered)
         self.assertIn("- Is the limit for each item or for the whole cart? -> For each item (the person, %s)" % D,
                       answered)

@@ -20,7 +20,7 @@ class Catalog(unittest.TestCase):
             f.write(text)
 
     def test_the_catalog_keeps_only_the_names_of_the_agents(self):
-        self.assertEqual(sorted(catalog.AGENTS), ["acceptance", "build", "fix", "intent", "plan", "rca", "review", "verify"])
+        self.assertEqual(sorted(catalog.AGENTS), ["acceptance", "build", "fix", "intent", "plan", "rca", "request", "review", "verify"])
 
     def test_the_model_comes_from_the_agent_file(self):
         self.write("plan", "---\nname: plan\ndescription: x\nmodel: haiku\n---\n\nThe brief. model: opus\n")

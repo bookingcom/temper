@@ -550,8 +550,9 @@ class Plan(object):
         write(self.path, ".claude/temper.config.yaml", text)
 
     def test_waits_for_the_baseline(self):
-        # The baseline runs during the review of the plan: it ends only after plan-review.json exists.
-        slow = "until ls .temper/specs/*/plan-review.json >/dev/null 2>&1; do sleep 0.1; done; sleep 2"
+        # The baseline ends only after Temper starts to wait for it (the step plan-ready is on disk), on a slow
+        # machine too: a fixed sleep after the review of the plan failed under load.
+        slow = "until grep -Eq '\"step\": ?\"plan-ready\"' .temper/state.json; do sleep 0.1; done; sleep 1"
         self.config("plan.review: always\ncheck.commands:\n  test: %s\n" % slow)
         t = play(self.path, FIXTURES, TO_PLAN + [("approval-2", 2)], request=REQUEST)
         shows = [e[1] for e in t if e[0] == "show" and "━━ Temper · Plan · done" in e[1]]

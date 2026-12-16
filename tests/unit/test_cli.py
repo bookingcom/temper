@@ -308,7 +308,8 @@ class IntentRun(unittest.TestCase):
                           ("intent", "each criterion has an id and a validation", "pass"),
                           ("intent", "each criterion has a Why", "pass"),
                           ("intent", "each user has a chain", "pass"),
-                          ("intent", "no blocking question is left", "pass")])
+                          ("intent", "no blocking question is left", "pass"),
+                          ("intent", "each project rule has its form and its source", "pass")])
 
     def test_the_cli_writes_the_header_and_accepts_the_intent(self):
         """Created, Author and Status by the CLI; accepted at approval 1."""
