@@ -297,3 +297,31 @@ class Wait(unittest.TestCase):
                          "No test command was found in your project.")
         self.assertEqual(baseline.red_text({"status": "died", "command": "mvn -q test"}),
                          "The test suite of the project ended with no result (mvn -q test).")
+
+
+class UntrackedFailed(unittest.TestCase):
+    """A real run (2026-12-16): the test files of an abandoned run made the baseline red; the question names them."""
+
+    def test_failed_tests_in_files_that_git_does_not_track_are_named(self):
+        import subprocess
+        p = Project()
+        try:
+            subprocess.run(["git", "-C", p.path, "init", "-q"], check=True)
+            p.write("api/src/test/java/com/x/claims/FlightRulesTest.java", "class FlightRulesTest {}\n")
+            p.write("tests/test_fee.py", "def test_a(): pass\n")
+            red = {"status": "failed", "command": "mvn -q verify", "exit": 1, "reports": True,
+                   "failed_tests": ["com.x.claims.FlightRulesTest.test_ac05_refused", "com.x.claims.FlightRulesTest.t2"]}
+            self.assertEqual(baseline.untracked_failed(p.path, red),
+                             (["api/src/test/java/com/x/claims/FlightRulesTest.java"], 2))
+            lines = baseline.untracked_lines(p.path, red)
+            self.assertEqual(lines[0], "Each of the failed tests is in a file that git does not track: "
+                                       "api/src/test/java/com/x/claims/FlightRulesTest.java. It can be left from an "
+                                       "earlier run.")
+            self.assertTrue(lines[1].startswith("What to do: when it is not part of your project, remove it, then type "
+                                                "the test command (mvn -q verify)"), lines[1])
+            red["failed_tests"].append("com.x.OtherTest.t3")
+            self.assertTrue(baseline.untracked_lines(p.path, red)[0].startswith("2 of the failed tests are in a file"))
+            subprocess.run(["git", "-C", p.path, "add", "-A"], check=True)
+            self.assertEqual(baseline.untracked_lines(p.path, red), [])  # a tracked file is part of the project
+        finally:
+            p.remove()

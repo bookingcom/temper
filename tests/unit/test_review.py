@@ -505,7 +505,7 @@ class RetryByRule(unittest.TestCase):
     def test_the_advice_of_the_question(self):
         locked = dict(finding(1), file="tests/ac01.sh")
         state = {"acceptance": [{"path": "tests/ac01.sh"}], "review_repairs": []}
-        self.assertEqual(review.advice(state, [review.WRITE, review.ACCEPT, "Stop"], [locked, finding(2)]),
+        self.assertEqual(review.advice(state, [review.WRITE, review.ACCEPT, "Stop"], [locked, finding(2)], [locked]),
                          ["What to do: 1. Write the test again. The new test can fail until the code is repaired: "
                           "that is right. 2. Then Repair these findings (#2)."])
         failed = dict(finding(3, source="build"), effect="acceptance")
@@ -513,6 +513,19 @@ class RetryByRule(unittest.TestCase):
         self.assertEqual(review.advice(state, [review.REPAIR, review.ACCEPT, "Stop"], [failed, finding(2)]),
                          ["The new test fails because the code is not repaired yet (#2 is open). What to do: Repair "
                           "these findings."])
+
+
+    def test_a_test_finding_below_the_blocking_level_is_a_note(self):
+        """The owner (2026-12-16): Write the test again comes first only for a blocking finding on a test."""
+        locked = dict(finding(1), file="tests/ac01.sh")
+        state = {"acceptance": [{"path": "tests/ac01.sh"}], "review_repairs": []}
+        self.assertEqual(review.advice(state, [review.WRITE, review.REPAIR, review.ACCEPT, "Stop"],
+                                       [locked, finding(2)], [finding(2)]),
+                         ["What to do: Repair these findings (#2). #1 on an acceptance test file is below the blocking "
+                          "level: it stays open as a note, and Write the test again stays offered."])
+        self.assertEqual(review.advice(state, [review.WRITE, review.GO_ON, "Stop"], [locked], []),
+                         ["What to do: Go on: the report lists #1. Write the test again only when you want the test "
+                          "changed."])
 
 
 class CheckTries(unittest.TestCase):

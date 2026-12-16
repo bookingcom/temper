@@ -22,8 +22,14 @@ Lessons of a second real run, a passive measure of use, and a review of the plan
     again. After it, the task runs again.
   - An e2e sample has a support file: it goes into the commit of its group, and a task that changes it gets the
     file question with no Allow.
+  - The question `findings` advises Write the test again first only for a blocking finding on a test. A lower
+    finding on a test stays a note: the advice is Repair these findings, or Go on (real run 5: one start of the
+    acceptance agent for a low finding).
   - Write the test again in Build and in Review uses one check: a change in place, or a rename that the manifest
     declares, and no other changed file.
+- The question `baseline` names the failed tests that are in files that git does not track, and says what to do:
+  remove them, then type the test command (a real run, 2026-12-16: the test files of an abandoned run made the
+  baseline red). Temper matches the names of the test reports to the paths of git, and reads no text of a file.
 - No dead end, from a real run (2026-12-15): each question has an option that goes on with no agent start.
   `agent-failed` offers Check my changed files (you correct the file, the same checks run again); `build-failed`
   of each route and `lite-limit` offer Check again (you change the files, the checks run again); a file question

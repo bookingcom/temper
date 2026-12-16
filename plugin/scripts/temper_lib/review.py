@@ -1007,14 +1007,27 @@ def _findings_ask(root, state):
         options.append((REPLAN, "Each open finding closes, and the plan agent changes the plan for them. Then your "
                                 "approval of the plan, Build, Review and Check run again."))
     options.append(("Stop", "Save the run and stop. Nothing is removed."))
-    return _ask("findings", "\n".join(lines + advice(state, [o[0] for o in options], listed)), options)
+    return _ask("findings", "\n".join(lines + advice(state, [o[0] for o in options], listed, block)), options)
 
 
-def advice(state, labels, listed):
+def advice(state, labels, listed, block=()):
     """The line What to do of the question findings, from the options and the fields of the findings: the person
-    does not need to know the inner flow (the owner, 2026-12-16: "what should the user do?")."""
+    does not need to know the inner flow (the owner, 2026-12-16: "what should the user do?"). Write the test again
+    comes first only for a blocking finding on a test: a lower one stays a note (the owner, 2026-12-16: each start
+    of the acceptance agent costs minutes, run 5 #9)."""
     code = ", ".join("#%d" % f["number"] for f in listed if f["source"] == "review" and not _locked(state, f)
                      and f["status"] == "open")
+    tests = [f for f in listed if _locked(state, f) and f["status"] == "open"]
+    low = ", ".join("#%d" % f["number"] for f in tests)
+    if WRITE in labels and not [f for f in tests if f in block]:
+        note = ("%s on an acceptance test file %s below the blocking level: %s open as a note, and %s stays "
+                "offered." % (low, "is" if len(tests) == 1 else "are", "it stays" if len(tests) == 1 else "they stay",
+                              WRITE))
+        if REPAIR in labels:
+            return ["What to do: %s%s. %s" % (REPAIR, " (%s)" % code if code else "", note)]
+        if GO_ON in labels:
+            return ["What to do: %s: the report lists %s. %s only when you want the test changed." % (
+                GO_ON, low, WRITE)]
     if WRITE in labels:
         return ["What to do: 1. %s. The new test can fail until the code is repaired: that is right. 2. Then %s%s."
                 % (WRITE, REPAIR, " (%s)" % code if code else "")]

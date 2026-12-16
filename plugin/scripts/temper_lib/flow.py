@@ -708,8 +708,8 @@ def current_ask(root, state):
     if step == "baseline-question":
         record = baseline.load(root)
         none = baseline.counts_as_none(record)
-        return _ask("baseline", baseline.red_text(record) + "\nOr type the test command of your project (for "
-                    "example: mvn -q test): it is kept for this run.", [
+        return _ask("baseline", "\n".join([baseline.red_text(record)] + baseline.untracked_lines(root, record) + [
+            "Or type the test command of your project (for example: mvn -q test): it is kept for this run."]), [
             ("Go on", "Each check that needs a test run is not measured, never passed." if none
              else "These failed tests are not a fault of this run."),
             (STOP["label"], STOP["description"])])

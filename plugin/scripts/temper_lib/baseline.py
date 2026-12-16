@@ -314,6 +314,43 @@ def red_text(record):
                 " (%s)" % record["log"] if record.get("log") else ""))
 
 
+def untracked_failed(root, record):
+    """(files, count): the files that git does not track and that hold failed tests of the baseline, and the count
+    of those tests. A report name (com.x.FeeTest.test_a, tests.test_fee.test_a) matches a file whose path, with no
+    extension, ends with its dotted part as folders. Temper reads names and git, no text of a file (a real run,
+    2026-12-16: the test files of an abandoned run made the baseline red)."""
+    from temper_lib import repo
+    names = record.get("failed_tests") or [] if record else []
+    stems = dict((os.path.splitext(p)[0], p) for p, d in repo.dirty(root).items()
+                 if d is not None and not repo.tracked(root, p))
+    files, count = set(), 0
+    for name in names:
+        parts = name.replace("/", ".").split(".")
+        for k in range(len(parts), 1, -1):
+            cand = "/".join(parts[:k])
+            hit = [p for s, p in stems.items() if s == cand or s.endswith("/" + cand)]
+            if hit:
+                files.update(hit)
+                count += 1
+                break
+    return sorted(files), count
+
+
+def untracked_lines(root, record):
+    """The lines of the question baseline when failed tests are in files that git does not track."""
+    files, count = untracked_failed(root, record)
+    if not files:
+        return []
+    every = count == len(record.get("failed_tests") or [])
+    return ["%s of the failed tests %s in %s that git does not track: %s. %s can be left from an earlier run."
+            % ("Each" if every else "%d" % count, "is" if every else "are", "a file" if len(files) == 1 else "files",
+               ", ".join(files), "It" if len(files) == 1 else "They"),
+            "What to do: when %s not part of your project, remove %s, then type the test command (%s): the "
+            "baseline runs again without %s." % ("it is" if len(files) == 1 else "they are",
+                                                 "it" if len(files) == 1 else "them", record["command"],
+                                                 "it" if len(files) == 1 else "them")]
+
+
 def failed_words(record):
     """The failed tests of a red baseline, from its reports: Temper counts no console line."""
     n = len(record.get("failed_tests") or [])

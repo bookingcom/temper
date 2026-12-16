@@ -33,7 +33,9 @@ and commit.
   `review.guidelines`; No writes `review.guidelines: []`. Temper does not ask again, and never uses a guideline
   that you did not choose. The CLI runs the test command of your project one time, before any change. A test of the run
   whose failed tests (from its reports) each failed in a red baseline is not a red. When the baseline is red or there is
-  no test command, the question `baseline` comes before the approval that lets Temper change your files.
+  no test command, the question `baseline` comes before the approval that lets Temper change your files. When
+  failed tests are in files that git does not track (for example the tests of an abandoned run), it names them
+  and says what to do: remove them, then type the test command.
 - **Project instructions.** When the root of your project has `AGENTS.md`, `CLAUDE.md` or `CONTRIBUTING.md`,
   the prompt of each agent names these files. The agent reads each one whole before it works. The build agent
   obeys each rule that touches its code (names, forbidden forms, layers, logs, metrics). When a project
