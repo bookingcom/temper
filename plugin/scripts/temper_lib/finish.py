@@ -88,6 +88,20 @@ def _findings(root, state):
             for f in state["findings"]]
 
 
+def _stage_of(repair):
+    """Review or Check: the stage of a repair of the findings (a real run, 2026-12-16: a repair of Check showed as
+    a repair of Review)."""
+    return "Check" if repair.get("stage") == "check" else "Review"
+
+
+def _short(f):
+    """#n [level] and the title of a finding (or its claim, cut at a word): the line of a repair."""
+    if f is None:
+        return "?"
+    level = "check" if f.get("source") == "check" else f.get("level")
+    return "#%d [%s] %s" % (f["number"], level, terminal.short(f.get("title") or f.get("claim") or "", 90))
+
+
 def _repairs(state):
     lines, count = [], {}
     for r in state.get("repairs") or []:
@@ -95,9 +109,9 @@ def _repairs(state):
         lines.append("- Build, %s repair %d (%s): %s" % (r["unit"], count[r["unit"]], r["why"], r["reason"]))
     for before, r in [(True, r) for r in state.get("replanned_repairs") or []] + [
             (False, r) for r in state.get("review_repairs") or []]:
-        claims = "; ".join(" ".join(review.finding_line(review._find(state, k)).split()).rstrip(".") for k in r["for"])
-        lines.append("- Review%s, repair %d (%s, %s): %s" % (" before the new plan" if before else "", r["n"], r["commit"] or "no commit",
-                                                           _plural(r["files"], "file"), claims))
+        claims = "; ".join(_short(review._find(state, k)) for k in r["for"])  # the full text is in Findings
+        lines.append("- %s%s, repair %d (%s, %s): %s" % (_stage_of(r), " before the new plan" if before else "", r["n"],
+                                                       r["commit"] or "no commit", _plural(r["files"], "file"), claims))
     for c in state.get("changes") or []:
         lines.append("- Finish, change %d (%s, %s): %s" % (c["n"], c["commit"] or "no commit",
                                                            _plural(c["files"], "file"), " ".join(c["text"].split())))
@@ -130,9 +144,12 @@ def loop_lines(state):
                             else "again after a failed check") for agent, n in sorted((state.get("loops") or {}).items())]
     if state.get("repairs"):
         lines.append("Build: %s" % _plural(len(state["repairs"]), "repair"))
-    if state.get("review_repairs") or state.get("replanned_repairs"):
-        lines.append("Review: %s" % _plural(len(state.get("review_repairs") or []) + len(
-            state.get("replanned_repairs") or []), "repair"))
+    of_check = [r for r in state.get("review_repairs") or [] if _stage_of(r) == "Check"]
+    of_review = len(state.get("review_repairs") or []) - len(of_check) + len(state.get("replanned_repairs") or [])
+    if of_review:
+        lines.append("Review: %s" % _plural(of_review, "repair"))
+    if of_check:
+        lines.append("Check: %s" % _plural(len(of_check), "repair"))
     again = len([r for r in state.get("plan_reviews") or [] if r.get("round", 1) > 1])
     if again:
         lines.append("Plan: %s again after the review of the plan" % _plural(again, "start"))
@@ -233,7 +250,10 @@ def flow(root, state, end=None):
     repairs, changes = state.get("review_repairs") or [], state.get("changes") or []
     results = state.get("check_results") or []
     ran = [r for r in results if r["exit"] is not None]
-    failed = [r for r in results if r["result"] == "fail"]
+    failed = [r for r in results if r["result"] == "fail" and not r.get("guard")]  # a failed command
+    rows_failed = [r for r in results if r["result"] == "fail" and r.get("guard")]  # a failed row of git and reports
+    check_repairs = [r for r in repairs if _stage_of(r) == "Check"]
+    repairs = [r for r in repairs if _stage_of(r) != "Check"]
     check_seconds = _stage_seconds(state, "check")
     rows = [("Intent", _plural(len(criteria), "criterion").replace("criterions", "criteria")) + of("intent"),
             ("Plan", "%s, %s" % (_plural(len(found["groups"]), "group"), _plural(len(plan.tasks(found)), "task")))
@@ -251,8 +271,10 @@ def flow(root, state, end=None):
     found = [f for f in state["findings"] if f["source"] != "check"]  # Check has its own row
     rows += [("Review", "%s, %s" % (_plural(len(found), "finding"), _plural(len(repairs), "repair")))
              + of("review"),
-             ("Check", "%d of 4 commands, %s" % (len(ran), "%d failed" % len(failed) if failed else "passed"),
-             check_seconds)]
+             ("Check", "%d of 4 commands, %s%s%s" % (
+                 len(ran), "%d failed" % len(failed) if failed else "passed",
+                 ", %s failed" % _plural(len(rows_failed), "row") if rows_failed else "",
+                 ", %s" % _plural(len(check_repairs), "repair") if check_repairs else ""), check_seconds)]
     if changes:
         rows.append(("Change", _plural(len(changes), "change")) + of("finish"))
     _, waited = words.times(state, end)

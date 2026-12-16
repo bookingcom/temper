@@ -570,6 +570,15 @@ class LostTest(unittest.TestCase):
         self.assertNotIn("#13", below)
         self.assertIn("#13", later)
 
+    def test_a_failed_row_of_check_is_a_row_not_a_command(self):
+        import shutil
+        root = git_project()
+        self.addCleanup(shutil.rmtree, root, True)
+        rows = [{"number": n, "level": "high", "file": None, "line": None, "claim": "c", "status": "open",
+                 "reason": None, "source": "check", "check": name, "row": name} for n, name in ((1, "tests"), (2, "lint"))]
+        state = {"slug": "run", "stage": "check", "step": "findings", "findings": rows, "review_repairs": []}
+        self.assertIn("Check found 1 command and 1 row that failed:", review._findings_ask(root, state)["question"])
+
 
 class VerifyResults(unittest.TestCase):
     """What the CLI does with each result of the verify agent."""

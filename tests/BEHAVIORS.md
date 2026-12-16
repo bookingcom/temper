@@ -427,3 +427,5 @@ is `built`.
 | B456 | The line before the end of a group names its check and its acceptance tests, then the agent of the next group starts | e2e/test_build_run.py::Build.test_one_start_for_each_task | built |
 | B457 | After a push with the draft options, Temper asks the host for the request again when it is not there yet | unit/test_host.py::Describe.test_a_request_that_comes_a_moment_after_the_push_gets_its_description | built |
 | B458 | A create of the request that fails because the request came in the meantime updates that request | unit/test_host.py::Describe.test_a_create_that_fails_because_the_request_came_updates_it | built |
+| B459 | A repair of Check is named Check in Repairs, Loops and Flow; a line of Repairs gives #n [level] and the title of each finding | unit/test_finish_flow.py::Flow.test_a_repair_of_check_is_named_check_and_a_repair_line_is_short | built |
+| B460 | The question findings of Check names a failed row of git and reports a row, not a command | unit/test_review.py::LostTest.test_a_failed_row_of_check_is_a_row_not_a_command | built |

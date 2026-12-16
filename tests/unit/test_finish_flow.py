@@ -52,6 +52,28 @@ class Flow(unittest.TestCase):
         rows = finish.flow(self.root, state, end=540)
         self.assertEqual(rows[-1], ("Total", "9 min: Temper worked 5 min, you answered in 4 min", None))
 
+    def test_a_repair_of_check_is_named_check_and_a_repair_line_is_short(self):
+        """A real run (2026-12-16): the report named a repair of Check "Review, repair 4", each line of Repairs
+        held the whole text of each finding (4,000 characters), and the row Check said "1 failed" for a row of
+        git and reports, not a command."""
+        long = "the claim of a finding " * 40
+        state = {"slug": "x", "route": "bug", "answers": [], "agents": [], "times": [],
+                 "findings": [{"number": 1, "level": "medium", "source": "review", "title": "Back off on conflicts",
+                               "claim": long, "status": "repaired", "file": "a.java", "line": 3},
+                              {"number": 2, "level": "high", "source": "check", "check": "tests", "claim": long,
+                               "status": "accepted", "file": None, "line": None}],
+                 "review_repairs": [{"n": 1, "for": [1], "commit": "abc1234", "files": 2, "stage": "review"},
+                                    {"n": 2, "for": [2], "commit": "def5678", "files": 3, "stage": "check"}],
+                 "check_results": [{"name": "test", "exit": 0, "result": "pass"},
+                                   {"name": "tests", "exit": None, "result": "fail", "guard": True}]}
+        self.assertEqual(finish._repairs(state), [
+            "- Review, repair 1 (abc1234, 2 files): #1 [medium] Back off on conflicts",
+            "- Check, repair 2 (def5678, 3 files): #2 [check] %s" % finish.terminal.short(long, 90)])
+        self.assertIn("Review: 1 repair", finish.loop_lines(state))
+        self.assertIn("Check: 1 repair", finish.loop_lines(state))
+        rows = dict((r[0], r[1]) for r in finish.flow(self.root, state, end=0))
+        self.assertEqual(rows["Check"], "1 of 4 commands, passed, 1 row failed, 1 repair")
+
 
 
 class Push(unittest.TestCase):

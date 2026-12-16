@@ -895,6 +895,9 @@ def _repair_words(r):
                                            ", ".join("#%d" % k for k in r["for"]))
 
 
+COMMANDS = ("test", "coverage", "lint", "security")  # the commands of Check; each other row is git and reports
+
+
 def _findings_ask(root, state):
     levels = _levels(root)
     block = blocking(state, levels)
@@ -912,7 +915,9 @@ def _findings_ask(root, state):
         lines.append("The checks of Build failed after %s:" % fix_words(state))
         lines += ["  " + finding_line(f) for f in failed]
     if commands:
-        lines.append("Check found %s that failed:" % _plural(len(commands), "command"))
+        rows = [f for f in commands if f.get("check") not in COMMANDS]  # a row of git and reports, not a command
+        what = [_plural(len(commands) - len(rows), "command")] if len(commands) > len(rows) else []
+        lines.append("Check found %s that failed:" % " and ".join(what + ([_plural(len(rows), "row")] if rows else [])))
         lines += ["  " + finding_line(f) for f in commands]
     if block and low:
         lines.append("Also in the repair, below the blocking level:")
