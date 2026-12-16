@@ -69,8 +69,7 @@ criteria, and no new decision record). A bug: `/temper:fix "<the bug>"`.
 A word counts when it is the first word and nothing follows it. Each other text is a request. At a question,
 the typed word Stop stops, and at a question of typed text, the word Back returns to the question before with
 no change. Each question has at least one option that goes on with no agent start: Check again (after you
-change the files yourself), Check my changed files (after an agent failed two times), Correct the acceptance
-test, Back to the findings, Undo the repair, Use the text of Temper, or Back to the approval in a More menu.
+change the files yourself), Check my changed files (after an agent failed two times), Back to the findings, Undo the repair, Use the text of Temper, or Back to the approval in a More menu.
 
 | Type this | What it does |
 |---|---|

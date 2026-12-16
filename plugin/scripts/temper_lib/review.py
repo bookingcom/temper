@@ -445,8 +445,8 @@ def review_prompt(root, state, head, tail):
         "The changed files: %s." % (", ".join(files) or "none")]
     tests = [e["path"] for e in state.get("acceptance", [])]
     if tests:
-        lines.append("The acceptance tests: %s. The acceptance agent wrote them from the intent only, and nobody may "
-                     "change them after Build. An overlap with the tests of the tasks is expected: it is not a "
+        lines.append("The acceptance tests: %s. The acceptance agent wrote them from the intent, and no task may "
+                     "change them. An overlap with the tests of the tasks is expected: it is not a "
                      "finding. A finding may not ask to change or remove them. A test of theirs that proves nothing is "
                      "still a finding." % ", ".join(tests))
     lines += config.guideline_lines(root)

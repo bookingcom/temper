@@ -75,11 +75,6 @@ Lessons of a second real run, a passive measure of use, and a review of the plan
 - The slug and the branch come from the title of the intent (`rca.md` in the bug run) at its first check, before
   approval 1, not from the words of the request. The branch keeps the ticket key: `feature/ABC-1-<slug of the
   title>`.
-- When the end of a group fails on an acceptance test, `build-failed` offers Correct the acceptance test in place
-  of Change the plan. The prompt of the task (and of the repair of its group) then allows the change of that test, and
-  takes it out of the list "Do not change these files" (a real run, 2026-12-15: the prompt still forbade it, and the
-  edit was denied). The typed text goes to the plan agent with a note that names the test; you approve the
-  change of the test with the changed plan.
 - A test run reads only the report files that it wrote or changed (a stamp before and after the command, no time
   window), so a record no longer takes the report of the run before it; coverage reads its report files the same
   way.
@@ -253,16 +248,8 @@ Lessons of a second real run, a passive measure of use, and a review of the plan
 - A commit after an agent ran `git rm` no longer fails.
 - A `task red` that fails with no test report (for example on a compile or import error) is not a red: the agent
   reads the full output and writes the signature of the code first, so that the test fails on its assertion.
-- At the end of each group, each acceptance test that a later group needs, and that built at its red run, comes
-  back for one run of its command. When it no longer builds, the group fails there, with the compile lines: its
-  repair keeps the name that the test calls. Before, a group could change such a name unseen, and the break
-  showed only in the last group, where no agent may change the acceptance test or the finished group.
-- An acceptance test can change only when a task of the approved plan names it, and each of its changed helper
-  files, in its Files. The group end records its new form, and the report, the text of the merge request and
-  the facts (`acceptance-changes`) list it. Before, the plan checks allowed such a task and the group end then
-  failed on "an acceptance test changed", which no repair could fix.
 - A changed acceptance test gets a repair note that says to undo the change, or to stop with the reason. Its
-  `build-failed` question names the exit: Change the plan, with the test in the Files of a task.
+  `build-failed` question names the exit: Write the test again.
 - One rule says what a red run is (`ledger.not_red`): `task red`, the evidence of a task, the acceptance tests
   and lite use it. Before, `task red` called a compile error "fails, as it must" and the evidence of the task
   then refused the same run.

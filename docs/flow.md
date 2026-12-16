@@ -121,11 +121,12 @@ and commit.
   failed run with no report says only that: Temper names no cause that it did not read. When
   the baseline wrote reports, a failed run with no report is not a red; when the baseline wrote none (for
   example `go test`), the exit code decides.
-- **Build.** The acceptance agent writes the acceptance tests from the intent only, in new files. It reads each
-  decision record that the intent tags, and uses the values of the `Example:` lines. Then the
-  build agent starts one time for each task: it writes the test (`task red`: it must fail), then the code
+- **Build.** When a group starts, the acceptance agent writes the acceptance tests of the criteria that the group
+  completes, in new files, from the intent and the code of the earlier groups: a test calls the real names. It
+  reads each decision record that the intent tags, and uses the values of the `Example:` lines. Each test stays
+  in the project and fails before the code of its group. Then the build agent starts one time for each task: it writes the test (`task red`: it must fail), then the code
   (`task green`: it must pass). At the end of each group, the CLI runs the check of the group and the due
-  acceptance tests, then makes one commit. Its subject has the title of the group, with no group id; its body says
+  acceptance tests of the group, then makes one commit. Its subject has the title of the group, with no group id; its body says
   "Part 1 of 3 of the plan.". Each new helper file of the acceptance tests is in the manifest, and
   goes into the commit with its test. A helper file has the protection of its test: the build agent may not
   change it, and its file question offers no Allow. A file that the run made and that is in no group asks `file-no-group`;
@@ -136,13 +137,11 @@ and commit.
   skipped (for example, a test that needs Docker when Docker is not
   reachable) is never a pass, a red or "already true": the CLI says that no test ran. A `task red` that fails
   with no test report (for example on a compile error) is not a red either: the agent reads the full output
-  and writes the signature of the code first. Until its group, an acceptance test is out of the project;
-  at the end of each earlier group, the CLI puts it back for one run and checks that it still builds. A group
-  that changed a name that the test calls fails there, and its repair keeps the name. An acceptance test
-  changes only when a task of the approved plan names it (and each of its changed helper files) in its Files:
-  the group end records the new form, and the report and the text of the merge request list the change. When an
-  acceptance test fails after its repair, `build-failed` offers Correct the acceptance test: you type what is
-  wrong, the plan agent adds the test to the Files of a task of the group, and you approve it with the plan.
+  and writes the signature of the code first. No task changes an acceptance test or its helper files, and the
+  plan does not name them. A wrong test has one exit: Write the test again. When an acceptance test fails or
+  changed after the one repair, `build-failed` offers it and says what to do: you type what is wrong, the
+  acceptance agent writes the test again (no plan agent, no approval of the plan), and the end of the group runs
+  again. The report and the text of the merge request list each test written again, with your reason.
 - **Review.** A different agent reads each changed file whole, its callers, and the decision records that the
   intent names, against the intent, the plan and defects. Its findings have a level: `critical`, `high`,
   `medium` or `low`. A finding against defects at a level of `review.block-on` names its file and its line, else
@@ -253,7 +252,7 @@ word Back returns to the question before, and nothing changes.
 | `share` | "Share it" | Publish it (then where) / Keep the file |
 | `file-other-group` | A task needs a file of a different group | Allow / Change the plan / Stop |
 | `file-no-group` | A task changed a file that is in no group | Allow / Remove the change and go on / Change the plan / Stop |
-| `build-failed` | A step failed after its one repair | Repair again / Change the plan (Correct the acceptance test, when an acceptance test failed) / Check again (you changed the files; no agent starts) / Stop (and Accept the task as done, when its red run passed). In lite: Repair again / Make a plan / Check again / Stop |
+| `build-failed` | A step failed after its one repair | Repair again / Change the plan (Write the test again, when an acceptance test failed or changed) / Check again (you changed the files; no agent starts) / Stop (and Accept the task as done, when its red run passed). In lite: Repair again / Make a plan / Check again / Stop |
 | `findings` | Review or Check found a fault | Repair these findings / Accept a finding / Stop (and Write the test again, Go on, or Change the plan after a repair by rule left a finding open) |
 | `repair-design` | A repair declared that it changes the design (a new setting or flag, a new public behavior, a new class) | Change the plan (full run) / Keep this repair / Undo the repair (when it has no commit) / Stop |
 | `lite-limit` | Lite went above a limit | Make a plan / Check again / Stop |

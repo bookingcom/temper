@@ -381,7 +381,7 @@ class Review(object):
         review = reviewer()
         self.play(review, [])
         self.assertIn("The acceptance tests: tests/acceptance/ac01.sh, tests/acceptance/ac02.sh. The acceptance agent "
-                      "wrote them from the intent only, and nobody may change them after Build. An overlap with the "
+                      "wrote them from the intent, and no task may change them. An overlap with the "
                       "tests of the tasks is expected: it is not a finding. A finding may not ask to change or remove "
                       "them. A test of theirs that proves nothing is still a finding.", review.prompts[0])
 

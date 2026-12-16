@@ -52,7 +52,7 @@ only in git and in the request. Delete the lines if you do not want them.
 (`opus`), `agents/fix.md` (`sonnet`), `agents/verify.md` (`sonnet`), `agents/request.md` (`sonnet`).
 
 - Before your approval: intent writes only `intent.md`, plan only `plan.md`, rca only `rca.md`.
-- After it: acceptance writes new test files from the intent only; build and fix write the test and the code of
+- After it: acceptance writes new test files from the intent, when each group starts; build and fix write the test and the code of
   one task; review writes only `review.json`, and also reads the files of `review.guidelines` of the config;
   request writes only `merge-request.md` in the form of the request template of your project, after Check.
 - verify writes, for each new blocking finding, one test file that must fail on an assertion with its `expect`

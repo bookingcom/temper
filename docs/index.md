@@ -62,7 +62,8 @@ review guidelines of your project (`REVIEW.md`), it asks before the review reads
 - **Your project instructions.** Each agent reads `AGENTS.md`, `CLAUDE.md` and `CONTRIBUTING.md` of your project whole.
   The build agent obeys their rules, and the review gives a finding for each broken rule. A repair that changes
   the design waits for you.
-- **Tests first.** The acceptance tests come from the intent only, before the code. Each task has a test that
+- **Tests first.** The acceptance tests of each group come from the intent, before the code of that group, and no
+  task can change them. Each task has a test that
   fails, then passes. A run where each test was skipped never counts as a pass.
 - **Nothing changes before your approval.** A hook holds each write to a project file until you approve the
   plan. A git hook refuses a commit while a check failed.
