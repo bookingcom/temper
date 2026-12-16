@@ -515,6 +515,19 @@ class RetryByRule(unittest.TestCase):
                           "these findings."])
 
 
+class CheckTries(unittest.TestCase):
+    def test_the_repairs_of_a_check_row_count_for_its_new_finding(self):
+        """A real run (2026-12-16): a Check row passed, then failed again as a new finding, and Repair was offered
+        after two repairs of that row."""
+        old = dict(finding(3, source="check"), status="repaired", check="coverage")
+        new = dict(finding(7, source="check"), check="coverage")
+        other = dict(finding(8, source="check"), check="lint")
+        state = {"findings": [old, new, other], "review_repairs": [{"n": 1, "for": [3]}, {"n": 2, "for": [3]}]}
+        self.assertEqual(review.tries(state, new), 2)
+        self.assertEqual(review.repairable(state, [new]), [])
+        self.assertEqual(review.tries(state, other), 0)
+
+
 class RepairMessage(unittest.TestCase):
     def test_no_word_of_temper_in_the_history(self):
         """A real run (2026-12-08): `repair 2: Unrequested global logger switch-off` named the finding and Temper."""

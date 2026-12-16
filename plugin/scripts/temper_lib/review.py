@@ -332,8 +332,12 @@ TRIES = 2  # the repairs that may leave a finding open before Repair is not offe
 
 
 def tries(state, f):
-    """The repairs that took the finding f (a write of an acceptance test is not a repair of the code)."""
-    return len([r for r in state.get("review_repairs") or [] if f["number"] in r["for"] and not r.get("rewrite")])
+    """The repairs that took the finding f (a write of an acceptance test is not a repair of the code). For a finding
+    of Check, the repairs of each finding of the same row count: a row that passed and failed again gets a new
+    finding, and its repairs must not start at 0 (a real run, 2026-12-16: Repair was offered after two repairs)."""
+    same = [g["number"] for g in state.get("findings") or [] if f["source"] == "check" and g["source"] == "check"
+            and g.get("check") == f.get("check")] or [f["number"]]
+    return len([r for r in state.get("review_repairs") or [] if set(same) & set(r["for"]) and not r.get("rewrite")])
 
 
 def repairable(state, found):

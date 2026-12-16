@@ -1,10 +1,13 @@
 """The words of start finds them; status and report."""
 import json
 import os
+import sys
 import unittest
 
-from clihelp import Project, whole
+from clihelp import ROOT, Project, whole
 from test_cli import INTENT
+
+sys.path.insert(0, os.path.join(ROOT, "plugin", "scripts"))
 
 
 def out(result):
@@ -145,6 +148,30 @@ class StatusAndReport(unittest.TestCase):
         self.word("report")
         with open(self.p.file(".temper/state.json")) as f:
             self.assertEqual(f.read(), before)
+
+
+class Gaps(unittest.TestCase):
+    """A real run (2026-12-16): the laptop slept 3 hours during Build; the report names the gap."""
+
+    def test_a_long_time_with_no_step_and_no_run_is_named(self):
+        import time as t
+        from temper_lib import words
+        base = t.mktime(t.strptime("2026-12-16T16:00:00", "%Y-%m-%dT%H:%M:%S"))
+        state = {"slug": "s", "times": [{"event": "start", "epoch": base}, {"event": "build-start",
+                                                                              "epoch": base + 60}]}
+        records = [{"run": "s", "at": "2026-12-16T16:25:00+0100", "seconds": 20},
+                   {"run": "s", "at": "2026-12-16T19:37:00+0100", "seconds": 540},
+                   {"run": "other", "at": "2026-12-16T18:00:00+0100", "seconds": 5}]
+        end = base + 3 * 3600 + 40 * 60
+        self.assertEqual(words.gap_line(state, records, end), "- Gaps: 3 h 3 min with no step and no test run "
+                         "(16:25 to 19:28): the computer slept, or an agent waited. The time worked counts them.")
+
+    def test_a_wait_for_an_answer_is_no_gap(self):
+        from temper_lib import words
+        state = {"slug": "s", "times": [{"event": "start", "epoch": 0.0},
+                                        {"event": "asked", "id": "approval-1", "epoch": 100.0},
+                                        {"event": "answer", "id": "approval-1", "epoch": 9000.0}]}
+        self.assertIsNone(words.gap_line(state, [], 9100.0))
 
 
 if __name__ == "__main__":

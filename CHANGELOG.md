@@ -92,6 +92,10 @@ Lessons of a second real run, a passive measure of use, and a review of the plan
   question offers no Allow, as for the test: Remove the change and go on puts it back with no agent start. The
   group end names each changed file of a test, its support files too. `build-failed` of a changed
   acceptance test says what to do: Change the plan when the test is wrong, Repair again when the code is wrong.
+- The report keeps wall time and names each gap of more than 30 minutes with no step, no test run and no wait for
+  an answer (a real run, 2026-12-16: the laptop slept 3 hours in Build): "Gaps: 3 h 3 min ... (16:25 to 19:28)".
+- A Check row that passed and failed again gets a new finding; the repairs of that row now count for it, so Repair
+  is not offered after two repairs (a real run, 2026-12-15).
 - The question findings says what to do, from its options and the fields of the findings: for example "1. Write
   the test again. The new test can fail until the code is repaired: that is right. 2. Then Repair these
   findings."

@@ -454,3 +454,5 @@ is `built`.
 | B483 | The prompt of an agent goes to a file under .temper/prompts/, named by its digest; the agent gets one line with its path; the JSON of next is compact | unit/test_cli.py::IntentRun.test_the_prompt_of_an_agent_is_a_file | built |
 | B484 | A changed support file of an acceptance test is named in the failure like the test; build-failed of a changed test says what to do | unit/test_build.py::ApprovedChanges.test_a_changed_support_file_alone_is_named | built |
 | B485 | file-no-group offers no Allow for a support file of an acceptance test; Remove the change and go on comes first | unit/test_no_dead_end.py::NoDeadEnd.test_a_support_file_of_an_acceptance_test_gets_no_allow | built |
+| B486 | The report names each gap of more than 30 minutes with no step, no test run and no wait for an answer; the times stay wall time | unit/test_words.py::Gaps.test_a_long_time_with_no_step_and_no_run_is_named | built |
+| B487 | The repairs of a Check row count for a new finding of the same row: Repair is not offered after two | unit/test_review.py::CheckTries.test_the_repairs_of_a_check_row_count_for_its_new_finding | built |

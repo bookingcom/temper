@@ -324,6 +324,9 @@ def report(root, state, status):
              "- Branch: %s" % state.get("branch"),
              "- Review guidelines: %s" % (", ".join(state.get("guidelines") or []) or "none"),
              "- Time worked: %d min. Time waited: %d min." % (worked, waited)]
+    gap = words.gap_line(state, ledger.records(root))
+    if gap:
+        lines.append(gap)
     allowed = ["- %s: %s in %s (your answer)" % (d["path"], "allowed" if d["answer"] == "allowed"
                                                  else "the change was removed", d["group"])
                for d in state.get("decisions") or []] + tests_changed(state)
