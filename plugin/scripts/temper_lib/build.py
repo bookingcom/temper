@@ -343,7 +343,10 @@ def unit_after(root, state):
     _, found = _plan(root, state)
     gid, unit = state["group"], state["unit"]
     task = not unit.startswith("G")
-    other, none = filerule.sort(found, gid, state.get("allowed", []), filerule.changed(root))
+    locked = set(e["path"] for e in state.get("acceptance", [])) | set(acceptance.support_of(state.get("acceptance",
+                                                                                                         [])))
+    other, none = filerule.sort(found, gid, state.get("allowed", []),  # an acceptance file is never a file to allow:
+                                [p for p in filerule.changed(root) if p not in locked])  # the group end judges it
     for path, _ in other:
         filerule.restore(root, path)
     needed = state.get("needed") or []
@@ -826,8 +829,8 @@ def approved_changes(root, state, g):
         files = acceptance.changed_files(root, entry)
         if files and set(files) <= named:
             approved.append((entry, files))
-        elif files:
-            changed.append(entry["path"])
+        elif files:  # each changed file: a support file too (a real run, 2026-12-16: only the tests were named)
+            changed += [f for f in files if f not in changed]
     return changed, approved
 
 

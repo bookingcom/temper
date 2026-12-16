@@ -196,8 +196,10 @@ class RepairNote(unittest.TestCase):
         state = {"unit": "G2", "group": "G2", "failure": {"unit": "G2", "repairs": 1, "reason": reason,
                                                           "red_passed": False, "protected": [], "same": False,
                                                           "kind": "changed"}}
-        self.assertIn("  To change an acceptance test, choose Change the plan and name the test in the "
-                      "Files of a task", build._failed_ask(state)["question"])
+        question = " ".join(build._failed_ask(state)["question"].split())
+        self.assertIn("What to do: when the acceptance test is wrong, choose Change the plan and name the test and "
+                      "each changed support file in the Files of a task", question)
+        self.assertIn("When the code is wrong, choose Repair again: the agent puts the test back", question)
 
     def test_an_agent_that_stopped_gets_its_reason_not_the_note_for_no_red_run(self):
         note = failure.note("T8 has no task red run", "The api test module does not compile.\nIt calls a removed read.")
@@ -247,8 +249,15 @@ class ApprovedChanges(unittest.TestCase):
         self.change("tests/test_accept.py")
         self.change("tests/fixtures.py")
         changed, _ = build.approved_changes(self.root, {"acceptance": [self.e]}, self.group("tests/test_accept.py"))
-        self.assertEqual(changed, ["tests/test_accept.py"])
+        self.assertEqual(changed, ["tests/test_accept.py", "tests/fixtures.py"])  # the support file is named too
         self.assertEqual(acceptance.changed_files(self.root, self.e), ["tests/test_accept.py", "tests/fixtures.py"])
+
+    def test_a_changed_support_file_alone_is_named(self):
+        """A real run (2026-12-16): a repair changed the support file of an acceptance test; the question named only
+        the tests, and file-no-group offered Allow for the support file."""
+        self.change("tests/fixtures.py")
+        self.assertEqual(build.approved_changes(self.root, {"acceptance": [self.e]}, self.group()),
+                         (["tests/fixtures.py"], []))
 
     def test_the_report_and_the_text_of_the_merge_request_list_each_changed_test(self):
         from temper_lib import finish

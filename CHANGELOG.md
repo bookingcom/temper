@@ -87,6 +87,10 @@ Lessons of a second real run, a passive measure of use, and a review of the plan
 - Fewer tokens in the main conversation (a real run, 2026-12-16: its context grew to 259K tokens, and each turn
   read it again). The prompt of each agent goes to a file under `.temper/prompts/`; the agent gets one line with
   its path, so the prompt never enters the main conversation. `next` prints compact JSON.
+- A support file of an acceptance test has the protection of the test (a real run, 2026-12-16: a repair changed
+  the helper of two acceptance tests so that a test passed, and `file-no-group` offered Allow for it). A change of
+  it is never a file question: the group end refuses it, and names each changed file. `build-failed` of a changed
+  acceptance test says what to do: Change the plan when the test is wrong, Repair again when the code is wrong.
 - The question findings says what to do, from its options and the fields of the findings: for example "1. Write
   the test again. The new test can fail until the code is repaired: that is right. 2. Then Repair these
   findings."

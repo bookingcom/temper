@@ -84,6 +84,7 @@ def ask(f, first, options, change_label="Change the plan"):
     lines = f["reason"].splitlines() + ["The agent: %s" % line for line in (f.get("stopped") or "").splitlines()
                                         if line.strip()]
     if f.get("kind") == "changed":
-        lines.append("To change an acceptance test, choose %s and name the test in the Files of a task: you "
-                     "approve the change with the plan." % change_label)
+        lines.append("What to do: when the acceptance test is wrong, choose %s and name the test and each changed "
+                     "support file in the Files of a task: you approve the change with the plan. When the code is "
+                     "wrong, choose Repair again: the agent puts the test back and repairs the code." % change_label)
     return terminal.ask("build-failed", "\n".join([first] + ["  " + line for line in lines]), options)
