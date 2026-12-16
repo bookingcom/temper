@@ -89,7 +89,10 @@ and commit.
   repair of the plan names the count of its findings, and a start line gives the time of the last start of the
   same agent in the stage when it took a minute or more. Before a long command of the CLI (a group check, a test
   of a task, the baseline again on a new branch), the screen shows its line: "G3 · group check · <command> ·
-  started 08:37". While a question waits, the screen shows the row Path and a wait line. The model gets the start
+  started 08:37". Before a step that runs
+  commands of your project (the end of a group, the checks after a repair, Check), the screen first shows what
+  runs and about how long, from the last run of each command. While a question waits, the screen shows the row
+  Path and a wait line. The model gets the start
   line only. The stage time is the time of Temper; when you took a minute or more, the box also gives the time
   with your answers, from the first start of the stage to its last end.
 - **Test results.** The CLI reads each test result from the reports that the run wrote, never from the console

@@ -233,8 +233,11 @@ class Review(object):
         self.assertIn("  #1 [high, confirmed]  cart/limit.txt:1   the limit is not checked for admin users (open)", again)
         self.assertEqual(prompt_list(again, "Answer each of these kept findings"), ["#1"])
         starts = [line for s in self.shows(t) for line in s.splitlines() if line.startswith("Temper · Review")]
-        self.assertEqual(starts, [REVIEW_LINE, AUTO, "Temper · Review · repair 1 · agent: build (sonnet) · started",
-                                  "Temper · Review · after repair 1 · agent: review (opus) · started"])
+        self.assertEqual([re.sub(r" · started( \d\d:\d\d)?$", "", s) for s in starts], [
+            REVIEW_LINE[:-len(" · started")], AUTO,
+            "Temper · Review · repair 1 · agent: build (sonnet)",
+            "Temper · Review · checks after repair 1: acceptance test ac01.sh, acceptance test ac02.sh, the test command",
+            "Temper · Review · after repair 1 · agent: review (opus)"])
         sha = git(self.path, "rev-parse", "--short", "HEAD")
         box = " ".join(self.box(t, "━━ Temper · Review · done ━━").split())
         self.assertIn("#1 [high, confirmed] cart/limit.txt:1 the limit is not checked for admin users: repaired in repair 1", box)

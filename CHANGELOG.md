@@ -103,6 +103,10 @@ Lessons of a second real run, a passive measure of use, and a review of the plan
   - The start line says why an agent starts again: "Intent · update for your 3 answers", "Plan · change for your
     text (after Build)", "· change for your text".
   - The steps repair and review again show "(if needed)" until a blocking finding makes them run.
+  - Before a step that runs commands of your project (the end of a group, the checks after a repair, Check), the
+    screen first shows what runs and about how long, from the last run of each command in the ledger: "Temper ·
+    Review · checks after repair 5: 3 acceptance tests, the test command · about 5 min · started 06:39" (a real
+    run, 2026-12-16: these steps ran for minutes with nothing new on the screen). No setting is needed.
   - A start of the agent of a stage after failed checks says so: "Plan · again for 1 failed check".
   - In Review, a failed row of Check has its own line in the question findings ("Check found 1 failed row.
     Check runs again after Review, and it blocks there"), not under "below the blocking level".

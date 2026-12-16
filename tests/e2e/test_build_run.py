@@ -173,7 +173,12 @@ class Build(object):
         t = play(self.path, fixtures(builder=builder), TO_BUILD, request=REQUEST)
         agents = [e[1] for e in t if e[0] == "agent"]
         self.assertEqual(agents, ["intent", "plan", "acceptance", "build", "build", "build", "review"])
-        starts = [line for s in self.shows(t) for line in s.splitlines() if line.startswith("Temper · Build · ")]
+        lines = [line for s in self.shows(t) for line in s.splitlines() if line.startswith("Temper · Build · ")]
+        ends = [line for line in lines if " · end of the group: " in line]  # the commands, before they run
+        self.assertEqual([line.rsplit(" · started ", 1)[0] for line in ends], [
+            "Temper · Build · G1 · end of the group: the check of G1, acceptance test ac01.sh",
+            "Temper · Build · G2 · end of the group: the check of G2, acceptance test ac02.sh"])
+        starts = [line for line in lines if line not in ends]
         self.assertEqual(starts, [ACCEPTANCE_LINE,
                                   "Temper · Build · G1 · task 1 of 1 · agent: build (sonnet) · started",
                                   "Temper · Build · G2 · task 1 of 2 · agent: build (sonnet) · started",
@@ -205,7 +210,8 @@ class Build(object):
                 self.assertEqual(t[n - 1][0], "show", t[n - 1])
                 self.assertEqual(len(t[n - 1][1].splitlines()), 1, t[n - 1][1])
                 self.assertTrue(t[n - 1][1].startswith("Temper · "), t[n - 1][1])
-        printed = [t[n - 1][1] for n, e in enumerate(t) if e == ("printed",)]
+        printed = [t[n - 1][1] for n, e in enumerate(t) if e == ("printed",)
+                   and " · end of the group: " not in t[n - 1][1]]  # the line before the commands of a group end
         self.assertTrue(printed[0].startswith("You approved the plan of %s." % SLUG), printed[0])
         self.assertTrue(printed[1].startswith("━━ Temper · Build · G1 · done ━━"), printed[1])
         self.assertTrue(printed[2].startswith("━━ Temper · Build · G2 · done ━━"), printed[2])

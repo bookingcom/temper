@@ -423,3 +423,5 @@ is `built`.
 | B452 | A line `- Replaces:` of another form fails the plan check with the form | unit/test_plan.py::Parse.test_a_test_replaced_on_purpose_is_a_declared_line | built |
 | B453 | A lost-test finding of Check gets no repair by rule: the question findings comes at once | unit/test_review.py::LostTest.test_a_lost_test_gets_no_repair_by_rule | built |
 | B454 | In Review, a failed row of Check has its own line in the question findings, not under the findings below the blocking level | unit/test_review.py::LostTest.test_in_review_a_check_finding_is_not_below_the_blocking_level | built |
+| B455 | Before the end of a group, the checks after a repair and Check, next gives one line alone: the commands of the step and about how long, from the last run of each command in the ledger; a short wait or an unknown time has no time | unit/test_announce.py::Line.test_the_line_names_the_commands_and_the_time_of_their_last_run | built |
+| B456 | The line before the end of a group names its check and its acceptance tests, then the agent of the next group starts | e2e/test_build_run.py::Build.test_one_start_for_each_task | built |

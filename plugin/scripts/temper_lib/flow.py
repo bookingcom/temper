@@ -10,8 +10,8 @@ import re
 import tempfile
 import time
 
-from temper_lib import (acceptance, baseline, build, catalog, check, config, detect, finish, fix, gates, install,
-                        intent, lite, packs, plan, planreview, repo, review, store, terminal, verify)
+from temper_lib import (acceptance, announce, baseline, build, catalog, check, config, detect, finish, fix, gates,
+                        install, intent, lite, packs, plan, planreview, repo, review, store, terminal, verify)
 
 APPROVAL_IDS = ("approval-1", "approval-2", "approval-3")
 STOP = {"label": "Stop", "description": "Save the run and stop. Nothing is removed."}
@@ -940,7 +940,14 @@ def _next_action(root, state):
         return _abandon(root, state)
     for _ in range(40):
         step = state["step"]
+        if step in announce.LONG and state.get("announced") != step:  # the commands of the step come alone first
+            text = announce.line(root, state, step)
+            if text:
+                state["announced"] = step
+                store.save_state(root, state)
+                return {"show": text, "action": "show"}
         if step in CHECKS:
+            state.pop("announced", None)
             CHECKS[step](root, state)
             store.save_state(root, state)
             continue
