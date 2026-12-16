@@ -1,4 +1,4 @@
-# The config of Temper: seven keys. A key that is not here has its default.
+# The config of Temper: eight keys. A key that is not here has its default.
 # Each repository has its own file, so each repository has its own commands.
 # The packs that the agents read: tdd, security, quality, git, api-design, performance, architecture.
 packs: [tdd, security, architecture]
@@ -12,6 +12,10 @@ autonomy.park-on-touch: []
 # the first plan of each run. never: no review by itself. A changed plan is not reviewed again by itself. When
 # no review ran, More > Review the plan at the approval of the plan starts one.
 plan.review: auto
+# The form of the name of the new branch: {user} (the part before @ of git config user.email), {key} (the ticket
+# key) and {slug}. The default is feature/{key}-{slug} (fix/{key}-{slug} for a bug run). A rule of AGENTS.md,
+# CLAUDE.md or CONTRIBUTING.md that the intent declares in Project rules wins over this key for the run.
+# branch.name: feature/{user}/{key}_{slug}
 # Files or folders of review rules of your project, relative to the root (each .md file of a folder). The review
 # of the code and of the plan reads them, with the packs. For only your rules, set packs: [] too. With no key,
 # the first run asks when REVIEW.md or .claude/review-profiles/ exists. [] gives no guidelines, and no question.
