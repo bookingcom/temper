@@ -87,6 +87,10 @@ def ask(f, first, options, change_label="Change the plan"):
         lines.append("What to do: when the acceptance test is wrong, choose %s and type what is wrong: the acceptance "
                      "agent writes it again. When the code is wrong, choose Repair again: the agent puts the test back "
                      "and repairs the code." % change_label)
+    elif f.get("agent_reason"):
+        lines.append("What to do: the build agent says that the test is wrong (its reason is above). When you agree, "
+                     "choose %s, then type ok: Temper gives its reason to the acceptance agent. When the code is "
+                     "wrong, choose Repair again." % change_label)
     elif f.get("acceptance") and f.get("kind") != "red-passed":
         lines.append("What to do: read the output of the test. When the code is wrong, choose Repair again. When the "
                      "test is wrong (it asks for more than the intent, or it calls a name that the code does not "

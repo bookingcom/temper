@@ -19,7 +19,8 @@ Lessons of a second real run, a passive measure of use, and a review of the plan
     report and the text of the merge request list each test written again, with the reason.
   - The build agent declares a wrong acceptance test with `task wrong <id> <path>` and its reason (a field, not a
     text that Temper reads): `build-failed` comes at once, with the reason as evidence, and offers Write the test
-    again. After it, the task runs again.
+    again. After it, the task runs again. The question of typed text shows the reason of the agent, and the answer
+    `ok` gives it to the acceptance agent (real run 7: the person did not know what to type).
   - An e2e sample has a support file: it goes into the commit of its group, and a task that changes it gets the
     file question with no Allow.
   - The question `findings` advises Write the test again first only for a blocking finding on a test. A lower

@@ -203,10 +203,18 @@ class BuildWrong(object):
         self.assertEqual([o["label"] for o in ask["options"]], ["Repair again", "Write the test again", "Check again",
                                                                 "Stop"])
         self.assertIn("The agent: " + why, ask["question"])
+        self.assertIn("What to do: the build agent says that the test is wrong (its reason is above). When you agree, "
+                      "choose Write the test again, then type ok", " ".join(ask["question"].split()))
         self.assertEqual(self.units(build), ["T1"])
-        t = play(self.path, kinds, [("build-failed", "Write the test again"), ("build-failed", "Ask for 10.")])
+        with self.assertRaises(Unexpected):
+            play(self.path, kinds, [("build-failed", "Write the test again")])
+        with open(os.path.join(self.path, ".temper", "ask.json"), encoding="utf-8") as f:
+            typed = json.load(f)["question"]
+        self.assertIn("The build agent says: %s\nType ok to give this reason to the acceptance agent." % why, typed)
+        t = play(self.path, kinds, [("build-failed", "ok")])  # the typed text question reuses the id
         self.assertEqual(t[-1], ("done",))
         self.assertIn("The task T1 of the group G1 stopped on it", accept.prompts[1])
+        self.assertIn("<<<\n%s\n>>>" % why, accept.prompts[1])  # "ok" gave the reason of the agent
         self.assertEqual(self.units(build), ["T1", "T1", "T2", "T3"])
 
     def test_files_changed_before(self):

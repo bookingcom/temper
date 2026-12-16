@@ -21,6 +21,7 @@ QUESTIONS = ("file-other-group", "file-no-group", "build-failed", "build-change"
 ALLOW_A, ALLOW_B, REMOVE, CHANGE = "Allow: %s can also change %s", "Allow: add %s to group %s", \
     "Remove the change and go on", "Change the plan"
 WRITE_AGAIN = "Write the test again"
+AGENT_OK = "ok"  # the typed word that gives the reason of the build agent to the acceptance agent
 CLI = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "temper.py")
 STAGE_NUMBER, STAGES = 3, 6
 
@@ -488,9 +489,11 @@ def fail(root, state, reason, kind="other", tests=()):
     left = _left(root, planned[0]) if planned else []  # a removed file still there: the task is not done
     before = state.get("attempt_tree") or {}
     wrong = state.pop("wrong_tests", None) or []  # the agent declared these tests wrong: the person decides at once
+    agent_reason = state.pop("wrong_reason", None) if wrong else None
     tests = list(tests) + [p for p in wrong if p not in tests]
     passed = kind == "red-passed" and not left
     by_rule = failure.record(root, state, unit, reason, kind=kind, red_passed=passed, acceptance=list(tests),
+                             agent_reason=agent_reason,
                              protected=plan.protected(root, files),
                              leftover=sorted(p for p in files if p in before) if passed else [])
     f = state["failure"]
@@ -549,11 +552,14 @@ def current_ask(root, state):
     q, step, gid = state.get("file_question") or {}, state["step"], state["group"]
     if step == "build-failed":
         return _failed_ask(state)
+    agent = (state.get("failure") or {}).get("agent_reason")
     if step == "build-change" and state.get("correct_tests"):
         return {"id": state["change_id"], "header": "Temper", "free_text": True,
                 "question": "What is wrong in the acceptance test %s? Type it. The acceptance agent writes the test "
-                            "again from the intent and your text; then the end of %s runs again."
-                            % (", ".join(state["correct_tests"]), state["group"])}
+                            "again from the intent and your text; then the end of %s runs again.%s"
+                            % (", ".join(state["correct_tests"]), state["group"], (
+                                "\nThe build agent says: %s\nType %s to give this reason to the acceptance agent."
+                                % (" ".join(agent.split()), AGENT_OK)) if agent else "")}
     if step == "build-change":
         return {"id": state["change_id"], "header": "Temper", "free_text": True,
                 "question": "What must change in the plan of %s? Type it. The plan agent changes the plan; the "
@@ -671,7 +677,9 @@ def rewrite(root, state, text):
     """The typed text of Write the test again: the acceptance agent writes the failed tests again. The text of the
     person is the approval of the change: no plan agent and no approval of the plan."""
     tests = state.pop("correct_tests")
-    state["build_rewrite"] = {"tests": tests, "why": text.strip(), "group": state["group"], "unit": state["unit"],
+    agent = (state.get("failure") or {}).get("agent_reason")
+    why = agent if agent and text.strip().rstrip(".").lower() == AGENT_OK else text.strip()
+    state["build_rewrite"] = {"tests": tests, "why": why, "group": state["group"], "unit": state["unit"],
                               "reason": (state.get("failure") or {}).get("reason") or "", "tree": repo.dirty(root)}
     state.pop("change_id", None)
     state.pop("acceptance_for", None)
@@ -859,6 +867,7 @@ def cmd_wrong(root, state, unit, path, why):
         raise store.Stop("Give the reason on standard input: what is wrong in the test.", 2)
     state["stopped"] = store.reason_text(root, "\n".join(lines), "wrong-" + unit)
     state["wrong_tests"] = sorted(set(state.get("wrong_tests") or []) | {rel})
+    state["wrong_reason"] = "\n".join(lines)  # whole: the person can give it to the acceptance agent with "ok"
     store.save_state(root, state)
     return ("Temper: %s is recorded as wrong, with your reason. Stop now: the person decides if the acceptance agent "
             "writes it again." % rel)
