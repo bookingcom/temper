@@ -67,7 +67,7 @@ class Flow(unittest.TestCase):
                  "check_results": [{"name": "test", "exit": 0, "result": "pass"},
                                    {"name": "tests", "exit": None, "result": "fail", "guard": True}]}
         self.assertEqual(finish._repairs(state), [
-            "- Review, repair 1 (abc1234, 2 files): #1 [medium] Back off on conflicts",
+            "- Review, repair 1 (abc1234, 2 files): #1 [medium] a.java:3 Back off on conflicts",
             "- Check, repair 2 (def5678, 3 files): #2 [check] %s" % finish.terminal.short(long, 90)])
         self.assertIn("Review: 1 repair", finish.loop_lines(state))
         self.assertIn("Check: 1 repair", finish.loop_lines(state))

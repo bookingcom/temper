@@ -99,7 +99,10 @@ def _short(f):
     if f is None:
         return "?"
     level = "check" if f.get("source") == "check" else f.get("level")
-    return "#%d [%s] %s" % (f["number"], level, terminal.short(f.get("title") or f.get("claim") or "", 90))
+    mark = {"proven": ", proven", "confirmed": ", confirmed", "not-confirmed": ", not confirmed"}.get(f.get("verify"), "")
+    where = "%s:%s " % (f["file"], f["line"]) if f.get("file") and f.get("line") else ("%s " % f["file"] if f.get("file")
+                                                                                   else "")
+    return "#%d [%s%s] %s%s" % (f["number"], level, mark, where, terminal.short(f.get("title") or f.get("claim") or "", 90))
 
 
 def _repairs(state):

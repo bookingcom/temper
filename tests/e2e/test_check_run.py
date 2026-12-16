@@ -98,7 +98,8 @@ class Check(object):
         approval = [q for q in self.questions if q.startswith("Approve the result of ")][0]
         self.assertTrue(approval.endswith("\n" + line), approval)
         finish = [e[1] for e in t if e[0] == "show" and "━━ Temper · Finish · done ━━" in e[1]][-1]
-        self.assertIn("           Review  0 findings, 1 repair", finish)  # the finding of Check is not one of Review
+        self.assertIn("           Review  0 findings, 0 repairs", finish)  # the finding of Check is not one of Review
+        self.assertIn("           Check   1 of 4 commands, 1 failed, 1 repair", finish)  # its repair is one of Check
         self.assertIn(" Tests     fail on this branch (test ! -f cart/limit.txt, exit 1):\n"
                       "           accepted by you\n", finish)
 

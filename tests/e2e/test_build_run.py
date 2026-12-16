@@ -175,9 +175,11 @@ class Build(object):
         self.assertEqual(agents, ["intent", "plan", "acceptance", "build", "build", "build", "review"])
         lines = [line for s in self.shows(t) for line in s.splitlines() if line.startswith("Temper · Build · ")]
         ends = [line for line in lines if " · end of the group: " in line]  # the commands, before they run
-        self.assertEqual([line.rsplit(" · started ", 1)[0] for line in ends], [
-            "Temper · Build · G1 · end of the group: the check of G1, acceptance test ac01.sh",
-            "Temper · Build · G2 · end of the group: the check of G2, acceptance test ac02.sh"])
+        self.assertEqual(len(ends), 2)  # a sample that hides the test of G2 also names "acceptance test ac02.sh builds"
+        self.assertTrue(ends[0].startswith("Temper · Build · G1 · end of the group: the check of G1, acceptance test "
+                                           "ac01.sh"), ends[0])
+        self.assertTrue(ends[1].startswith("Temper · Build · G2 · end of the group: the check of G2, acceptance test "
+                                           "ac02.sh"), ends[1])
         starts = [line for line in lines if line not in ends]
         self.assertEqual(starts, [ACCEPTANCE_LINE,
                                   "Temper · Build · G1 · task 1 of 1 · agent: build (sonnet) · started",
