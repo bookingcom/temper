@@ -76,6 +76,12 @@ def left_over(root, state):
                   if (p not in before or before[p] != d) and not repo.is_output(p))
 
 
+def replaces(root, state):
+    """The tests that the plan replaces on purpose (its lines `- Replaces:`): [(task, name, why)]."""
+    text = build._read(os.path.join(store.spec_dir(root, state["slug"]), "plan.md"))
+    return plan.replaced(plan.parse(text)) if text and state.get("route") == "full" else []
+
+
 def removes(root, state):
     """The files that the plan removes on purpose (its lines `- Removes:`)."""
     text = build._read(os.path.join(store.spec_dir(root, state["slug"]), "plan.md"))
@@ -142,14 +148,19 @@ def guards(root, state):
     if state.get("base"):
         command = state.get("test_command")
         last = [r for r in ledger.records(root) if r["kind"] in ledger.SUITE_KINDS[1:] and r["command"] == command]
+        declared = replaces(root, state)
         lost, measured = testguard.lost(root, state["base"], "HEAD", removes(root, state), baseline.load(root),
-                                        last[-1] if last else None)
+                                        last[-1] if last else None, [name for _, name, _ in declared])
         out.append({"name": "tests", "command": None, "guard": True, "exit": None, "seconds": None, "reused": None,
                     "result": "fail" if lost else "pass" if measured else "not measured",
-                    "detail": ("a test of the project is gone: %s. A test can pin a decision record; put it back, "
-                               "or change only its expected value when the behaviour changes on purpose"
-                               % "; ".join(lost)) if lost else "each test of the baseline ran in the last test run"
-                    if measured else "no test file was deleted; the reports do not name the tests of the baseline "
+                    "detail": ("a test of the project is gone: %s. A test can pin a decision record: put it back. "
+                               "Do not give another test its name. When a task replaced it on purpose, the plan "
+                               "names it on a line ``- Replaces: `<Class>.<method>`: <why>``, or you accept this "
+                               "finding" % "; ".join(lost)) if lost else
+                    ("each test of the baseline ran in the last test run" + (
+                        "; replaced on purpose (the plan): %s" % ", ".join("%s (%s: %s)" % (n, t, w)
+                                                                           for t, n, w in declared)
+                        if declared else "")) if measured else "no test file was deleted; the reports do not name the tests of the baseline "
                     "and of the last test run, so Temper did not compare them"})
     if state.get("base") and state.get("route") != "bug":
         found = record_problems(root, state)

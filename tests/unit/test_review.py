@@ -537,6 +537,22 @@ class ScopeAndTitle(unittest.TestCase):
         self.assertEqual(review.scope_lines(state), [])
 
 
+class LostTest(unittest.TestCase):
+    def test_a_lost_test_gets_no_repair_by_rule(self):
+        """A real run (2026-12-16): the repair by rule of "a test of the project is gone" renamed new tests back to
+        the old names. Only the person knows if a test was replaced on purpose, so the question comes at once."""
+        import shutil
+        root = git_project()
+        self.addCleanup(shutil.rmtree, root, True)
+        finding = {"number": 1, "level": "high", "file": None, "line": None, "claim": "a test of the project is gone",
+                   "status": "open", "reason": None, "source": "check", "check": "tests", "row": "tests"}
+        state = {"slug": "run", "stage": "check", "step": "findings", "findings": [finding], "review_repairs": []}
+        self.assertFalse(review.first_repair(root, state, lambda root, state: "the summary"))
+        self.assertEqual(state["review_repairs"], [])
+        state["findings"][0].update(check="lint", claim="the command lint failed", row="lint")
+        self.assertTrue(review.first_repair(root, state, lambda root, state: "the summary"))
+
+
 class VerifyResults(unittest.TestCase):
     """What the CLI does with each result of the verify agent."""
 

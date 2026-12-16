@@ -65,6 +65,11 @@ class Guard(unittest.TestCase):
         self.assertEqual(testguard.lost(self.p.path, self.base, "HEAD", (), before, dict(before, tests=4)), ([], True))
         self.assertEqual(testguard.lost(self.p.path, self.base, "HEAD", (), {"ran": []}, after), ([], False))
         self.assertEqual(testguard.lost(self.p.path, self.base, "HEAD", (), before, None), ([], False))
+        # A real run (2026-12-16): a test replaced on purpose, declared in the plan as <Class>.<method>
+        self.assertEqual(testguard.lost(self.p.path, self.base, "HEAD", ["src/test/java/GoneTest.java"], before,
+                                        after, ["test_cart.test_b", "FxFailureTest.a"]), ([], True))
+        self.assertEqual(len(testguard.lost(self.p.path, self.base, "HEAD", ["src/test/java/GoneTest.java"], before,
+                                            after, ["cart.test_b"])[0]), 2)  # a part of a name is not the name
         up_to_date = {"ran": [], "skipped": [], "tests": 0}  # Gradle wrote no new report: no compare
         self.assertEqual(testguard.lost(self.p.path, self.base, "HEAD", (), before, up_to_date), ([], False))
 

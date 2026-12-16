@@ -25,6 +25,7 @@
 #### T2: <...>
 - Files: `<path>`
 - Removes: `<path>`   (only for a task that deletes a file; then it is not a guard)
+- Replaces: `<Class>.<method>`: <why>   (one line for each existing test that the task replaces on purpose)
 - Test: `<...>`
 - Does: <...>
 

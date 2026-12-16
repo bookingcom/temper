@@ -56,6 +56,9 @@ small result with its own test. Each task has:
   guard.
 - `- Removes:` only for a task that deletes files: each file that it deletes, tests too. Each one is also on
   its `- Files:` line. The acceptance tests may not name these files.
+- ``- Replaces: `<Class>.<method>`: <why>`` for each existing test that the task deletes or renames on purpose
+  because the behavior changes (for example a test that asserts the old behavior), one line for each test. The
+  CLI checks that each test of the baseline still runs; only this line lets a test go, and the report lists it.
 - An acceptance test changes only when a change of the intent makes it wrong (for example, a name that it calls
   changes). Then put the test, and each helper file of it that changes, on the `- Files:` line of the task
   that makes the change. Do not name an acceptance test to make it weaker.

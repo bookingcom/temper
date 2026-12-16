@@ -78,6 +78,10 @@ Lessons of a second real run, a passive measure of use, and a review of the plan
   The plan agent writes check commands that run tests.
 - The intent agent runs on opus (it was sonnet): the intent is the base of each later stage, and two real runs
   (2026-12-15) missed a rule of the code in the intent, so an acceptance test was wrong (the owner, 2026-12-15).
+- A test that a task replaces on purpose has its own line in the plan: ``- Replaces: `<Class>.<method>`: <why>``.
+  The guard of lost tests accepts a declared name and Check lists it; another form fails the plan check. A lost
+  test gets no repair by rule: the question comes at once (a real run, 2026-12-16: the repair by rule renamed new
+  tests back to the old names, so a test named `...IsNotClaimable` asserted that the item is accepted).
 - From an audit of the claims of 0.1.1 (2026-12-15), Temper reads fields, git and the manifest, not words:
   - The form of a ticket key is in one place (`repo.KEY`), and the start keeps the key of the request in the
     state; the scope of the commits and the branch name use it.

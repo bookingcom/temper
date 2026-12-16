@@ -27,7 +27,10 @@ GROUP = re.compile(r"^###\s+(G\d+)\s*[:.]?\s*(.*)$")
 TASK = re.compile(r"^####\s+(T\d+)\s*[:.]?\s*(.*)$")
 CRITERION = re.compile(r"^###\s+(AC-\d+)\b(.*)$")
 SCENARIO = re.compile(r"^-\s+(S\d+)\s*[:.]?\s*(.*)$")
-FIELD = re.compile(r"^\s*-\s+(Files|Check|Test|Then|Guard|Removes)\s*:\s*(.*)$", re.I)
+FIELD = re.compile(r"^\s*-\s+(Files|Check|Test|Then|Guard|Removes|Replaces)\s*:\s*(.*)$", re.I)
+# ``- Replaces: `<Class>.<method>`: <why>``: a test that the task replaces on purpose (the behaviour changes). The
+# guard of lost tests accepts that name; a free sentence in the plan is not read (a real run, 2026-12-16)
+REPLACES = re.compile(r"^`([A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)+)`\s*:\s*(\S.*)$")
 
 LARGE_TASK_FILES = 12  # a task with more files is large: the summary marks it, and plan.review auto runs
 
@@ -61,7 +64,7 @@ def parse(text):
         match = TASK.match(line)
         if match and group is not None:
             task = {"id": match.group(1), "title": match.group(2).strip(), "files": [], "test": None,
-                    "guard": None, "removes": []}
+                    "guard": None, "removes": [], "replaces": [], "bad_replaces": []}
             group["tasks"].append(task)
             continue
         match = FIELD.match(line)
@@ -79,6 +82,12 @@ def parse(text):
             task["guard"] = value.strip() or None
         elif name == "removes" and task is not None:
             task["removes"] = _paths(value)
+        elif name == "replaces" and task is not None:
+            match = REPLACES.match(value.strip())
+            if match:
+                task["replaces"].append((match.group(1), match.group(2).strip()))
+            else:
+                task["bad_replaces"].append(value.strip())
     current = scenario = None
     for line in section(text or "", "Scenarios") or []:
         match = CRITERION.match(line)
@@ -109,6 +118,11 @@ def files(found):
 
 def tasks(found):
     return [t for g in found["groups"] for t in g["tasks"]]
+
+
+def replaced(found):
+    """[(the task, the test name, why)] of each line `- Replaces:` of the plan."""
+    return [(t["id"], name, why) for t in tasks(found) for name, why in t.get("replaces") or []]
 
 
 def removed(found):
@@ -177,6 +191,9 @@ def problems(found, criteria, entries=()):
                 if path not in task["files"]:
                     out.append((ROW_TASKS, "%s removes %s, a file that is not a file of the task (- Files: ...)"
                                 % (task["id"], path)))
+            for value in task.get("bad_replaces") or []:
+                out.append((ROW_TASKS, "%s has the line - Replaces: %s; the form is ``- Replaces: `<Class>.<method>`: "
+                            "<why>``, one line for each test that the task replaces on purpose" % (task["id"], value)))
             if task.get("removes") and task["guard"]:
                 out.append((ROW_TASKS, "%s is a guard task, so it writes no code and cannot remove %s: make it a "
                             "task with a red run and a green run, with no line - Guard:"

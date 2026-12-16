@@ -419,3 +419,6 @@ is `built`.
 | B448 | The rename of an acceptance test takes its new file from git (a new file in the folder) and the manifest; no file-name guess runs | unit/test_review.py::RewriteRename.test_a_rename_with_a_manifest_line_moves_the_entry | built |
 | B449 | While the questions of the intent wait, the steps of the stage show "your answers" as the step of now, before "your approval" | unit/test_terminal.py::Where.test_the_questions_of_the_intent_are_not_the_approval | built |
 | B450 | A start of the agent of a stage after failed checks names the count of the failed checks on its start line | unit/test_terminal.py::StartFor.test_a_start_after_failed_checks_says_how_many | built |
+| B451 | A test that the plan declares on a line `- Replaces: <Class>.<method>: <why>` is not a lost test; a part of a name is not the name | unit/test_testguard.py::Guard.test_the_report_names_before_and_after_decide | built |
+| B452 | A line `- Replaces:` of another form fails the plan check with the form | unit/test_plan.py::Parse.test_a_test_replaced_on_purpose_is_a_declared_line | built |
+| B453 | A lost-test finding of Check gets no repair by rule: the question findings comes at once | unit/test_review.py::LostTest.test_a_lost_test_gets_no_repair_by_rule | built |

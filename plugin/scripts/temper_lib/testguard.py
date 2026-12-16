@@ -22,11 +22,17 @@ def _removed_by_plan(name, removes):
     return bool(stems & set(name.replace("/", ".").split(".")))
 
 
-def lost(root, base, head, removes=(), before=None, after=None):
+def _replaced(name, replaced):
+    """A test that the plan replaces on purpose: its report name is the declared <Class>.<method>, or ends with it."""
+    return any(name == r or name.endswith("." + r) for r in replaced)
+
+
+def lost(root, base, head, removes=(), before=None, after=None, replaced=()):
     """(problems, measured): each test file that the commits base..head deleted (git), and each test that ran in
     the baseline (before: its report names) and did not run or was skipped in the last run of the test command
     (after). A test or a file that the plan removes (its lines `- Removes:`) is allowed. With no report names before
-    or after, the tests are not compared (measured is False): Temper does not guess from the text of a test file."""
+    or after, the tests are not compared (measured is False): Temper does not guess from the text of a test file.
+    replaced: the names of the lines `- Replaces:` of the plan, allowed as they are."""
     out = repo.git(root, "diff", "--name-status", "--find-renames", base, head)
     allowed, found = set(removes), []
     for line in out.stdout.splitlines() if out.returncode == 0 else []:
@@ -38,8 +44,9 @@ def lost(root, base, head, removes=(), before=None, after=None):
     if not ran or not after or "ran" not in after or not after.get("tests"):  # a run that wrote no new report (a
         return found, False  # Gradle task that is up to date) names no test: Temper does not compare
     gone = sorted(n for n in ran - set(after["ran"]) - set(after.get("skipped") or [])
-                  if not _removed_by_plan(n, removes))
-    skipped = sorted(n for n in ran & set(after.get("skipped") or []) if not _removed_by_plan(n, removes))
+                  if not _removed_by_plan(n, removes) and not _replaced(n, replaced))
+    skipped = sorted(n for n in ran & set(after.get("skipped") or [])
+                     if not _removed_by_plan(n, removes) and not _replaced(n, replaced))
     for names, words in ((gone, "ran before the run and did not run in the last test run"),
                          (skipped, "ran before the run and is skipped now")):
         if names:

@@ -699,7 +699,8 @@ def first_repair(root, state, summary):
     shown = [f for f in state["findings"] if f["status"] == "open" and (f["source"] == "check") == (stage == "check")
              and f.get("verify") != "not-confirmed"]  # the person decides about a finding that nothing confirmed
     if not shown or any(r["stage"] == stage for r in state["review_repairs"]) or repairable(state, shown) != shown \
-            or plan.protected(root, [f["file"] for f in shown if f.get("file")]):
+            or plan.protected(root, [f["file"] for f in shown if f.get("file")]) \
+            or any(f.get("check") == "tests" for f in shown):  # only the person knows if a lost test was on purpose
         return False
     choose(root, state, REPAIR)
     state["review_repairs"][-1].update({"for": [f["number"] for f in shown], "rule": True})

@@ -96,6 +96,19 @@ class Parse(unittest.TestCase):
         self.assertEqual(plan.text_rows(plan.text_problems(text, found, [], ["docs/decisions"])),
                          [("fail", plan.ROW_SOURCES), ("pass", plan.ROW_RECORDS)])
 
+    def test_a_test_replaced_on_purpose_is_a_declared_line(self):
+        """A real run (2026-12-16): the plan named three replaced tests in free words, the guard could not read
+        them, and a repair renamed new tests back to the old names."""
+        text = PLAN.replace("#### T2: the cart refuses an 11th unit\n- Files: `cart/cart.py`, `tests/test_cart.py`",
+                            "#### T2: the cart refuses an 11th unit\n- Files: `cart/cart.py`, `tests/test_cart.py`\n"
+                            "- Replaces: `CartTest.anyQuantityIsTaken`: the limit makes it wrong\n"
+                            "- Replaces: CartTest.other because it goes")
+        found = plan.parse(text)
+        self.assertEqual(plan.replaced(found), [("T2", "CartTest.anyQuantityIsTaken", "the limit makes it wrong")])
+        problems = [p for _, p in plan.problems(found, [])]
+        self.assertIn("T2 has the line - Replaces: CartTest.other because it goes; the form is ``- Replaces: "
+                      "`<Class>.<method>`: <why>``, one line for each test that the task replaces on purpose", problems)
+
     def test_each_line_of_sources_and_choices_has_a_closed_tag(self):
         """Temper reads the tag of a line, never its words: "missing" in the words is not a tag, and a line with no
         tag fails the form that agent-done needs."""
