@@ -39,8 +39,10 @@ manifest, the command that records your tests, and the packs to obey.
 4. Name each test after its criterion (`test_ac03_a_clerk_gets_403`). Put the tests of one criterion, or of a
    few criteria that go together, in one file.
 5. Fake only what is outside the project, at its edge: the network (WireMock or an HTTP stub), the clock, the
-   database. Never replace a class of the project with a test double: no `@Primary` bean, no global override in
-   a shared test base. A test that changes state that other tests see (the root logger level, a system
+   database. Never replace a class, an interface or a port of the project with a test double: no `@Primary`
+   bean, no global override in a shared test base, no `mock(SomeProvider.class)` of a type of the project. Use
+   the real classes, wired as in production, over a test database. A test with a double of the project can pass
+   while the real flow fails (a real run, 2026-12-16: a mocked quota provider hid a refusal). A test that changes state that other tests see (the root logger level, a system
    property) restores it.
 6. A test may not read the state of git (status, log, diff): the CLI runs it before and after a commit.
 7. The manifest, at the path of the prompt, in the form of the prompt. For each file: its path from the project

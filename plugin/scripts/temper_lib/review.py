@@ -517,6 +517,7 @@ def rewrite_prompt(root, state, head, tail):
               "Only when a finding asks for a new name of the file: delete the file, write one new test file in the "
               "same folder, and write %s with one entry for the new file, in the form %s. Its criteria stay." % (
                   acceptance.MANIFEST, acceptance.FORM),
+              build.DOUBLES,
               "Change only these files. A test may not read the state of git (status, log, diff): the CLI runs it "
               "before and after a commit.",
               "The code exists already. When you are done, the CLI commits the test, runs it and the test command of "

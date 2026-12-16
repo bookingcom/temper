@@ -446,3 +446,4 @@ is `built`.
 | B475 | The config key branch.name sets the form of the new branch, with the user of git | unit/test_project_rules.py::BranchFor.test_the_form_of_the_config_with_the_user_of_git | built |
 | B476 | The project rules of the intent: the box of approval 1 names them, the branch takes the declared form, and the baseline runs again with the declared test command | e2e/test_plan_run.py::Plan.test_the_project_rules_win_over_the_config | built |
 | B477 | When the config gives coverage the test command, a declared test command is the coverage command too; another coverage command stays | unit/test_project_rules.py::Config.test_a_declared_rule_wins_over_the_config_for_the_run | built |
+| B478 | The acceptance agent mocks no class, interface or port of the project; the prompts of Build and of Write the test again say so | plugin/test_pages.py::Agents.test_the_acceptance_agent_mocks_no_type_of_the_project | built |

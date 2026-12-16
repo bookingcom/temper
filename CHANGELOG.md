@@ -76,6 +76,9 @@ Lessons of a second real run, a passive measure of use, and a review of the plan
   when the baseline wrote reports, fails with "No test ran"; a test task that Gradle skips as up to date (each
   report file as the last pass of the same command, or the baseline, left it) still passes, on a new commit too.
   The plan agent writes check commands that run tests.
+- The acceptance agent never mocks a class, an interface or a port of the project (for example
+  `mock(SomeProvider.class)`); the prompts of Build and of Write the test again say so (a real run, 2026-12-16: a
+  mocked quota provider let a test pass while the real flow refused the claim).
 - The intent agent runs on opus (it was sonnet): the intent is the base of each later stage, and two real runs
   (2026-12-15) missed a rule of the code in the intent, so an acceptance test was wrong (the owner, 2026-12-15).
 - From a review of a real merge request (2026-12-16): each agent prompt names the project instructions

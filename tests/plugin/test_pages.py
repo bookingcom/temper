@@ -151,6 +151,12 @@ class Agents(unittest.TestCase):
             self.assertEqual(terminal.model(name), meta.get("model"))
             self.assertTrue(meta.get("description"))
 
+    def test_the_acceptance_agent_mocks_no_type_of_the_project(self):
+        """A real run (2026-12-16): a mocked quota provider of the project hid a refusal of the real flow."""
+        brief = " ".join(read("plugin/agents/acceptance.md").split())
+        self.assertIn("Never replace a class, an interface or a port of the project with a test double", brief)
+        self.assertIn("no `mock(SomeProvider.class)` of a type of the project", brief)
+
     def test_the_planner_plans_no_task_that_an_earlier_task_makes_pass(self):
         brief = " ".join(read("plugin/agents/plan.md").split())
         self.assertIn("Its test fails when the tasks before it are done, and passes after it. Do not plan a "

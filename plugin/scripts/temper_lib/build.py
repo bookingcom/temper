@@ -128,6 +128,11 @@ def baseline_again(root, state):
 
 # The agents
 
+DOUBLES = ("Use the real classes, interfaces and ports of the project, wired as in production. A test double "
+           "replaces only what is outside the project (the network, the clock, a database): never mock a type of "
+           "the project, for example mock(SomeProvider.class). Such a test can pass while the real flow fails.")
+
+
 def acceptance_prompt(root, state, head, tail):
     path, criteria = _intent(root, state)
     tested = ["%s (%s)" % (i, v) for i, v, _ in criteria if v and v != "by hand"]
@@ -150,6 +155,7 @@ def acceptance_prompt(root, state, head, tail):
         "The test command of the project: %s." % (state.get("test_command") or "none was found"),
         "For each criterion with a test validation, write at least one test of that level, in new files of "
         "their own in the test folders of the project. Change no file that exists.",
+        DOUBLES,
         "Write the manifest %s in this form: %s" % (os.path.join(root, acceptance.MANIFEST), acceptance.FORM),
         "Then run this command from the project root: %s" % _command("acceptance", "record")]
     return "\n".join(lines + tail)
