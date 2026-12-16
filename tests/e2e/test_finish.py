@@ -95,6 +95,7 @@ class Finish(object):
                      "- [pass] Check: the tests of your project pass (test)",
                      "- [not measured] Check: the lint command passes (lint)",
                      "## Findings\n\nNone.", "## Repairs\n\nNone.", "## Files that you allowed\n\nNone.",
+                     "## Acceptance tests written again\n\nNone.",
                      "## Tasks\n\n- T1: red, then green", "## Answers of the person", "approval-1: Approve the intent",
                      "approval-2: Approve: current branch",
                      "## Commits\n\n- %s feat(%s): the limit in the cart\n" % (

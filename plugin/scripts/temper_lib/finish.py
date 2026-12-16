@@ -330,7 +330,7 @@ def report(root, state, status):
         lines.append(gap)
     allowed = ["- %s: %s in %s (your answer)" % (d["path"], "allowed" if d["answer"] == "allowed"
                                                  else "the change was removed", d["group"])
-               for d in state.get("decisions") or []] + tests_changed(state)
+               for d in state.get("decisions") or []]
     answers = ["- %s %s: %s" % (a["at"], a["id"], a["answer"]) for a in state.get("answers") or []]
     rows = flow(root, state)
     flow_lines = ["- " + line for line in _flow_lines(rows)]
@@ -345,7 +345,8 @@ def report(root, state, status):
                         ("Review of the plan", _plan_reviews(state)),
                         ("Risk", risk_lines(root, state)),
                         ("Findings", _findings(root, state) + verify.report_lines(state)), ("Repairs", _repairs(state)),
-                        ("Loops", ["- " + line for line in loop_lines(state)]), ("Files that you allowed", allowed), ("Tasks", _tasks(state, ledger.records(root))),
+                        ("Loops", ["- " + line for line in loop_lines(state)]), ("Files that you allowed", allowed),
+                        ("Acceptance tests written again", tests_changed(state)), ("Tasks", _tasks(state, ledger.records(root))),
                         ("Answers of the person", answers), ("Commits", _commits(root, state))):
         lines += ["", "## " + title, ""] + (body or ["None."])
         if title == "Flow" and status == "finished":

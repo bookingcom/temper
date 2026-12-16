@@ -510,6 +510,11 @@ class BuildWrong(object):
         with open(os.path.join(self.path, ".temper", "state.json"), encoding="utf-8") as f:
             changes = json.load(f)["acceptance_changes"]
         self.assertEqual([(c["group"], c["path"], c["why"]) for c in changes], [("G1", AC01[0], what)])
+        from temper_lib import finish  # a real run (2026-12-16): the line was under "Files that you allowed"
+        with open(os.path.join(self.path, ".temper", "state.json"), encoding="utf-8") as f:
+            state = json.load(f)
+        self.assertIn("## Acceptance tests written again\n\n- %s: written again in G1" % AC01[0],
+                      finish.report(self.path, state, "finished"))
 
 
 for _kind in SAMPLES:
