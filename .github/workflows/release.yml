@@ -19,12 +19,25 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.9"
-      - name: The tests of Temper
+      - uses: actions/cache@v4  # the Maven and Gradle files of the job quality on main
+        with:
+          path: |
+            ~/.m2/repository
+            ~/.gradle/caches
+          key: java-${{ runner.os }}-${{ hashFiles('tests/make_sample.py') }}
+      - name: The Maven and Gradle files, one build at a time
+        # With no files, the first Maven and Gradle runs of the suite download them at the same time, and their
+        # baselines fail (the release of 0.1.1: each Java copy of test_build_run stopped at the question baseline).
         run: |
           git config --global user.name "Temper tests"
           git config --global user.email "tests@example.invalid"
           git config --global init.defaultBranch main
-          python3 tests/run.py --all
+          python3 tests/make_sample.py "$RUNNER_TEMP/warm-maven" --java maven
+          (cd "$RUNNER_TEMP/warm-maven" && mvn -q test)
+          python3 tests/make_sample.py "$RUNNER_TEMP/warm-gradle" --java gradle
+          (cd "$RUNNER_TEMP/warm-gradle" && gradle -q test)
+      - name: The tests of Temper
+        run: python3 tests/run.py --all
       - name: The tag is the version, and CHANGELOG.md has its section
         run: |
           python3 - "${GITHUB_REF_NAME}" <<'PY'

@@ -68,6 +68,12 @@ class Workflows(unittest.TestCase):
         for name in ("quality.yml", "release.yml", "release-bump.yml", "pages.yml"):
             self.assertNotRegex(read(name), r"(runs-on|os): ubuntu-latest", name)
 
+    def test_release_has_the_java_files_before_the_suite(self):
+        text = read("release.yml")
+        self.assertIn("~/.m2/repository", text)
+        self.assertLess(text.index("mvn -q test"), text.index("python3 tests/run.py --all"))
+        self.assertLess(text.index("gradle -q test"), text.index("python3 tests/run.py --all"))
+
     def test_release_checks_the_tag_against_the_version(self):
         text = read("release.yml")
         self.assertIn("tags: [\"v*\"]", text)
