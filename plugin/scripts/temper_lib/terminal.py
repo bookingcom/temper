@@ -48,8 +48,104 @@ def stage_number(state, name):
     return order.index(name) + 1, len(order)
 
 
-def start_line(stage, agent, model):
-    return "Temper · %s · agent: %s%s · started" % (stage, agent, " (%s)" % model if model else "")
+def start_line(stage, agent, model, state=None):
+    """The start line of an agent, one line. With the state: the time of the last start of the same agent in the
+    same stage, when it took a minute or more. The rows of where go to the screen only (store.keep_show)."""
+    line = "Temper · %s · agent: %s%s" % (stage, agent, " (%s)" % model if model else "")
+    if state is None:
+        return line + " · started"
+    last = [a.get("seconds") for a in state.get("agents") or []
+            if a.get("name") == agent and a.get("stage") == state.get("stage") and (a.get("seconds") or 0) >= 60]
+    if last:
+        line += " · the last start took %s" % duration(last[-1])
+    return line + " · started"
+
+
+NAMES = {"intent": "Intent", "plan": "Plan", "build": "Build", "review": "Review", "check": "Check",
+         "finish": "Finish", "rca": "Root cause", "fix": "Fix"}
+DONE, NOW, NEXT = " ✓", " ▶", ""  # ✓ done, ▶ now, nothing for a step that comes later
+ARROW = " › "
+WHERE_WIDTH = 58  # not in a box: the longest row Path of the full route fits on one line (under QUESTION_WIDTH)
+
+
+def stage_steps(state):
+    """[(the name of the step, its mark)] of the stage of now, from the state; [] for a stage of one step."""
+    stage, step = state.get("stage"), state.get("step") or ""
+
+    def marks(names, now):
+        return [(n, DONE if i < now else NOW if i == now else NEXT) for i, n in enumerate(names)]
+    if stage == "intent" and step == "intent-question":  # the questions are not the approval (a real run, 2026-12-15)
+        return marks(["write", "checks", "your answers", "your approval"], 2)
+    if stage in ("intent", "rca"):
+        return marks(["write", "checks", "your approval"],
+                     0 if step.endswith("-agent") else 1 if step.endswith("-checks") else 2)
+    if stage == "plan":
+        return _plan_steps(state, step, marks)
+    if stage == "build" and state.get("groups"):
+        out = []
+        for g in state["groups"]:
+            now = g["id"] == state.get("group") and g.get("status") != "done"
+            out.append((g["id"], DONE if g.get("status") == "done" else NOW if now else NEXT))
+        return out
+    if stage == "review":
+        repairing = bool(state.get("review_repairs")) or step in ("review-repair-agent", "rewrite-agent",
+                                                                  "change-agent")
+        names = ["review"] + (["verify"] if state.get("verify_for") or step == "verify-agent" else []) + (
+            ["repair", "review again"] if repairing else [IF_NEEDED % "repair", IF_NEEDED % "review again"])
+        now = (names.index("verify") if step == "verify-agent" else names.index("repair")
+               if step in ("review-repair-agent", "rewrite-agent", "change-agent")
+               else names.index("review again") if state.get("review_repairs") else 0)
+        return marks(names, now)
+    return []
+
+
+IF_NEEDED = "%s (if needed)"  # a step that runs only with a blocking finding (a real run, 2026-12-15)
+
+
+def _plan_steps(state, step, marks):
+    repairing = bool(state.get("plan_repair")) or state.get("plan_round", 0) > 1
+    names = ["write", "checks", "review"] + (["repair", "review again"] if repairing else [
+        IF_NEEDED % "repair", IF_NEEDED % "review again"]) + ["your approval"]
+    if state.get("plan_review_skipped") and not step.startswith("plan-decide"):  # a decision comes from a review
+        names = ["write", "checks", "your approval"]
+    reviews = state.get("plan_reviews") or []
+    if step.startswith("plan-decide"):
+        names[3] = "your decision"
+        return marks(names, 3)
+    if step == "plan-agent":
+        return marks(names, 3 if state.get("plan_repair") and len(names) > 3 else 0)
+    if step == "plan-checks":
+        return marks(names, 1)
+    if step == "plan-review-agent":
+        return marks(names, 4 if state.get("plan_round", 1) > 1 else 2)
+    if len(names) > 3 and reviews and reviews[-1].get("round", 1) == 1:  # no repair ran: the plan went on
+        names = names[:3] + names[5:]
+    return marks(names, len(names) - 1)
+
+
+def where(state):
+    """The rows Path (the stages of the route) and the steps of the stage of now, with ✓ and ▶."""
+    order = ROUTES.get(state.get("route"), ROUTES["full"])
+    here = order.index(state["stage"]) if state.get("stage") in order else -1
+    path = [(NAMES[s], DONE if i < here else NOW if i == here else NEXT) for i, s in enumerate(order)]
+    out = _row("Path", _chain(path))
+    steps = stage_steps(state)
+    if len(steps) > 1:
+        out += _row(NAMES.get(state.get("stage"), ""), _chain(steps))
+    return out
+
+
+def _chain(items):
+    """The items joined with ›, in lines of at most WHERE_WIDTH characters, broken between two items."""
+    lines, now = [], ""
+    for name, mark in items:
+        part = name + mark
+        if now and len(now) + len(ARROW) + len(part) > WHERE_WIDTH:
+            lines.append(now + ARROW.rstrip())
+            now = part
+        else:
+            now = now + ARROW + part if now else part
+    return lines + [now]
 
 
 def _row(label, lines):
@@ -60,6 +156,18 @@ def _row(label, lines):
     return out
 
 
+row = _row  # a labeled row of a box, for the other modules
+
+
+def short(text, most):
+    """The text in one line, cut at a word to most characters and marked with an ellipsis; None with no text."""
+    text = " ".join(str(text or "").split()).rstrip(" .")
+    if len(text) > most:
+        cut = text[:most - 1]
+        text = (cut.rsplit(" ", 1)[0] if " " in cut else cut).rstrip(" ,;:.") + "\u2026"
+    return text or None
+
+
 def wrap(text, indent):
     """The text in lines of at most WIDTH characters; each line after the first starts with indent spaces.
     A short part in brackets stays on one line."""
@@ -68,8 +176,9 @@ def wrap(text, indent):
                           break_on_hyphens=False) or [""]
     out = []
     for line in (line.replace("\0", " ") for line in lines):
-        while len(line) > WIDTH:  # a word longer than a line (a long test command): break it after . or /
-            cut = max(line.rfind(c, 0, WIDTH) for c in "./")
+        while len(line) > WIDTH:  # a word longer than a line (a long test command, a long file name): break it
+            cut = max(line.rfind(c, 0, WIDTH) for c in "./")  # after . or /, else after -
+            cut = cut if cut > indent else line.rfind("-", 0, WIDTH)
             if cut <= indent:
                 break
             out.append(line[:cut + 1])
@@ -87,7 +196,10 @@ def summary(stage, number, total, agent, model, seconds, made, checks, details, 
     A check line longer than the box goes on the next lines, indented by two."""
     lines = ["━━ Temper · %s · done ━━" % stage]
     who = "agent: %s%s" % (agent, " (%s)" % model if model else "") if agent else "the CLI, no model"  # a stage with no agent (5)
-    lines.append(" Stage %d of %d      %s      %s" % (number, total, who, duration(seconds)))
+    work, whole = seconds if isinstance(seconds, tuple) and len(seconds) == 2 else (seconds, None)
+    took = duration(work) + (", %s with your answers" % duration(whole) if whole and whole - (work or 0) >= 60
+                             else "")  # the time of Temper alone, and with the waits for the person (2026-12-15)
+    lines.append(" Stage %d of %d      %s      %s" % (number, total, who, took))
     lines += _row(made_label, made if isinstance(made, list) else [made])
     checked = ["[%s] %s" % (result, text) for result, text in checks]
     lines += _row("Checks", [p for c in checked for p in (wrap(c, 2) if len(c) > WIDTH + 3 else [c])])
@@ -111,6 +223,17 @@ def id_list(ids):
 
 
 QUESTION_WIDTH = 74
+
+
+BACK_LINE = "Or type Back: the question before comes again, and nothing changes."
+
+
+def ask(qid, question, options=None):
+    """The one form of a question: options as (label, description), or typed text with no options."""
+    if options is None:
+        return {"id": qid, "header": "Temper", "question": question + "\n" + BACK_LINE, "free_text": True}
+    return {"id": qid, "header": "Temper", "question": question,
+            "options": [{"label": l, "description": d} for l, d in options], "free_text": False}
 
 
 def question_text(text):

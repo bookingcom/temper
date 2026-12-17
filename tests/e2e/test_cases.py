@@ -60,7 +60,7 @@ class Cases(object):
             if len(calls) == 2:
                 git(path, "-c", "user.name=p", "-c", "user.email=p@example.invalid", "commit", "-q",
                     "--allow-empty", "-m", G2)
-        answers = TO_BUILD + [("build-failed", 1), ("build-failed", "G1 also names the limit max"),
+        answers = TO_BUILD + [("build-failed", 2), ("build-failed", "G1 also names the limit max"),
                               ("approval-2", 1)]
         t = play(self.path, dict(fixtures(build), plan=plan), answers, request=REQUEST)
         self.assertEqual(t[-1], ("done",))

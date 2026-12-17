@@ -1,0 +1,6 @@
+{"numFailedTests": 1, "numTotalTests": 3, "success": false, "testResults": [{"name": "/p/cart.test.js", "status": "failed",
+ "assertionResults": [
+  {"fullName": "cart limits the quantity", "title": "limits the quantity", "status": "failed",
+   "failureMessages": ["Error: expect(received).toBe(expected)\n\nExpected: 10\nReceived: 11\n    at Object.<anonymous> (cart.test.js:5:20)"]},
+  {"fullName": "cart adds an item", "title": "adds an item", "status": "passed", "failureMessages": []},
+  {"fullName": "cart needs a server", "title": "needs a server", "status": "pending", "failureMessages": []}]}]}

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="shop.CartTest" tests="3" failures="1" errors="0" skipped="1">
+  <testcase name="addsAnItem" classname="shop.CartTest" time="0.01"/>
+  <testcase name="limitsTheQuantity" classname="shop.CartTest" time="0.02">
+    <failure message="expected: &lt;10&gt; but was: &lt;11&gt;" type="org.opentest4j.AssertionFailedError">org.opentest4j.AssertionFailedError: expected: &lt;10&gt; but was: &lt;11&gt;
+	at shop.CartTest.limitsTheQuantity(CartTest.java:41)</failure>
+  </testcase>
+  <testcase name="needsDocker" classname="shop.CartTest" time="0"><skipped/></testcase>
+</testsuite>

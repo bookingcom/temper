@@ -3,13 +3,9 @@ import os
 import re
 import subprocess
 
-from temper_lib.store import Stop, digest
+from temper_lib.store import Stop, digest, run_id, version
 
 OLD_TEMPER = ("build-state.json", "groups.json", "evidence/", ".lock", "pending-stage.json", "view.json")
-
-
-def python_ok(version):
-    return tuple(version[:2]) >= (3, 9)
 
 
 def git(root, *args):
@@ -84,20 +80,26 @@ def make_slug(text):
 
 
 def only_url(text):
-    """True when the request is only a URL (and a ticket key): the slug then comes from the title of intent.md."""
+    """True when the request is only a URL (and a ticket key): the commit subject then takes the title."""
     return bool(URL.search(text)) and not re.findall(r"[A-Za-z0-9]", _plain(text))
 
 
 def scope(state):
-    """The scope of each commit of the run: the ticket key of the request (ABC-123, #12), else the slug."""
-    match = KEY.search(state.get("request") or "")
-    return match.group(0) if match else state["slug"]
+    """The scope of each commit of the run: the ticket key of the request (ABC-123, #12), kept in the state at the
+    start, else the slug."""
+    return run_key(state) or state["slug"]
 
 
-def unique_slug(root, text):
+def run_key(state):
+    """The ticket key of the run, as the start kept it in the state (a run saved before 0.1.1: from its request)."""
+    return state["key"] if "key" in state else key_of(state.get("request") or "")
+
+
+def unique_slug(root, text, own=None):
+    """A slug that no folder of .temper/specs has, except the folder `own` of this run."""
     base = make_slug(text)
     slug, n = base, 1
-    while os.path.exists(os.path.join(root, ".temper", "specs", slug)):
+    while slug != own and os.path.exists(os.path.join(root, ".temper", "specs", slug)):
         n += 1
         slug = "%s-%d" % (base, n)
     return slug
@@ -109,8 +111,20 @@ DECISION_FOLDERS = ("docs/decisions", "docs/adr", "doc/adr", "adr", "docs/archit
                     "architecture/decisions")
 
 
-def decision_records(root):
-    """The paths of the decision records of the project (Markdown files of its decision folders), sorted."""
+def is_record(path):
+    folder, name = os.path.split(path)
+    return folder in DECISION_FOLDERS and name.endswith(".md") and name.lower() not in ("readme.md", "index.md",
+                                                                                         "template.md")
+
+
+def decision_records(root, rev=None):
+    """The paths of the decision records of the project (Markdown files of its decision folders), sorted. With rev,
+    the records of that commit, from git: a record that the run writes is not a record of the project (a real
+    run, 2026-12-15: the new record of G1 counted as a record that the intent only obeys)."""
+    if rev:
+        out = git(root, "ls-tree", "-r", "--name-only", rev, "--", *DECISION_FOLDERS)
+        if out.returncode == 0:
+            return sorted(p for p in out.stdout.splitlines() if is_record(p))
     out = []
     for folder in DECISION_FOLDERS:
         path = os.path.join(root, folder)
@@ -118,6 +132,23 @@ def decision_records(root):
             out += sorted("%s/%s" % (folder, n) for n in os.listdir(path)
                           if n.endswith(".md") and n.lower() not in ("readme.md", "index.md", "template.md"))
     return out
+
+
+INSTRUCTIONS = ("AGENTS.md", "CLAUDE.md", "CONTRIBUTING.md")  # the project instructions, at the root
+
+
+def instruction_files(root):
+    """The project instructions that the root has: each agent reads them whole (a real run, 2026-12-16: the build
+    agent named a constant that AGENTS.md forbids, and the review did not see it)."""
+    return [n for n in INSTRUCTIONS if os.path.isfile(os.path.join(root, n))]
+
+
+def instruction_line(root):
+    """The line of each agent prompt that names the project instructions, or None."""
+    found = instruction_files(root)
+    return ("The project instructions: %s. Read each one whole before you work. They are the rules of this "
+            "repository: obey each rule that touches your work; when one says another thing than a rule of Temper "
+            "about the code, the project instruction wins." % ", ".join(found)) if found else None
 
 
 def decision_line(root):
@@ -161,6 +192,20 @@ def tracked(root, path):
     return git(root, "ls-files", "--error-unmatch", "--", path).returncode == 0
 
 
+def diff_stat(root, path):
+    """The size of the change of one file, from git: "+10 -1", "new file, +12" or "deleted"."""
+    if not os.path.exists(os.path.join(root, path)):
+        return "deleted"
+    if not tracked(root, path):
+        try:
+            with open(os.path.join(root, path), "rb") as f:
+                return "new file, +%d" % f.read().count(b"\n")
+        except OSError:
+            return "new file"
+    parts = git(root, "diff", "--numstat", "HEAD", "--", path).stdout.split("\t")
+    return "+%s -%s" % (parts[0], parts[1]) if len(parts) >= 3 else "no change from HEAD"
+
+
 def changed_since(root, before):
     """The paths that were there at the moment of before (repo.dirty) and changed since: a changed digest, a
     tracked file that changed, or a change that was undone."""
@@ -170,9 +215,30 @@ def changed_since(root, before):
     return sorted(out)
 
 
+def run_changes(root, before):
+    """The changed paths of the work tree (repo.dirty) less each path that is as it was at the start of the run
+    (before: repo.dirty at the start). A file that the person changed before the run is not a change of the run."""
+    return sorted(p for p, d in dirty(root).items() if before is None or p not in before or before[p] != d)
+
+
+def _add(root, paths):
+    """git add -A of these paths. A path that is not on disk and not in the index (a delete that `git rm` staged
+    already) is left out: git add refuses it, and git commit -- <path> records the delete."""
+    known = set(git(root, "ls-files", "-z", "--", *paths).stdout.split("\0")) if paths else set()
+    left = [p for p in paths if p in known or os.path.lexists(os.path.join(root, p))]
+    if not left:  # git add -A with no path adds each change of the work tree
+        return subprocess.CompletedProcess([], 0, "", "")
+    return git(root, "add", "-A", "--", *left)
+
+
+def signed(message, state):
+    """The message with the two trailers of Temper: the version, and the random id of the run."""
+    return "%s\n\nMade-with: Temper %s\nTemper-Run: %s" % (message.rstrip(), version(), run_id(state))
+
+
 def commit(root, paths, message):
     """Commit only these paths, with the hooks of the person. Returns (the short commit or None, the output)."""
-    added = git(root, "add", "-A", "--", *paths)
+    added = _add(root, paths)
     if added.returncode != 0:
         return None, (added.stderr or added.stdout).strip()
     env = dict(os.environ, TEMPER_COMMIT="1")
@@ -189,7 +255,7 @@ def commit(root, paths, message):
 def amend(root, paths):
     """Add these paths to the last commit, with its message: the second attempt of one repair is one commit.
     Returns (the short commit or None, the output); ("", "") when the commit is gone because it became empty."""
-    added = git(root, "add", "-A", "--", *paths)
+    added = _add(root, paths)
     if added.returncode != 0:
         return None, (added.stderr or added.stdout).strip()
     if git(root, "diff", "--cached", "--quiet", "HEAD^").returncode == 0:  # the second attempt undid the first
@@ -243,6 +309,12 @@ def free_branch(root, base):
 
 
 KEY = re.compile(r"(?<![A-Za-z0-9])(?:([A-Z][A-Z0-9]*-[0-9]+)|#([0-9]+))(?![A-Za-z0-9])")
+
+
+def key_of(text):
+    """The first ticket key of a text as it is written (ABC-123, #123), or None. KEY is the one form of a key."""
+    match = KEY.search(text)
+    return match.group(0) if match else None
 
 
 def ticket_key(text):

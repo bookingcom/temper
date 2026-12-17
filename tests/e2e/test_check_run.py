@@ -47,11 +47,18 @@ class Check(object):
         t = self.play([])
         box = self.box(t)
         command = [r for r in self.ledger() if r["kind"] == "baseline"][0]["command"]
+        # The guard of the tests compares the names of the test reports: make test writes none; Gradle writes none
+        # when its test task is up to date (the tests ran on this code before); Maven writes them each time.
+        passed = "           [pass] no test of the project was deleted or lost a test\n"
+        unmeasured = "           [not measured] no test of the project was deleted or lost a\n             test\n"
+        guard = passed if self.kind == "maven" else unmeasured
+        if self.kind == "gradle" and passed in box:
+            guard = passed
         for part in (" Stage 5 of 6      the CLI, no model      ",
                      " Ran       test: %s, exit 0, " % command,
                      " Checks    [pass] the tests of your project pass (test)\n"
-                     "           [pass] each file that the run changed is in a commit\n"
-                     "           [pass] no test of the project was deleted or lost a test\n"
+                     "           [pass] each file that the run changed is in a commit\n" + guard +
+                     "           [pass] each decision record that the run changed has its tag\n"
                      "           [not measured] coverage, lint, security: not run, because\n"
                      "             .claude/temper.config.yaml has no such command\n"
                      "             (check.commands)\n",
@@ -62,10 +69,14 @@ class Check(object):
         self.assertEqual([(r["id"], r["command"], r["exit"]) for r in self.ledger() if r["kind"] == "check"],
                          [("test", command, 0)])
 
-    def test_failed_command_asks_first(self):
+    def test_failed_command_asks_after_the_first_repair(self):
+        """The first repair of a failed command starts by rule; when it changes no file, the question comes."""
         self.config("check.commands:\n  lint: %s\n" % LINT)
-        t = self.play([("findings", 2), ("findings", "the lint rule is new")])
-        self.assertEqual([(e[1], e[2]) for e in t if e[0] == "ask"][2], ("findings", OPTIONS))
+        t = self.play([("findings", 1), ("findings", "the lint rule is new")])
+        self.assertEqual([(e[1], e[2]) for e in t if e[0] == "ask"][2], ("findings", OPTIONS[1:]))
+        auto = [e[1] for e in t if e[0] == "show" and "Temper · Check · repair by rule: each finding can be repaired."
+                in e[1]]
+        self.assertIn(" Next      Repair 1, then Review reads the change again\n", auto[0])
         self.assertIn("Check found 1 command that failed:\n  %s" % FAILED, self.questions[2])
         self.assertNotIn("━━", self.questions[2])  # the box came alone before it
         ask = [e for e in t if e[0] == "ask"][2]
@@ -82,12 +93,13 @@ class Check(object):
     def test_a_red_suite_is_named_at_approval_3(self):
         """The person accepted a failed test command: approval 3 and Finish name the red suite."""
         self.config("check.commands:\n  test: test ! -f cart/limit.txt\n")
-        t = self.play([("findings", 2), ("findings", "the old suite is wrong")])
+        t = self.play([("findings", 1), ("findings", "the old suite is wrong")])
         line = "The tests of your project fail on this branch (test ! -f cart/limit.txt, exit 1): accepted by you."
         approval = [q for q in self.questions if q.startswith("Approve the result of ")][0]
         self.assertTrue(approval.endswith("\n" + line), approval)
         finish = [e[1] for e in t if e[0] == "show" and "━━ Temper · Finish · done ━━" in e[1]][-1]
         self.assertIn("           Review  0 findings, 0 repairs", finish)  # the finding of Check is not one of Review
+        self.assertIn("           Check   1 of 4 commands, 1 failed, 1 repair", finish)  # its repair is one of Check
         self.assertIn(" Tests     fail on this branch (test ! -f cart/limit.txt, exit 1):\n"
                       "           accepted by you\n", finish)
 
@@ -101,13 +113,13 @@ class Check(object):
     def test_repair_of_a_failed_command(self):
         self.config("check.commands:\n  lint: %s\n" % LINT)
         review = reviewer()
-        t = self.play([("findings", 1)], build=builder(repairs=[[("cart/lint.txt", "ok\n")]]), review=review)
+        t = self.play([], build=builder(repairs=[[("cart/lint.txt", "ok\n")]]), review=review)  # no question
         self.assertEqual(len(review.prompts), 2)
         self.assertIn("This is the review after repair 1.", review.prompts[1])
         self.assertIn("#1 [check] the command lint failed (test -f cart/lint.txt, exit 1): repaired in repair 1 ",
                       " ".join(self.box(t).split()))
         self.assertIn("[pass] the lint command passes (lint)\n", self.box(t))
-        self.assertTrue(git_log(self.path)[0].startswith("fix(%s): 1 finding" % SLUG), git_log(self.path))
+        self.assertTrue(git_log(self.path)[0].startswith("fix(%s): repair of: " % SLUG), git_log(self.path))
         self.assertEqual([r["exit"] for r in self.ledger() if r["kind"] == "check" and r["id"] == "lint"], [1, 0])
 
 

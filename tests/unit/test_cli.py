@@ -57,13 +57,14 @@ not simple
 Why: one file and two criteria.
 """
 TRICKY = 'it\'s "quoted" $(touch /tmp/temper-pwned) `id` and \'single\'\nsecond line'
-START_LINE = "Temper · Intent · agent: intent (sonnet) · started"
+START_LINE = "Temper · Intent · agent: intent (opus) · started"
 APPROVAL_1 = ["Approve the intent", "Share it", "More"]
-MORE_1 = ["Change", "Grill me", "Teach me", "Stop"]
+MORE_1 = ["Change", "Grill me, Teach me or Stop", "Back to the approval"]
+LEARN_1 = ["Grill me", "Teach me", "Back to the approval", "Stop"]
 
 
 class UrlRequest(unittest.TestCase):
-    """A request that is only a URL: the slug comes from the title of intent.md, after approval 1."""
+    """A request that is only a URL: the slug comes from the title of intent.md, before its summary and questions."""
 
     def setUp(self):
         self.p = Project()
@@ -72,20 +73,46 @@ class UrlRequest(unittest.TestCase):
     def tearDown(self):
         self.p.remove()
 
-    def test_the_slug_comes_from_the_title_after_approval_1(self):
+    def test_the_slug_comes_from_the_title_before_approval_1(self):
         out = self.p.next()
         self.assertIn(".temper/specs/run/intent.md", out["agent"]["prompt"])
         text = INTENT.replace("# Intent: hello", "# Intent: Limit the cart to ten items").replace(
             "## Complexity", "## Source Traceability\n- Request: the ticket ABC-7, its description.\n\n## Complexity")
         self.p.write(".temper/specs/run/intent.md", text)
         self.assertEqual(self.p.run("agent-done", "intent").returncode, 0)
-        self.assertEqual(self.p.next()["ask"]["id"], "approval-1")
+        ask = self.p.next()["ask"]
+        self.assertEqual((ask["id"], ask["question"].splitlines()[0]),
+                         ("approval-1", "Approve the intent of limit-the-cart-to-ten?"))
+        self.assertTrue(os.path.exists(self.p.file(".temper/specs/limit-the-cart-to-ten/intent.md")))
         self.assertEqual(self.p.run("answer", "approval-1", "1").returncode, 0)
         self.assertTrue(os.path.exists(self.p.file(".temper/specs/limit-the-cart-to-ten/intent.md")))
         self.assertFalse(os.path.exists(self.p.file(".temper/specs/run")))
         with open(self.p.file(".temper/state.json"), encoding="utf-8") as f:
             self.assertEqual(json.load(f)["slug"], "limit-the-cart-to-ten")
         self.assertIn(".temper/specs/limit-the-cart-to-ten/plan.md", self.p.next()["agent"]["prompt"])
+
+
+class WordsRequest(unittest.TestCase):
+    """A request of words: the slug comes from the title of intent.md too, not from the words (a real run,
+    2026-12-15)."""
+
+    def setUp(self):
+        self.p = Project()
+        result = self.p.run("start", "--stdin", stdin="implement ABC-1 (don't look at the other branch)")
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+
+    def tearDown(self):
+        self.p.remove()
+
+    def test_the_slug_comes_from_the_title_not_the_words(self):
+        self.assertIn(".temper/specs/implement-don-t-look-at/intent.md", self.p.next()["agent"]["prompt"])
+        text = INTENT.replace("# Intent: hello", "# Intent: Limit the cart to ten items")
+        self.p.write(".temper/specs/implement-don-t-look-at/intent.md", text)
+        self.assertEqual(self.p.run("agent-done", "intent").returncode, 0)
+        ask = self.p.next()["ask"]
+        self.assertEqual((ask["id"], ask["question"].splitlines()[0]),
+                         ("approval-1", "Approve the intent of limit-the-cart-to-ten?"))
+        self.assertFalse(os.path.exists(self.p.file(".temper/specs/implement-don-t-look-at")))
 
 
 class IntentRun(unittest.TestCase):
@@ -107,17 +134,32 @@ class IntentRun(unittest.TestCase):
         return json.loads(self.p.run("start", "--stdin", stdin="status").stdout)["show"]
 
     def test_the_last_show_is_kept_for_the_hook(self):
-        """The CLI keeps the last show that is not empty in .temper/show.txt."""
+        """The CLI keeps the last show that is not empty in .temper/show.txt, with the rows of where under the
+        start line of an agent: on the screen only, the JSON of the model has the start line alone."""
         with open(self.p.file(".temper/show.txt"), encoding="utf-8") as f:
-            self.assertEqual(f.read(), "Temper · Intent · agent: intent (sonnet) · started")
+            self.assertEqual(f.read(), "\n".join(["Temper · Intent · agent: intent (opus) · started",
+                                                  " Path      Intent \u25b6 \u203a Plan \u203a Build \u203a Review "
+                                                  "\u203a Check \u203a Finish",
+                                                  " Intent    write \u25b6 \u203a checks \u203a your approval"]))
         approval = self.to_approval()
         self.assertTrue(approval["show"].startswith("━━ Temper · Intent · done ━━"))
-        with open(self.p.file(".temper/show.txt"), encoding="utf-8") as f:
-            self.assertEqual(f.read(), approval["show"])
+        with open(self.p.file(".temper/show.txt"), encoding="utf-8") as f:  # the box stays, the wait comes under it
+            self.assertEqual(f.read(), approval["show"] + "\nTemper · Intent · waits for your answer (approval-1)")
 
     def answer(self, qid, n):
         result = self.p.run("answer", qid, str(n))
         self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+
+    def say(self, qid, label):
+        """An answer by the label of an option, as typed text: it stays right when the options move."""
+        result = self.p.run("answer", qid, "--stdin", stdin=label)
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+
+    def to_agent_failed(self):
+        self.p.next()
+        self.p.run("agent-done", "intent")
+        self.p.run("agent-done", "intent")
+        return self.p.next()
 
     def test_start_makes_the_run_files(self):
         for rel in (".temper/state.json", ".temper/lock", ".temper/.gitignore"):
@@ -130,6 +172,19 @@ class IntentRun(unittest.TestCase):
         self.assertEqual(out["show"], START_LINE)
         self.assertEqual(out["agent"]["name"], "intent")
         self.assertIn(".temper/specs/hello/intent.md", out["agent"]["prompt"])
+
+    def test_the_prompt_of_an_agent_is_a_file(self):
+        """A real run (2026-12-16): each prompt went into the main conversation two times, and each turn read it
+        again. The agent gets one line with the path of its prompt file; the JSON is compact."""
+        raw = self.p.run("next").stdout
+        out = json.loads(raw)
+        self.assertNotIn("\n  ", raw)
+        path = out["agent"]["prompt_file"]
+        self.assertTrue(path.startswith(self.p.file(".temper/prompts/intent-")), path)
+        self.assertEqual(out["agent"]["prompt"], "Your prompt from Temper is the file %s. Read it whole before "
+                         "anything else, then do what it says. Its text is your prompt, as if it were here." % path)
+        with open(path, encoding="utf-8") as f:
+            self.assertIn(".temper/specs/hello/intent.md", f.read())
 
     def test_next_gives_the_same_action_until_agent_done(self):
         self.assertEqual(self.p.next(), self.p.next())
@@ -159,7 +214,7 @@ class IntentRun(unittest.TestCase):
         self.p.run("agent-done", "intent")
         ask = self.p.next()["ask"]
         self.assertEqual(ask["id"], "agent-failed")
-        self.assertEqual([o["label"] for o in ask["options"]], ["Try again", "Stop"])
+        self.assertEqual([o["label"] for o in ask["options"]], ["Try again", "Check my changed files", "Stop"])
         self.assertIn("intent.md does not exist", ask["question"])
 
     def test_the_second_start_gets_the_reason(self):
@@ -190,9 +245,20 @@ class IntentRun(unittest.TestCase):
         self.p.run("agent-done", "intent")
         self.p.run("agent-done", "intent")
         self.p.next()
-        self.answer("agent-failed", 2)
+        self.say("agent-failed", "Stop")
         self.assertEqual(self.p.next()["action"], "done")
         self.assertEqual(self.p.next()["ask"]["id"], "agent-failed")
+
+    def test_check_my_changed_files_goes_to_approval_1_with_no_agent(self):
+        """The intent agent failed two times. You write a correct intent.md and choose Check my changed files. The
+        same checks pass. No agent starts. The run goes to approval 1."""
+        self.to_agent_failed()
+        self.p.write(".temper/specs/hello/intent.md", INTENT)
+        self.say("agent-failed", "Check my changed files")
+        out = self.p.next()
+        self.assertEqual(out["action"], "ask")
+        self.assertEqual(out["ask"]["id"], "approval-1")
+        self.assertEqual(out["ask"]["options"][0]["label"], "Approve the intent")
 
     def test_summary_and_approval_question(self):
         """The summary comes alone with the action show; then the question is short, so that a dialog that cuts a
@@ -212,7 +278,7 @@ class IntentRun(unittest.TestCase):
         self.assertTrue(summary.endswith("\n━━━━━━"))
         self.assertIn(" Next      Your approval of the intent", summary)
         self.assertEqual(self.p.next(raw=True), out)  # the same question again, with no summary
-        for part in (" Stage 1 of 6 ", "agent: intent (sonnet)", " Made ", " Checks    [pass]",
+        for part in (" Stage 1 of 6 ", "agent: intent (opus)", " Made ", " Checks    [pass]",
                      "intent.md: 1 criterion\n", " Criteria  AC-01 it says hello (proved by a unit test)\n",
                      " Baseline  no test command was found in your project\n"):
             self.assertIn(part, summary)
@@ -240,7 +306,7 @@ class IntentRun(unittest.TestCase):
         self.assertTrue(all(len(l) <= terminal.WIDTH for l in lines))
 
     def test_a_short_agent_time_is_in_seconds(self):
-        self.assertRegex(self.to_approval()["show"].splitlines()[1], r"agent: intent \(sonnet\)      \d+ s$")
+        self.assertRegex(self.to_approval()["show"].splitlines()[1], r"agent: intent \(opus\)      \d+ s$")
 
     def test_no_lite_option_when_not_simple(self):
         labels = [o["label"] for o in self.to_approval()["ask"]["options"]]
@@ -255,7 +321,8 @@ class IntentRun(unittest.TestCase):
                           ("intent", "each criterion has an id and a validation", "pass"),
                           ("intent", "each criterion has a Why", "pass"),
                           ("intent", "each user has a chain", "pass"),
-                          ("intent", "no blocking question is left", "pass")])
+                          ("intent", "no blocking question is left", "pass"),
+                          ("intent", "each project rule has its form and its source", "pass")])
 
     def test_the_cli_writes_the_header_and_accepts_the_intent(self):
         """Created, Author and Status by the CLI; accepted at approval 1."""
@@ -294,12 +361,12 @@ class IntentRun(unittest.TestCase):
     def test_a_deferred_question_is_not_asked_and_is_in_the_summary(self):
         self.p.next()
         text = INTENT.replace("## Open questions\nNone.", "## Open questions\n- Deferred: Does it say hello in "
-                              "French?\n  - Why the work can go on: all users read English.\n  - Needed by: May.")
+                              "French?\n  - Why the work can go on: all users read English.\n  - Needed by: [after merge]")
         self.p.write(".temper/specs/hello/intent.md", text)
         self.assertEqual(self.p.run("agent-done", "intent").returncode, 0)
         out = self.p.next()
         self.assertEqual(out["ask"]["id"], "approval-1")
-        self.assertIn("\n Deferred  Does it say hello in French? (needed by: May)\n", out["show"])
+        self.assertIn("\n Deferred  Does it say hello in French? (needed by: after merge)\n", out["show"])
 
     def test_next_gives_the_same_question_until_answer(self):
         self.assertEqual(self.to_approval()["ask"], self.p.next()["ask"])
@@ -401,12 +468,31 @@ class IntentRun(unittest.TestCase):
         ask = self.p.next()["ask"]
         self.assertEqual(ask["id"], "approval-1")
         self.assertEqual([o["label"] for o in ask["options"]], MORE_1)
+        self.say("approval-1", "Grill me, Teach me or Stop")
+        ask = self.p.next()["ask"]
+        self.assertEqual(ask["id"], "approval-1")
+        self.assertEqual([o["label"] for o in ask["options"]], LEARN_1)
+
+    def test_back_to_the_approval_changes_nothing(self):
+        """Back to the approval, in the menu More, gives approval 1 again. No agent starts. The intent stays."""
+        before = self.to_approval()
+        with open(self.p.file(".temper/specs/hello/intent.md"), encoding="utf-8") as f:
+            text = f.read()
+        self.say("approval-1", "More")
+        self.say("approval-1", "Back to the approval")
+        again = self.p.next()
+        self.assertEqual(again["action"], "ask")
+        self.assertEqual(again["ask"]["id"], "approval-1")
+        self.assertEqual(again["ask"]["options"], before["ask"]["options"])
+        with open(self.p.file(".temper/specs/hello/intent.md"), encoding="utf-8") as f:
+            self.assertEqual(f.read(), text)
 
     def test_grill_me_and_teach_me_then_the_same_approval(self):
         self.to_approval()
-        for n, name in ((2, "grill-me"), (3, "teach-me")):
-            self.answer("approval-1", 3)
-            self.answer("approval-1", n)
+        for label, name in (("Grill me", "grill-me"), ("Teach me", "teach-me")):
+            self.say("approval-1", "More")
+            self.say("approval-1", "Grill me, Teach me or Stop")
+            self.say("approval-1", label)
             out = self.p.next()
             self.assertEqual(out["action"], "skill")
             self.assertEqual(out["skill"], {"name": name, "document": self.p.file(".temper/specs/hello/intent.md")})
@@ -423,7 +509,7 @@ class IntentRun(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         out = self.p.next()
         self.assertEqual(out["action"], "agent")
-        self.assertEqual(out["show"], START_LINE)
+        self.assertEqual(out["show"], "Temper · Intent · change for your text · agent: intent (opus) · started")
         self.assertIn("<<<\n%s\n>>>" % TRICKY, out["agent"]["prompt"])
         self.assertFalse(os.path.exists("/tmp/temper-pwned"))
         self.assertEqual(self.p.run("agent-done", "intent").returncode, 0)
@@ -433,8 +519,9 @@ class IntentRun(unittest.TestCase):
 
     def test_stop_keeps_the_run(self):
         self.to_approval()
-        self.answer("approval-1", 3)
-        self.answer("approval-1", 4)
+        self.say("approval-1", "More")
+        self.say("approval-1", "Grill me, Teach me or Stop")
+        self.say("approval-1", "Stop")
         self.assertEqual(self.p.next()["action"], "done")
         self.assertTrue(os.path.exists(self.p.file(".temper/state.json")))
         self.assertTrue(os.path.exists(self.p.file(".temper/lock")))
@@ -539,6 +626,34 @@ hello
 """
 
 
+class IntentSelfCheck(unittest.TestCase):
+    """The intent agent runs the checks of agent-done intent before it ends: 3 of 5 starts in a real run only
+    repaired the form (2026-12-10)."""
+
+    def setUp(self):
+        self.p = Project()
+        self.p.run("start", "--stdin", stdin="hello")
+
+    def tearDown(self):
+        self.p.remove()
+
+    def test_the_intent_agent_checks_its_file(self):
+        prompt = self.p.next()["agent"]["prompt"]
+        self.assertIn("The command that checks the file, with the checks of the CLI (it changes no file): ", prompt)
+        self.assertIn(" check intent", prompt)
+        self.assertTrue(self.p.run("check", "intent").stdout.strip().endswith(
+            "/.temper/specs/hello/intent.md does not exist."))
+        self.p.write(".temper/specs/hello/intent.md", INTENT.split("## Acceptance criteria")[0])
+        out = self.p.run("check", "intent").stdout
+        self.assertTrue(out.startswith("Temper: repair each failed check, then run this command again:\n- "), out)
+        self.assertEqual(self.p.next()["agent"]["name"], "intent")  # the check changed no step
+        self.p.write(".temper/specs/hello/intent.md", INTENT)
+        self.assertEqual(self.p.run("check", "intent").stdout.strip(), "Temper: the checks of intent.md pass.")
+        self.p.run("agent-done", "intent")
+        result = self.p.run("check", "intent")
+        self.assertEqual((result.returncode, result.stdout.strip()), (2, "No intent agent is running now."))
+
+
 class PlanRun(unittest.TestCase):
     """The Plan stage in a project with no test command."""
 
@@ -567,8 +682,9 @@ class PlanRun(unittest.TestCase):
         self.p.next()
         self.p.write(".temper/specs/hello/plan.md", PLAN)
         self.p.run("agent-done", "plan")
-        out = self.p.next()
+        out = self.p.next()  # a small plan: plan.review auto starts no review
         summary = out["show"]
+        self.assertIn(" Review    not run: a small plan (1 task, 1 group; plan.review auto).\n", summary)
         self.assertNotIn("━━", out["ask"]["question"])
         self.assertIn("━━ Temper · Plan · done ━━", summary)
         self.assertIn(" Flow      G1 the greeting\n              T1 say hello (2 files)\n", summary)
@@ -581,7 +697,8 @@ class PlanRun(unittest.TestCase):
         self.assertIn(" Baseline  no test command was found in your project", summary)
         ask = out["ask"]
         self.assertEqual(ask["id"], "baseline")
-        self.assertEqual(ask["question"], "No test command was found in your project.")
+        self.assertEqual(ask["question"], "No test command was found in your project.\nOr type the test command of your "
+                                          "project (for example: mvn -q test): it is kept for this run.")
         with open(self.p.file(".temper/specs/hello/plan.md"), encoding="utf-8") as f:
             self.assertIn("## Overview\n", f.read())
         self.assertEqual(ask["options"][0], {"label": "Go on", "description": "Each check that needs a test run "

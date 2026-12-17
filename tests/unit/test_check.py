@@ -10,9 +10,9 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from clihelp import Project  # noqa: E402
 from temper_lib import check, gates  # noqa: E402
 
-PASSED = {"status": "passed", "command": "make test", "failing_lines": [], "coverage": 70.0}
-RED = {"status": "failed", "command": "make test", "failing_lines": ["FAIL: test_old (12 s)"], "coverage": None}
-NONE = {"status": "none", "command": None, "failing_lines": [], "coverage": None}
+PASSED = {"status": "passed", "command": "make test", "failed_tests": [], "coverage": 70.0}
+RED = {"status": "failed", "command": "make test", "reports": True, "failed_tests": ["t.old"], "coverage": None}
+NONE = {"status": "none", "command": None, "failed_tests": [], "coverage": None}
 
 
 class Check(unittest.TestCase):
@@ -47,21 +47,26 @@ class Check(unittest.TestCase):
         self.assertEqual(detail, "the command security failed (bandit -r ., exit 1)")
 
     def test_red_baseline_compare(self):
-        same = check.judge("test", "make test", 1, "ok\nFAIL: test_old (3 s)\n", RED)
-        self.assertEqual(same, ("pass", "each failing line was a failing line of the baseline"))
-        new = check.judge("test", "make test", 1, "FAIL: test_old (3 s)\nFAIL: test_new\n", RED)
-        self.assertEqual(new, ("fail", "the command test failed (make test, exit 1), with a failing line that was "
-                                       "not red in the baseline: FAIL: test_new"))
+        """The failed tests of the reports decide, never the console text."""
+        same = check.judge("test", "make test", 1, "FAIL: test_new\n", RED, run={"tests": 3, "failed": [["t.old", "x"]]})
+        self.assertEqual(same, ("pass", "each failed test failed in the baseline"))
+        new = check.judge("test", "make test", 1, "", RED, run={"tests": 3, "failed": [["t.old", "x"], ["t.new", "y"]]})
+        self.assertEqual(new, ("fail", "the command test failed (make test, exit 1), with a failed test that did not "
+                                       "fail in the baseline: t.new"))
+        for record, run in ((dict(RED, reports=False), {"tests": 0}), (RED, {"tests": 3})):  # no name: no guess
+            self.assertEqual(check.judge("test", "make test", 1, "FAIL: x\n", record, run=run)[0], "not measured")
         self.assertEqual(check.judge("test", "make test", 1, "FAIL: test_old\n", PASSED)[0], "fail")
 
     def test_coverage(self):
-        self.assertEqual(check.judge("coverage", "make cov", 0, "TOTAL 71%", PASSED), ("pass", "71% (baseline 70%)"))
-        self.assertEqual(check.judge("coverage", "make cov", 0, "TOTAL 70%", PASSED)[0], "pass")
-        self.assertEqual(check.judge("coverage", "make cov", 0, "TOTAL 65.5%", PASSED),
+        self.assertEqual(check.judge("coverage", "make cov", 0, "", PASSED, 71), ("pass", "71% (baseline 70%)"))
+        self.assertEqual(check.judge("coverage", "make cov", 0, "", PASSED, 70)[0], "pass")
+        self.assertEqual(check.judge("coverage", "make cov", 0, "", PASSED, 65.5),
                          ("fail", "coverage is 65.5%, below the baseline 70% (make cov)"))
-        self.assertEqual(check.judge("coverage", "make cov", 0, "no number", PASSED)[0], "not measured")
-        self.assertEqual(check.judge("coverage", "make cov", 0, "TOTAL 80%", RED)[0], "not measured")
-        self.assertEqual(check.judge("coverage", "make cov", 2, "TOTAL 80%", PASSED)[0], "fail")
+        self.assertEqual(check.judge("coverage", "make cov", 0, "TOTAL 99%", PASSED),  # a percent of the output
+                         ("not measured", "the command wrote no coverage report that Temper reads (JaCoCo, Cobertura, "
+                                          "lcov, Istanbul)"))
+        self.assertEqual(check.judge("coverage", "make cov", 0, "", RED, 80)[0], "not measured")
+        self.assertEqual(check.judge("coverage", "make cov", 2, "", PASSED, 80)[0], "fail")
 
 
 class Rows(unittest.TestCase):
@@ -87,6 +92,25 @@ class Rows(unittest.TestCase):
                                 ("not measured", "the security command passes (security)")])
         self.assertEqual([(f["number"], f["source"], f["check"], f["claim"]) for f in state["findings"]],
                          [(1, "check", "lint", "the command lint failed (make lint, exit 2)")])
+
+    def test_a_coverage_command_that_is_the_test_command_runs_one_time(self):
+        self.project.write("Makefile", "test:\n\techo run >> runs.txt; printf 'LF:100\\nLH:72\\n' > lcov.info\n")
+        self.project.write(".claude/temper.config.yaml", "check.commands:\n  test: make test\n  coverage: make test\n")
+        state = dict(self.state(), test_command="make test")
+        check.run(self.project.path, state, PASSED)
+        with open(self.project.file("runs.txt"), encoding="utf-8") as f:
+            self.assertEqual(f.read(), "run\n")  # one run, not two
+        coverage = [r for r in state["check_results"] if r["name"] == "coverage"][0]
+        self.assertEqual((coverage["result"], coverage["detail"]),
+                         ("pass", "72% (baseline 70%); from the test run, the same command"))
+
+    def test_a_test_run_that_ran_no_test_fails(self):
+        """The Check run of the test command follows the rule of the runs that must pass (the owner, 2026-12-15)."""
+        self.assertEqual(check.judge("test", "make test", 1, "", PASSED, run={"exit": 1, "no_report": True}),
+                         ("fail", "the command test ran no test (make test): it wrote no new test report, and the "
+                                  "baseline wrote reports"))
+        self.assertEqual(check.judge("test", "make test", 1, "", PASSED, run={"exit": 1, "no_test": True})[1],
+                         "the command test ran no test (make test): each test was skipped")
 
     def test_a_failed_command_that_fails_again_keeps_its_finding(self):
         state = self.state()
@@ -147,13 +171,42 @@ class Guards(unittest.TestCase):
 
     def test_a_deleted_test_fails_and_a_kept_one_passes(self):
         check.run(self.project.path, self.state, PASSED)
-        self.assertEqual(self.rows()[check.ROW["tests"]], "pass")
+        self.assertEqual(self.rows()[check.ROW["tests"]], "not measured")  # make test writes no report
         self.assertEqual(self.rows()[check.ROW["committed"]], "pass")
         os.remove(self.project.file("tests/test_fx.py"))
         self.git("add", "-A")
         self.git("commit", "-q", "-m", "drop")
         check.run(self.project.path, self.state, PASSED)
         self.assertEqual(self.rows()[check.ROW["tests"]], "fail")
+
+    def test_a_changed_decision_record_needs_its_tag(self):
+        """Git is the truth for files: each record that the commits change, and each record that a new record
+        supersedes (its header Supersedes:), needs the tag changes or supersedes in plan.md."""
+        self.project.write("docs/decisions/0009-bind.md", "# 9\n")
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "record")
+        state = dict(self.state, base=self.git("rev-parse", "HEAD"), route="full")
+        intent = "## Decision records\n- `docs/decisions/0009-bind.md` [obeys]: x\n- New decision record: y\n"
+        self.project.write(".temper/specs/s/intent.md", intent)
+        self.project.write(".temper/specs/s/plan.md", "## Groups\n")
+        self.assertEqual(check.record_problems(self.project.path, state), [])
+        self.project.write("docs/decisions/0020-new.md", "# 20\n\n- Supersedes: `docs/decisions/0009-bind.md`\n")
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "new")
+        self.assertEqual(check.record_problems(self.project.path, state), [
+            "docs/decisions/0009-bind.md: the run changes this decision record, and plan.md does not tag it "
+            "[changes] or [supersedes]"])
+        check.run(self.project.path, state, PASSED)
+        self.assertEqual(self.rows()[check.ROW["records"]], "fail")
+        self.project.write(".temper/specs/s/plan.md", "## Decision records\n- `docs/decisions/0009-bind.md` "
+                                                       "[supersedes]: the new record replaces it\n")
+        self.assertEqual(check.record_problems(self.project.path, state), [])
+        self.project.write("docs/decisions/0021-more.md", "# 21\n")
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "more")
+        self.assertEqual(check.record_problems(self.project.path, state), [
+            "the run adds 2 decision record(s) (docs/decisions/0020-new.md, docs/decisions/0021-more.md), and the "
+            "intent asks for 1 (New decision record:)"])
 
     def test_a_command_that_is_not_set_says_why_and_how(self):
         check.run(self.project.path, self.state, PASSED)

@@ -23,6 +23,14 @@ def stop_baseline(path):
         pass
 
 
+def whole(out):
+    """The action with the text of the prompt file of an agent in agent.prompt, as the agent reads it."""
+    if out.get("action") == "agent" and out["agent"].get("prompt_file"):
+        with open(out["agent"]["prompt_file"], encoding="utf-8") as f:
+            out["agent"]["prompt"] = f.read().rstrip("\n")
+    return out
+
+
 class Project:
     def __init__(self, git=True):
         self.path = os.path.realpath(tempfile.mkdtemp(prefix="temper-test-"))
@@ -46,11 +54,14 @@ class Project:
             return pending
         result = self.run("next")
         assert result.returncode == 0, result.stderr + result.stdout
-        out = json.loads(result.stdout)
+        out = whole(json.loads(result.stdout))
+        if out["action"] == "ask" and out["ask"]["id"] == "commands" and not getattr(self, "keep_commands", False):
+            assert self.run("answer", "commands", "1").returncode == 0  # the first run here: Use them
+            return self.next(raw)
         if raw or out["action"] != "show":
             return out
         after = self.run("next")
-        after = json.loads(after.stdout) if after.returncode == 0 else {}
+        after = whole(json.loads(after.stdout)) if after.returncode == 0 else {}
         if after.get("action") == "ask" and not after["show"]:
             return dict(after, show=out["show"])
         self.pending = after  # the next call gives it

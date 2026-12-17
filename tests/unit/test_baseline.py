@@ -73,69 +73,64 @@ class FindCommand(unittest.TestCase):
         self.assertIsNone(baseline.find_command(self.p.path))
 
 
+class GradleTasks(unittest.TestCase):
+    def test_the_baseline_asks_gradle_for_its_tasks(self):
+        """The separate process of the baseline runs `gradlew tasks --all -q` one time, keeps the task names, and adds
+        the command of each task that Temper knows as a found command."""
+        p = Project()
+        try:
+            p.write("build.gradle", "")
+            p.write("gradlew", "#!/bin/sh\necho 'Verification tasks'\necho 'jacocoTestReport - the report'\n"
+                               "echo 'spotlessCheck - the format'\n")
+            os.chmod(p.file("gradlew"), 0o755)
+            record = {"found": {}}
+            baseline._gradle_tasks(p.path, record)
+            self.assertEqual(record["gradle_tasks"], ["jacocoTestReport", "spotlessCheck"])
+            self.assertEqual(record["found"], {"coverage": {"command": "./gradlew jacocoTestReport"},
+                                               "lint": {"command": "./gradlew spotlessCheck"}})
+        finally:
+            p.remove()
+
+
 class Output(unittest.TestCase):
-    def test_failing_lines(self):
-        text = "ok 1\nnot ok 2 - x\nFAIL: test_a\nall fine\nERROR in b\n✗ c\n✕ d\n"
-        self.assertEqual(baseline.failing_lines(text),
-                         ["not ok 2 - x", "FAIL: test_a", "ERROR in b", "✗ c", "✕ d"])
-
-    def test_at_most_200_failing_lines_are_kept(self):
-        self.assertEqual(len(baseline.failing_lines("FAIL x\n" * 300)), 200)
-
     def test_compare_ignores_digits(self):
         self.assertEqual(baseline.compare_form("FAIL test_a (0.12 s) line 42"),
                          baseline.compare_form("FAIL test_a (3.40 s) line 7"))
 
-    def test_a_run_that_passed_has_no_failing_lines(self):
+    def test_a_baseline_keeps_no_console_line(self):
         """A real run (2026-12-08): the ERROR log lines of a passing suite were kept as its failing lines."""
         text = "12:00 ERROR c.b.Skipper : skip reason=UNREADABLE\nTests run: 9, Failures: 0\n"
-        self.assertEqual(baseline.lines_of_failure(0, text), [])
-        self.assertEqual(baseline.lines_of_failure(1, text), ["12:00 ERROR c.b.Skipper : skip reason=UNREADABLE"])
+        of = baseline._of({"exit": 1, "seconds": 1, "tests": 2, "failed": [["t.a", "x"]]}, text)
+        self.assertEqual((of["failed_tests"], of["reports"], "UNREADABLE" in str(of)), (["t.a"], True, False))
 
-    def test_coverage_number(self):
-        self.assertEqual(baseline.coverage_number("lines 50%\nTOTAL 71.5 %\n"), 71.5)
-        self.assertEqual(baseline.coverage_number("TOTAL 80%"), 80.0)
-        self.assertIsNone(baseline.coverage_number("no number here"))
+    def test_coverage_comes_from_a_report_file_not_from_the_output(self):
+        """A percent in the output is text: Temper reads only a coverage report that the command wrote."""
+        self.assertFalse(hasattr(baseline, "coverage_number"))
+        p = Project()
+        try:
+            self.assertIsNone(baseline.coverage_of(p.path, "TOTAL 80%", {}))
+        finally:
+            p.remove()
 
 
 class SameFailure(unittest.TestCase):
-    RED = {"status": "failed", "failing_lines": ["[ERROR] Non-resolvable parent POM: 8.0.40", "[ERROR] Help 1"]}
-
-    def test_a_run_with_only_the_lines_of_the_baseline(self):
-        out = "[ERROR] Non-resolvable parent POM: 8.0.40\n[ERROR] Help 1\nother\n"
-        self.assertTrue(baseline.same_failure(self.RED, 1, out))
-
-    def test_a_run_with_a_line_of_its_own_is_a_red(self):
-        out = "[ERROR] Help 1\n[ERROR] CartTest.limit:42 expected 10 but was 11\n"
-        self.assertFalse(baseline.same_failure(self.RED, 1, out))
-
-    def test_a_different_test_number_is_a_different_test(self):
-        record = {"status": "failed", "failing_lines": ["FAILED t.py::test_case_2 - AssertionError"]}
-        self.assertFalse(baseline.same_failure(record, 1, "FAILED t.py::test_case_3 - AssertionError\n"))
-
-    def test_a_run_with_no_failing_line_is_a_red(self):
-        self.assertFalse(baseline.same_failure(self.RED, 1, "expected 10\n"))
-
-    def test_a_baseline_that_passed_or_a_run_that_passed(self):
-        self.assertFalse(baseline.same_failure(dict(self.RED, status="passed"), 1, "[ERROR] Help 1\n"))
-        self.assertFalse(baseline.same_failure(self.RED, 0, "[ERROR] Help 1\n"))
-        self.assertFalse(baseline.same_failure(None, 1, "[ERROR] Help 1\n"))
+    RED = {"status": "failed", "reports": False, "log": ".temper/logs/baseline.log"}
 
     def test_the_question_says_the_rule(self):
         text = baseline.red_text(dict(self.RED, command="mvn -q test", exit=1))
-        self.assertEqual(text.splitlines()[1], "A test of this run that fails with only these lines is not a red. "
-                                               "If the lines show that the project cannot build here, repair "
-                                               "that first.")
+        self.assertEqual(text.splitlines()[1], "A test run of this run whose failed tests each fail here too is "
+                                               "not a red. If its full output (.temper/logs/baseline.log) shows "
+                                               "that the project cannot build here, repair that first.")
 
 
 class Line(unittest.TestCase):
     def test_the_line_says_what_the_baseline_is(self):
-        passed = {"status": "passed", "command": "make test", "seconds": 1.2, "exit": 0, "failing_lines": [],
+        passed = {"status": "passed", "command": "make test", "seconds": 1.2, "exit": 0, "failed_tests": [],
                   "coverage": None}
         self.assertEqual(baseline.line(passed), "your project's tests passed before any change (make test, 1 s)")
-        failed = dict(passed, status="failed", exit=2, failing_lines=["a", "b", "c"], coverage=71.0)
+        failed = dict(passed, status="failed", exit=2, reports=True, failed_tests=["a", "b", "c"], coverage=71.0)
         self.assertEqual(baseline.line(failed), "your project's tests failed before any change "
-                                                "(make test, exit 2, 3 failing lines), coverage 71%")
+                                                "(make test, exit 2, 3 failed tests in its reports), coverage 71%")
         self.assertEqual(baseline.line(None), "no test command was found in your project")
         self.assertIn("run now", baseline.line(dict(passed, status="running")))
 
@@ -163,21 +158,52 @@ class Baseline(unittest.TestCase):
         self.assertEqual(record["status"], "passed")
         self.assertGreaterEqual(record["seconds"], 2)
 
-    def test_a_red_suite_keeps_the_exit_code_and_the_failing_lines(self):
+    def test_a_red_suite_keeps_the_exit_code_and_no_console_line(self):
         baseline.start(self.p.path, "echo 'FAIL test_a'; echo fine; exit 3", None, "abc")
         record = wait_for(self.p)
         self.assertEqual(record["status"], "failed")
         self.assertEqual(record["exit"], 3)
-        self.assertEqual(record["failing_lines"], ["FAIL test_a"])
+        self.assertEqual((record["failed_tests"], record["reports"]), ([], False))
         self.assertEqual(record["commit"], "abc")
         self.assertEqual(record["command"], "echo 'FAIL test_a'; echo fine; exit 3")
 
     def test_baseline_json_holds_each_field(self):
-        baseline.start(self.p.path, "true", "echo 'TOTAL 64%'", "abc")
+        baseline.start(self.p.path, "true", "printf 'LF:100\\nLH:64\\n' > lcov.info", "abc")
         record = wait_for(self.p)
-        for key in ("pid", "status", "commit", "command", "exit", "seconds", "failing_lines", "coverage"):
+        for key in ("pid", "status", "commit", "command", "exit", "seconds", "failed_tests", "coverage"):
             self.assertIn(key, record)
         self.assertEqual(record["coverage"], 64.0)
+
+    def test_a_coverage_command_that_is_the_test_command_runs_one_time(self):
+        command = "echo run >> runs.txt; printf 'LF:100\\nLH:64\\n' > lcov.info"
+        baseline.start(self.p.path, command, command, "abc")
+        record = wait_for(self.p)
+        self.assertEqual(record["coverage"], 64.0)
+        with open(self.p.file("runs.txt"), encoding="utf-8") as f:
+            self.assertEqual(f.read(), "run\n")
+        with open(self.p.file(".temper/ledger.jsonl"), encoding="utf-8") as f:
+            self.assertEqual([json.loads(l)["id"] for l in f], ["test"])
+
+    def test_a_found_command_runs_at_check_only_when_it_passed_before_the_change(self):
+        """A real run measured no lint while the poms had spotless: a found command that passes here is used."""
+        from temper_lib import check, detect
+        self.p.write("package.json", '{"scripts": {}}')
+        baseline.start(self.p.path, "true", None, "abc", {"lint": "true", "security": "exit 2"})
+        end = time.time() + 30
+        while time.time() < end and any("exit" not in f for f in baseline.load(self.p.path)["found"].values()):
+            time.sleep(0.1)
+        record = baseline.load(self.p.path)
+        self.assertEqual(baseline.found(self.p.path), {"lint": "true"})
+        self.assertEqual(baseline.found_failed(record), [("security", "exit 2", 2)])
+        self.assertIn("found in the build files and passed, so Check runs them: lint (true)", baseline.line(record))
+        self.assertIn("security (exit 2, found in the build files) failed (exit 2) before any change, so Check does "
+                      "not run it", baseline.line(record))
+        self.assertIn("it failed (exit 2) before any change, so Temper did not run it",
+                      " ".join(detect.how_to_set(self.p.path, ["security"])))
+        commands = dict(check.commands(self.p.path, {"test_command": "true"}))
+        self.assertEqual((commands["lint"], commands["security"]), ("true", None))
+        self.p.write(".claude/temper.config.yaml", "check.commands:\n  lint: make lint\n")
+        self.assertEqual(dict(check.commands(self.p.path, {"test_command": "true"}))["lint"], "make lint")
 
     def test_the_run_is_a_line_of_the_ledger(self):
         baseline.start(self.p.path, "true", None, "abc")
@@ -200,10 +226,26 @@ class Baseline(unittest.TestCase):
         self.p.write("Makefile", "test:\n\t@echo 'FAIL one'; exit 1\n")
         result = self.p.run("start", "--stdin", stdin="hello")
         self.assertEqual(result.returncode, 0, result.stdout)
+        self.p.next()  # the first run here asks about the commands first: Use them
         record = wait_for(self.p)
         self.assertEqual((record["command"], record["status"]), ("make test", "failed"))
         with open(self.p.file(".temper/state.json"), encoding="utf-8") as f:
             self.assertEqual(json.load(f)["test_command"], "make test")
+
+
+class AgainOnScreen(unittest.TestCase):
+    def test_the_baseline_again_shows_its_line_while_it_runs(self):
+        """A real run (2026-12-15): the baseline ran again for 204 s at the start of Build, and the screen kept the
+        line of the last question."""
+        p = Project()
+        try:
+            os.makedirs(p.file(".temper"), exist_ok=True)
+            baseline.again(p.path, "cp .temper/show.txt seen.txt", "abc")
+            with open(p.file("seen.txt"), encoding="utf-8") as f:
+                self.assertTrue(f.read().startswith("Temper · Baseline · runs again on the start of the branch · "
+                                                    "cp .temper/show.txt seen.txt · started "))
+        finally:
+            p.remove()
 
 
 if __name__ == "__main__":
@@ -242,15 +284,44 @@ class Wait(unittest.TestCase):
         baseline.start(self.p.path, None, None, "abc")
         record = baseline.run_now(self.p.path, "echo 'FAIL one'; exit 3")
         self.assertEqual((record["status"], record["exit"], record["command"]), ("failed", 3, "echo 'FAIL one'; exit 3"))
-        self.assertEqual(record["failing_lines"], ["FAIL one"])
+        self.assertEqual(record["failed_tests"], [])
         self.assertEqual(record["commit"], "abc")
         self.assertEqual(baseline.run_now(self.p.path, "true")["status"], "passed")
 
     def test_the_question_text_for_each_status(self):
-        red = {"status": "failed", "command": "npm test", "exit": 1, "failing_lines": ["a", "b", "c"]}
+        red = {"status": "failed", "command": "npm test", "exit": 1, "reports": True, "failed_tests": ["a", "b", "c"]}
         self.assertEqual(baseline.red_text(red).splitlines()[0], "The test suite of the project is red on the "
-                                                                 "code as it is (npm test, exit 1, 3 failing lines).")
+                                                                 "code as it is (npm test, exit 1, 3 failed tests in "
+                                                                 "its reports).")
         self.assertEqual(baseline.red_text({"status": "none", "command": None}),
                          "No test command was found in your project.")
         self.assertEqual(baseline.red_text({"status": "died", "command": "mvn -q test"}),
                          "The test suite of the project ended with no result (mvn -q test).")
+
+
+class UntrackedFailed(unittest.TestCase):
+    """A real run (2026-12-16): the test files of an abandoned run made the baseline red; the question names them."""
+
+    def test_failed_tests_in_files_that_git_does_not_track_are_named(self):
+        import subprocess
+        p = Project()
+        try:
+            subprocess.run(["git", "-C", p.path, "init", "-q"], check=True)
+            p.write("api/src/test/java/com/x/claims/FlightRulesTest.java", "class FlightRulesTest {}\n")
+            p.write("tests/test_fee.py", "def test_a(): pass\n")
+            red = {"status": "failed", "command": "mvn -q verify", "exit": 1, "reports": True,
+                   "failed_tests": ["com.x.claims.FlightRulesTest.test_ac05_refused", "com.x.claims.FlightRulesTest.t2"]}
+            self.assertEqual(baseline.untracked_failed(p.path, red),
+                             (["api/src/test/java/com/x/claims/FlightRulesTest.java"], 2))
+            lines = baseline.untracked_lines(p.path, red)
+            self.assertEqual(lines[0], "Each of the failed tests is in a file that git does not track: "
+                                       "api/src/test/java/com/x/claims/FlightRulesTest.java. It can be left from an "
+                                       "earlier run.")
+            self.assertTrue(lines[1].startswith("What to do: when it is not part of your project, remove it, then type "
+                                                "the test command (mvn -q verify)"), lines[1])
+            red["failed_tests"].append("com.x.OtherTest.t3")
+            self.assertTrue(baseline.untracked_lines(p.path, red)[0].startswith("2 of the failed tests are in a file"))
+            subprocess.run(["git", "-C", p.path, "add", "-A"], check=True)
+            self.assertEqual(baseline.untracked_lines(p.path, red), [])  # a tracked file is part of the project
+        finally:
+            p.remove()

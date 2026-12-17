@@ -1,0 +1,3 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="1" skipped="0" tests="2"><testcase classname="tests.test_cart" name="test_the_limit_is_10" time="0.001"><failure message="assert 11 == 10">def test_the_limit_is_10():
+&gt;       assert limit() == 10
+E       assert 11 == 10</failure></testcase><testcase classname="tests.test_cart" name="test_an_empty_cart" time="0.001" /></testsuite></testsuites>

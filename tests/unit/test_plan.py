@@ -1,11 +1,14 @@
 """plan.md: its groups, tasks and scenarios, and the four checks of Plan."""
 import os
+import subprocess
 import sys
 import unittest
 
+from clihelp import Project
+
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
                                 "plugin", "scripts"))
-from temper_lib import plan  # noqa: E402
+from temper_lib import plan, repo  # noqa: E402
 
 PLAN = """# Plan: the quantity limit
 
@@ -52,8 +55,8 @@ Limit the quantity of one item in a cart to 10.
   - Test: `python3 -m unittest tests.test_cart.Stays`
 
 ## Sources
-- cart/: read each file
-- the README: no rule about limits found
+- cart/ [confirmed]: read each file
+- the README [confirmed]: no rule about limits found
 """
 IDS = [("AC-01", "unit test"), ("AC-02", "unit test")]
 
@@ -88,10 +91,41 @@ class Parse(unittest.TestCase):
         """A real run (2026-12-08): the plan listed a field of an outside API as missing, and the code used a guess."""
         found = plan.parse(PLAN)
         self.assertEqual(plan.text_problems(PLAN, found, [], ["docs/decisions"]), [])
-        text = PLAN + "- missing: the shape of the rates field - needed for: the cap\n"
+        text = PLAN + "- the shape of the rates field [unconfirmed]: needed for the cap\n"
         self.assertEqual([r for r, _ in plan.text_problems(text, found, [], ["docs/decisions"])], [plan.ROW_SOURCES])
         self.assertEqual(plan.text_rows(plan.text_problems(text, found, [], ["docs/decisions"])),
                          [("fail", plan.ROW_SOURCES), ("pass", plan.ROW_RECORDS)])
+
+    def test_a_test_replaced_on_purpose_is_a_declared_line(self):
+        """A real run (2026-12-16): the plan named three replaced tests in free words, the guard could not read
+        them, and a repair renamed new tests back to the old names."""
+        text = PLAN.replace("#### T2: the cart refuses an 11th unit\n- Files: `cart/cart.py`, `tests/test_cart.py`",
+                            "#### T2: the cart refuses an 11th unit\n- Files: `cart/cart.py`, `tests/test_cart.py`\n"
+                            "- Replaces: `CartTest.anyQuantityIsTaken`: the limit makes it wrong\n"
+                            "- Replaces: CartTest.other because it goes")
+        found = plan.parse(text)
+        self.assertEqual(plan.replaced(found), [("T2", "CartTest.anyQuantityIsTaken", "the limit makes it wrong")])
+        problems = [p for _, p in plan.problems(found, [])]
+        self.assertIn("T2 has the line - Replaces: CartTest.other because it goes; the form is ``- Replaces: "
+                      "`<Class>.<method>`: <why>``, one line for each test that the task replaces on purpose", problems)
+
+    def test_each_line_of_sources_and_choices_has_a_closed_tag(self):
+        """Temper reads the tag of a line, never its words: "missing" in the words is not a tag, and a line with no
+        tag fails the form that agent-done needs."""
+        self.assertEqual(plan.tag_problems(PLAN), [])
+        for line in ("- cart/: read each file", "- cart/ [Confirmed]: x", "- cart/ [missing]: x",
+                     "- cart/ [confirmed] x"):
+            text = PLAN.replace("- cart/ [confirmed]: read each file", line)
+            self.assertEqual(len(plan.tag_problems(text)), 1, line)
+            self.assertEqual(plan.text_problems(text, plan.parse(text), [], ["docs/decisions"]), [], line)
+        choices = "## Choices\n- [design]: one guard\n- [record]: a new record\n- [cost]: one more call\n" \
+                  "- [note]: build G2 first\n"
+        self.assertEqual(plan.tag_problems(choices), [])
+        self.assertEqual(plan.choices(choices), ["one guard", "a new record", "one more call"])
+        self.assertEqual(plan.choices(choices, plan.CHOICE_KINDS)[-1], "build G2 first")
+        for line in ("- one guard: the intent leaves it", "- [choice]: x", "- [Design]: x", "- design: x"):
+            self.assertEqual(len(plan.tag_problems("## Choices\n%s\n" % line)), 1, line)
+            self.assertEqual(plan.choices("## Choices\n%s\n" % line), [], line)
 
     def test_a_new_decision_record_needs_a_file_in_a_decision_folder(self):
         found = plan.parse(PLAN)
@@ -192,8 +226,22 @@ class Flow(unittest.TestCase):
                             "#### T3: the cart stays as it was")
         self.assertIn("   and 1 more task", plan.flow(plan.parse(many)))
 
+    def test_a_large_task_shows_also_after_the_first_four(self):
+        big = ", ".join("`cart/f%d.py`" % i for i in range(13))
+        many = PLAN.replace("#### T3: the cart stays as it was", "#### T4: a\n- Files: `cart/cart.py`\n\n"
+                            "#### T5: b\n- Files: `cart/cart.py`\n\n#### T6: c\n- Files: %s\n\n"
+                            "#### T3: the cart stays as it was" % big)
+        lines = plan.flow(plan.parse(many))
+        self.assertIn("   T6 c (13 files, large)", lines)
+        self.assertIn("   and 1 more task", lines)
+        self.assertEqual(plan.LARGE_TASK_FILES, 12)
+
     def test_proves(self):
         self.assertEqual(plan.proves(plan.parse(PLAN)), "2 scenarios for 2 criteria, 0 by hand")
+
+    def test_nested_design_items_that_end_with_a_period_get_no_semicolon(self):
+        text = PLAN + "\n## Design\n- G1 changes:\n  - `find` takes the type.\n  - `Row` gets the type.\n"
+        self.assertEqual(plan.design(text), ["G1 changes: `find` takes the type. `Row` gets the type."])
 
     def test_design_lines(self):
         self.assertEqual(plan.design(PLAN), [])
@@ -228,14 +276,18 @@ class Flow(unittest.TestCase):
         self.assertEqual(plan.parse(once), found)
 
 
+def parked(found, patterns):
+    return [f for f in plan.files(found) if plan.matches(f, patterns)]
+
+
 class ParkOnTouch(unittest.TestCase):
     def test_paths_of_the_plan_that_match(self):
         text = PLAN.replace("cart/cart.py", "src/auth/cart.py")
-        self.assertEqual(plan.parked(plan.parse(text), ["**/auth/**"]), ["src/auth/cart.py"])
-        self.assertEqual(plan.parked(plan.parse(PLAN), ["**/auth/**"]), [])
-        self.assertEqual(plan.parked(plan.parse(PLAN.replace("cart/cart.py", "auth/cart.py")), ["**/auth/**"]),
+        self.assertEqual(parked(plan.parse(text), ["**/auth/**"]), ["src/auth/cart.py"])
+        self.assertEqual(parked(plan.parse(PLAN), ["**/auth/**"]), [])
+        self.assertEqual(parked(plan.parse(PLAN.replace("cart/cart.py", "auth/cart.py")), ["**/auth/**"]),
                          ["auth/cart.py"])
-        self.assertEqual(plan.parked(plan.parse(PLAN), ["cart/*.py"]), ["cart/limit.py", "cart/cart.py"])
+        self.assertEqual(parked(plan.parse(PLAN), ["cart/*.py"]), ["cart/limit.py", "cart/cart.py"])
 
 
 
@@ -265,5 +317,93 @@ class Removes(unittest.TestCase):
                       plan.problems(found, IDS))
 
 
+class ChangedRecords(unittest.TestCase):
+    INTENT = ("## Decision records\n- `docs/decisions/0009-guard.md` [obeys]: the claim and the unit still bind in "
+              "one transaction, with no schema change\n- `docs/decisions/0018-gate.md` [changes]: its decision 3\n"
+              "- New decision record: the claim gate\n")
+
+    def plan(self, lines):
+        return "## Decision records\n%s\n" % lines
+
+    def test_the_plan_tags_are_compared_with_the_intent_tags(self):
+        """A real run, 2026-12-14: the plan amended ADR 0009, which the intent obeyed, and each row passed. A real
+        run, 2026-12-15: the words "no schema change" counted as a change, and a plan that superseded 0009 with no
+        edit of its file passed."""
+        guard, gate = "docs/decisions/0009-guard.md", "docs/decisions/0018-gate.md"
+        for tag in ("changes", "supersedes"):
+            self.assertEqual(plan.changed_records(self.plan("- `%s` [%s]: the new record replaces it" % (guard, tag)),
+                                                  self.INTENT), [guard], tag)
+            self.assertEqual(plan.changed_records(self.plan("- `%s` [%s]: x" % (gate, tag)), self.INTENT), [], tag)
+        self.assertEqual(plan.changed_records(self.plan("- `%s` [obeys]: x" % guard), self.INTENT), [])
+        self.assertEqual(plan.changed_records("", self.INTENT), [])
+        unknown = "- `docs/decisions/0001-old.md` [supersedes]: x"  # the intent does not name it
+        self.assertEqual(plan.changed_records(self.plan(unknown), self.INTENT), ["docs/decisions/0001-old.md"])
+
+    def test_a_record_that_a_group_edits_needs_its_tag_in_the_plan(self):
+        records = ["docs/decisions/0009-guard.md"]
+        found = {"groups": [{"files": ["docs/decisions/0009-guard.md", "docs/decisions/0020-new.md", "src/a.py"]}]}
+        problems = plan.text_problems("", found, ["the claim gate"], ["docs/decisions"], records)
+        self.assertEqual(problems, [(plan.ROW_RECORDS, "a group edits the decision record docs/decisions/0009-guard.md: "
+                                     "tag it `[changes]` or `[supersedes]` in the section Decision records of plan.md")])
+        tagged = self.plan("- `docs/decisions/0009-guard.md` [changes]: x\n- New decision record: the claim gate")
+        self.assertEqual(plan.text_problems(tagged, found, ["the claim gate"], ["docs/decisions"], records), [])
+        self.assertEqual(plan.tag_problems(tagged), [])
+        self.assertEqual(len(plan.tag_problems(self.plan("- `docs/decisions/0009-guard.md`: x"))), 1)
+
+    def test_a_new_record_of_the_run_is_not_a_record_of_the_project(self):
+        """A real run, 2026-12-15: after G1 wrote docs/decisions/0020-new.md, Change the plan counted it as a record
+        that the intent only obeys. The records come from git at the base of the run."""
+        p = Project()
+        try:
+            p.write("docs/decisions/0009-guard.md", "# 9\n")
+            subprocess.run(["git", "-C", p.path, "add", "-A"], check=True)
+            subprocess.run(["git", "-C", p.path, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "a"],
+                           check=True)
+            base = repo.head_commit(p.path)
+            p.write("docs/decisions/0020-new.md", "# 20\n")
+            self.assertEqual(repo.decision_records(p.path), ["docs/decisions/0009-guard.md",
+                                                             "docs/decisions/0020-new.md"])
+            self.assertEqual(repo.decision_records(p.path, base), ["docs/decisions/0009-guard.md"])
+            found = {"groups": [{"files": ["docs/decisions/0020-new.md"]}]}
+            self.assertEqual(plan.text_problems("", found, ["the claim gate"], ["docs/decisions"],
+                                                repo.decision_records(p.path, base)), [])
+        finally:
+            p.remove()
+
+    def test_the_summary_of_plan_shows_a_changed_record_first_in_decide(self):
+        from temper_lib import flow, planreview
+        state = {"changed_records": ["docs/decisions/0009-guard.md"],
+                 "plan_reviews": [{"decided": planreview.CHOOSE, "findings": [
+                     {"level": "high", "section": "G1", "title": "two designs", "decide": "person"},
+                     {"level": "low", "section": "G2", "title": "a note"}]}, {"findings": []}]}
+        rows = flow._decide_rows(None, state, "## Choices\n- [design]: a guard key: the intent leaves it\n"
+                                              "- [note]: build G1 first\n")
+        self.assertEqual(rows, ["a guard key: the intent leaves it",
+                                "the plan changes the decision record",
+                                "  docs/decisions/0009-guard.md, which the intent only obeys",
+                                "you let the plan agent choose for: [high] G1: two designs"])
+        self.assertEqual(plan.ROW_CHANGED, "each decision record that the plan changes, the intent changes too")
+
+    def test_the_section_choices_is_optional_and_none_is_no_choice(self):
+        self.assertEqual(plan.choices("## Choices\n- [design]: a guard key for each product: the intent leaves it\n"),
+                         ["a guard key for each product: the intent leaves it"])
+        self.assertEqual(plan.choices("## Choices\n- None.\n"), [])
+        self.assertEqual(plan.choices("## Design\n- x\n"), [])
+
+
+
 if __name__ == "__main__":
     unittest.main()
+
+
+class Mergeable(unittest.TestCase):
+    """A real run (2026-12-16): one enum value was a task of its own, one start of about 1M tokens."""
+
+    def test_a_task_whose_files_another_task_of_its_group_holds(self):
+        found = {"groups": [
+            {"id": "G1", "tasks": [{"id": "T1", "files": ["a.py", "test_a.py", "b.py"]},
+                                   {"id": "T2", "files": ["a.py", "test_a.py"]},
+                                   {"id": "T3", "files": ["c.py"]},
+                                   {"id": "T4", "files": ["b.py"], "guard": "it passes now"}]},
+            {"id": "G2", "tasks": [{"id": "T5", "files": ["c.py", "d.py"]}, {"id": "T6", "files": ["d.py", "c.py"]}]}]}
+        self.assertEqual(plan.mergeable(found), [("T2", "T1"), ("T6", "T5")])  # c.py of G1 is in no other task of G1

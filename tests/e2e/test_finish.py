@@ -1,4 +1,5 @@
 """Scenarios of Finish: report.md, approval 3, no commit of its own, the push and a change."""
+import json
 import os
 import re
 import subprocess
@@ -26,6 +27,11 @@ def changer(*changes):
     fixture.prompts = prompts
     return fixture
 NO_ORIGIN = ["Finish", "Change", "More"]
+TEMPLATE = ("## What changes\n\n<!-- Say what changes and why. -->\n\n## How it was tested\n\n- [ ] Unit tests\n\n"
+            "| Check | Result |\n|---|---|\n")
+FILLED = ("## What changes\n\nA unit of the cart stops at 10.\n\n## How it was tested\n\n- [x] Unit tests: make test "
+          "passed\n\n| Check | Result |\n|---|---|\n| test | pass |\n")
+FOOTER = "\n---\nMade with [Temper](https://example.invalid) 0\n"
 HOW = ("approval-3", ["One branch", "One branch for each group", "Stop"])
 
 
@@ -70,7 +76,8 @@ class Finish(object):
         self.assertEqual([s for s in self.shows(t) if "# Temper report: " in s], [])
         question = [q for q in self.questions if q.startswith("Approve the result of ")][0]
         self.assertEqual(question, "Approve the result of %s?\nThe report: .temper/specs/%s/report.md\n"
-                                   "Nothing is pushed without your click." % (SLUG, SLUG))
+                                   "The text of the request: .temper/specs/%s/merge-request.md\n"
+                                   "Nothing is pushed without your click." % (SLUG, SLUG, SLUG))
         self.assertNotIn(" Next      ", question)
         report = [self.read(self.spec("report.md"))]
         text = report[0]
@@ -88,9 +95,10 @@ class Finish(object):
                      "- [pass] Check: the tests of your project pass (test)",
                      "- [not measured] Check: the lint command passes (lint)",
                      "## Findings\n\nNone.", "## Repairs\n\nNone.", "## Files that you allowed\n\nNone.",
+                     "## Acceptance tests written again\n\nNone.",
                      "## Tasks\n\n- T1: red, then green", "## Answers of the person", "approval-1: Approve the intent",
                      "approval-2: Approve: current branch",
-                     "## Commits\n\n- %s feat(%s): G1 the limit in the cart\n" % (
+                     "## Commits\n\n- %s feat(%s): the limit in the cart\n" % (
                          git(self.path, "rev-parse", "--short", "HEAD~1"), SLUG),
                      "\n- no commit of the record: this report and the documents of the run stay in "
                      ".temper/specs/%s, not committed" % SLUG):
@@ -98,7 +106,7 @@ class Finish(object):
 
     def test_finish(self):
         t = self.play(FINISH)
-        self.assertTrue(git_log(self.path)[0].startswith("feat(%s): G2 " % SLUG), git_log(self.path)[0])
+        self.assertTrue(git_log(self.path)[0].startswith("feat(%s): the error text" % SLUG), git_log(self.path)[0])
         for name in ("intent.md", "plan.md", "report.md"):
             self.assertTrue(os.path.exists(self.spec(name)), name)
         report = self.read(self.spec("report.md"))
@@ -151,7 +159,7 @@ class Finish(object):
         bare = self.origin()
         t = self.play([("approval-3", 2), ("approval-3", 1)])
         self.assertEqual(self.asks(t)[-2:], [("approval-3", ["Finish", "Finish and push", "Change", "More"]), HOW])
-        self.assertTrue(git_log(self.path)[0].startswith("feat(%s): G2 " % SLUG), git_log(self.path)[0])
+        self.assertTrue(git_log(self.path)[0].startswith("feat(%s): the error text" % SLUG), git_log(self.path)[0])
         remote = subprocess.run(["git", "--git-dir", bare, "rev-parse", "main"], capture_output=True, text=True)
         self.assertEqual(remote.stdout.strip(), git(self.path, "rev-parse", "HEAD"))
         self.assertEqual(git(self.path, "rev-parse", "--abbrev-ref", "main@{upstream}"), "origin/main")
@@ -184,9 +192,11 @@ class Finish(object):
         self.assertEqual(options[:2], ["merge_request.create", "merge_request.draft"])
         self.assertTrue(any(o.startswith("merge_request.title=") for o in options), options)
         box = self.shows(t)[-1]
-        self.assertIn(" Push      pushed to origin/main\n           draft: https://host.example/g/p/-/merge_requests/1\n",
-                      box)
-        self.assertIn("Mark it ready for review when you want a reviewer", " ".join(box.split()))
+        # The origin is a folder: no gh or glab can read the request, so the link of the remote stays as it printed it.
+        self.assertIn(" Push      pushed to origin/main\n           https://host.example/g/p/-/merge_requests/1\n", box)
+        self.assertNotIn("draft: ", box)
+        self.assertIn("The push asked the remote for a draft request. With no gh or glab, Temper cannot read the "
+                      "request", " ".join(box.split()))
 
     def test_the_draft_gets_the_text_of_the_run_and_temper_reads_it_back(self):
         """A real run (2026-12-08): the requests opened with only the template of the repository. Here the origin is
@@ -200,10 +210,13 @@ class Finish(object):
         git(self.path, "remote", "set-url", "--push", "origin", bare)
         folder = tempfile.mkdtemp(prefix="temper-gh-")
         body = os.path.join(folder, "body")
-        write(folder, "gh", "#!%s\nimport sys\nargs = sys.argv[1:]\nif args[:2] == ['pr', 'view'] and 'body' in args:\n"
-                            "    print(open(%r).read())\nelif args[:2] == ['pr', 'view']:\n    sys.exit(1)\n"
+        write(folder, "gh", "#!%s\nimport os, sys\nargs = sys.argv[1:]\n"
+                            "if args[:2] == ['pr', 'view'] and 'body' in args:\n    print(open(%r).read())\n"
+                            "elif args[:2] == ['pr', 'view'] and os.path.exists(%r):\n"
+                            "    print('{\"url\": \"https://github.example/o/r/pull/7\", \"isDraft\": true}')\n"
+                            "elif args[:2] == ['pr', 'view']:\n    sys.exit(1)\n"
                             "elif args[:2] == ['pr', 'create']:\n    open(%r, 'w').write(args[args.index('--body') + 1])\n"
-                            "    print('https://github.example/o/r/pull/7')\n" % (sys.executable, body, body))
+                            % (sys.executable, body, body, body))
         os.chmod(os.path.join(folder, "gh"), 0o755)
         path = os.environ["PATH"]
         os.environ["PATH"] = folder + os.pathsep + path
@@ -223,8 +236,8 @@ class Finish(object):
         self.assertNotIn("merge_request.target=", first)
         self.assertIn("merge_request.target=main-part-1", second)
         box = self.shows(t)[-1]
-        self.assertIn("draft: https://host.example/g/p/-/merge_requests/2", box)
-        self.assertIn("Each part is a draft request", " ".join(box.split()))
+        self.assertIn("https://host.example/g/p/-/merge_requests/2", box)  # as the remote printed it
+        self.assertIn("Open one merge request for each part", " ".join(box.split()))
 
     def test_push_that_fails(self):
         missing = self.origin(os.path.join(self.base, "missing.git"))
@@ -245,7 +258,7 @@ class Finish(object):
         bare = self.origin()
         t = self.play([("approval-3", 2), ("approval-3", 2)])
         self.assertEqual(self.asks(t)[-1], HOW)
-        g1 = [l for l in git(self.path, "log", "--format=%h %s").splitlines() if " G1 " in l][0].split()[0]
+        g1 = [l for l in git(self.path, "log", "--format=%h %s").splitlines() if " the limit in the cart" in l][0].split()[0]
         remote = subprocess.run(["git", "--git-dir", bare, "rev-parse", "--short", "main-part-1"],
                                 capture_output=True, text=True)
         self.assertEqual(remote.stdout.strip(), g1)
@@ -267,8 +280,9 @@ class Finish(object):
         """Finish writes merge-request.md, and does not commit it."""
         self.play(FINISH)
         text = self.read(self.spec("merge-request.md"))
-        for part in ("# %s: " % SLUG, "\n## Summary\n\n- What: ", "\n## Changes\n\n- feat(%s): G1 " % SLUG,
+        for part in ("# %s: " % SLUG, "\n## Summary\n\n- What: ", "\n## Changes\n\n- feat(%s): the limit" % SLUG,
                      "\n## How it is proved\n\n- AC-01 ", "\n## Open points\n\nNone.",
+                     "\nThe runs of the ledger:\n\n- Acceptance test tests/acceptance/ac01.sh: ",
                      "\n## Tests\n\n- [pass] Check: the tests of your project pass (test)"):
             self.assertIn(part, text)
         self.assertIn("\n- The record of the run: .temper/specs/%s (on this computer, not committed)\n" % SLUG, text)
@@ -276,11 +290,85 @@ class Finish(object):
                       "it)" % SLUG, self.read(self.spec("report.md")))
         self.assertNotIn("merge-request.md", git(self.path, "ls-files", ".temper"))
 
+    def template(self):
+        write(self.path, ".github/pull_request_template.md", TEMPLATE)
+        git(self.path, "add", ".github")
+        git(self.path, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "-m", "template")
+
+    def test_the_request_follows_the_template_of_the_project(self):
+        """A real review (2026-12-16): the text of the request did not follow the template of the project. The
+        request agent writes it in that form after Check; the CLI checks the form and adds its own footer."""
+        self.template()
+        prompts = []
+
+        def request(path, prompt):
+            prompts.append(prompt)
+            write(path, os.path.join(".temper", "specs", SLUG, "merge-request.md"), FILLED + FOOTER)
+        self.questions = []
+        t = play(self.path, dict(fixtures(reviewer()), request=request), TO_REVIEW + FINISH, request=REQUEST,
+                 questions=self.questions)
+        self.assertEqual(t[-1], ("done",))
+        self.assertIn("Temper · Finish · the text of the request in the form of .github/pull_request_template.md · "
+                      "agent: request (sonnet) · started", " ".join(self.shows(t)))
+        self.assertIn("The template: %s." % os.path.join(self.path, ".github", "pull_request_template.md"), prompts[0])
+        question = [q for q in self.questions if q.startswith("Approve the result of ")][0]
+        self.assertIn("The text of the request: .temper/specs/%s/merge-request.md (in the form of "
+                      ".github/pull_request_template.md)" % SLUG, question)
+        text = self.read(self.spec("merge-request.md"))
+        self.assertTrue(text.startswith(FILLED.rstrip("\n") + "\n\n---\n"), text)
+        self.assertEqual(text.count("Made with [Temper]"), 1)
+        self.assertTrue(text.rstrip("\n").splitlines()[-1].startswith("<!-- temper format="), text)
+
+    def test_a_request_text_that_keeps_a_placeholder_can_use_the_text_of_temper(self):
+        self.template()
+
+        def request(path, prompt):
+            write(path, os.path.join(".temper", "specs", SLUG, "merge-request.md"), TEMPLATE)
+        self.questions = []
+        t = play(self.path, dict(fixtures(reviewer()), request=request), TO_REVIEW + [("agent-failed", 2)] + FINISH,
+                 request=REQUEST, questions=self.questions)
+        self.assertEqual(t[-1], ("done",))
+        self.assertIn(("agent-failed", ["Try again", "Use the text of Temper", "Check my changed files", "Stop"]),
+                      self.asks(t))
+        failed = [q for q in self.questions if q.startswith("The request agent failed two times")][0]
+        self.assertIn('the line "<!-- Say what changes and why. -->" of the template stays as it is', failed)
+        self.assertTrue(self.read(self.spec("merge-request.md")).startswith("# %s: " % SLUG))
+
+    def test_the_marks_of_temper(self):
+        """Each commit has the two trailers, and the text ends with "Made with Temper" and the facts of the run, with
+        the runs that stopped before it, counted one time."""
+        import re
+        os.makedirs(os.path.join(self.path, ".temper"), exist_ok=True)
+        with open(os.path.join(self.path, ".temper", "runs.jsonl"), "w") as f:
+            f.write(json.dumps({"run": "t-00000001", "stage": "plan", "end": "stop", "question": "approval-2",
+                                "at": "2026-12-10T10:00:00+0100", "reported": False}) + "\n")
+        self.play(FINISH)
+        text = self.read(self.spec("merge-request.md"))
+        lines = text.rstrip("\n").split("\n")
+        self.assertEqual(lines[-3], "---")
+        self.assertRegex(lines[-2], r"^\U0001F528 Made with \[Temper\]\(https://github.com/bookingcom/temper\) \d+\.\d+\.\d+$")
+        facts = dict(p.split("=", 1) for p in lines[-1][len("<!-- temper "):-len(" -->")].split(" "))
+        self.assertEqual((facts["format"], facts["route"], facts["result"], facts["criteria"], facts["groups"]),
+                         ("1", "full", "finished", "2", "2"))
+        self.assertEqual((facts["stopped"], facts["stopped-at"]), ("1", "plan:stop-approval-2"))
+        self.assertEqual((facts["plan-review-start"], facts["plan-findings"], facts["large-tasks"]),
+                         ("auto", "c0,h0,m0,l0", "0"))
+        self.assertRegex(facts["loops"], r"^(none|[a-z]+:\d+(,[a-z]+:\d+)*)$")  # the starts again of each agent
+        self.assertRegex(facts["run"], r"^t-[0-9a-f]{8}$")
+        self.assertNotIn(SLUG, lines[-1])  # no word of the request
+        for sha in git(self.path, "log", "--format=%H", "-%d" % int(facts["commits"])).split():
+            body = git(self.path, "log", "-1", "--format=%(trailers:only,unfold)", sha)
+            self.assertEqual(body.splitlines()[:2], ["Made-with: Temper %s" % facts["v"], "Temper-Run: %s" % facts["run"]])
+        runs = [json.loads(l) for l in open(os.path.join(self.path, ".temper", "runs.jsonl"))]
+        self.assertEqual([r["reported"] for r in runs], [True])
+        self.assertTrue(re.search(r"stages=intent:\d+m,plan:\d+m", lines[-1]), lines[-1])
+
     def test_change(self):
         build, review = changer([("cart/error.txt", "pen: the limit is 10, the cart stays\n")]), reviewer()
         t = self.play([("approval-3", 2), ("approval-3", CHANGE_TEXT), ("approval-3", 1)], build=build, review=review)
         self.assertEqual(self.asks(t)[-3:], [("approval-3", NO_ORIGIN), ("approval-3", None), ("approval-3", NO_ORIGIN)])
-        self.assertEqual(self.questions[-2], "What must change in the result of %s? Type it." % SLUG)
+        self.assertEqual(self.questions[-2], "What must change in the result of %s? Type it.\nOr type Back: the question before comes again, "
+                                                "and nothing changes." % SLUG)
         log = git_log(self.path)
         self.assertEqual(log[0], "fix(%s): change 1" % SLUG)
         self.assertEqual(git(self.path, "show", "--name-only", "--format=", "HEAD"), "cart/error.txt")
@@ -320,22 +408,25 @@ class Finish(object):
         self.assertIn("Change 1 changed a path of autonomy.park-on-touch: cart/error.txt.", self.questions[-1])
 
     def test_change_that_fails_a_build_check(self):
+        """A change of approval 3 that fails a check of Build two times (its start and one more start by rule): the
+        findings come to the person at once, with no second Review (a real run, 2026-12-15)."""
         build = changer([("cart/error.txt", "pen: at most 10\n")])
-        t = self.play([("approval-3", 2), ("approval-3", CHANGE_TEXT), ("findings", 3)], build=build)
+        t = self.play([("approval-3", 2), ("approval-3", CHANGE_TEXT), ("findings", "Stop")], build=build)
+        agents = [e[1] for e in t if e[0] == "agent"]
+        self.assertEqual(agents[agents.index("review") + 1:].count("review"), 0)  # no Review after the change
+        self.assertEqual([a for a, _ in self.asks(t)].count("findings"), 1)
         self.assertEqual(self.asks(t)[-1], ("findings", ["Repair these findings", "Accept a finding", "Stop"]))
         question = self.questions[-1]
-        self.assertTrue((" ".join(question.split()) + " ").startswith(
-            "The checks of Build failed after change 1: #1 [build check] tests/acceptance/ac02.sh the "
-            "acceptance test failed (sh tests/acceptance/ac02.sh, exit 1) "), question)
+        self.assertIn("#1 [build check] tests/acceptance/ac02.sh the acceptance test failed (sh "
+                      "tests/acceptance/ac02.sh, exit 1)", " ".join(question.split()))
         self.assertTrue(all(len(line) <= 74 for line in question.splitlines()), question)
-        self.assertNotIn("Tried:", question)
         self.assertEqual(len(build.prompts), 2)  # one more start by rule, with the failing output
-        self.assertIn("The CLI ran the tests after your work, and they failed.", build.prompts[1])
+        self.assertIn("The CLI committed your work and ran the tests, and a step failed.", build.prompts[1])
 
     def test_teach_me_and_stop(self):
-        t = self.play([("approval-3", 3), ("approval-3", 1), ("approval-3", 3), ("approval-3", 2)])
+        t = self.play([("approval-3", "More"), ("approval-3", "Teach me"), ("approval-3", "More"), ("approval-3", "Stop")])
         self.assertIn(("skill", "teach-me"), t)
-        self.assertEqual(self.asks(t)[3], ("approval-3", ["Teach me", "Stop"]))
+        self.assertEqual(self.asks(t)[3], ("approval-3", ["Teach me", "Back to the approval", "Stop"]))
         self.assertEqual(t[-1], ("done",))
         self.assertIn("Temper stopped.", self.shows(t)[-1])
         t = self.play(FINISH, request=None)

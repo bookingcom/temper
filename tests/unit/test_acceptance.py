@@ -1,4 +1,4 @@
-"""The acceptance tests: the manifest, the form that agent-done needs, the digests and the move."""
+"""The acceptance tests: the manifest, the form that agent-done needs, the digests and Write the test again."""
 import json
 import os
 import subprocess
@@ -97,6 +97,30 @@ class Form(unittest.TestCase):
         self.assertIn("tests/acceptance/ac01.sh changed after its recorded run: run acceptance record",
                       self.problems(recorded=recorded))
 
+    def test_a_test_that_skips_each_case_is_not_a_red(self):
+        """Testcontainers with no Docker skips each test and exits 0 (a real run, 2026-12-10)."""
+        xml = '<testsuite><testcase classname="a" name="b"><skipped/></testcase></testsuite>'
+        tests = [dict(TESTS[0], command="echo '%s' > r.xml # --outputFile=r.xml" % xml)]
+        entries, lines = acceptance.record(self.p.path, tests)
+        self.assertEqual(entries[0]["result"], acceptance.NO_TEST)
+        self.assertIn("  No test ran: each test of the reports of this run was skipped", "\n".join(lines))
+        self.assertIn("tests/acceptance/ac01.sh is not a red: each test was skipped, so no test ran. "
+                      "Make it run here, then run acceptance record", self.problems(tests, entries))
+
+    def test_an_unchanged_test_is_not_run_again(self):
+        """A real run (2026-12-15): the agent ran the record two times with no change of the test files."""
+        tests = [dict(TESTS[0], command="echo run >> runs.txt; exit 1")]
+        first, _ = acceptance.record(self.p.path, tests)
+        again, lines = acceptance.record(self.p.path, tests, first)
+        with open(self.p.file("runs.txt"), encoding="utf-8") as f:
+            self.assertEqual(f.read(), "run\n")
+        self.assertEqual(again[0]["result"], first[0]["result"])
+        self.assertIn("unchanged since its last record, so it did not run again", lines[0])
+        self.p.write(TESTS[0]["path"], "exit 3\n")
+        acceptance.record(self.p.path, tests, first)
+        with open(self.p.file("runs.txt"), encoding="utf-8") as f:
+            self.assertEqual(f.read(), "run\nrun\n")
+
     def test_each_criterion_with_a_test_validation_is_named_by_a_file(self):
         only = [dict(TESTS[0])]
         self.assertIn("AC-02 (integration test) has no acceptance test in the manifest",
@@ -139,39 +163,23 @@ class Form(unittest.TestCase):
 
 
 class Places(unittest.TestCase):
-    """The digest, the move into .temper/acceptance/ and back, and the group that completes a file."""
+    """The digest, the criteria that a group needs, the group that completes a file, and Write the test again."""
 
     def setUp(self):
         self.p = Project()
         self.p.write(TESTS[0]["path"], "exit 1\n")
-        self.entry = dict(TESTS[0], result="red", digest=acceptance.digest(self.p.file(TESTS[0]["path"])),
-                          where="project")
+        self.entry = dict(TESTS[0], result="red", digest=acceptance.digest(self.p.file(TESTS[0]["path"])))
 
     def tearDown(self):
         self.p.remove()
 
-    def test_hide_and_bring_back_keep_the_content(self):
-        acceptance.hide(self.p.path, self.entry)
-        self.assertFalse(os.path.exists(self.p.file(TESTS[0]["path"])))
-        self.assertTrue(os.path.exists(self.p.file(".temper/acceptance/files/tests/acceptance/ac01.sh")))
-        self.assertEqual(self.entry["where"], "hidden")
-        self.assertTrue(acceptance.unchanged(self.p.path, self.entry))
-        acceptance.bring_back(self.p.path, self.entry)
-        self.assertEqual(self.entry["where"], "project")
-        with open(self.p.file(TESTS[0]["path"])) as f:
-            self.assertEqual(f.read(), "exit 1\n")
-
-    def test_a_support_file_moves_with_its_test_and_keeps_its_digest(self):
+    def test_a_support_file_keeps_its_digest(self):
         self.p.write("tests/acceptance/Base.sh", "true\n")
         entry = dict(self.entry, support=["tests/acceptance/Base.sh"],
                      support_digests={"tests/acceptance/Base.sh": acceptance.digest(self.p.file("tests/acceptance/Base.sh"))})
-        acceptance.hide(self.p.path, entry)
-        self.assertFalse(os.path.exists(self.p.file("tests/acceptance/Base.sh")))
         self.assertTrue(acceptance.unchanged(self.p.path, entry))
-        acceptance.bring_back(self.p.path, entry)
-        self.assertTrue(os.path.exists(self.p.file("tests/acceptance/Base.sh")))
         self.p.write("tests/acceptance/Base.sh", "false\n")
-        self.assertFalse(acceptance.unchanged(self.p.path, entry))
+        self.assertEqual(acceptance.changed_files(self.p.path, entry), ["tests/acceptance/Base.sh"])
 
     def test_a_manifest_with_support(self):
         self.p.write(acceptance.MANIFEST, json.dumps({"tests": [dict(TESTS[0], support=["t/Base.sh", "../x"])]}))
@@ -186,43 +194,44 @@ class Places(unittest.TestCase):
         os.remove(self.p.file(TESTS[0]["path"]))
         self.assertFalse(acceptance.unchanged(self.p.path, self.entry))
 
-    def test_put_back_all(self):
-        acceptance.hide(self.p.path, self.entry)
-        acceptance.put_back_all(self.p.path, [self.entry])
-        self.assertTrue(os.path.exists(self.p.file(TESTS[0]["path"])))
-
     def test_the_group_that_completes_a_file_is_the_later_one(self):
         found = {"groups": [{"id": "G1"}, {"id": "G2"}],
                  "criteria": {"AC-01": {"group": "G2"}, "AC-02": {"group": "G1"}}}
         self.assertEqual(acceptance.due_group({"criteria": ["AC-02"]}, found), "G1")
         self.assertEqual(acceptance.due_group({"criteria": ["AC-01", "AC-02"]}, found), "G2")
         self.assertIsNone(acceptance.due_group({"criteria": ["AC-09"]}, found))
+        self.assertEqual(acceptance.due_group({"criteria": ["AC-09"], "group": "G1"}, found), "G1")
 
+    def test_a_group_needs_the_tests_of_its_criteria_that_no_test_proves(self):
+        found = {"groups": [{"id": "G1"}, {"id": "G2"}],
+                 "criteria": {"AC-01": {"group": "G1"}, "AC-02": {"group": "G2"}, "AC-03": {"group": "G2"}}}
+        self.assertEqual(acceptance.needed(found, NEEDED, [], "G1"), ["AC-01"])
+        self.assertEqual(acceptance.needed(found, NEEDED, [], "G2"), ["AC-02"])  # AC-03 is by hand
+        self.assertEqual(acceptance.needed(found, NEEDED, [{"criteria": ["AC-01", "AC-02"]}], "G2"), [])
 
-
-class NamesRemoved(unittest.TestCase):
-    """An acceptance test may not name a file that the plan removes."""
-
-    def setUp(self):
-        self.p = Project()
-
-    def tearDown(self):
-        self.p.remove()
-
-    def test_a_name_as_a_whole_word(self):
-        self.p.write("t/FeeTest.java", "import a.FeeComponents;\nclass FeeTest { FeeComponentsX y; }\n")
-        self.p.write("t/OtherTest.java", "class OtherTest { FeeComponentsX y; }\n")
-        tests = [{"path": "t/FeeTest.java"}, {"path": "t/OtherTest.java"}]
-        self.assertEqual(acceptance.names_removed(self.p.path, tests, ["src/FeeComponents.java"]), [
-            "t/FeeTest.java names FeeComponents, a file that the plan removes (src/FeeComponents.java). Call the "
-            "code only through the entry points of the intent, as they are after the change"])
-
-    def test_a_name_in_a_string_or_a_comment_does_not_count(self):
-        """A real run (2026-12-07): a test that checks that a removed file is gone names it as text."""
-        self.p.write("t/GoneTest.java", '// LegacyCodes is gone\nclass GoneTest { String p = "src/LegacyCodes.java"; '
-                                        'char c = \'x\'; }\n')
-        self.assertEqual(acceptance.names_removed(self.p.path, [{"path": "t/GoneTest.java"}],
-                                                  ["src/LegacyCodes.java"]), [])
+    def test_write_the_test_again_in_place_and_by_a_rename(self):
+        git(self.p.path, "init", "-q")
+        git(self.p.path, "add", "-A")
+        git(self.p.path, "commit", "-q", "-m", "x")
+        tree = repo.dirty(self.p.path)
+        self.assertEqual(acceptance.rewrite(self.p.path, tree, [self.entry])[0],
+                         ["tests/acceptance/ac01.sh did not change"])
+        self.p.write(TESTS[0]["path"], "exit 0\n")
+        self.p.write("src/code.py", "x\n")
+        self.assertEqual(acceptance.rewrite(self.p.path, tree, [self.entry])[0],
+                         ["only the acceptance tests may change; these changed too: src/code.py"])
+        os.remove(self.p.file("src/code.py"))
+        os.remove(self.p.file(TESTS[0]["path"]))
+        self.p.write("tests/acceptance/limit.sh", "exit 0\n")
+        self.p.write(acceptance.MANIFEST, json.dumps({"tests": [{"path": "tests/acceptance/limit.sh",
+                                                                  "criteria": ["AC-01"], "command": "sh limit"}]}))
+        reasons, moves = acceptance.rewrite(self.p.path, tree, [self.entry])
+        self.assertEqual(reasons, [])
+        self.assertEqual(acceptance.apply_rewrite(self.p.path, [self.entry], moves),
+                         {TESTS[0]["path"]: "tests/acceptance/limit.sh"})
+        self.assertEqual((self.entry["path"], self.entry["command"], self.entry["renamed_from"]),
+                         ("tests/acceptance/limit.sh", "sh limit", TESTS[0]["path"]))
+        self.assertTrue(acceptance.unchanged(self.p.path, self.entry))
 
 
 if __name__ == "__main__":

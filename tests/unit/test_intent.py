@@ -1,5 +1,6 @@
 """intent.md: its sections, its checks and its open questions."""
 import os
+import re
 import sys
 import unittest
 
@@ -74,7 +75,7 @@ Why: one file and two criteria.
 
 D = "2026-11-29"
 ROWS = ["each section exists", "each criterion has an id and a validation", "each criterion has a Why",
-        "each user has a chain", "no blocking question is left"]
+        "each user has a chain", "no blocking question is left", "each project rule has its form and its source"]
 
 
 def results(text):
@@ -85,7 +86,7 @@ class IntentChecks(unittest.TestCase):
     def test_each_row(self):
         self.assertEqual([row for _, row in intent.rows(GOOD)], ROWS)
         answered = intent.decide(intent.decide(GOOD, 0, "For each item", D), 0, "Too many items", D)
-        self.assertEqual([r for r, _ in intent.rows(answered)], ["pass"] * 5)
+        self.assertEqual([r for r, _ in intent.rows(answered)], ["pass"] * 6)
 
     def test_a_missing_section_fails(self):
         text = GOOD.replace("## Users\n- A customer: adds items -> gets an error above 10\n\n", "")
@@ -142,7 +143,7 @@ class IntentChecks(unittest.TestCase):
         self.assertEqual(intent.criteria(text)[1], ("AC-02", "by hand", "a person reads it"))
 
     def test_an_open_question_fails_the_last_row_but_is_not_a_problem(self):
-        self.assertEqual(intent.rows(GOOD)[-1][0], "fail")
+        self.assertEqual(dict((row, r) for r, row in intent.rows(GOOD))[intent.ROW_QUESTIONS], "fail")
         self.assertEqual(intent.problems(GOOD), [])
 
     def test_a_question_with_one_ready_answer_is_a_problem(self):
@@ -173,6 +174,17 @@ class IntentChecks(unittest.TestCase):
     def test_size(self):
         self.assertEqual(intent.complexity(GOOD), ("simple", "one file and two criteria."))
         self.assertEqual(intent.complexity(GOOD.replace("\nsimple\n", "\nnot simple\n"))[0], "not simple")
+
+    def test_lite_is_not_offered_for_a_new_record_or_many_criteria(self):
+        self.assertEqual(intent.lite_blockers(GOOD), [])
+        crit = "".join("- AC-%02d [required] [unit test]: rule %d (source: the request). Why: x\n" % (n, n)
+                       for n in range(1, 10))
+        many = re.sub(r"(## Acceptance criteria\n)(.*?)(\n## )", lambda m: m.group(1) + crit + m.group(3), GOOD,
+                      flags=re.S)
+        self.assertEqual(intent.lite_blockers(many), ["it has 9 criteria, more than 8"])
+        record = GOOD.replace("## Decisions\nNone.\n", "## Decisions\nNone.\n\n## Decision records\n"
+                              "- New decision record: mixed orders wait\n")
+        self.assertEqual(intent.lite_blockers(record), ["the intent adds a decision record"])
 
     def test_complexity_as_two_list_items(self):
         text = GOOD.replace("## Complexity\nsimple\nWhy: one file and two criteria.\n",
@@ -264,13 +276,13 @@ class OpenQuestions(unittest.TestCase):
   - "Too many items"
   - Each of the two texts""", """- Deferred: Does the limit change for business customers?
   - Why the work can go on: the cart has no business customers today.
-  - Needed by: the first business customer.""")
+  - Needed by: [after merge]""")
         self.assertEqual([q["question"] for q in intent.open_questions(text)],
                          ["Is the limit for each item or for the whole cart?"])
         self.assertEqual([q["question"] for q in intent.deferred(text)],
                          ["Does the limit change for business customers?"])
         answered = intent.decide(text, 0, "For each item", D)
-        self.assertEqual([r for r, _ in intent.rows(answered)], ["pass"] * 5)
+        self.assertEqual([r for r, _ in intent.rows(answered)], ["pass"] * 6)
         self.assertIn("- Deferred: Does the limit change for business customers?", answered)
         self.assertIn("- Is the limit for each item or for the whole cart? -> For each item (the person, %s)" % D,
                       answered)
@@ -280,6 +292,22 @@ class OpenQuestions(unittest.TestCase):
             "## Open questions\nNone.", "## Open questions\n- Deferred: Who owns the limit?\n  - Needed by: May.")
         self.assertIn(("no blocking question is left", "the deferred question \"Who owns the limit?\" has no line "
                        "`Why the work can go on:`"), intent.problems(text))
+
+    def test_needed_by_is_a_closed_tag(self):
+        """A real run, 2026-12-14: "Needed by: before the intent is accepted" passed the row of the questions.
+        Needed by is one of four tags; nothing before Build is a value, so such a question is a blocking one."""
+        answered = intent.decide(intent.decide(GOOD, 0, "a", D), 0, "b", D)
+
+        def deferred(line):
+            return answered.replace("## Open questions\nNone.", "## Open questions\n- Deferred: Who reviews?\n"
+                                    "  - Why the work can go on: it does not change the scope.\n  - %s" % line)
+        for tag in intent.NEEDED:  # valid tags, with and without words after them
+            for line in ("Needed by: [%s]" % tag, "Needed by: [%s] the first release" % tag):
+                self.assertEqual(intent.problems(deferred(line)), [], line)
+                self.assertEqual(intent.needed_by(intent.deferred(deferred(line))[0]), tag)
+        for line in ("Needed by: before the intent is accepted", "Needed by: May.", "Needed by: [intent]",
+                     "Needed by: [approval 1]", "Needed by: build", "Needed by: [Build]"):  # missing or wrong tags
+            self.assertEqual([r for r, _ in intent.problems(deferred(line))], [intent.ROW_QUESTIONS], line)
 
     def test_source_traceability_when_the_request_names_a_ticket_or_a_url(self):
         answered = intent.decide(intent.decide(GOOD, 0, "a", D), 0, "b", D)
@@ -325,18 +353,112 @@ class DecisionRecords(unittest.TestCase):
         records = ["docs/decisions/0003-a-failed-read-fails-the-request.md"]
         self.assertEqual(intent.record_problems("# Intent\n", []), [])
         self.assertEqual([r for r, _ in intent.record_problems("# Intent\n", records)], [intent.ROW_SECTIONS])
-        good = ("# Intent\n\n## Decision records\n- `docs/decisions/0003-a-failed-read-fails-the-request.md`: an "
+        good = ("# Intent\n\n## Decision records\n- `docs/decisions/0003-a-failed-read-fails-the-request.md` [obeys]: an "
                 "outage of the payment service fails the request\n- New decision record: base the credit on the payment service\n")
         self.assertEqual(intent.record_problems(good, records), [])
         self.assertEqual(intent.named_records(good), records)
         self.assertEqual(intent.new_records(good), ["base the credit on the payment service"])
 
     def test_a_record_that_the_project_does_not_have(self):
-        text = "# Intent\n\n## Decision records\n- `docs/decisions/0013.md`: obeyed\n"
+        text = "# Intent\n\n## Decision records\n- `docs/decisions/0013.md` [obeys]: obeyed\n"
         self.assertIn("names docs/decisions/0013.md, which is not a decision record of the project",
                       intent.record_problems(text, ["docs/decisions/0013-a.md", "docs/decisions/0013-b.md"])[0][1])
         none = "# Intent\n\n## Decision records\nNone apply: the change is a text fix.\n"
         self.assertEqual(intent.record_problems(none, ["docs/decisions/0013-a.md"]), [])
+
+    def test_a_code_name_in_backticks_is_not_a_record(self):
+        """A real run (2026-12-10): the intent named `isOpen()` on the line of a record, and the check failed it."""
+        records = ["docs/decisions/0018-one-gate-for-each-order.md"]
+        text = ("# Intent\n\n## Decision records\n- `docs/decisions/0018-one-gate-for-each-order.md` [changes]: the change "
+                "replaces the gate `isOpen()` and keeps `NOT_FOUND`\n")
+        self.assertEqual(intent.record_problems(text, records), [])
+        self.assertEqual(intent.named_records(text), records)
+        bad = "# Intent\n\n## Decision records\n- `docs/decisions/0099-gone.md` [obeys]: the gate `isOpen()`\n"
+        self.assertEqual([m for _, m in intent.record_problems(bad, records)],
+                         ["the section Decision records names docs/decisions/0099-gone.md, which is not a decision "
+                          "record of the project"])
+
+    def test_the_tag_of_a_record_is_closed(self):
+        """A real run (2026-12-15): "the rule ... is kept ... with no schema change" counted as a change because of
+        the word "change". Temper reads only the tag: valid tags, missing tags and wrong tags."""
+        path = "docs/decisions/0009-bind.md"
+
+        def doc(line):
+            return "# Intent\n\n## Decision records\n%s\n" % line
+        for tag in intent.RECORD_TAGS:
+            text = doc("- `%s` [%s]: the rule is kept, with no schema change" % (path, tag))
+            self.assertEqual(intent.record_problems(text, [path]), [], tag)
+            self.assertEqual(intent.record_tags(text), {path: tag})
+            self.assertEqual(intent.records_changed(text), [] if tag == "obeys" else [path])
+        for line in ("- `%s`: the change obeys it" % path, "- `%s`: the change supersedes it" % path,
+                     "- `%s` [amends]: x" % path, "- `%s` [obeys] x" % path, "- `%s` [Changes]: x" % path,
+                     "- %s [obeys]: x" % path, "the change obeys `%s`" % path, "- New record: x"):
+            found = intent.record_problems(doc(line), [path])
+            self.assertEqual([r for r, _ in found], [intent.ROW_SECTIONS], line)
+            self.assertIn("is not in the form - `<path>` [obeys|changes|supersedes]: <how>", found[0][1])
+            self.assertEqual(intent.records_changed(doc(line)), [], line)
+        self.assertEqual(intent.record_problems(doc("- New decision record: the claim gate"), [path]), [])
+
+    def test_none_apply(self):
+        none = "# Intent\n\n## Decision records\nNone apply: the change is a text fix.\n"
+        self.assertEqual(intent.record_problems(none, ["docs/decisions/0013-a.md"]), [])
+
+
+class QuestionLine(unittest.TestCase):
+    def test_a_blocking_question_is_one_question_and_notes_go_to_context(self):
+        """A real run (2026-12-15): Decisions copied the question with the notes of the agent ("I did not search
+        the code ..."). The line holds only the question; Context holds the notes, and decide copies only the
+        question."""
+        text = GOOD.replace("- Q1: Is the limit for each item or for the whole cart?",
+                            "- Blocking: Is the limit for each item or for the whole cart?\n"
+                            "  Context: I did not search the code of the other service.")
+        q = intent.open_questions(text)[0]
+        self.assertEqual(q["question"], "Is the limit for each item or for the whole cart?")
+        self.assertNotIn("Context", " ".join(q["answers"]))
+        answered = intent.decide(text, 0, "For each item", D)
+        self.assertNotIn("I did not search", answered)
+        self.assertEqual(intent.decisions(answered)[0][0],
+                         "Is the limit for each item or for the whole cart? -> For each item (the person, %s)" % D)
+        bad = GOOD.replace("- Q1: Is the limit for each item or for the whole cart?",
+                           "- Blocking: The limit: I did not search the code, so tell me.")
+        self.assertIn("does not end with \"?\"", " ".join(m for _, m in intent.problems(bad)))
+
+
+class SummaryRows(unittest.TestCase):
+    def test_the_rows_answers_and_records_of_approval_1(self):
+        """The box of approval 1 shows the answers of the person and the records that the intent changes or adds."""
+        from temper_lib import flow
+        text = ("## Decisions\n- Who? -> the team (the person, %s)\n\n## Decision records\n"
+                "- `docs/decisions/0009-bind.md` [obeys]: x\n- `docs/decisions/0007-pact.md` [supersedes]: y\n"
+                "- New decision record: the claim gate\n" % D)
+        self.assertEqual(flow._answer_rows(text), [("Answers", ["Who? -> the team (the person, %s)" % D])])
+        self.assertEqual(flow._record_rows(text), [("Records", ["supersedes docs/decisions/0007-pact.md",
+                                                                "new: the claim gate"])])
+        self.assertEqual(flow._answer_rows("## Decisions\nNone.\n"), [])
+
+
+class WhoDecided(unittest.TestCase):
+    def test_the_answer_names_the_person_who_gave_it(self):
+        """The owner (2026-12-15): "(the person, ...)" does not say who decided. The name comes from git."""
+        text = GOOD.replace("- Q1: Is the limit", "- Blocking: Is the limit")
+        self.assertIn("-> For each item (Ada Lovelace, %s)" % D, intent.decide(text, 0, "For each item", D,
+                                                                              "Ada Lovelace"))
+        self.assertIn("-> For each item (the person, %s)" % D, intent.decide(text, 0, "For each item", D))
+
+
+class Examples(unittest.TestCase):
+    def test_an_example_of_a_criterion_has_an_arrow_and_a_source(self):
+        """A real run (2026-12-15): the acceptance test guessed 100.00 where the rule of the code gives 80.00. The
+        intent gives the value with its source; Temper checks the form of the line only."""
+        good = "  - Example: a fee of 100.00 EUR -> a credit of 80.00 EUR (source: FlexCreditPolicy, 0.80 x fee)"
+        text = GOOD.replace("  - Why: ", good + "\n  - Why: ", 1)
+        self.assertEqual([m for r, m in intent.problems(text) if "example" in m], [])
+        for bad in ("  - Example: a fee of 100.00 EUR gives 80.00 EUR (source: the policy)",
+                    "  - Example: a fee of 100.00 EUR -> 80.00 EUR",
+                    "  - Example: a fee -> 80 (source: )"):
+            text = GOOD.replace("  - Why: ", bad + "\n  - Why: ", 1)
+            self.assertEqual(len([m for r, m in intent.problems(text) if "example that is not in the form" in m]), 1,
+                             bad)
 
 
 if __name__ == "__main__":

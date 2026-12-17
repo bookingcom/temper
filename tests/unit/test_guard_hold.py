@@ -226,8 +226,8 @@ class Words(unittest.TestCase):
     def test_no_question_waits_says_nothing(self):
         self.assertEqual(self.guard({"questions": [{"header": "x", "question": "y", "options": []}]}), "")
         ask = self.to_ask()
-        self.p.run("answer", "approval-1", "3")
-        self.p.run("answer", "approval-1", "2")
+        for label in ("More", "Grill me, Teach me or Stop", "Grill me"):
+            self.p.run("answer", "approval-1", "--stdin", stdin=label)
         self.assertEqual(self.p.next()["action"], "skill")
         self.assertEqual(self.guard({"questions": [{"header": "Grill", "question": "Why?", "options": []}]}), "")
         self.assertIsNotNone(ask)

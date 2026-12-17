@@ -1,24 +1,20 @@
-"""The acceptance tests: the manifest, their recorded runs and digests, and the place of each file.
+"""The acceptance tests: the manifest, their recorded runs and digests, and Write the test again.
 
-After `agent-done acceptance`, each file goes into .temper/acceptance/files/, and comes back at its path when the
-group that completes its criteria starts. So a test that cannot pass yet is not in the project.
+The acceptance agent writes the tests of a group when that group starts, from the intent and the code of the earlier
+groups: so each test stays at its path, and it uses the real names of the code that is there. After it, no task
+changes a test. A wrong test has one exit: Write the test again, with the reason of the person.
 """
 import json
 import os
-import re
 
 from temper_lib import baseline, ledger, repo, store
 
 MANIFEST = os.path.join(".temper", "acceptance", "manifest.json")
 FORM = '{"tests": [{"path": "<path>", "criteria": ["AC-01"], "command": "<the command that runs it>"}]}'
-RED, ALREADY, SAME = "red", "already true", "fails as the baseline"
+RED, ALREADY, SAME, NO_TEST = "red", "already true", "fails as the baseline", "ran no test"
 
 
 digest = store.digest
-
-
-def hidden(root, rel):
-    return os.path.join(store.temper_dir(root), "acceptance", "files", rel)
 
 
 def _good(item):
@@ -50,6 +46,9 @@ def read_manifest(root):
         if os.path.isabs(rel) or rel.split(os.sep)[0] in ("..", ".temper"):
             reasons.append("%s is not a path inside the project, outside .temper/" % item["path"])
             continue
+        if not isinstance(item.get("support", []), list):
+            reasons.append("support of test %d of the manifest must be a list of paths" % n)
+            continue
         support, bad = [], False
         for path in item.get("support") or []:
             one = os.path.normpath(path.strip()) if isinstance(path, str) and path.strip() else ""
@@ -59,9 +58,6 @@ def read_manifest(root):
                 bad = True
             elif one not in support:
                 support.append(one)
-        if not isinstance(item.get("support", []), list):
-            reasons.append("support of test %d of the manifest must be a list of paths" % n)
-            continue
         if bad:
             continue
         test = {"path": rel, "criteria": [c.strip() for c in item["criteria"]], "command": item["command"].strip()}
@@ -77,22 +73,34 @@ def support_of(entries):
     return out
 
 
-def record(root, tests):
-    """Run each test, as `temper acceptance record` does. Returns the entries and a text for the agent."""
+def record(root, tests, earlier=()):
+    """Run each test, as `temper acceptance record` does. Returns the entries and a text for the agent. A test
+    whose file, support files and command did not change since its entry in earlier is not run again (a real
+    run, 2026-12-15: the agent ran the record two times with no change, 2 minutes)."""
     entries, lines = [], []
+    old = dict((e["path"], e) for e in earlier)
     for t in tests:
         if not os.path.isfile(os.path.join(root, t["path"])):
             lines.append("%s: the file does not exist, so it did not run." % t["path"])
             continue
-        result, output = ledger.run(root, "acceptance", t["path"], t["command"], judge=baseline.judge(root))
-        state = SAME if result.get("same_as_baseline") else RED if result["exit"] != 0 else ALREADY
-        entries.append(dict(t, result=state, digest=digest(os.path.join(root, t["path"])), where="project",
+        e = old.get(t["path"])
+        if e and e.get("command") == t["command"] and e.get("digest") == digest(os.path.join(root, t["path"])) \
+                and (e.get("support") or []) == (t.get("support") or []) and e.get("support_digests") == dict(
+                    (p, digest(os.path.join(root, p))) for p in t.get("support") or []):
+            entries.append(dict(e, criteria=t["criteria"]))
+            lines.append("%s: unchanged since its last record, so it did not run again: %s." % (t["path"], e["result"]))
+            continue
+        result, _ = ledger.run(root, "acceptance", t["path"], t["command"], judge=baseline.judge(root))
+        state = {None: RED, "no-test": NO_TEST, "same": SAME, "passed": ALREADY}[
+            ledger.not_red(result, compile_error_is_red=True)]
+        entries.append(dict(t, result=state, digest=digest(os.path.join(root, t["path"])),
+                            built=bool(result["tests"]),
                             support_digests=dict((p, digest(os.path.join(root, p))) for p in t.get("support") or [])))
         lines.append("%s: exit %s, %s (%s)." % (t["path"], result["exit"], state, t["command"]))
         if state == SAME:
-            lines.append("  " + baseline.SAME_TEXT)
+            lines.append("  It is not a red: %s. Repair the cause, then run it again." % ledger.WHY_NOT_RED["same"])
         if state != ALREADY:
-            lines += ["  " + line for line in output.rstrip().splitlines()[-15:]]
+            lines += ["  " + line for line in ledger.failed_text(result)]
     return entries, lines
 
 
@@ -109,9 +117,9 @@ def problems(root, tests, recorded, needed, before):
             out.append("%s has no recorded run: run acceptance record" % t["path"])
         elif runs[t["path"]]["digest"] != digest(path):
             out.append("%s changed after its recorded run: run acceptance record" % t["path"])
-        elif runs[t["path"]]["result"] == SAME:
-            out.append("%s fails the same way as the baseline, so it is not a red: the project may not build "
-                       "here. Repair the cause, then run acceptance record" % t["path"])
+        elif runs[t["path"]]["result"] in (SAME, NO_TEST):
+            out.append("%s is not a red: %s. Make it run here, then run acceptance record" % (
+                t["path"], ledger.WHY_NOT_RED["same" if runs[t["path"]]["result"] == SAME else "no-test"]))
         if t["path"] in before or repo.tracked(root, t["path"]):
             out.append("%s is a file that was there before you started: write new files only" % t["path"])
     named = set(c for t in tests for c in t["criteria"])
@@ -149,76 +157,92 @@ def stem(path):
     return os.path.splitext(os.path.basename(path))[0]
 
 
-CODE_TEXT = re.compile(r'"""[\s\S]*?"""|\'\'\'[\s\S]*?\'\'\'|"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])*\''
-                       r"|/\*[\s\S]*?\*/|//[^\n]*|#[^\n]*")
-
-
-def code_only(text):
-    """The text with no strings and no comments: only code can keep a removed file alive."""
-    return CODE_TEXT.sub(" ", text)
-
-
-def names_removed(root, tests, removed):
-    """The reasons that an acceptance test names a file that the plan removes: the test would keep
-    that code alive. The name of the file with no extension, as a whole word of the code (a string or a comment,
-    such as a path that the test checks is gone, does not count)."""
-    out = []
-    for t in tests:
-        try:
-            with open(os.path.join(root, t["path"]), encoding="utf-8", errors="replace") as f:
-                text = f.read()
-        except OSError:
-            continue
-        for path in removed:
-            name = stem(path)
-            if len(name) >= 3 and re.search(r"(?<![\w$])%s(?![\w$])" % re.escape(name), code_only(text)):
-                out.append("%s names %s, a file that the plan removes (%s). Call the code only through the entry "
-                           "points of the intent, as they are after the change" % (t["path"], name, path))
-    return out
-
-
-def _move(source, target):
-    if os.path.isfile(source):
-        os.makedirs(os.path.dirname(target), exist_ok=True)
-        os.replace(source, target)
-
-
-def hide(root, entry):
-    """The test and its support files go into .temper/acceptance/files/ (a support file of two tests moves once)."""
-    for rel in [entry["path"]] + list(entry.get("support") or []):
-        _move(os.path.join(root, rel), hidden(root, rel))
-    entry["where"] = "hidden"
-
-
-def bring_back(root, entry):
-    for rel in [entry["path"]] + list(entry.get("support") or []):
-        _move(hidden(root, rel), os.path.join(root, rel))
-    entry["where"] = "project"
-
-
-def put_back_all(root, entries):
-    """Each hidden file back at its path (abandon, and a run that ends early)."""
-    for entry in entries:
-        if entry.get("where") == "hidden" and (os.path.isfile(hidden(root, entry["path"])) or any(
-                os.path.isfile(hidden(root, p)) for p in entry.get("support") or [])):
-            bring_back(root, entry)
+def changed_files(root, entry):
+    """The test and the support files of the entry that do not have their recorded digests."""
+    known = dict(entry.get("support_digests") or {}, **{entry["path"]: entry["digest"]})
+    return [rel for rel in [entry["path"]] + sorted(known.keys() - {entry["path"]})
+            if digest(os.path.join(root, rel)) != known[rel]]
 
 
 def unchanged(root, entry):
-    """The test and each of its support files have their recorded digests, in the project or in .temper/."""
-    place = hidden(root, entry["path"]) if entry.get("where") == "hidden" else os.path.join(root, entry["path"])
-    if digest(place) != entry["digest"]:
-        return False
-    for rel, known in (entry.get("support_digests") or {}).items():
-        here = os.path.join(root, rel)
-        if digest(here if os.path.isfile(here) else hidden(root, rel)) != known:
-            return False
-    return True
+    """The test and each of its support files have their recorded digests."""
+    return not changed_files(root, entry)
+
+
+def record_digests(root, entry):
+    """The digests of now become the recorded digests: after Write the test again."""
+    entry["digest"] = digest(os.path.join(root, entry["path"]))
+    entry["support_digests"] = dict((rel, digest(os.path.join(root, rel)))
+                                    for rel in entry.get("support_digests") or {})
+
+
+def renames(root, tree, entries):
+    """(moves, reasons, news) of Write the test again, from git and the manifest. tree: repo.dirty() when the agent
+    started. A file of the rewrite that is deleted, with one new file in its folder that the acceptance agent declares
+    in the manifest (its new path and its command), is a rename. Temper does not guess a test from a file name: the
+    manifest declares it. moves: {the old path: the test of the manifest}; news: each new file of a rename. A deleted
+    file with no declared new file is a reason."""
+    now = repo.dirty(root)
+    new = [p for p, d in now.items() if p not in tree and d is not None and not repo.tracked(root, p)]
+    declared = read_manifest(root)[0]
+    moves, reasons, news = {}, [], []
+    for e in entries:
+        if os.path.isfile(os.path.join(root, e["path"])):
+            continue  # the file is there: a rewrite in place
+        found = [p for p in new if os.path.dirname(p) == os.path.dirname(e["path"])]
+        named = [t for t in declared if t["path"] in found]
+        if len(named) == 1:
+            news.append(named[0]["path"])
+            moves[e["path"]] = named[0]
+        elif len(found) == 1:
+            news.append(found[0])
+            reasons.append("%s is deleted and %s is new: for a rename, write %s with the new path and its command, "
+                           "in the form %s" % (e["path"], found[0], MANIFEST, FORM))
+        else:
+            reasons.append("%s is deleted: write it again at its path, or rename it to one new test file in its "
+                           "folder and declare it in %s" % (e["path"], MANIFEST))
+    return moves, reasons, news
+
+
+def rewrite(root, tree, entries):
+    """(reasons, moves) of Write the test again: each test changed (or has a new name in its folder), and no path
+    changed that is not a test of the rewrite or one of its support files. With no reason, the caller applies the
+    moves (apply_rewrite)."""
+    moves, reasons, news = renames(root, tree, entries)
+    reasons = ["%s did not change" % e["path"] for e in entries
+               if e["path"] not in moves and unchanged(root, e)] + reasons
+    allowed = set(e["path"] for e in entries) | set(support_of(entries)) | set(news)
+    others = [p for p in repo.changed_since(root, tree) if p not in allowed]
+    others += sorted(p for p in repo.dirty(root) if p not in tree and p not in allowed and p not in others)
+    if others:
+        reasons.append("only the acceptance tests may change; these changed too: %s" % ", ".join(others))
+    return reasons, moves
+
+
+def apply_rewrite(root, entries, moves):
+    """The new path and command of each renamed test, then the digests of now. Returns {old path: new path}."""
+    renamed = {}
+    for e in entries:
+        test = moves.get(e["path"])
+        if test:
+            renamed[e["path"]] = test["path"]
+            e.update(path=test["path"], command=test["command"], renamed_from=e["path"])
+        record_digests(root, e)
+    return renamed
 
 
 def due_group(entry, found):
-    """The group that completes the criteria of a file: the later one in the plan of now, or None."""
+    """The group that completes the criteria of a file: the later one in the plan of now. With none, the group whose
+    start wrote it."""
     order = [g["id"] for g in found["groups"]]
     groups = [found["criteria"].get(c, {}).get("group") for c in entry["criteria"]]
     known = [order.index(g) for g in groups if g in order]
-    return order[max(known)] if known else None
+    return order[max(known)] if known else entry.get("group")
+
+
+def needed(found, criteria, entries, gid):
+    """The criteria with a test validation that the group gid completes and that no acceptance test proves yet: the
+    acceptance agent writes their tests when the group starts. criteria: [(id, validation)] of intent.md."""
+    done = set(c for e in entries for c in e["criteria"])
+    mine = set(c for c, entry in found["criteria"].items() if entry.get("group") == gid)
+    return [i for i, v in criteria if i and v and v != "by hand" and i in mine and i not in done]

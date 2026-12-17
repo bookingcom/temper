@@ -91,8 +91,7 @@ def there(root):
 
 
 def install(root):
-    """Write the hook into its own folder. Set core.hooksPath only when the person has no hook. Lines for the
-    person."""
+    """Write the hook into its own folder. Set core.hooksPath only when the person has no hook. Lines for the person."""
     target = folder(root)
     os.makedirs(target, exist_ok=True)
     hook = os.path.join(target, "pre-commit")
@@ -144,7 +143,8 @@ def template(root=None):
     from temper_lib import baseline, detect
     lines = text.splitlines()
     for i, line in enumerate(lines):
-        if line.startswith("check.commands:"):
-            lines[i:i + 1] = detect.config_lines(root, baseline.find_command(root))
+        if line.startswith("check.commands:"):  # its commented examples go: the found lines replace them
+            end = next(j for j in range(i + 1, len(lines) + 1) if j == len(lines) or not lines[j].startswith("#  "))
+            lines[i:end] = detect.config_lines(root, baseline.find_command(root))
             break
     return "\n".join(lines) + "\n"

@@ -1,4 +1,4 @@
-"""The config, .claude/temper.config.yaml, with five keys."""
+"""The config, .claude/temper.config.yaml, with seven keys."""
 import os
 import sys
 import unittest
@@ -9,7 +9,8 @@ sys.path.insert(0, os.path.join(ROOT, "plugin", "scripts"))
 from temper_lib import config, store  # noqa: E402
 
 DEFAULTS = {"packs": ["tdd", "security", "architecture"], "review.block-on": ["critical", "high"],
-            "autonomy.park-on-touch": [], "check.commands": {}, "check.env": {}}
+            "autonomy.park-on-touch": [], "plan.review": "auto", "check.commands": {}, "check.env": {}, "review.guidelines": None,
+            "branch.name": None}
 
 FULL = """# Temper
 packs: [tdd, security, quality]
@@ -35,6 +36,15 @@ class Parse(unittest.TestCase):
         self.assertEqual(got["check.commands"], {"test": "mvn -q test",
                                                  "coverage": "./gradlew test jacocoTestReport",
                                                  "lint": "npm run lint -- --max-warnings=0"})
+
+    def test_plan_review_is_one_word_of_three(self):
+        for word in ("auto", "always", "never"):
+            self.assertEqual(config.parse("plan.review: %s\n" % word)["plan.review"], word)
+        self.assertEqual(config.parse("plan.review: 'never'  # no review\n")["plan.review"], "never")
+        for bad in ("plan.review: sometimes\n", "plan.review: [auto]\n", "plan.review:\n"):
+            with self.assertRaises(store.Stop) as stop:
+                config.parse(bad)
+            self.assertIn("plan.review must be one of: auto, always, never", str(stop.exception))
 
     def test_check_env(self):
         got = config.parse("check.env:\n  JAVA_HOME: /opt/jdk-25   # the JDK\n  MAVEN_OPTS: \"-Xmx2g\"\n")
@@ -119,6 +129,139 @@ class Load(unittest.TestCase):
         finally:
             p.remove()
 
+
+class FirstRun(unittest.TestCase):
+    """At the first run in a repository, Temper asks before it runs the commands that it found."""
+
+    def setUp(self):
+        self.p = Project()
+        self.p.keep_commands = True
+        self.addCleanup(self.p.remove)
+        self.p.write("package.json", '{"scripts": {"test": "vitest run", "lint": "eslint ."}}')
+        self.assertEqual(self.p.run("start", "--stdin", stdin="x").returncode, 0)
+
+    def state(self):
+        import json
+        with open(self.p.file(".temper/state.json")) as f:
+            return json.load(f)
+
+    def test_the_first_run_asks_and_writes_the_commands(self):
+        ask = self.p.next()["ask"]
+        self.assertEqual(ask["id"], "commands")
+        self.assertEqual(ask["question"].splitlines()[:3], ["Temper found these commands. Use them?",
+                                                            "  test: npm test", "  lint: npm run lint"])
+        self.assertIn("Add --reporter=junit --outputFile=<path>", ask["question"])
+        self.assertFalse(os.path.exists(self.p.file(".temper/baseline.json")))  # no command ran before the answer
+        self.assertEqual(self.p.run("answer", "commands", "1").returncode, 0)
+        self.assertEqual(config.load(self.p.path)["check.commands"]["test"], "npm test")
+        self.assertEqual(self.p.next()["agent"]["name"], "intent")
+        self.assertIn(config.REL, self.state()["start_dirty"])  # the config is not a file of the run
+
+    def test_change_them_writes_the_config_and_stops(self):
+        self.p.next()
+        self.assertEqual(self.p.run("answer", "commands", "2").returncode, 0)
+        done = self.p.next()
+        self.assertEqual(done["action"], "done")
+        self.assertIn("Change the commands in %s" % config.REL, done["show"])
+        self.p.write(config.REL, "check.commands:\n  test: npx vitest run --reporter=junit --outputFile=r.xml\n")
+        self.assertEqual(self.p.next()["agent"]["name"], "intent")
+        self.assertEqual(self.state()["test_command"], "npx vitest run --reporter=junit --outputFile=r.xml")
+
+    def test_no_question_when_nothing_is_found(self):
+        q = Project()
+        self.addCleanup(q.remove)
+        self.assertEqual(q.run("start", "--stdin", stdin="x").returncode, 0)
+        self.assertEqual(q.next()["agent"]["name"], "intent")
+
+
+
+class Guidelines(unittest.TestCase):
+    """review.guidelines: files or folders of review rules of the project, that add to the packs."""
+
+    def setUp(self):
+        self.p = Project()
+        self.addCleanup(self.p.remove)
+
+    def state(self):
+        import json
+        with open(self.p.file(".temper/state.json")) as f:
+            return json.load(f)
+
+    def test_review_guidelines_is_a_list_and_no_key_is_none(self):
+        self.assertIsNone(config.parse("")["review.guidelines"])
+        self.assertEqual(config.parse("review.guidelines: []\n")["review.guidelines"], [])
+        self.assertEqual(config.parse("review.guidelines:\n  - REVIEW.md\n  - docs/rules/\n")["review.guidelines"],
+                         ["REVIEW.md", "docs/rules/"])
+        with open(os.path.join(ROOT, "plugin", "templates", "temper.config.yaml"), encoding="utf-8") as f:
+            template = f.read()
+        self.assertIn("\n# review.guidelines: [REVIEW.md]\n", template)
+        self.assertIsNone(config.parse(template)["review.guidelines"])  # commented out: the first run may ask
+
+    def test_the_guidelines_add_to_the_packs_and_no_packs_leaves_only_them(self):
+        from temper_lib import flow, planreview
+        self.p.write("REVIEW.md", "Each public function has a docstring.\n")
+        for packs, seen in (("[tdd, security]", True), ("[]", False)):
+            self.p.write(config.REL, "packs: %s\nreview.guidelines: [REVIEW.md]\n" % packs)
+            text = planreview.prompt(self.p.path, {"slug": "run"}, [], flow._tail(self.p.path, {}, "plan"))
+            self.assertEqual("Read these packs" in text, seen)
+            self.assertIn("The review guidelines of this project: REVIEW.md.", text)
+
+    def test_the_review_and_the_plan_review_get_the_path_of_each_file_not_its_text(self):
+        from temper_lib import planreview, review
+        self.p.write("REVIEW.md", "Each public function has a docstring.\n")
+        self.p.write("rules/api.md", "a\n")
+        self.p.write("rules/sub/data.md", "b\n")
+        self.p.write("rules/notes.txt", "c\n")
+        self.p.write(config.REL, "review.guidelines: [REVIEW.md, rules/]\n")
+        state = {"slug": "run", "route": "full", "review_files": [], "findings": [], "base": "abc"}
+        line = "The review guidelines of this project: REVIEW.md, rules/api.md, rules/sub/data.md."
+        for text in (review.review_prompt(self.p.path, state, [], []), planreview.prompt(self.p.path, state, [], [])):
+            self.assertIn(line, text)
+            self.assertNotIn("docstring", text)
+            self.assertNotIn("notes.txt", text)
+
+    def test_the_review_agent_has_the_rules_of_a_guideline(self):
+        with open(os.path.join(ROOT, "plugin", "agents", "review.md"), encoding="utf-8") as f:
+            text = " ".join(f.read().split())
+        for words in ("A guideline adds review rules for this project.",
+                      "It never changes the form of `review.json`, the levels, or the rule to write only `review.json`.",
+                      "A finding from a guideline names the guideline file in its claim."):
+            self.assertIn(words, text)
+
+    def test_the_first_run_asks_about_the_guidelines_once_and_writes_the_answer(self):
+        self.p.write("REVIEW.md", "Each public function has a docstring.\n")
+        self.p.write(".claude/review-profiles/api.md", "a\n")
+        self.assertEqual(self.p.run("start", "--stdin", stdin="x").returncode, 0)
+        ask = self.p.next()["ask"]
+        self.assertEqual(ask["id"], "guidelines")
+        self.assertIn("  REVIEW.md\n  .claude/review-profiles/", ask["question"])
+        self.assertEqual([o["label"] for o in ask["options"]][:2], ["Use them", "No"])
+        self.assertEqual(self.p.run("answer", "guidelines", "1").returncode, 0)
+        self.assertEqual(config.load(self.p.path)["review.guidelines"], ["REVIEW.md", ".claude/review-profiles/"])
+        self.assertEqual(self.p.next()["agent"]["name"], "intent")
+        self.assertEqual(self.state()["guidelines"], ["REVIEW.md", ".claude/review-profiles/api.md"])
+        q = Project()  # No: an empty list, so that the question does not come again
+        self.addCleanup(q.remove)
+        q.write("REVIEW.md", "x\n")
+        self.assertEqual(q.run("start", "--stdin", stdin="x").returncode, 0)
+        self.assertEqual(q.next()["ask"]["id"], "guidelines")
+        self.assertEqual(q.run("answer", "guidelines", "2").returncode, 0)
+        self.assertEqual(config.load(q.path)["review.guidelines"], [])
+        self.assertEqual(q.next()["agent"]["name"], "intent")
+        r = Project()  # none of the places: no question, and Temper uses no guideline
+        self.addCleanup(r.remove)
+        r.write("docs/REVIEW.md", "x\n")
+        self.assertEqual(r.run("start", "--stdin", stdin="x").returncode, 0)
+        self.assertEqual(r.next()["agent"]["name"], "intent")
+
+    def test_a_guideline_that_does_not_exist_stops_the_start(self):
+        self.p.write(config.REL, "review.guidelines: [REVIEW.md, docs/missing.md]\n")
+        self.p.write("REVIEW.md", "x\n")
+        result = self.p.run("start", "--stdin", stdin="x")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("docs/missing.md", result.stdout)
+        self.assertNotIn("\n", result.stdout.strip())
+        self.assertFalse(os.path.exists(self.p.file(".temper/state.json")))
 
 if __name__ == "__main__":
     unittest.main()

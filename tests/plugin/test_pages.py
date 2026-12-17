@@ -151,6 +151,12 @@ class Agents(unittest.TestCase):
             self.assertEqual(terminal.model(name), meta.get("model"))
             self.assertTrue(meta.get("description"))
 
+    def test_the_acceptance_agent_mocks_no_type_of_the_project(self):
+        """A real run (2026-12-16): a mocked quota provider of the project hid a refusal of the real flow."""
+        brief = " ".join(read("plugin/agents/acceptance.md").split())
+        self.assertIn("Never replace a class, an interface or a port of the project with a test double", brief)
+        self.assertIn("no `mock(SomeProvider.class)` of a type of the project", brief)
+
     def test_the_planner_plans_no_task_that_an_earlier_task_makes_pass(self):
         brief = " ".join(read("plugin/agents/plan.md").split())
         self.assertIn("Its test fails when the tasks before it are done, and passes after it. Do not plan a "
@@ -166,7 +172,8 @@ class Agents(unittest.TestCase):
                 "Leave the header as the template gives it: the CLI writes Created, Author, Ticket and Status.",
                 "`- Blocking: <question>`: the work cannot be accepted without the answer.",
                 "`- Deferred: <question>`: the work can start without the answer. Below it, the lines "
-                "` - Why the work can go on: <why>` and ` - Needed by: <when>`. Nobody is asked now.",
+                "` - Why the work can go on: <why>` and ` - Needed by: [build|review|merge|after merge]` (one of the "
+                "four tags). Nobody is asked now.",
                 "- **Business Outcome** (only when there is one): the result after the release, its metric, how it "
                 "is measured and its owner. Never invent a number: write `baseline not yet measured`.",
                 "- **Source Traceability** (when the request names a ticket or a document): one list item for each "
@@ -212,6 +219,25 @@ class Agents(unittest.TestCase):
         self.assertIn("An assertion on each item of a list first checks its size, or that it is not empty",
                       " ".join(read("plugin/packs/tdd.md").split()))
 
+    def test_the_build_and_review_agents_obey_the_project_instructions(self):
+        """A real run (2026-12-16): the build agent named a constant that AGENTS.md forbids, the review did not see
+        it, and the review closed a finding whose repair did less than it asked."""
+        build = " ".join(read("plugin/agents/build.md").split())
+        review = " ".join(read("plugin/agents/review.md").split())
+        self.assertIn("Read the project instructions that the prompt names (`AGENTS.md`, `CLAUDE.md`, "
+                      "`CONTRIBUTING.md`) whole before you write code.", build)
+        self.assertIn("A change that breaks one of their rules is a finding at the level medium or higher. Its claim "
+                      "names the file and the line of the rule", review)
+        self.assertIn("When the repair of a kept finding does less (a comment where the finding asks for a change of "
+                      "the code, a log where it asks for a counter), the finding stays open", review)
+        self.assertIn("A criterion that holds only when a flag or a setting is on, while its default is off, is a "
+                      "finding at the level high, unless the intent says so.", review)
+
+    def test_a_new_method_of_a_port_puts_each_implementation_in_the_task(self):
+        """A real run (2026-12-15): the plan missed a test double of a changed port, so the task asked question B."""
+        self.assertIn("A task that adds a method to an interface, a port or an abstract class has each class that "
+                      "implements it, the test doubles too", " ".join(read("plugin/agents/plan.md").split()))
+
     def test_the_entry_points_join_the_plan_and_the_acceptance_tests(self):
         self.assertIn("- **Entry points:** each function, class, command or endpoint that a caller uses for this "
                       "change, new or existing, with its file: `- <name> in <file> (new | existing)`.",
@@ -228,8 +254,9 @@ class Agents(unittest.TestCase):
         self.assertIn("When a change needs a file of a different group, do not change it: run the command `task "
                       "need`", build)
         self.assertIn("When a change needs a file that is in no group (for example a file that an acceptance test "
-                      "calls), change it, and go on: after you, Temper asks the person to keep or remove the change. "
-                      "Do not wait for an answer.", build)
+                      "calls), run the same command `task need` with that file and the reason on standard input (why "
+                      "your work needs the file), change it, and go on: after you, Temper asks the person to keep or "
+                      "remove the change, and shows your reason. Do not wait for an answer.", build)
 
     def test_a_part_of_the_intent_left_out_stays_open(self):
         """A part of the intent that the change left out is a finding that stays open."""

@@ -12,27 +12,31 @@ test, records it, and decides each check and each next step. No project file cha
 
 ## Watch
 
-### How Temper works (90 s)
+### How Temper works (126 s)
 
 Each stage and each approval, explained with narration.
 
-https://github.com/user-attachments/assets/d430e7dd-c6b5-435c-93ea-8ac5d503c9b2
+https://github.com/user-attachments/assets/fc1c5e49-8238-495b-8108-f921dd36f53d
 
 ### One run, start to finish (24 s)
 
 A feature request goes from the intent to the finish.
 
-https://github.com/user-attachments/assets/6bfd92b3-6ccc-445a-86d0-16daae1defcd
+https://github.com/user-attachments/assets/a6cc1317-9d91-4e7e-901e-f0377e9a5584
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/flow-dark.svg">
-  <img alt="The routes of Temper: Intent, Plan, Build, Review, Check and Finish, with three approvals; the lite route has no plan; the bug route starts with the root cause" src="docs/assets/flow-light.svg" width="960">
+  <img alt="The routes of Temper: Intent, Plan, Build, Review, Check and Finish, with three approvals; the review agent reads a large plan before approval 2, or a plan that you ask it to read; the verify agent proves each blocking finding with a test that fails; with a request template, the request agent writes the text of the request before approval 3; the lite route has no plan; the bug route starts with the root cause" src="docs/assets/flow-light.svg" width="960">
 </picture>
 
 ## One run, as you see it
 
 ```
 > /temper:temper "Limit the quantity of one item in a cart to 10."
+
+  Temper found these commands. Use them?      the first run in a repository only; Use them writes the config
+    test: python3 -m pytest -q
+                        > Use them   Change them   Stop
 
 ━━ Temper · Intent · done ━━            the intent agent read the code
  Criteria  AC-01 an add above 10 raises a ValueError (unit test)
@@ -44,25 +48,40 @@ https://github.com/user-attachments/assets/6bfd92b3-6ccc-445a-86d0-16daae1defcd
 ━━ Temper · Plan · done ━━              the plan agent wrote groups and tasks
  Flow      G1 the limit
            │  T1 refuse an add above 10 (2 files)
+ Review    not run: a small plan (1 task, 1 group; plan.review auto).
+           To start it: More > Review the plan.     a plan of 3 tasks or 2 groups gets a second agent by itself
  Next      Your approval of the plan
 ━━━━━━
   Approve the plan?     > Approve: new branch   Approve: current branch   Share it   More
-                          (the hold lifts here: from now, Temper writes files and commits)
+                          (More: Change the plan   Review the plan   Grill me, Teach me or Stop   Back to the approval)
+                          (until here, Temper changed none of your files; from here, it may change them and commit)
 
 ━━ Temper · Build · done ━━             each test failed first, then passed; one commit for each group
 ━━ Temper · Review · done ━━            a second agent read the change: 0 findings
 ━━ Temper · Check · done ━━             the script ran your test command: passed
   Approve the result?   > Finish   Finish and push   Change   More
-━━ Temper · Finish · done ━━            report.md; a draft request with its description; .temper/ is never committed
+━━ Temper · Finish · done ━━            report.md; a draft request, marked "Made with Temper"; .temper/ is never committed
 ```
 
-A finding of Review, a failed check or a file outside the plan stops the run with a question to you first. Each
-check has a limit on its loops: an agent starts at most two times for one failed check, then you decide.
+Temper reads each test result from the reports that the run wrote (JUnit XML, the JSON of Jest), never from the
+console text. A failed run shows its failed tests and the path of its full output in `.temper/logs`. Each agent reads
+`AGENTS.md`, `CLAUDE.md` and `CONTRIBUTING.md` whole; the review also reads your guidelines (`review.guidelines`).
+
+Before the first repair of a Review, the verify agent tries to prove each blocking finding with one new test that
+fails on an assertion because of the fault. A proven finding keeps its test: the repair must make it pass, and the
+test goes into the repair commit. A finding that nothing confirmed waits for you. `report.md` and the request text
+end with a Risk section: the protected paths that changed, the changed files that are not a known test, the open
+findings and the checks that were not measured. With a request template, the request agent writes the text in its form.
+
+When each finding of Review or each failed command of Check can be repaired, Temper repairs them one time with no
+question. After that, a finding or a file outside the plan stops the run with a question to you first. A repair that
+changes the design waits for you. An agent starts at most two times for one failed check, then you decide. Each
+question has an option that goes on with no agent start (no dead end), and a run that skipped each test never passes.
 
 | Type | The route |
 |---|---|
 | `/temper:temper "<feature>"` | Intent, plan, build, review, check, finish: three approvals |
-| `/temper:temper lite "<feature>"` | No plan: for a small change, at most 10 files that are not tests |
+| `/temper:temper lite "<feature>"` | No plan: for a small change, at most 10 files that are not tests, at most 8 criteria and no new decision record |
 | `/temper:fix "<bug>"` | Root cause, then a test that fails because of the bug, then the fix |
 
 ## Install

@@ -5,12 +5,13 @@ import re
 import subprocess
 import unittest
 
-from conversation import SAMPLES, Unexpected, cli, git_log, make_sample, plan_fixture, play, remove, write
+from conversation import (SAMPLES, Unexpected, cli, git_log, make_sample, plan_fixture, play, remove, reported,
+                          reported_body, write)
 from test_build_run import AC01, AC02, PLAN, TITLES, WORK, acceptance_fixture
 from test_start_run import FIXTURES, REQUEST, SLUG
 
 TO_BUILD = [("approval-1", 1), ("approval-2", 2)]
-G1, G2 = "feat(%s): G1 the limit in the cart" % SLUG, "feat(%s): G2 the error text" % SLUG
+G1, G2 = "feat(%s): the limit in the cart" % SLUG, "feat(%s): the error text" % SLUG
 TYPED = 'T2 must say "the limit"; it\'s $(not run).'
 CHANGED = PLAN.replace("""- Does: the limit is 10.
 """, """- Does: the limit is 10.
@@ -41,6 +42,9 @@ def builder(script=None, work=WORK):
         for action in actions:
             if action in ("red", "green"):
                 cli(path, "task", action, unit)
+            elif action[0] == "wrong":  # ("wrong", the test, the reason): the agent declares a wrong test
+                out = cli(path, "task", "wrong", unit, action[1], stdin=action[2])
+                assert out.returncode == 0, out.stdout
             else:
                 write(path, action[0], action[1])
     fixture.starts = starts
@@ -147,7 +151,8 @@ class BuildWrong(object):
         t1 = ["red"] + WORK["T1"] + [("tests/list.txt", "limit\n"), "green"]
         self.to_question(builder({"T1": [t1]}))
         self.assertTrue(self.question("file-no-group").startswith(
-            "Task T1 (group G1) changed a file that is in no group:\n  tests/list.txt"))
+            "Task T1 (group G1) changed a file that is in no group:\n  tests/list.txt (new file, +1)\n"
+            "    The agent gave no reason."), self.question("file-no-group"))
 
     def test_remove_the_change_and_go_on(self):
         t1 = ["red"] + WORK["T1"] + [("tests/list.txt", "limit\n"), "green"]
@@ -166,7 +171,51 @@ class BuildWrong(object):
         t = play(self.path, fixtures(builder({"T1": [t1]})), TO_BUILD + [("file-no-group", 1)], request=REQUEST)
         self.assertEqual(t[-1], ("done",))
         self.assertEqual(self.asks(t)[2], ("file-no-group", QUESTION_B[1:]))
-        self.assertEqual(self.read(AC01[0]), AC01[2])
+        self.assertEqual(self.read(AC01[0]), reported_body(self.path, AC01[2]))
+
+    def test_a_support_file_of_an_acceptance_test(self):
+        """A helper file of an acceptance test (support in the manifest) goes into the commit of its group; a task
+        that changes it gets the file question with no Allow, and Remove puts it back."""
+        helper = "tests/acceptance/limit_helper.sh"
+        accept = acceptance_fixture(support={AC01[0]: {helper: "LIMIT=10\n"}})
+        t1 = ["red"] + WORK["T1"] + [(helper, "LIMIT=100\n"), "green"]
+        t = play(self.path, dict(fixtures(builder({"T1": [t1]})), acceptance=accept),
+                 TO_BUILD + [("file-no-group", "Remove the change and go on")], request=REQUEST)
+        self.assertEqual(t[-1], ("done",))
+        question = [e for e in t if e[0] == "ask" and e[1] == "file-no-group"][0]
+        self.assertEqual(question[2], QUESTION_B[1:])
+        self.assertEqual(self.read(helper), "LIMIT=10\n")
+        self.assertIn(helper, self.committed("HEAD~1"))
+
+    def test_the_agent_declares_a_wrong_acceptance_test(self):
+        """The build agent runs task wrong with the path of the test and its reason, and stops: build-failed comes
+        at once (no repair by rule), shows the reason and offers Write the test again; after it, the task runs
+        again."""
+        wrong = ("tests/acceptance/ac01.sh", ["AC-01"], "grep -q 100 cart/limit.txt\n")
+        why = "The intent says 10, the test asks for 100."
+        accept = acceptance_fixture(tests=(wrong, AC02), again={AC01[0]: AC01[2]})
+        build = builder({"T1": [[("wrong", AC01[0], why)]]})
+        kinds = dict(fixtures(build), acceptance=accept)
+        with self.assertRaises(Unexpected):
+            play(self.path, kinds, TO_BUILD, request=REQUEST)
+        with open(os.path.join(self.path, ".temper", "ask.json"), encoding="utf-8") as f:
+            ask = json.load(f)
+        self.assertEqual([o["label"] for o in ask["options"]], ["Repair again", "Write the test again", "Check again",
+                                                                "Stop"])
+        self.assertIn("The agent: " + why, ask["question"])
+        self.assertIn("What to do: the build agent says that the test is wrong (its reason is above). When you agree, "
+                      "choose Write the test again, then type ok", " ".join(ask["question"].split()))
+        self.assertEqual(self.units(build), ["T1"])
+        with self.assertRaises(Unexpected):
+            play(self.path, kinds, [("build-failed", "Write the test again")])
+        with open(os.path.join(self.path, ".temper", "ask.json"), encoding="utf-8") as f:
+            typed = json.load(f)["question"]
+        self.assertIn("The build agent says: %s\nType ok to give this reason to the acceptance agent." % why, typed)
+        t = play(self.path, kinds, [("build-failed", "ok")])  # the typed text question reuses the id
+        self.assertEqual(t[-1], ("done",))
+        self.assertIn("The task T1 of the group G1 stopped on it", accept.prompts[1])
+        self.assertIn("<<<\n%s\n>>>" % why, accept.prompts[1])  # "ok" gave the reason of the agent
+        self.assertEqual(self.units(build), ["T1", "T1", "T2", "T3"])
 
     def test_files_changed_before(self):
         write(self.path, "REQUESTS.md", "changed by the person\n")
@@ -192,20 +241,35 @@ class BuildWrong(object):
     def test_one_repair_then_question(self):
         bad = ["red", ("cart/limit.txt", "11\n"), "green"]
         build = builder({"T1": [bad, [("cart/limit.txt", "12\n")]]})
-        t = play(self.path, fixtures(build), TO_BUILD + [("build-failed", 3)], request=REQUEST)
-        self.assertEqual(self.asks(t)[2], ("build-failed", ["Change the plan", "Repair again", "Stop"]))
+        t = play(self.path, fixtures(build), TO_BUILD + [("build-failed", "Stop")], request=REQUEST)
+        self.assertEqual(self.asks(t)[2], ("build-failed", ["Repair again", "Change the plan", "Check again", "Stop"]))
         self.assertEqual(self.units(build), ["T1", "T1"])
         self.assertIn("Temper · Build · G1 · T1 failed: the test of T1 failed at task green (exit 1) · one "
                       "repair by rule", "\n".join(e[1] for e in t if e[0] == "show"))
         self.assertIn("Your last attempt failed: the test of T1 failed at task green (exit 1)", build.starts[1][1])
         self.assertIn("Temper stopped.", t[-2][1])
-        again = play(self.path, fixtures(build), [("build-failed", 2)])
+        again = play(self.path, fixtures(build), [("build-failed", 1)])
         self.assertEqual(again[-1], ("done",))
         self.assertEqual(self.units(build), ["T1", "T1", "T1", "T2", "T3"])
         g1 = self.box(again, "━━ Temper · Build · G1")
         self.assertIn(" Repairs   T1 repair 1 (by rule): the test of T1 failed at task green\n", g1)
         self.assertIn("T1 repair 2 (your answer): the test of T1 failed at task green", " ".join(g1.split()))
         self.assertEqual(git_log(self.path), TITLES)
+
+    def test_check_again_after_your_own_repair(self):
+        """T1 fails two times. You write the code of T1 yourself and choose Check again. The same checks pass with
+        no start of the build agent for T1, and the task is done."""
+        bad = ["red", ("cart/limit.txt", "11\n"), "green"]
+        build = builder({"T1": [bad, [("cart/limit.txt", "12\n")]]})
+        play(self.path, fixtures(build), TO_BUILD + [("build-failed", "Stop")], request=REQUEST)
+        self.assertEqual(self.units(build), ["T1", "T1"])
+        for rel, text in WORK["T1"]:  # the work of T1, by hand
+            write(self.path, rel, text)
+        again = play(self.path, fixtures(build), [("build-failed", "Check again")])
+        self.assertEqual(again[-1], ("done",))
+        self.assertEqual(self.units(build), ["T1", "T1", "T2", "T3"])  # no third start for T1
+        self.assertEqual(git_log(self.path), TITLES)
+        self.assertEqual(self.read("cart/limit.txt"), "10\n")
 
     # A task that deletes files
 
@@ -255,7 +319,7 @@ class BuildWrong(object):
     def test_failure_keeps_code(self):
         bad = ["red", ("cart/error.txt", "nothing\n"), "green"]
         t = play(self.path, fixtures(builder({"T2": [bad, [("cart/error.txt", "nothing again\n")]]})),
-                 TO_BUILD + [("build-failed", 3)], request=REQUEST)
+                 TO_BUILD + [("build-failed", "Stop")], request=REQUEST)
         self.assertIn("Temper stopped.", t[-2][1])
         self.assertEqual(git_log(self.path), [G1, "The sample project"])
         self.assertEqual(self.read("cart/error.txt"), "nothing again\n")
@@ -282,7 +346,7 @@ class BuildWrong(object):
 - Files: `cart/error.txt`, `README.md`
 - Removes: `README.md`""")
         build = builder({"T2": [["red"], ["red"]]})
-        t = play(self.path, fixtures(build, passes), TO_BUILD + [("build-failed", 3)], request=REQUEST)
+        t = play(self.path, fixtures(build, passes), TO_BUILD + [("build-failed", "Stop")], request=REQUEST)
         self.assertNotIn("Accept the task as done", self.asks(t)[2][1])
 
     def test_a_red_that_passes_on_earlier_work_asks_at_once(self):
@@ -292,7 +356,7 @@ class BuildWrong(object):
         questions = []
         t = play(self.path, fixtures(build), TO_BUILD + [("build-failed", 1)], request=REQUEST, questions=questions)
         self.assertEqual(self.asks(t)[2][1][0], "Accept the task as done")
-        self.assertIn("Its files had changes from an earlier attempt before it started (cart/error.txt)", questions[2])
+        self.assertIn("Its test passed before the code (its files had changes of an earlier attempt: cart/error.txt)", questions[2])
         self.assertEqual(self.units(build), ["T1", "T2", "T3"])
         self.assertEqual(t[-1], ("done",))
 
@@ -300,8 +364,8 @@ class BuildWrong(object):
         passes = PLAN.replace("- Test: `grep -q limit cart/error.txt`", "- Test: `grep -q 10 cart/limit.txt`")
         build = builder({"T2": [["red"], ["red"]]})
         t = play(self.path, fixtures(build, passes), TO_BUILD + [("build-failed", 1)], request=REQUEST)
-        self.assertEqual(self.asks(t)[2], ("build-failed", ["Accept the task as done", "Change the plan",
-                                                            "Repair again", "Stop"]))
+        self.assertEqual(self.asks(t)[2], ("build-failed", ["Accept the task as done", "Repair again",
+                                                            "Change the plan", "Stop"]))
         self.assertEqual(t[-1], ("done",))
         g2 = " ".join(self.box(t, "━━ Temper · Build · G2").split())
         self.assertIn("T2 the error names the limit: accepted as done by you (an earlier task built it)", g2)
@@ -329,11 +393,35 @@ class BuildWrong(object):
         t = play(self.path, fixtures(build), TO_BUILD, request=REQUEST)
         self.assertEqual(t[-1], ("done",))
         self.assertEqual(self.units(build), ["T1", "G1", "T2", "T3"])
-        self.assertIn("the check command of G1 failed (test -f tests/limit_test.txt && grep -q 10 cart/limit.txt, "
-                      "exit 1)", build.starts[1][1])
+        check = reported(self.path, "- Check: `test -f tests/limit_test.txt && grep -q 10 cart/limit.txt`")[10:-1]
+        self.assertIn("the check command of G1 failed (%s, exit 1)" % check, build.starts[1][1])
         self.assertIn("Temper · Build · G1 · repair · agent: build (sonnet) · started",
                       "\n".join(e[1] for e in t if e[0] == "show"))
         self.assertEqual(self.committed("HEAD~1"), ["cart/limit.txt", AC01[0], "tests/limit_test.txt"])
+
+    def test_the_screen_shows_the_group_check_while_it_runs(self):
+        seen = "cp .temper/show.txt .temper/seen.txt && "
+        check = "test -f tests/limit_test.txt && grep -q 10 cart/limit.txt"
+        plan = PLAN.replace("- Check: `%s`" % check, "- Check: `%s%s`" % (seen, check))
+        t = play(self.path, fixtures(builder(), plan), TO_BUILD, request=REQUEST)
+        self.assertEqual(t[-1], ("done",))
+        shown = self.read(".temper/seen.txt")
+        self.assertTrue(shown.startswith("Temper · Build · G1 · group check · %s%s · started " % (seen, check)),
+                        shown)
+
+    def test_group_check_that_skips_each_test_fails(self):
+        """A check with exit 0 whose JUnit report shows each test skipped ran no test: the row fails."""
+        report = '<testsuite><testcase classname="shop.CartIT" name="limit"><skipped/></testcase></testsuite>'
+        skips = PLAN.replace("- Check: `test -f tests/limit_test.txt && grep -q 10 cart/limit.txt`",
+                             "- Check: `grep -q 10 cart/limit.txt && printf '%s' > \"${PYTEST_ADDOPTS##*--junitxml=}\"`"
+                             % report)
+        self.to_question(builder(), plan=skips)
+        ask = self.question("build-failed")
+        self.assertIn("the check command of G1 failed", ask)
+        self.assertIn("No test ran: each test of the reports of this run was skipped", " ".join(ask.split()))
+        with open(os.path.join(self.path, ".temper", "gates.json"), encoding="utf-8") as f:
+            rows = [(r["check"], r["result"]) for r in json.load(f)["rows"] if r["stage"] == "build G1"]
+        self.assertIn(("the check command of the group passes", "fail"), rows)
 
     # Change the plan after Build started
 
@@ -347,7 +435,7 @@ class BuildWrong(object):
         def plan(path, prompt):
             prompts.append(prompt)
             plan_fixture(path, prompt, plans[min(len(prompts), 2) - 1])
-        answers = TO_BUILD + [("build-failed", 1), ("build-failed", TYPED)] + after
+        answers = TO_BUILD + [("build-failed", 2), ("build-failed", TYPED)] + after
         t = play(self.path, dict(fixtures(build), plan=plan), answers, request=REQUEST)
         return t, build, prompts
 
@@ -366,6 +454,11 @@ class BuildWrong(object):
         build_box = self.box(t, "━━ Temper · Build · done")
         self.assertIn(" Made      3 commits on the branch main\n", build_box)
         self.assertIn("G1 the limit in the cart (changed): ", build_box)
+        with open(os.path.join(self.path, ".temper", "state.json"), encoding="utf-8") as f:
+            events = [" ".join(filter(None, (t["event"], t.get("id")))) for t in json.load(f)["times"]]
+        # Each question counts one time: the question of typed text has its own event (a real run, 2026-12-15).
+        self.assertEqual((events.count("asked build-failed"), events.count("asked build-change")), (1, 1))
+        self.assertEqual(events.count("build-start"), events.count("build-done"))
 
     def test_the_plan_again(self):
         with self.assertRaises(Unexpected):
@@ -376,13 +469,52 @@ class BuildWrong(object):
         with open(os.path.join(self.path, ".temper", "state.json"), encoding="utf-8") as f:
             self.assertFalse(json.load(f)["hold"])
         work = dict(WORK, T4=[("cart/limit.txt", "10 max\n")])
-        t = play(self.path, fixtures(builder(work=work), CHANGED), [("approval-2", 3), ("approval-2", 4)])
+        t = play(self.path, fixtures(builder(work=work), CHANGED), [("approval-2", "More"), ("approval-2", "Grill me, Teach me or Stop"),
+                                                                   ("approval-2", "Stop")])
         self.assertEqual(self.asks(t), [("approval-2", ["Approve the changed plan", "Share it", "More"]),
-                                        ("approval-2", ["Change the plan", "Grill me", "Teach me", "Stop"])])
+                                        ("approval-2", ["Change the plan", "Review the plan", "Grill me, Teach me or Stop",
+                                                        "Back to the approval"]),
+                                        ("approval-2", ["Grill me", "Teach me", "Back to the approval", "Stop"])])  # a changed plan is not reviewed by itself
         self.assertIn("Temper stopped.", t[-2][1])
         t = play(self.path, fixtures(builder(work=work), CHANGED), [("approval-2", 1)])
         self.assertEqual(t[-1], ("done",))
         self.assertEqual(git_log(self.path)[:2], [G2, G1 + " (changed)"])
+
+    def test_write_a_wrong_acceptance_test_again(self):
+        """The acceptance test of G1 is wrong (100, not 10): the end of G1 fails two times; the option "Write the
+        test again" takes a text; the acceptance agent writes the test again with that text, and no plan agent and
+        no approval come; the end of G1 runs again and its commit holds the test; the report lists the change."""
+        wrong = ("tests/acceptance/ac01.sh", ["AC-01"], "grep -q 100 cart/limit.txt\n")
+        accept = acceptance_fixture(tests=(wrong, AC02), again={AC01[0]: AC01[2]})
+        build = builder()
+        kinds = dict(fixtures(build), acceptance=accept)
+        with self.assertRaises(Unexpected):
+            play(self.path, kinds, TO_BUILD, request=REQUEST)
+        with open(os.path.join(self.path, ".temper", "ask.json"), encoding="utf-8") as f:
+            ask = json.load(f)
+        self.assertEqual((ask["id"], [o["label"] for o in ask["options"]]),
+                         ("build-failed", ["Repair again", "Write the test again", "Check again", "Stop"]))
+        self.assertIn("What to do: ", ask["question"])
+        what = "The limit is 10, not 100."
+        t = play(self.path, kinds, [("build-failed", "Write the test again"), ("build-failed", what)])
+        self.assertEqual(t[-1], ("done",))
+        self.assertNotIn(("agent", "plan"), t)
+        self.assertEqual([e[1] for e in t if e[0] == "ask"], ["build-failed", "build-failed", "approval-3", "approval-3"])
+        rewrite = accept.prompts[1]
+        self.assertTrue(rewrite.split("\n")[3].startswith("Your work: write again tests/acceptance/ac01.sh. The end "
+                                                           "of the group G1 failed on it"), rewrite)
+        self.assertIn(what, rewrite)
+        self.assertIn("Keep the path and the command of each test: tests/acceptance/ac01.sh: sh "
+                      "tests/acceptance/ac01.sh.", rewrite)
+        self.assertIn(AC01[0], self.committed("HEAD~1"))
+        with open(os.path.join(self.path, ".temper", "state.json"), encoding="utf-8") as f:
+            changes = json.load(f)["acceptance_changes"]
+        self.assertEqual([(c["group"], c["path"], c["why"]) for c in changes], [("G1", AC01[0], what)])
+        from temper_lib import finish  # a real run (2026-12-16): the line was under "Files that you allowed"
+        with open(os.path.join(self.path, ".temper", "state.json"), encoding="utf-8") as f:
+            state = json.load(f)
+        self.assertIn("## Acceptance tests written again\n\n- %s: written again in G1" % AC01[0],
+                      finish.report(self.path, state, "finished"))
 
 
 for _kind in SAMPLES:

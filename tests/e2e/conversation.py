@@ -18,6 +18,8 @@ ROOT = os.path.dirname(os.path.dirname(HERE))
 CLI = os.path.join(ROOT, "plugin", "scripts", "temper.py")
 MAKE = os.path.join(ROOT, "tests", "make_sample.py")
 SAMPLES = {"python": [], "maven": ["--java", "maven"], "gradle": ["--java", "gradle"]}
+sys.path.insert(0, os.path.join(ROOT, "tests", "unit"))
+import forward  # noqa: E402
 
 
 def cli(path, *args, stdin=None):
@@ -30,6 +32,15 @@ def make_sample(kind):
     base = os.path.realpath(tempfile.mkdtemp(prefix="temper-e2e-"))
     path = os.path.join(base, kind)
     subprocess.run([sys.executable, MAKE, path] + SAMPLES[kind], check=True, capture_output=True)
+    sys.path.insert(0, os.path.join(ROOT, "plugin", "scripts"))
+    from temper_lib import baseline  # the sample has passed its first run: the config holds its test command
+    os.makedirs(os.path.join(path, ".claude"))
+    with open(os.path.join(path, ".claude", "temper.config.yaml"), "w", encoding="utf-8") as f:
+        f.write("check.commands:\n  test: %s\n" % baseline.find_command(path))
+    with open(os.path.join(path, ".git", "info", "exclude"), "a", encoding="utf-8") as f:
+        f.write(".report.sh\n")  # a helper of the tests, outside the commits of the sample
+    with open(os.path.join(path, ".report.sh"), "w", encoding="utf-8") as f:
+        f.write(REPORT_SH)
     return base, path
 
 
@@ -59,7 +70,7 @@ def git_log(path):
 def changed_paths(path):
     out = subprocess.run(["git", "-C", path, "status", "--porcelain", "--untracked-files=all"],
                          capture_output=True, text=True)
-    return sorted(line[3:] for line in out.stdout.splitlines())
+    return sorted(line[3:] for line in out.stdout.splitlines() if line[3:] != ".claude/temper.config.yaml")
 
 
 def file_in_prompt(prompt):
@@ -100,18 +111,51 @@ Limit the quantity of one item in a cart to 10.
   - Test: `true`
 
 ## Sources
-- cart/: the cart and its tests
+- cart/ [confirmed]: the cart and its tests
 """
+
+
+# The JUnit report of a task test command, as a test tool writes it: the baseline of Maven and Gradle writes
+# reports, so a task test of those samples that wrote none would not be a red.
+REPORT_SH = """code=$1
+f="${PYTEST_ADDOPTS##*--junitxml=}"
+if [ -f "$f" ] && ! grep -q "classname='e2e'" "$f"; then exit "$code"; fi  # the command wrote its own report
+if [ "$code" = 0 ]; then bad=""; else bad="<failure message='exit $code'/>"; fi
+echo "<testsuite><testcase classname='e2e' name='task'>$bad</testcase></testsuite>" > "$f"
+exit "$code"
+"""
+
+
+def reported(path, text):
+    """For the Maven and Gradle samples: each task test command and check command of a plan or rca.md also writes
+    its report (the tests of these samples write reports, so a run that must pass must write one)."""
+    if os.path.basename(path) not in ("maven", "gradle"):
+        return text
+    return re.sub(r"(- Test: |- Check: |## Test command\n)`([^`]+)`", r"\1`( \2 ); sh .report.sh $?`", text)
+
+
+def reported_body(path, text):
+    """For the Maven and Gradle samples: the text of a shell acceptance test that also writes its report."""
+    if os.path.basename(path) not in ("maven", "gradle"):
+        return text
+    return "( %s\n); sh .report.sh $?\n" % text.rstrip("\n")
 
 
 def plan_fixture(path, prompt, text=PLAN):
     target = file_in_prompt(prompt)
     os.makedirs(os.path.dirname(target), exist_ok=True)
     with open(target, "w", encoding="utf-8") as f:
-        f.write(text)
+        f.write(reported(path, text))
 
 
 def write(path, rel, text):
+    """Write a file of the project. A config with no test command keeps the test command of the sample, so the
+    first-run question does not come."""
+    if rel == ".claude/temper.config.yaml" and "  test:" not in text:
+        from temper_lib import baseline
+        test = "  test: %s\n" % baseline.find_command(path)
+        text = text.replace("check.commands:\n", "check.commands:\n" + test) if "check.commands:" in text else \
+            text + "check.commands:\n" + test
     target = os.path.join(path, rel)
     os.makedirs(os.path.dirname(target), exist_ok=True)
     with open(target, "w", encoding="utf-8") as f:
@@ -121,7 +165,7 @@ def write(path, rel, text):
 def acceptance_fixture(path, prompt):
     """One acceptance test for the two criteria of the intent, red before the code."""
     rel = "tests/acceptance_limit.sh"
-    write(path, rel, "test -s cart/limit.txt\n")
+    write(path, rel, reported_body(path, "test -s cart/limit.txt\n"))
     write(path, ".temper/acceptance/manifest.json", json.dumps(
         {"tests": [{"path": rel, "criteria": ["AC-01", "AC-02"], "command": "sh " + rel}]}))
     assert cli(path, "acceptance", "record").returncode == 0
@@ -166,6 +210,32 @@ def review_fixture(path, prompt):
     write(path, file_in_prompt(prompt), json.dumps(clean_review(prompt)))
 
 
+def plan_review_path(prompt):
+    match = re.search(r"^Write only the file (\S+), in this form", prompt, re.M)
+    return match.group(1) if match else None
+
+
+def plan_review_fixture(path, prompt, findings=()):
+    """A plan-review.json with no finding (or the given findings)."""
+    target = plan_review_path(prompt)
+    os.makedirs(os.path.dirname(target), exist_ok=True)
+    with open(target, "w", encoding="utf-8") as f:
+        f.write(json.dumps({"findings": list(findings)}))
+
+
+def is_plan_review(obj):
+    return obj["action"] == "agent" and obj["agent"]["name"] == "review" and "route: plan" in obj["agent"]["prompt"]
+
+
+def verify_fixture(path, prompt, result="confirmed"):
+    """A verify agent that confirms each finding by reading: the run goes on as with no verify."""
+    numbers = [int(n) for n in re.findall(r"^- #(\d+) ", prompt, re.M)]
+    target = re.search(r"^Write (\S+verify\.json) in this form", prompt, re.M).group(1)
+    with open(target, "w", encoding="utf-8") as f:
+        f.write(json.dumps({"findings": [{"finding": n, "result": result, "test": None, "why_no_test": "by reading",
+                                          "evidence": "the claim matches the code"} for n in numbers]}))
+
+
 DEFAULT_FIXTURES = {"plan": plan_fixture, "acceptance": acceptance_fixture, "build": build_fixture,
                     "review": review_fixture}
 
@@ -180,6 +250,24 @@ def check_ask(ask):
     for tab in tabs:
         if not 2 <= len(tab["options"]) <= 4:
             raise Unexpected("The question %s has %d options" % (ask["id"], len(tab["options"])))
+    dead = forward.problems(ask)  # no dead end: a way on with no agent start
+    if dead:
+        raise Unexpected("; ".join(dead))
+
+
+def whole(out):
+    """The action with the text of the prompt file of an agent in agent.prompt, as the agent reads it."""
+    if out.get("action") == "agent" and out["agent"].get("prompt_file"):
+        with open(out["agent"]["prompt_file"], encoding="utf-8") as f:
+            out["agent"]["prompt"] = f.read().rstrip("\n")
+    return out
+
+
+def _declared(path):
+    """True when the last repair has a declaration of its design (the fixture ran `repair design`)."""
+    with open(os.path.join(path, ".temper", "state.json"), encoding="utf-8") as f:
+        repairs = json.load(f).get("review_repairs") or []
+    return bool(repairs and repairs[-1].get("design"))
 
 
 def play(path, fixtures, answers, request=None, limit=60, until=None, questions=None):
@@ -193,7 +281,7 @@ def play(path, fixtures, answers, request=None, limit=60, until=None, questions=
         result = cli(path, "next")
     if result.returncode != 0:
         return transcript + [("stop", result.stdout.strip())]
-    obj = json.loads(result.stdout)
+    obj = whole(json.loads(result.stdout))
     for _ in range(limit):
         if obj["show"]:
             transcript.append(("show", obj["show"]))
@@ -203,13 +291,34 @@ def play(path, fixtures, answers, request=None, limit=60, until=None, questions=
             return transcript
         if action == "show":
             transcript.append(("printed",))
-        if action == "agent":
+        if is_plan_review(obj) and "plan-review" not in fixtures:  # a clean review of the plan, not in the transcript
+            if transcript[-1:] == [("show", obj["show"])]:
+                transcript.pop()
+            plan_review_fixture(path, obj["agent"]["prompt"])
+            done = cli(path, "agent-done", "review")
+            if done.returncode != 0:
+                raise Unexpected("agent-done review of the plan failed: %s" % done.stdout)
+        elif action == "agent" and obj["agent"]["name"] == "verify" and "verify" not in fixtures:
+            if transcript[-1:] == [("show", obj["show"])]:  # the verify agent of a scenario that does not test it
+                transcript.pop()
+            verify_fixture(path, obj["agent"]["prompt"])
+            done = cli(path, "agent-done", "verify")
+            if done.returncode != 0:
+                raise Unexpected("agent-done verify failed: %s" % done.stdout)
+        elif action == "agent":
             name = obj["agent"]["name"]
+            if is_plan_review(obj):
+                name = "plan-review"
             transcript.append(("agent", name))
             if name == until:
                 return transcript
-            (fixtures.get(name) or DEFAULT_FIXTURES[name])(path, obj["agent"]["prompt"])
-            done = cli(path, "agent-done", name)
+            fixture = fixtures.get(name) or DEFAULT_FIXTURES[name]
+            fixture(path, obj["agent"]["prompt"])
+            if name == "build" and "\nYour repair: repair " in obj["agent"]["prompt"] and \
+                    getattr(fixture, "design", "same") and not _declared(path):  # the declaration of a repair
+                cli(path, "repair", "design", getattr(fixture, "design", "same"),
+                    stdin=getattr(fixture, "design_reason", ""))
+            done = cli(path, "agent-done", "review" if name == "plan-review" else name)
             transcript.append(("agent-done", name, done.returncode))
         elif action == "ask":
             if transcript[-1:] == [("printed",)]:  # the summary came alone just before its question
@@ -230,6 +339,9 @@ def play(path, fixtures, answers, request=None, limit=60, until=None, questions=
             if not answers and ask["id"] == "approval-3":  # a scenario that ends before Finish: the person stops
                 labels = [o["label"] for o in ask["options"]]
                 answers = [("approval-3", labels.index("Stop" if "Stop" in labels else "More") + 1)]
+            if ask["id"] == "commands" and (answers[:1] or [("",)])[0][0] != "commands":
+                transcript.pop()  # the first run in the sample: Use them, as a person who reads them does
+                answers.insert(0, ("commands", 1))
             if not answers:
                 raise Unexpected("No answer is left for the question %s. Transcript: %r" % (ask["id"], transcript))
             qid, value = answers.pop(0)
@@ -254,5 +366,5 @@ def play(path, fixtures, answers, request=None, limit=60, until=None, questions=
         result = cli(path, "next")
         if result.returncode != 0:
             raise Unexpected("next failed: %s" % result.stdout)
-        obj = json.loads(result.stdout)
+        obj = whole(json.loads(result.stdout))
     raise Unexpected("The run did not end in %d actions" % limit)

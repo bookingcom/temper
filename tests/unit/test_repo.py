@@ -4,11 +4,12 @@ import os
 import subprocess
 import sys
 import unittest
+from unittest import mock
 
 from clihelp import ROOT, Project
 
 sys.path.insert(0, os.path.join(ROOT, "plugin", "scripts"))
-from temper_lib import repo  # noqa: E402
+from temper_lib import intent, repo, store  # noqa: E402
 
 
 def git(path, *args):
@@ -98,11 +99,14 @@ class Stops(unittest.TestCase):
         with open(os.path.join(self.p.path, ".temper", "state.json"), encoding="utf-8") as f:
             self.assertEqual(json.load(f)["slug"], slug)
 
-    def test_python_older_than_3_9(self):
-        self.assertFalse(repo.python_ok((3, 8, 18)))
-        self.assertTrue(repo.python_ok((3, 9, 0)))
-        self.assertTrue(repo.python_ok((3, 14, 1)))
 
+    def test_python_older_than_3_9(self):
+        """temper.py stops before it loads any module of Temper."""
+        script = os.path.join(ROOT, "plugin", "scripts", "temper.py")
+        code = ("import runpy, sys; sys.version_info = (3, 8, 18, 'final', 0); sys.argv = ['temper.py', 'next']; "
+                "runpy.run_path(%r, run_name='__main__')" % script)
+        out = subprocess.run([sys.executable, "-I", "-c", code], capture_output=True, text=True)
+        self.assertEqual((out.returncode, out.stdout), (1, "Temper needs Python 3.9 or later. This Python is 3.8.\n"))
 
 class Slug(unittest.TestCase):
     def test_lower_case_first_five_words_with_hyphens(self):
@@ -148,6 +152,21 @@ class Slug(unittest.TestCase):
             p.remove()
 
 
+class Instructions(unittest.TestCase):
+    def test_each_agent_prompt_names_the_project_instructions(self):
+        from temper_lib import flow
+        p = Project()
+        try:
+            self.assertIsNone(repo.instruction_line(p.path))
+            p.write("AGENTS.md", "# rules\n")
+            p.write("CONTRIBUTING.md", "# how\n")
+            head = flow._head(p.path, {"slug": "x"}, "build")
+            self.assertIn("The project instructions: AGENTS.md, CONTRIBUTING.md. Read each one whole before you work.",
+                          "\n".join(head))
+        finally:
+            p.remove()
+
+
 class BranchName(unittest.TestCase):
     """The name of the new branch: a ticket key of the request."""
 
@@ -160,6 +179,20 @@ class BranchName(unittest.TestCase):
         for text in ("fix the utf-8 bug", "Abc-123 is not upper case", "ABC-123x", "xABC-123", "SAVE10 twice",
                      "C#1 is not an issue"):
             self.assertIsNone(repo.ticket_key(text), text)
+
+    def test_the_start_keeps_the_key_and_the_commits_and_the_branch_use_it(self):
+        """The form of a key is in one place (repo.KEY); the start keeps the key of the request in the state."""
+        p = Project()
+        try:
+            state = store.begin_run(p.path, "implement ABC-1 (not the branch of DEF-2)", "x", {"branch": "main"})
+            self.assertEqual(state["key"], "ABC-1")
+        finally:
+            p.remove()
+        self.assertEqual(repo.scope({"slug": "s", "request": "ABC-1 x", "key": "ABC-1"}), "ABC-1")
+        self.assertEqual(repo.scope({"slug": "s", "request": "words", "key": None}), "s")
+        self.assertEqual(repo.scope({"slug": "s", "request": "fix #12"}), "#12")  # a run saved before the field
+        self.assertEqual(repo.branch_base("feature/", repo.run_key({"key": "#12"}), "x"), "feature/12-x")
+        self.assertIsNone(getattr(intent, "SOURCE", None))  # no second form of a key
 
     def test_the_key_leaves_the_slug(self):
         self.assertEqual(repo.branch_base("feature/", "ABC-123 add login lockout", "add-login-lockout"),
@@ -230,6 +263,99 @@ class DefaultBranch(unittest.TestCase):
             self.assertTrue(repo.current_branch(p.path))
         finally:
             p.remove()
+
+
+class DiffStat(unittest.TestCase):
+    """The size of the change of a file that is in no group, for question B (a real run, 2026-12-15)."""
+
+    def setUp(self):
+        self.p = Project()
+        with open(os.path.join(self.p.path, "a.txt"), "w") as f:
+            f.write("one\ntwo\n")
+        env = dict(os.environ, GIT_AUTHOR_NAME="T", GIT_AUTHOR_EMAIL="t@example.invalid", GIT_COMMITTER_NAME="T",
+                   GIT_COMMITTER_EMAIL="t@example.invalid")
+        subprocess.run(["git", "-C", self.p.path, "add", "."], check=True, env=env)
+        subprocess.run(["git", "-C", self.p.path, "commit", "-qm", "start"], check=True, env=env)
+
+    def tearDown(self):
+        self.p.remove()
+
+    def test_a_changed_a_new_and_a_deleted_file(self):
+        with open(os.path.join(self.p.path, "a.txt"), "w") as f:
+            f.write("one\n2\nthree\n")
+        with open(os.path.join(self.p.path, "b.txt"), "w") as f:
+            f.write("x\ny\nz\n")
+        self.assertEqual(repo.diff_stat(self.p.path, "a.txt"), "+2 -1")
+        self.assertEqual(repo.diff_stat(self.p.path, "b.txt"), "new file, +3")
+        os.remove(os.path.join(self.p.path, "a.txt"))
+        self.assertEqual(repo.diff_stat(self.p.path, "a.txt"), "deleted")
+
+
+class Commits(unittest.TestCase):
+    """A real run (2026-12-10): an agent ran `git rm`, and each commit of the CLI then failed."""
+
+    def setUp(self):
+        self.p = Project()
+        for name in ("a.txt", "b.txt"):
+            with open(os.path.join(self.p.path, name), "w") as f:
+                f.write(name)
+        git(self.p.path, "add", ".")
+        git(self.p.path, "commit", "-qm", "start")
+        self.env = mock.patch.dict(os.environ, {"GIT_AUTHOR_NAME": "T", "GIT_AUTHOR_EMAIL": "t@example.invalid",
+                                                "GIT_COMMITTER_NAME": "T", "GIT_COMMITTER_EMAIL": "t@example.invalid"})
+        self.env.start()
+
+    def tearDown(self):
+        self.env.stop()
+        self.p.remove()
+
+    def files(self):
+        out = subprocess.run(["git", "-C", self.p.path, "show", "--name-status", "--format=", "HEAD"],
+                             capture_output=True, text=True).stdout
+        return sorted(out.split())
+
+    def test_a_delete_that_git_rm_staged(self):
+        git(self.p.path, "rm", "-q", "b.txt")
+        with open(os.path.join(self.p.path, "a.txt"), "a") as f:
+            f.write("more")
+        sha, output = repo.commit(self.p.path, ["a.txt", "b.txt"], "a change")
+        self.assertTrue(sha, output)
+        self.assertEqual(self.files(), ["D", "M", "a.txt", "b.txt"])
+
+    def test_a_delete_with_no_other_path(self):
+        git(self.p.path, "rm", "-q", "b.txt")
+        with open(os.path.join(self.p.path, "c.txt"), "w") as f:
+            f.write("not of the run")
+        sha, output = repo.commit(self.p.path, ["b.txt"], "remove b")
+        self.assertTrue(sha, output)
+        self.assertEqual(self.files(), ["D", "b.txt"])  # git add -A with no path would take c.txt too
+
+    def test_each_commit_of_the_cli_has_the_two_trailers(self):
+        from temper_lib import store
+        state = {}
+        message = repo.signed("feat(ABC-1): G1 a title\n\nA body line.", state)
+        with open(os.path.join(self.p.path, "a.txt"), "a") as f:
+            f.write("more")
+        sha, output = repo.commit(self.p.path, ["a.txt"], message)
+        self.assertTrue(sha, output)
+        trailers = subprocess.run(["git", "-C", self.p.path, "log", "-1", "--format=%(trailers:only,unfold)"],
+                                  capture_output=True, text=True).stdout.split("\n")
+        self.assertEqual(trailers[:2], ["Made-with: Temper %s" % store.version(), "Temper-Run: %s" % state["run_id"]])
+        self.assertRegex(state["run_id"], r"^t-[0-9a-f]{8}$")
+        self.assertNotEqual(store.version(), "unknown")
+        self.assertEqual(repo.signed("x", state), repo.signed("x", state))  # one id for each run
+
+    def test_the_changes_of_the_run_leave_out_the_files_from_before_it(self):
+        with open(os.path.join(self.p.path, "probe.sh"), "w") as f:
+            f.write("the person's own file")
+        before = repo.dirty(self.p.path)
+        with open(os.path.join(self.p.path, "a.txt"), "a") as f:
+            f.write("the run")
+        self.assertEqual(repo.run_changes(self.p.path, before), ["a.txt"])
+        with open(os.path.join(self.p.path, "probe.sh"), "a") as f:
+            f.write(", changed by the run")
+        self.assertEqual(repo.run_changes(self.p.path, before), ["a.txt", "probe.sh"])
+        self.assertEqual(repo.run_changes(self.p.path, None), ["a.txt", "probe.sh"])
 
 
 if __name__ == "__main__":

@@ -3,11 +3,11 @@ import json
 import os
 import sys
 
-from temper_lib import baseline, build, config, flow, install, repo, store, words
+from temper_lib import baseline, build, config, flow, install, repo, review, store, verify, words
 
 USAGE = ("Usage: temper.py start [--lite | --fix] --stdin | next | agent-done <name> | answer <id> <n> [<n> ...] | "
          "answer <id> --stdin\nFor agents: temper.py task red|green|guard <id> | task need <id> <path> | "
-         "task stop <id> | acceptance record")
+         "task stop <id> | task wrong <id> <path> | repair design same|changed | acceptance record | check intent | verify run <finding> <path>")
 
 
 def _utf8():
@@ -18,15 +18,23 @@ def _utf8():
             pass
 
 
-def _print_json(obj):
-    print(json.dumps(obj, ensure_ascii=False, indent=2))
+POINTER = ("Your prompt from Temper is the file %s. Read it whole before anything else, then do what it says. "
+           "Its text is your prompt, as if it were here.")
 
 
 def _emit(root, action):
-    """Print an action of the loop, and keep the question that waits for the hook."""
+    """Print an action of the loop, and keep the question that waits for the hook. The prompt of an agent goes to a
+    file, and the agent gets one line with its path: the prompt never enters the main conversation, where each turn
+    reads it again (a real run, 2026-12-16: the context of the main conversation grew to 259K tokens, the prompts in
+    it two times). The JSON is compact for the same reason."""
+    where = action.pop("where", None)  # for the screen only: the model does not get it
     store.keep_ask(root, action)
-    store.keep_show(root, action)
-    _print_json(action)
+    store.keep_show(root, action, where)
+    if action.get("action") == "agent":
+        action["agent"] = dict(action["agent"], prompt_file=store.keep_prompt(root, action["agent"]["name"],
+                                                                                action["agent"]["prompt"]))
+        action["agent"]["prompt"] = POINTER % action["agent"]["prompt_file"]
+    print(json.dumps(action, ensure_ascii=False, separators=(",", ":")))
 
 
 def cmd_start(args):
@@ -66,8 +74,8 @@ def init_text(root, state):
     if os.path.exists(path):
         lines.append("The config %s is there. Temper did not change it." % config.REL)
     elif state is not None and state.get("hold"):
-        lines.append("The config template is not written: the run %s holds the project files until your "
-                     "approval." % state["slug"])
+        lines.append("The config template is not written: the run %s changes no project file until you approve "
+                     "its plan." % state["slug"])
     else:
         store.write_file(path, install.template(root))
         lines.append("Temper wrote the config template %s, with the check commands that it found in your "
@@ -148,9 +156,30 @@ def cmd_task(args):
     if len(args) == 2 and args[0] == "stop":
         print(build.cmd_stop(root, _active(root), args[1], sys.stdin.read()))
         return 0
+    if len(args) == 3 and args[0] == "wrong":
+        print(build.cmd_wrong(root, _active(root), args[1], args[2], sys.stdin.read()))
+        return 0
     if len(args) != 2 or args[0] not in ("red", "green", "guard"):
         raise store.Stop(USAGE, 2)
     return build.cmd_task(root, _active(root), args[0], args[1])
+
+
+def cmd_repair(args):
+    """For the build agent of a repair of findings: declare if the repair changes the design, with the reason on
+    standard input for `changed`."""
+    if len(args) != 2 or args[0] != "design":
+        raise store.Stop(USAGE, 2)
+    root = repo.find_root()
+    print(review.cmd_design(root, _active(root), args[1], sys.stdin.read()))
+    return 0
+
+
+def cmd_verify(args):
+    """For the verify agent: run its one test of a finding, with the command on standard input, and record it."""
+    if len(args) != 3 or args[0] != "run" or not args[1].isdigit():
+        raise store.Stop(USAGE, 2)
+    root = repo.find_root()
+    return verify.cmd_run(root, _active(root), int(args[1]), args[2], sys.stdin.read().strip())
 
 
 def cmd_acceptance(args):
@@ -162,6 +191,15 @@ def cmd_acceptance(args):
     return 0
 
 
+def cmd_check(args):
+    """For the intent agent: the checks of intent.md, with no write."""
+    if args != ["intent"]:
+        raise store.Stop(USAGE, 2)
+    root = repo.find_root()
+    print(flow.intent_self_check(root, _active(root)))
+    return 0
+
+
 def cmd_baseline(args):
     """The separate process of the baseline. The main conversation never runs it."""
     baseline.run_here(repo.find_root())
@@ -169,7 +207,8 @@ def cmd_baseline(args):
 
 
 COMMANDS = {"_baseline": cmd_baseline, "start": cmd_start, "next": cmd_next, "agent-done": cmd_agent_done,
-            "answer": cmd_answer, "task": cmd_task, "acceptance": cmd_acceptance}
+            "answer": cmd_answer, "task": cmd_task, "repair": cmd_repair, "acceptance": cmd_acceptance,
+            "check": cmd_check, "verify": cmd_verify}
 
 
 def main(argv):

@@ -1,6 +1,8 @@
 """intent.md: its sections, its checks and its open questions."""
 import re
 
+from temper_lib import config, repo
+
 SECTIONS = ("Summary", "Request", "Problem", "Users", "What exists today", "Entry points", "Acceptance criteria", "Scope", "Constraints",
             "Assumptions", "Open questions", "Decisions", "Other repositories", "Complexity")
 ROW_SECTIONS = "each section exists"
@@ -8,17 +10,44 @@ ROW_CRITERIA = "each criterion has an id and a validation"
 ROW_WHY = "each criterion has a Why"
 ROW_USERS = "each user has a chain"
 ROW_QUESTIONS = "no blocking question is left"
-ROWS = (ROW_SECTIONS, ROW_CRITERIA, ROW_WHY, ROW_USERS, ROW_QUESTIONS)
+ROW_RULES = "each project rule has its form and its source"
+ROWS = (ROW_SECTIONS, ROW_CRITERIA, ROW_WHY, ROW_USERS, ROW_QUESTIONS, ROW_RULES)
+# The optional section Project rules: each rule of the project instructions that the config of Temper does not
+# have, one fixed line each, with its source (the owner, 2026-12-16: the project instructions win).
+RULES = "Project rules"
+RULE_BRANCH = re.compile(r"^- Branch: `([^`]+)` \(source: ([^():\s]+):(\d+)\)$")
+RULE_COMMAND = re.compile(r"^- Command (test|coverage|lint|security): `([^`]+)` \(source: ([^():\s]+):(\d+)\)$")
 CRITERION = re.compile(r"^- (AC-\d+)\b")
 OPTIONAL = ("Other repositories", "Business Outcome", "Source Traceability", "Decision records")
 NEW_RECORD = re.compile(r"^[-*]\s+New decision record:\s*(\S.*)$", re.I)
 SUMMARY = ("What:", "Who:", "Why:", "How:", "Done when:")
-SOURCE = re.compile(r"https?://|(?<![A-Za-z0-9])(?:[A-Z][A-Z0-9]*-[0-9]+|#[0-9]+)(?![A-Za-z0-9])")
 DEFERRED_LINES = ("Why the work can go on:", "Needed by:")
+# Needed by of a deferred question is a closed tag. Nothing before Build is a value: such a question is a blocking
+# question (a real run, 2026-12-14: "Needed by: before the intent is accepted" passed the row of the questions).
+NEEDED = ("build", "review", "merge", "after merge")
+NEEDED_TAG = re.compile(r"^Needed by:\s*\[(%s)\](?:\s|$)" % "|".join(NEEDED))
+# A line of the section Decision records: a record by its path with a closed tag, a new record, or None apply. The
+# tag says what the change does to the record; Temper never reads it from the words of the line (a real run,
+# 2026-12-15: "is kept ... with no schema change" counted as a change because of the word "change").
+RECORD_TAGS = ("obeys", "changes", "supersedes")
+RECORD_LINE = re.compile(r"^`([^`]+\.md)`\s+\[(%s)\]:\s*\S" % "|".join(RECORD_TAGS))
+NONE_APPLY = re.compile(r"^None apply:\s*\S")
+RECORD_FORM = ("- `<path>` [obeys|changes|supersedes]: <how>, - New decision record: <title>, or None apply: "
+               "<reason>.")
 LEVELS = ("unit test", "integration test", "end-to-end test", "by hand")
 VALIDATION = re.compile(r"\[(unit test|integration test|end-to-end test|by hand)\]", re.I)
 NO_TEST = re.compile(r"No test because:\s*(.*)$", re.I)
+# The form of an example of a criterion: an input, an arrow, the expected value, and its source. Temper checks the
+# form only; the intent agent decides which criterion needs one (a real run, 2026-12-15: an acceptance test guessed
+# an amount of 100.00 where the rule of the code gives 80.00).
+EXAMPLE = "Example:"
+EXAMPLE_FORM = re.compile(r"^Example:\s*\S.*\s(->|\u2192)\s+\S.*\(source:\s*[^)]*\S[^)]*\)\s*$")
 MAX_QUESTIONS = 4
+
+
+def terminal_short(text, most=80):
+    words = " ".join(text.split())
+    return words if len(words) <= most else words[:most].rsplit(" ", 1)[0] + "\u2026"
 
 
 def _spans(text):
@@ -114,6 +143,11 @@ def _questions(text):
     return out
 
 
+def decisions(text):
+    """The items of the section Decisions: (the line, its nested lines)."""
+    return [(h, n) for h, n in _items(section(text, "Decisions")) if h.rstrip(".").lower() != "none"]
+
+
 def open_questions(text):
     """The blocking questions: the CLI asks them."""
     return [q for q in _questions(text) if not q["deferred"]]
@@ -140,9 +174,36 @@ def entry_points(text):
     return out
 
 
+def project_rules(text):
+    """(rules, reasons) of the section Project rules: {"branch": {form, source}, "commands": {name: {command,
+    source}}}, each source as `<file>:<line>`. A line of another form is a reason; None. is no rule."""
+    rules, reasons = {"branch": None, "commands": {}}, []
+    for raw in section(text, RULES) or []:
+        line = raw.strip()
+        if not line or line.rstrip(".").lower() == "none":
+            continue
+        branch, command = RULE_BRANCH.match(line), RULE_COMMAND.match(line)
+        if branch and not rules["branch"]:
+            problem = config.form_problem(branch.group(1))
+            if problem:
+                reasons.append("Project rules: %s" % problem)
+            rules["branch"] = {"form": branch.group(1), "source": "%s:%s" % branch.group(2, 3)}
+        elif command and command.group(1) not in rules["commands"]:
+            rules["commands"][command.group(1)] = {"command": command.group(2),
+                                                   "source": "%s:%s" % command.group(3, 4)}
+        elif branch or command:
+            reasons.append("Project rules has two lines for the %s" % ("branch" if branch else "command %s"
+                                                                       % command.group(1)))
+        else:
+            reasons.append("the line \"%s\" of Project rules is not in a form of Temper: ``- Branch: `<form with "
+                           "{user} {key} {slug}>` (source: <file>:<line>)`` or ``- Command <test|coverage|lint|"
+                           "security>: `<command>` (source: <file>:<line>)``" % terminal_short(line))
+    return rules, reasons
+
+
 def problems(text):
     """The failed rows that send the document back to its agent: [(row, reason)]."""
-    out = []
+    out = [(ROW_RULES, reason) for reason in project_rules(text)[1]]
     missing = missing_sections(text)
     if missing:
         out.append((ROW_SECTIONS, "intent.md has no section: %s" % ", ".join(missing)))
@@ -159,7 +220,8 @@ def problems(text):
             if path is None:
                 out.append((ROW_SECTIONS, "the entry point \"%s\" has no file: `- <name> in <file> (new | existing)`"
                             % name))
-    if SOURCE.search(" ".join(section(text, "Request") or [])) and "Source Traceability" not in _spans(text):
+    request = " ".join(section(text, "Request") or [])
+    if (repo.URL.search(request) or repo.KEY.search(request)) and "Source Traceability" not in _spans(text):
         out.append((ROW_SECTIONS, "the request names a ticket or a document, so intent.md needs the section "
                                   "Source Traceability"))
     elif None in complexity(text):
@@ -181,6 +243,12 @@ def problems(text):
             out.append((ROW_CRITERIA, "%s is (proposed), so it is [optional], not [required]" % ident))
         if ident and not re.search(r"Why:\s*\S", " ".join([head] + nested)):
             out.append((ROW_WHY, "%s has no line `  - Why: <the outcome or the risk>`" % ident))
+        for line in nested:
+            item = line[2:].strip() if line.startswith("- ") else line
+            if ident and item.startswith(EXAMPLE) and not EXAMPLE_FORM.match(item):
+                out.append((ROW_CRITERIA, "%s has an example that is not in the form `  - Example: <the input> -> "
+                                          "<the expected value> (source: <the file, the rule or the ticket>)`: %s"
+                            % (ident, item)))
     for head, _ in _items(section(text, "Users")):
         if "->" not in head and "\u2192" not in head:
             out.append((ROW_USERS, "the user \"%s\" has no chain: <who> -> <what they do> -> <what happens next>"
@@ -192,20 +260,75 @@ def problems(text):
         for line in DEFERRED_LINES:
             if not any(a.startswith(line) and a[len(line):].strip() for a in q["answers"]):
                 out.append((ROW_QUESTIONS, "the deferred question \"%s\" has no line `%s`" % (q["question"], line)))
+        if any(a.startswith("Needed by:") and not NEEDED_TAG.match(a) for a in q["answers"]):
+            out.append((ROW_QUESTIONS, "the deferred question \"%s\" needs `Needed by: [%s]`. A question that is "
+                        "needed before Build is a blocking question: write it as `- Blocking:` with two or three "
+                        "ready answers" % (q["question"], "|".join(NEEDED))))
     for q in open_questions(text):
+        if not q["question"].rstrip().endswith("?"):  # notes of the agent go in a line `  Context: ...`
+            out.append((ROW_QUESTIONS, "the blocking question \"%s\" does not end with \"?\": write only the "
+                        "question on its line, and your notes on a nested line `  Context: <notes>`"
+                        % terminal_short(q["question"])))
         if not 2 <= len(q["answers"]) <= 3:
             out.append((ROW_QUESTIONS, "the open question \"%s\" has %d ready answers, not two or three"
                         % (q["question"], len(q["answers"]))))
     return out
 
 
-def named_records(text):
-    """The paths in backticks of the section Decision records, in order, one time."""
+def needed_by(question):
+    """The tag of the line Needed by of a deferred question, or None."""
+    found = [NEEDED_TAG.match(a) for a in question["answers"]]
+    return next((m.group(1) for m in found if m), None)
+
+
+def record_tags(text, name="Decision records"):
+    """{path: tag} of the lines ``- `<path>` [obeys|changes|supersedes]: <how>`` of the section, in order."""
+    out = {}
+    for head, _ in _items(section(text, name)):
+        match = RECORD_LINE.match(head)
+        if match and match.group(1) not in out:
+            out[match.group(1)] = match.group(2)
+    return out
+
+
+def record_form_problems(text, name="Decision records", doc="intent.md"):
+    """Each line of the section that is not in the form of RECORD_FORM: a line with no tag or another tag."""
     out = []
-    for line in section(text, "Decision records") or []:
-        for path in re.findall(r"`([^`]+)`", line):
-            if path not in out and not NEW_RECORD.match(line.strip()):
-                out.append(path)
+    for line in section(text, name) or []:
+        plain = line.strip()
+        if not plain or line.startswith((" ", "\t")):
+            continue
+        item = plain[2:].strip() if plain.startswith("- ") else None
+        if item is not None and (RECORD_LINE.match(item) or NEW_RECORD.match(plain)) or NONE_APPLY.match(plain):
+            continue
+        out.append("the line \"%s\" of the section %s of %s is not in the form %s" % (plain, name, doc,
+                                                                                     RECORD_FORM))
+    return out
+
+
+def named_records(text):
+    """The records that the section Decision records names by their path, in order."""
+    return list(record_tags(text))
+
+
+def records_changed(text):
+    """The records that the change changes or supersedes: their tag says so."""
+    return [p for p, tag in record_tags(text).items() if tag in ("changes", "supersedes")]
+
+
+LITE_CRITERIA = 8  # more criteria than this is too much work for one build agent with no plan
+
+
+def lite_blockers(text):
+    """Why Temper does not offer lite for a simple intent: a new decision record is a new rule that needs a design,
+    and many criteria are too much for one agent with no plan (a real run, 2026-12-10: 11 criteria and a new
+    record in lite gave 6 findings in the first review)."""
+    out = []
+    if new_records(text):
+        out.append("the intent adds a decision record")
+    count = len([c for c in criteria(text) if c[0]])
+    if count > LITE_CRITERIA:
+        out.append("it has %d criteria, more than %d" % (count, LITE_CRITERIA))
     return out
 
 
@@ -218,8 +341,9 @@ def new_records(text):
 def record_problems(text, records):
     """The failed rows about the decision records of the project: the section is there when the project has
     records, and each path that it names is a record of the project."""
+    form = [(ROW_SECTIONS, reason) for reason in record_form_problems(text)]
     if not records:
-        return []
+        return form
     if section(text, "Decision records") is None:
         return [(ROW_SECTIONS, "the project has decision records (%s ...), so intent.md needs the section Decision "
                                "records: each record that touches the change, by its path, or `None apply: "
@@ -228,8 +352,8 @@ def record_problems(text, records):
     if not body:
         return [(ROW_SECTIONS, "the section Decision records is empty: name each record that touches the change, "
                                "or write `None apply: <reason>.`")]
-    return [(ROW_SECTIONS, "the section Decision records names %s, which is not a decision record of the project"
-             % p) for p in named_records(text) if p not in records]
+    return form + [(ROW_SECTIONS, "the section Decision records names %s, which is not a decision record of the "
+                                  "project" % p) for p in named_records(text) if p not in records]
 
 
 def rows(text):
@@ -240,7 +364,7 @@ def rows(text):
     return [("fail" if row in failed else "pass", row) for row in ROWS]
 
 
-def decide(text, index, answer, date):
+def decide(text, index, answer, date, who=None):
     """Move the open question number index (from 0), with its answer, from Open questions to Decisions."""
     lines = text.splitlines()
     first, end = _spans(text)["Open questions"]
@@ -267,7 +391,7 @@ def decide(text, index, answer, date):
             end -= 1
             break
     last = max([i for i in range(first, end) if lines[i].strip()] or [first - 1])
-    lines.insert(last + 1, "- %s -> %s (the person, %s)" % (question, " ".join(answer.split()), date))
+    lines.insert(last + 1, "- %s -> %s (%s, %s)" % (question, " ".join(answer.split()), who or "the person", date))
     return "\n".join(lines) + "\n"
 
 
@@ -310,7 +434,7 @@ def set_header(text, author, created, request):
         match = re.match(r"^- ([A-Za-z]+):\s*(.*)$", line)
         if match:
             old[match.group(1).lower()] = match.group(2).strip()
-    key = re.search(r"(?<![A-Za-z0-9])(?:[A-Z][A-Z0-9]*-[0-9]+|#[0-9]+)(?![A-Za-z0-9])", request)
+    key = repo.KEY.search(request)  # the one form of a ticket key
     head = ["- Request: %s" % old.get("request", request.splitlines()[0] if request.strip() else ""),
             "- Created: %s" % (old["created"] if re.match(r"^\d{4}-\d\d-\d\d$", old.get("created", "")) else created),
             "- Author: %s" % (author or old.get("author") or "unknown")]

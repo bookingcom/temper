@@ -1,4 +1,4 @@
-# The config of Temper: five keys. A key that is not here has its default.
+# The config of Temper: eight keys. A key that is not here has its default.
 # Each repository has its own file, so each repository has its own commands.
 # The packs that the agents read: tdd, security, quality, git, api-design, performance, architecture.
 packs: [tdd, security, architecture]
@@ -6,6 +6,20 @@ packs: [tdd, security, architecture]
 review.block-on: [critical, high]
 # Paths where Temper asks before a repair, for example ["**/auth/**", "**/payment/**"].
 autonomy.park-on-touch: []
+# When the review agent reads the plan before your approval of the plan. Each review is one more Opus start; a
+# finding that blocks adds a start of the plan agent and a second review. auto: only for a large plan (3 tasks
+# or more, 2 groups or more, a task of more than 12 files, or a path of autonomy.park-on-touch). always: for
+# the first plan of each run. never: no review by itself. A changed plan is not reviewed again by itself. When
+# no review ran, More > Review the plan at the approval of the plan starts one.
+plan.review: auto
+# The form of the name of the new branch: {user} (the part before @ of git config user.email), {key} (the ticket
+# key) and {slug}. The default is feature/{key}-{slug} (fix/{key}-{slug} for a bug run). A rule of AGENTS.md,
+# CLAUDE.md or CONTRIBUTING.md that the intent declares in Project rules wins over this key for the run.
+# branch.name: feature/{user}/{key}_{slug}
+# Files or folders of review rules of your project, relative to the root (each .md file of a folder). The review
+# of the code and of the plan reads them, with the packs. For only your rules, set packs: [] too. With no key,
+# the first run asks when REVIEW.md or .claude/review-profiles/ exists. [] gives no guidelines, and no question.
+# review.guidelines: [REVIEW.md]
 # The commands of your project, one indented "name: command" line each (test, coverage, lint, security).
 # `/temper:temper init` writes the commands that it finds in the project. With no test command, Temper finds
 # one from the root of the project. A command that is not set is "not measured": the report says how to set it.

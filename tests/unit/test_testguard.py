@@ -1,4 +1,4 @@
-"""testguard.py: a test file of the project that the run deleted, or that has fewer tests now."""
+"""testguard.py: a test file that the run deleted (git), or a test of the baseline that is gone (the reports)."""
 import os
 import subprocess
 import sys
@@ -40,41 +40,46 @@ class Guard(unittest.TestCase):
             self.assertFalse(testguard.is_test(path), path)
 
     def test_a_deleted_test_that_pinned_a_decision(self):
-        """A real run (2026-12-08): the build deleted the tests that pinned ADR 0003, and no check saw it."""
+        """A real run (2026-12-08): the build deleted the tests that pinned ADR 0003, and no check saw it. Git
+        tells the deleted file; Temper does not count tests in the text of a file."""
         os.remove(self.p.file("src/test/java/FxFailureTest.java"))
         self.p.write("src/main/Fx.java", "class Fx { int a; }\n")
         self.commit()
-        self.assertEqual(testguard.lost(self.p.path, self.base, "HEAD"), [
-            "src/test/java/FxFailureTest.java: the run deleted this test file (2 tests), and no task of the plan "
-            "removes it"])
-        self.assertEqual(testguard.lost(self.p.path, self.base, "HEAD", ["src/test/java/FxFailureTest.java"]), [])
+        self.assertEqual(testguard.lost(self.p.path, self.base, "HEAD"), ([
+            "src/test/java/FxFailureTest.java: the run deleted this test file, and no task of the plan removes it"],
+            False))
+        self.assertEqual(testguard.lost(self.p.path, self.base, "HEAD", ["src/test/java/FxFailureTest.java"]),
+                         ([], False))
 
-    def test_a_test_file_with_fewer_tests(self):
-        self.p.write("tests/test_cart.py", "def test_a():\n    assert 1\n")
-        self.commit()
-        self.assertEqual(testguard.lost(self.p.path, self.base, "HEAD"),
-                         ["tests/test_cart.py: it had 2 tests before the run and has 1 now"])
+    def test_the_report_names_before_and_after_decide(self):
+        """The names of the tests in the reports of the baseline and of the last run of the test command: a test
+        that ran before and did not run, or is skipped now, is lost. A test of a file that the plan removes is
+        allowed. With no names, the tests are not compared."""
+        before = {"ran": ["tests.test_cart.test_a", "tests.test_cart.test_b", "FxFailureTest.a", "GoneTest.x"]}
+        after = {"ran": ["tests.test_cart.test_a", "tests.test_cart.test_c"], "skipped": ["FxFailureTest.a"],
+                 "tests": 3}
+        self.assertEqual(testguard.lost(self.p.path, self.base, "HEAD", ["src/test/java/GoneTest.java"], before,
+                                        after), ([
+            "1 test(s) ran before the run and did not run in the last test run: tests.test_cart.test_b",
+            "1 test(s) ran before the run and is skipped now: FxFailureTest.a"], True))
+        self.assertEqual(testguard.lost(self.p.path, self.base, "HEAD", (), before, dict(before, tests=4)), ([], True))
+        self.assertEqual(testguard.lost(self.p.path, self.base, "HEAD", (), {"ran": []}, after), ([], False))
+        self.assertEqual(testguard.lost(self.p.path, self.base, "HEAD", (), before, None), ([], False))
+        # A real run (2026-12-16): a test replaced on purpose, declared in the plan as <Class>.<method>
+        self.assertEqual(testguard.lost(self.p.path, self.base, "HEAD", ["src/test/java/GoneTest.java"], before,
+                                        after, ["test_cart.test_b", "FxFailureTest.a"]), ([], True))
+        self.assertEqual(len(testguard.lost(self.p.path, self.base, "HEAD", ["src/test/java/GoneTest.java"], before,
+                                            after, ["cart.test_b"])[0]), 2)  # a part of a name is not the name
+        up_to_date = {"ran": [], "skipped": [], "tests": 0}  # Gradle wrote no new report: no compare
+        self.assertEqual(testguard.lost(self.p.path, self.base, "HEAD", (), before, up_to_date), ([], False))
 
-    def test_a_skipped_test_and_a_lost_assertion(self):
-        self.p.write("src/test/java/FxFailureTest.java", "class A { @Disabled @Test void a() { assertEquals(1, x); }"
-                                                         " @Test void b() {} }\n")
-        self.p.write("tests/test_cart.py", "def test_a():\n    assert 1 == 1\n\ndef test_b():\n    pass\n")
+    def test_a_changed_test_file_is_not_read(self):
+        """A weaker assertion, a skip mark or fewer test functions in the text are for Review: the guard reads no
+        text of a test file."""
+        self.p.write("tests/test_cart.py", "def test_a():\n    pass\n")
+        self.p.write("src/test/java/FxFailureTest.java", "class A { @Disabled @Test void a() {} }\n")
         self.commit()
-        before = "def test_a():\n    assert 1 == 1\n    assert 2 == 2\n\ndef test_b():\n    pass\n"
-        self.assertEqual(testguard.asserts(before), 2)
-        self.assertEqual(testguard.lost(self.p.path, self.base, "HEAD"),
-                         ["src/test/java/FxFailureTest.java: the run made 1 more of its tests skip"])
-        base = "HEAD"
-        self.p.write("tests/test_cart.py", "def test_a():\n    pass\n\ndef test_b():\n    pass\n")
-        self.commit()
-        self.assertEqual(testguard.lost(self.p.path, base + "~1", "HEAD"),
-                         ["tests/test_cart.py: it had 1 assertions before the run and has 0 now"])
-
-    def test_a_changed_expected_value_and_a_new_test_are_kept(self):
-        self.p.write("tests/test_cart.py", "def test_a():\n    assert 2\n\ndef test_b():\n    pass\n\n"
-                                            "def test_c():\n    pass\n")
-        self.commit()
-        self.assertEqual(testguard.lost(self.p.path, self.base, "HEAD"), [])
+        self.assertEqual(testguard.lost(self.p.path, self.base, "HEAD"), ([], False))
 
 
 if __name__ == "__main__":

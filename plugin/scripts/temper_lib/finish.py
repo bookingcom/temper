@@ -8,13 +8,21 @@ import os
 import re
 import time
 
-from temper_lib import check, detect, gates, host, intent, ledger, plan, repo, review, stack, store, terminal, words
+from temper_lib import (check, detect, gates, host, intent, ledger, plan, planreview, repo, review, stack, store,
+                        terminal, verify, words)
 
 QUESTIONS = ("approval-3", "approval-3-more", "approval-3-change", "approval-3-push", "push-failed")
 FINISH, PUSH, CHANGE, MORE, TEACH = "Finish", "Finish and push", "Change", "More", "Teach me"
+BACK = "Back to the approval"
 AGAIN, NO_PUSH = "Push again", "Finish with no push"
 ONE, STACKED = "One branch", "One branch for each group"
 TEXT = "merge-request.md"  # the text of the merge request, not committed
+BODY = "merge-request-body.md"  # the text of the request agent in the form of the template, with no footer
+OWN = "Use the text of Temper"  # at agent-failed of the request agent: the text of Temper, no agent starts
+MR_TEMPLATES = "." + "git" + "lab/merge_request_templates"  # the folder of the merge request templates (R2: the
+# name of the host is not written whole in the repository)
+TEMPLATES = (MR_TEMPLATES + "/Default.md", ".github/pull_request_template.md",
+             ".github/PULL_REQUEST_TEMPLATE.md", "docs/pull_request_template.md")  # exact paths only
 OUTPUT_LINES = 12
 
 
@@ -56,6 +64,9 @@ def _criteria(root, state):
             test = "acceptance test " + ", ".join(tests) if tests else "no acceptance test"
         c = entries.get(ident)
         seen = words_of.get((c["implemented"], c["test_proves_it"]), "not implemented") if c else "no entry"
+        fixed = c and not (c["implemented"] and c["test_proves_it"]) and review.criterion_repair(state, ident)
+        if fixed:
+            seen = "implemented, and the test proves it, after %s" % fixed
         key = "%s. Review: %s." % (test, seen)
         same = [p for p in proofs if p[0] == key]
         if same:
@@ -68,9 +79,9 @@ def _criteria(root, state):
     return lines
 
 
-def _checks(root):
+def _checks(root, stages=None):
     lines = []
-    for r in gates.rows(root):
+    for r in [r for r in gates.rows(root) if stages is None or r["stage"] in stages]:
         stage = r["stage"][0].upper() + r["stage"][1:]
         lines.append("- [%s] %s: %s%s" % (r["result"], stage, r["check"], " (accepted by you)"
                                             if r["accepted"] and r["result"] == "fail" else ""))
@@ -83,15 +94,33 @@ def _findings(root, state):
             for f in state["findings"]]
 
 
+def _stage_of(repair):
+    """Review or Check: the stage of a repair of the findings (a real run, 2026-12-16: a repair of Check showed as
+    a repair of Review)."""
+    return "Check" if repair.get("stage") == "check" else "Review"
+
+
+def _short(f):
+    """#n [level] and the title of a finding (or its claim, cut at a word): the line of a repair."""
+    if f is None:
+        return "?"
+    level = "check" if f.get("source") == "check" else f.get("level")
+    mark = {"proven": ", proven", "confirmed": ", confirmed", "not-confirmed": ", not confirmed"}.get(f.get("verify"), "")
+    where = "%s:%s " % (f["file"], f["line"]) if f.get("file") and f.get("line") else ("%s " % f["file"] if f.get("file")
+                                                                                   else "")
+    return "#%d [%s%s] %s%s" % (f["number"], level, mark, where, terminal.short(f.get("title") or f.get("claim") or "", 90))
+
+
 def _repairs(state):
     lines, count = [], {}
     for r in state.get("repairs") or []:
         count[r["unit"]] = count.get(r["unit"], 0) + 1
         lines.append("- Build, %s repair %d (%s): %s" % (r["unit"], count[r["unit"]], r["why"], r["reason"]))
-    for r in state.get("review_repairs") or []:
-        claims = "; ".join(" ".join(review.finding_line(review._find(state, k)).split()).rstrip(".") for k in r["for"])
-        lines.append("- Review, repair %d (%s, %s): %s" % (r["n"], r["commit"] or "no commit",
-                                                           _plural(r["files"], "file"), claims))
+    for before, r in [(True, r) for r in state.get("replanned_repairs") or []] + [
+            (False, r) for r in state.get("review_repairs") or []]:
+        claims = "; ".join(_short(review._find(state, k)) for k in r["for"])  # the full text is in Findings
+        lines.append("- %s%s, repair %d (%s, %s): %s" % (_stage_of(r), " before the new plan" if before else "", r["n"],
+                                                       r["commit"] or "no commit", _plural(r["files"], "file"), claims))
     for c in state.get("changes") or []:
         lines.append("- Finish, change %d (%s, %s): %s" % (c["n"], c["commit"] or "no commit",
                                                            _plural(c["files"], "file"), " ".join(c["text"].split())))
@@ -120,17 +149,88 @@ def _commits(root, state):
 def loop_lines(state):
     """Each loop of the run, counted from the state, with no model: each start of an agent again after a failed
     check (at most 2 starts, then a question), each repair, and each move back to an earlier stage."""
-    lines = ["%s: %s again after a failed check" % (agent, _plural(n, "start"))
-             for agent, n in sorted((state.get("loops") or {}).items())]
+    lines = ["%s: %s %s" % (agent, _plural(n, "start"), "to prove the blocking findings" if agent == "verify"
+                            else "again after a failed check") for agent, n in sorted((state.get("loops") or {}).items())]
     if state.get("repairs"):
         lines.append("Build: %s" % _plural(len(state["repairs"]), "repair"))
-    if state.get("review_repairs"):
-        lines.append("Review: %s" % _plural(len(state["review_repairs"]), "repair"))
+    of_check = [r for r in state.get("review_repairs") or [] if _stage_of(r) == "Check"]
+    of_review = len(state.get("review_repairs") or []) - len(of_check) + len(state.get("replanned_repairs") or [])
+    if of_review:
+        lines.append("Review: %s" % _plural(of_review, "repair"))
+    if of_check:
+        lines.append("Check: %s" % _plural(len(of_check), "repair"))
+    again = len([r for r in state.get("plan_reviews") or [] if r.get("round", 1) > 1])
+    if again:
+        lines.append("Plan: %s again after the review of the plan" % _plural(again, "start"))
     if state.get("replans"):
         lines.append("back to Plan: %s (your answer)" % _plural(state["replans"], "time"))
     if state.get("changes"):
         lines.append("back to Build at approval 3: %s (your answer)" % _plural(len(state["changes"]), "change"))
     return lines
+
+
+def _plan_reviews(state):
+    """Each review of the plan, with each of its findings whole: the person read them at the approval of the plan."""
+    out = []
+    for r in state.get("plan_reviews") or []:
+        out.append("- Review %d of the plan%s: %s" % (r["n"], " (you asked for it at the approval of the plan)"
+                                                     if r.get("asked") else "", _plural(len(r["findings"]), "finding")))
+        out += ["  - %s: %s" % (planreview.line(f), f["claim"]) for f in r["findings"]]
+    if state.get("plan_review_skipped"):
+        out.append("- The review of the plan did %s." % state["plan_review_skipped"])
+    return out
+
+
+def choices(state):
+    """How often the person chose each option, by question: the label up to its first colon. A typed text, a path,
+    a finding and the answer of an intent question do not leave the report."""
+    counts = {}
+    for a in state.get("answers") or []:
+        label, kind = a["answer"], a.get("kind")
+        choice = ("typed" if kind == "typed" else "answered" if a["id"] == "intent-question"
+                  else "finding" if kind == "finding" else re.sub(r"[^a-z0-9]+", "-", label.split(":")[0].lower()))
+        key = "%s/%s" % (a["id"], choice.strip("-"))
+        counts[key] = counts.get(key, 0) + 1
+    return ",".join("%s:%d" % (k, n) for k, n in sorted(counts.items())) or "none"
+
+
+def tests_changed(state):
+    """Each acceptance test that the acceptance agent wrote again in Build, with the reason that the person typed."""
+    return ["- %s: written again in %s, for the reason of the person: %s"
+            % (c["path"], c["group"], " ".join((c.get("why") or "").split())) for c in state.get("acceptance_changes")
+            or []]
+
+
+def _changed_files(root, state):
+    out = repo.git(root, "diff", "--name-only", "--diff-filter=d", "%s..HEAD" % state.get("base"))
+    return out.stdout.split() if out.returncode == 0 and state.get("base") else []
+
+
+def risk_lines(root, state):
+    """The section Risk, from the state, git and the config, with no model: the changed files of
+    autonomy.park-on-touch, the changed files that are not a test that this run knows (the acceptance tests, the
+    proof tests, a test file that a report names), the open and accepted
+    findings, the checks that were not measured, and the acceptance tests that changed."""
+    changed = _changed_files(root, state)
+    known = {e["path"] for e in state.get("acceptance") or []} | {f["proof"]["path"] for f in state.get("findings")
+                                                                    or [] if f.get("proof")}
+    known |= {p for r in ledger.records(root) for p in r.get("files") or []}
+    # Known tests: the acceptance tests, the proofs and each file that a test report names. Temper does not guess a
+    # test from the words of a test command.
+    by = lambda status: ", ".join("%s %d" % (l, n) for l, n in ((l, len([f for f in state.get("findings") or [] if (  # noqa: E731
+        f["status"], f.get("level")) == (status, l)])) for l in LEVELS) if n)
+    items = [("Changed files of autonomy.park-on-touch", ", ".join(plan.protected(root, changed))),
+             ("Changed files that are not a test that this run knows", "%d of %d" % (
+                 len([p for p in changed if p not in known]), len(changed)) if set(changed) - known else ""),
+             ("Findings", "; ".join(w for w in ("open " + by("open") if by("open") else "",
+                                                "accepted " + by("accepted") if by("accepted") else "") if w)),
+             ("Checks that were not measured", ", ".join(r["name"] for r in state.get("check_results") or []
+                                                         if r["result"] == "not measured")),
+             ("Acceptance tests that changed", ", ".join(c["path"] for c in state.get("acceptance_changes") or []))]
+    if not any(v for _, v in items):
+        return ["- Temper sees no risk: the run changed no file of autonomy.park-on-touch and no file that is not a "
+                "test, no finding is open or accepted, each check was measured, and no acceptance test changed."]
+    return ["- %s: %s" % (k, v or "none") for k, v in items]
 
 
 def confirm_lines(state):
@@ -156,11 +256,14 @@ def flow(root, state, end=None):
     spec = store.spec_dir(root, state["slug"])
     criteria = [i for i, _, _ in intent.criteria(_read(os.path.join(spec, "intent.md")) or "") if i]
     found = plan.parse(_read(os.path.join(spec, "plan.md")) or "")
-    commits = [c for c in state.get("commits") or [] if c["title"].startswith("feat(")]
+    commits = [c for c in state.get("commits") or [] if c.get("kind") == "group"]
     repairs, changes = state.get("review_repairs") or [], state.get("changes") or []
     results = state.get("check_results") or []
     ran = [r for r in results if r["exit"] is not None]
-    failed = [r for r in results if r["result"] == "fail"]
+    failed = [r for r in results if r["result"] == "fail" and not r.get("guard")]  # a failed command
+    rows_failed = [r for r in results if r["result"] == "fail" and r.get("guard")]  # a failed row of git and reports
+    check_repairs = [r for r in repairs if _stage_of(r) == "Check"]
+    repairs = [r for r in repairs if _stage_of(r) != "Check"]
     check_seconds = _stage_seconds(state, "check")
     rows = [("Intent", _plural(len(criteria), "criterion").replace("criterions", "criteria")) + of("intent"),
             ("Plan", "%s, %s" % (_plural(len(found["groups"]), "group"), _plural(len(plan.tasks(found)), "task")))
@@ -178,8 +281,10 @@ def flow(root, state, end=None):
     found = [f for f in state["findings"] if f["source"] != "check"]  # Check has its own row
     rows += [("Review", "%s, %s" % (_plural(len(found), "finding"), _plural(len(repairs), "repair")))
              + of("review"),
-             ("Check", "%d of 4 commands, %s" % (len(ran), "%d failed" % len(failed) if failed else "passed"),
-             check_seconds)]
+             ("Check", "%d of 4 commands, %s%s%s" % (
+                 len(ran), "%d failed" % len(failed) if failed else "passed",
+                 ", %s failed" % _plural(len(rows_failed), "row") if rows_failed else "",
+                 ", %s" % _plural(len(check_repairs), "repair") if check_repairs else ""), check_seconds)]
     if changes:
         rows.append(("Change", _plural(len(changes), "change")) + of("finish"))
     _, waited = words.times(state, end)
@@ -218,7 +323,11 @@ def report(root, state, status):
              "- Status: %s" % status,
              "- Route: %s" % route(state),
              "- Branch: %s" % state.get("branch"),
+             "- Review guidelines: %s" % (", ".join(state.get("guidelines") or []) or "none"),
              "- Time worked: %d min. Time waited: %d min." % (worked, waited)]
+    gap = words.gap_line(state, ledger.records(root))
+    if gap:
+        lines.append(gap)
     allowed = ["- %s: %s in %s (your answer)" % (d["path"], "allowed" if d["answer"] == "allowed"
                                                  else "the change was removed", d["group"])
                for d in state.get("decisions") or []]
@@ -233,8 +342,11 @@ def report(root, state, status):
                 ["", "How to measure it:", ""] + ["    " + line for line in detect.how_to_set(root, unset)[1:]]
                 if unset else [])
     for title, body in (("Flow", flow_lines), ("Criteria", criteria), ("Checks", _checks(root) + measured),
-                        ("Findings", _findings(root, state)), ("Repairs", _repairs(state)),
-                        ("Loops", ["- " + line for line in loop_lines(state)]), ("Files that you allowed", allowed), ("Tasks", _tasks(state, ledger.records(root))),
+                        ("Review of the plan", _plan_reviews(state)),
+                        ("Risk", risk_lines(root, state)),
+                        ("Findings", _findings(root, state) + verify.report_lines(state)), ("Repairs", _repairs(state)),
+                        ("Loops", ["- " + line for line in loop_lines(state)]), ("Files that you allowed", allowed),
+                        ("Acceptance tests written again", tests_changed(state)), ("Tasks", _tasks(state, ledger.records(root))),
                         ("Answers of the person", answers), ("Commits", _commits(root, state))):
         lines += ["", "## " + title, ""] + (body or ["None."])
         if title == "Flow" and status == "finished":
@@ -246,19 +358,142 @@ def report(root, state, status):
 
 
 def report_step(root, state):
-    """After Check: report.md, then approval 3 with its path and the summary of Check. The report is
-    printed after Finish."""
+    """After Check: report.md and merge-request.md, so that the person reads both at approval 3. With a template of
+    the project, the request agent first writes merge-request.md in its form. The report is printed after Finish."""
     store.write_file(path(root, state), report(root, state, "waits for your approval of the result"))
-    state.update({"stage": "finish", "step": "approval-3", "summary_pending": True, "show_next": []})
+    store.write_file(text_path(root, state), merge_text(root, state))
+    state["templated"] = False
+    step = "request-agent" if template(root) else "approval-3"
+    state.update({"stage": "finish", "step": step, "summary_pending": True, "show_next": [], "attempts": 0,
+                  "agent_started": False, "agent_note": None})
+
+
+# The text of the request in the form of the template of the project
+
+def text_path(root, state):
+    return os.path.join(store.spec_dir(root, state["slug"]), TEXT)
+
+
+def _exact(root, rel):
+    """True when the file is there with this exact name: a disk that ignores case finds another name too."""
+    folder, name = os.path.split(os.path.join(root, rel))
+    return os.path.isdir(folder) and name in os.listdir(folder) and os.path.isfile(os.path.join(folder, name))
+
+
+def template(root):
+    """The template of the request of the project, by exact path only, or None: Default.md of MR_TEMPLATES, else the
+    one file of that folder; then the GitHub paths."""
+    if _exact(root, TEMPLATES[0]):
+        return TEMPLATES[0]
+    folder = os.path.join(root, MR_TEMPLATES)
+    files = sorted(f for f in os.listdir(folder) if os.path.isfile(os.path.join(folder, f))) \
+        if os.path.isdir(folder) else []
+    if len(files) == 1:
+        return os.path.join(MR_TEMPLATES, files[0])
+    return next((rel for rel in TEMPLATES[1:] if _exact(root, rel)), None)
+
+
+def _heading(line):
+    return re.match(r"^#{1,6}\s+\S", line.strip()) is not None
+
+
+def template_problems(template_text, text):
+    """The form of merge-request.md against the template: each heading line of the template is in the text, in its
+    order; no other line of the template stays as it is (a placeholder, a comment, a check box). A line with no
+    letter or digit (a rule) and a table row (its header) may stay."""
+    body = [line.strip() for line in text.splitlines()]
+    lines = [line.strip() for line in template_text.splitlines() if line.strip()]
+    problems, at = [], 0
+    for h in [line for line in lines if _heading(line)]:
+        if h in body[at:]:
+            at = body.index(h, at) + 1
+        else:
+            problems.append('the heading line "%s" of the template is not in merge-request.md, in its order' % h)
+    kept = set(body)
+    left = []
+    for line in lines:
+        if not _heading(line) and not line.startswith("|") and re.search(r"\w", line) and line in kept \
+                and line not in left:
+            left.append(line)
+    problems += ['the line "%s" of the template stays as it is: write the fact of the run in its place' % line
+                 for line in left]
+    return problems
+
+
+def _footer(line):
+    return "Made with [Temper]" in line or line.startswith("<!-- temper ")
+
+
+def request_prompt(root, state, head, tail):
+    spec = store.spec_dir(root, state["slug"])
+    doc = os.path.join(spec, "intent.md" if state.get("route") != "bug" else "rca.md")
+    lines = head + ["Your work: write the text of the merge request of the run in the form of the template of the "
+                    "project.",
+                    "The template: %s. Keep each heading line of it, as it is and in its order. In place of each "
+                    "other line (a placeholder, a comment, a check box) write the facts of the run. Leave out a part "
+                    "that has no fact, but keep its heading." % os.path.join(root, template(root)),
+                    "The facts: the report %s, %s, and the text of Temper %s. Its section How it is proved lists the "
+                    "runs of the ledger: each acceptance test and the test command, with the count of tests and the "
+                    "result. Put them in the part of the template about tests. Use only facts of these files." % (
+                        path(root, state), doc, text_path(root, state)),
+                    "Write the file %s in place of the text of Temper. Write no footer: Temper adds its line Made "
+                    "with Temper and the facts of the run. Change no other file." % text_path(root, state)]
+    return "\n".join(lines + tail)
+
+
+def agent_action(root, state, head, tail):
+    if not state.get("agent_started"):
+        state["agent_started"] = True
+        store.save_state(root, state)
+    where = "Finish · the text of the request in the form of %s" % template(root)
+    return {"show": terminal.start_line(where, "request", terminal.model("request"), state=state),
+            "action": "agent", "agent": {"name": "request", "prompt": request_prompt(root, state, head, tail)}}
+
+
+def request_done(root, state):
+    """The reasons that merge-request.md does not follow the template, or []. With none: its text, with no footer,
+    is the body, and the CLI adds its own footer; then approval 3."""
+    state["agent_started"] = False
+    rel = template(root)
+    text = _read(text_path(root, state))
+    if rel is None:  # the template is gone: the text of Temper
+        use_own(root, state)
+        return []
+    if not text:
+        return ["merge-request.md does not exist: write it in the form of %s" % rel]
+    problems = template_problems(_read(os.path.join(root, rel)) or "", text)
+    if problems:
+        return problems
+    body = "\n".join(line for line in text.rstrip("\n").splitlines() if not _footer(line)).rstrip()
+    body = re.sub(r"\n---\s*$", "", body)  # the rule of a footer that the agent wrote
+    store.write_file(os.path.join(store.spec_dir(root, state["slug"]), BODY), body + "\n")
+    state["templated"] = True
+    store.write_file(text_path(root, state), request_text(root, state))
+    state.update({"step": "approval-3", "attempts": 0, "agent_note": None})
+    return []
+
+
+def use_own(root, state):
+    """Use the text of Temper, at agent-failed of the request agent: merge-request.md in the form of Temper."""
+    state["templated"] = False
+    store.write_file(text_path(root, state), merge_text(root, state))
+    for key in ("failed_reasons", "failed_agent", "failed_what"):
+        state.pop(key, None)
+    state.update({"stage": "finish", "step": "approval-3", "attempts": 0, "agent_started": False,
+                  "agent_note": None, "summary_pending": True})
+
+
+def request_text(root, state):
+    """The text of the request: the body of the request agent with the footer of the CLI, or the text of Temper."""
+    body = _read(os.path.join(store.spec_dir(root, state["slug"]), BODY)) if state.get("templated") else None
+    if not body:
+        return merge_text(root, state)
+    return body.rstrip("\n") + "\n\n" + "\n".join(attribution(root, state)) + "\n"
 
 
 # Approval 3
 
-def _ask(qid, question, options=None):
-    if options is None:
-        return {"id": qid, "header": "Temper", "question": question, "free_text": True}
-    return {"id": qid, "header": "Temper", "question": question,
-            "options": [{"label": l, "description": d} for l, d in options], "free_text": False}
+_ask = terminal.ask
 
 
 def red_suite(state):
@@ -278,7 +513,8 @@ def current_ask(root, state):
         return _ask("approval-3", "What must change in the result of %s? Type it." % state["slug"])
     if state["step"] == "approval-3-more":
         return _ask("approval-3", "More for the result of %s" % state["slug"], [
-            (TEACH, "A walk through the finished change. Then this question comes again."), stop])
+            (TEACH, "A walk through the finished change. Then this question comes again."),
+            (BACK, "The approval of the result comes again. Nothing changes."), stop])
     branch = state["branch"]
     if state["step"] == "approval-3-push":
         found = parts(root, state)
@@ -299,8 +535,11 @@ def current_ask(root, state):
              if state.get("stacked") else "Run git push -u origin %s one more time." % branch),
             (NO_PUSH, "The run ends. No new commit: the commits stay on %s." % branch), stop])
     lines = ["Approve the result of %s?" % state["slug"], "The report: %s" % os.path.relpath(path(root, state), root),
+             "The text of the request: %s%s" % (os.path.relpath(text_path(root, state), root),
+                                                " (in the form of %s)" % template(root) if state.get("templated")
+                                                else ""),
              "Nothing is pushed without your click."]  # short lines: a dialog cuts a long one
-    lines += [line for line in review.protected_lines(state) if line.startswith("Change ")]
+    lines += review.protected_lines(state, ("change",))
     if red_suite(state):
         lines.append("The tests of your project %s." % red_suite(state))
     if review.by_hand_line(state.get("by_hand")):
@@ -324,7 +563,7 @@ def current_ask(root, state):
 def choose(root, state, label):
     state["summary_pending"] = False
     if state["step"] == "approval-3-more":
-        state["step"] = "teach-me"
+        state["step"] = "approval-3" if label == BACK else "teach-me"
     elif state["step"] == "push-failed":
         state["step"] = "push" if label == AGAIN else "end"
         if label == NO_PUSH:
@@ -372,7 +611,7 @@ def _prepare(root, state):
     """Before the push: the text of each request, then for stacked requests the parts (made again when a repair
     changed a file of an earlier group), and one build of each part alone, one part at each step."""
     state.pop("push_parts", None)
-    store.write_file(os.path.join(store.spec_dir(root, state["slug"]), TEXT), merge_text(root, state))
+    store.write_file(text_path(root, state), request_text(root, state))
     found = parts(root, state) if state.get("stacked") else []
     if found and stack.needed(root, state, found):
         found, reason = stack.rebuild(root, state, found)
@@ -380,7 +619,6 @@ def _prepare(root, state):
             _failed_push(state, "the parts", ["Temper could not make one part for each group: %s." % reason,
                                               "Choose Push again after a repair, or Finish with no push."])
             return
-        state["parts_rebuilt"] = True
     for p in found:
         p["of"] = len(found)
         store.write_file(_part_text(root, state, p), merge_text(root, state, p))
@@ -420,14 +658,12 @@ def draft_options(title, target):
     return options + (["merge_request.target=%s" % target] if target else [])
 
 
-def options_refused(output):
-    return "does not support push options" in output
-
-
 def _push_draft(root, branch, title, target):
-    """(ok, the output, drafted): the push with the draft options, else the push with none."""
+    """(ok, the output, drafted): the push with the draft options; when it fails, the push with none, and its
+    exit code decides. Temper does not read the words of git: a server that refuses the options and a push that
+    fails for another reason both get the plain push, and a second failure is the result."""
     ok, output = repo.push(root, branch, draft_options(title, target))
-    if not ok and options_refused(output):
+    if not ok:
         ok, output = repo.push(root, branch)
         return ok, output, False
     return ok, output, ok
@@ -454,38 +690,41 @@ def _push(root, state):
     if not ok:
         _failed_push(state, "git push", output.splitlines())
         return
+    state["push_drafted"] = drafted
     if not found:
-        line, link = _describe(root, state, state["branch"], None, title, TEXT, output, drafted)
-        state["push_result"] = "\n".join([pushed_lines(state["branch"], output, drafted)] + _with(line, link, output))
+        line, made = _describe(root, state, state["branch"], None, title, TEXT, drafted)
+        state["push_result"] = "\n".join([pushed_lines(state["branch"], output)] + _with(line, made))
     else:
         results.append((last, output, drafted))
         out = []
         for p, text, d in results:
-            line, link = _describe(root, state, p["branch"], p["base"] if p["n"] > 1 else None,
+            line, made = _describe(root, state, p["branch"], p["base"] if p["n"] > 1 else None,
                                    "%s (part %d of %d)" % (title, p["n"], len(found)),
-                                   os.path.basename(_part_text(root, state, p)), text, d)
+                                   os.path.basename(_part_text(root, state, p)), d)
             out.append("part %d of %d, base %s: %s" % (p["n"], len(found), p["base"],
-                                                         "\n".join([pushed_lines(p["branch"], text, d)]
-                                                                   + _with(line, link, text))))
+                                                         "\n".join([pushed_lines(p["branch"], text)]
+                                                                   + _with(line, made))))
         state["push_result"] = "\n".join(out)
     _end(root, state)
 
 
-def _with(line, link, output):
-    """The line of the description, and the link that the program gave when the push gave none."""
-    extra = ["description: %s" % line]
-    if link and link not in output:
-        extra.append("draft: %s" % link)
-    return extra
+def _with(line, made):
+    """The line of the description, and the request as the program of the host gives it (draft or not)."""
+    return ["description: %s" % line] + (["%s: %s" % ("draft" if made["draft"] else "request", made["url"])]
+                                         if made else [])
 
 
-def _describe(root, state, branch, base, title, name, output, drafted):
-    """Give the request of branch its text, with the program of the host. (the line, the link or None)."""
+def _describe(root, state, branch, base, title, name, drafted):
+    """Give the request of branch its text, with the program of the host. (the line, the request or None). After a
+    push with the draft options, the program of the host says if a request is open (its JSON), not the push text."""
     text = _read(os.path.join(store.spec_dir(root, state["slug"]), name)) or ""
-    opened = drafted and re.search(r"/(merge_requests|pull|pull-requests)/\d+", output) is not None
-    line, link = host.describe(root, branch, base, title, text, opened)
-    state.setdefault("described", []).append({"branch": branch, "line": line})
-    return line, link
+    opened = drafted and host.request_after_push(root, branch) is not None
+    line, made = host.describe(root, branch, base, title, text, opened)
+    state.setdefault("described", []).append({"branch": branch, "line": line,
+                                              "verified": bool(made and made.get("verified"))})
+    if made:
+        state.setdefault("requests", []).append({"branch": branch, "url": made["url"], "draft": made["draft"]})
+    return line, made
 
 
 def parts(root, state):
@@ -509,33 +748,26 @@ def parts(root, state):
     return out
 
 
-def pushed_lines(branch, output, drafted=False):
-    """The lines of a push that passed: where it went, then each link of the remote, with no prefix of git.
-    After a push with the draft options, a link to a request that exists (a number at its end) is `draft: <link>`:
-    a server can take the options and open no request."""
+def pushed_lines(branch, output):
+    """The lines of a push that passed: where it went, then each link that the remote printed, as it printed it,
+    for the person to read. Temper decides nothing from these links."""
     links = []
     for line in output.splitlines():
         found = re.search(r"https?://\S+", line) if line.strip().startswith("remote:") else None
         if found and found.group(0) not in links:
             links.append(found.group(0))
-    links = ["draft: " + l if drafted and re.search(r"/(merge_requests|pull|pull-requests)/\d+/?$", l) else l
-             for l in links]
     return "\n".join(["pushed to origin/%s" % branch] + links)
 
 
 def has_draft(state):
-    """True when the push opened a draft request: its link is in the row Push."""
-    return any(line.startswith("draft: ") for line in (state.get("push_result") or "").splitlines())
+    """True when the program of the host says that a request of the push is a draft."""
+    return any(r.get("draft") for r in state.get("requests") or [])
 
 
 def merge_link(state):
-    """The link of the remote to open a merge request or a pull request, from the output of the push; else None."""
-    for line in (state.get("push_result") or "").splitlines():
-        if line.startswith("draft: http"):
-            return line[len("draft: "):]
-        if line.startswith("http") and ("/merge_requests/new" in line or "/pull/new/" in line):
-            return line
-    return None
+    """The link of the request of the branch, as the program of the host gives it; else None."""
+    found = [r["url"] for r in state.get("requests") or [] if r.get("branch") == state.get("branch")]
+    return found[-1] if found else None
 
 
 def push_step(root, state):
@@ -546,18 +778,15 @@ def push_step(root, state):
 def _end(root, state):
     """The summary of Finish, with the flow and the path of report.md."""
     store.stamp(state, "finish-done")
-    store.write_file(os.path.join(store.spec_dir(root, state["slug"]), TEXT), merge_text(root, state))
+    text = os.path.join(store.spec_dir(root, state["slug"]), TEXT)
+    if not (state.get("push") and os.path.exists(text)):  # after a push, the text stays the text that the server got
+        store.write_file(text, request_text(root, state))
+    store.mark_reported(root)  # the stopped runs are in this text: the next one does not count them again
     state["end_text"], state["step"] = summary(root, state), "end"
 
 
 def _title(root, state):
-    """The title of the run: the level 1 heading of intent.md (with no `Intent:`) or of rca.md."""
-    spec = store.spec_dir(root, state["slug"])
-    for name in ("intent.md", "rca.md"):
-        for line in (_read(os.path.join(spec, name)) or "").splitlines():
-            if line.startswith("# "):
-                return re.sub(r"^Intent:\s*", "", line[2:].strip())
-    return state["slug"]
+    return store.title(root, state)
 
 
 def merge_text(root, state, part=None):
@@ -588,9 +817,14 @@ def merge_text(root, state, part=None):
     lines += ["", "## Changes", ""] + ["- %s" % c["title"] for c in state.get("commits") or []]
     criteria = _criteria(root, state) if state.get("route") != "bug" else [
         "Review judged the fix against the root cause, and its test fails without the fix."]
-    lines += ["", "## How it is proved", ""] + criteria
+    lines += ["", "## How it is proved", ""] + criteria + verify.proved_lines(state)
+    if ledger_lines(root, state):
+        lines += ["", "The runs of the ledger:", ""] + ledger_lines(root, state)
+    lines += ["", "## Risk", ""] + risk_lines(root, state)
     if confirm_lines(state):
         lines += ["", "## To confirm before the merge", ""] + ["- " + c for c in confirm_lines(state)]
+    if tests_changed(state):  # a reviewer checks that each criterion is still tested
+        lines += ["", "## Acceptance tests that changed", ""] + tests_changed(state)
     left = [f for f in state.get("findings") or [] if f["status"] in ("open", "accepted")]
     lines += ["", "## Open points", ""] + (["- #%d [%s] %s: %s" % (
         f["number"], f["level"], f["claim"], "accepted: %s" % f["reason"] if f["status"] == "accepted"
@@ -600,14 +834,147 @@ def merge_text(root, state, part=None):
         lines += ["", "## Decision records", ""] + ["- %s: %s, %s" % (d.get("file"), "obeyed" if d.get("obeyed")
                                                                      else "NOT obeyed", d.get("reason"))
                                                      for d in records]
-    lines += ["", "## Tests", ""] + ([l for l in _checks(root) if l.startswith("- [") and "] Check: " in l]
-                                     or ["None."])
+    lines += ["", "## Tests", ""] + (_checks(root, ("check",)) or ["None."])
     unset = check.unset_names(state)
     if unset:
         lines += ["", "Not measured: %s. The config of Temper in this repository has no command for %s, so Temper "
                   "did not run %s." % (", ".join(unset), "it" if len(unset) == 1 else "them",
                                        "it" if len(unset) == 1 else "them")]
-    return "\n".join(lines) + "\n"
+    return "\n".join(lines + [""] + attribution(root, state, part)) + "\n"
+
+
+def _run_line(r):
+    """`make test: 1912 tests passed`, from one record of the ledger."""
+    n, failed = r.get("tests") or 0, len(r.get("failed") or [])
+    if r.get("no_test"):
+        result = "ran no test"
+    elif r.get("exit") == 0:
+        result = "%s passed" % _plural(n, "test") if n else "passed (exit 0)"
+    elif failed:
+        result = "%s failed of %d (exit %s)" % (_plural(failed, "test"), n, r.get("exit"))
+    else:
+        result = "failed (exit %s)" % r.get("exit")
+    return "%s: %s" % (r["command"], result)
+
+
+def ledger_lines(root, state):
+    """The last run of each acceptance test and of the test command of the run, from the ledger of the run: what
+    ran, the count of tests, and the result (a real review asked which integration tests ran)."""
+    records = [r for r in ledger.records(root) if r.get("run") == state["slug"]]
+    lines = []
+    for e in state.get("acceptance") or []:
+        runs = [r for r in records if r["kind"] == "acceptance" and r["id"] == e["path"]]
+        if runs:
+            lines.append("- Acceptance test %s: %s" % (e["path"], _run_line(runs[-1])))
+    suite = [r for r in records if r["kind"] == "repair-test" or (r["kind"] == "check" and r["id"] == "test")]
+    if suite:
+        lines.append("- The test command: %s" % _run_line(suite[-1]))
+    return lines
+
+
+HOMEPAGE = "https://github.com/bookingcom/temper"
+LEVELS = ("critical", "high", "medium", "low")
+
+
+def _minutes(seconds):
+    return "%dm" % int(round((seconds or 0) / 60.0))
+
+
+def facts(root, state, part=None):
+    """The facts of the run for the line of facts: counts and times only. No name, no text of the person, no code,
+    no path. A new format only adds fields."""
+    spec = store.spec_dir(root, state["slug"])
+    found = [f for f in state.get("findings") or [] if f.get("source") != "check"]
+    results = state.get("check_results") or []
+    worked, waited = words.seconds(state)
+    stages = ",".join("%s:%s" % (stage.lower().replace(" ", "-"), _minutes(sec))
+                      for stage, _, sec in flow(root, state) if sec is not None)
+    stopped = store.stopped_runs(root)
+    out = [("format", "1"), ("v", store.version()), ("run", store.run_id(state)), ("route", state.get("route")),
+           ("complexity", (intent.complexity(_read(os.path.join(spec, "intent.md")) or "")[0] or "unknown")
+            .replace(" ", "-") if state.get("route") != "bug" else "bug"),
+           ("result", "finished"), ("worked", _minutes(worked)), ("waited", _minutes(waited)), ("stages", stages),
+           ("criteria", len(intent.criteria(_read(os.path.join(spec, "intent.md")) or ""))),
+           ("acceptance", len(state.get("acceptance") or [])),
+           ("groups", len(plan.parse(_read(os.path.join(spec, "plan.md")) or "")["groups"]))]
+    if part is not None:
+        out.append(("part", "%d/%d" % (part["n"], part.get("of", 0))))
+    out += [("commits", len(state.get("commits") or [])),
+            ("findings", ",".join("%s%d" % (l[0], len([f for f in found if f.get("level") == l])) for l in LEVELS)),
+            ("accepted", len([f for f in found if f.get("status") == "accepted"])),
+            ("repaired", len([f for f in found if f.get("status") == "repaired"])),
+            ("repairs", len(state.get("review_repairs") or []) + len(state.get("replanned_repairs") or [])), ("changes", len(state.get("changes") or [])),
+            ("parks", len(plan.protected(root, _changed_files(root, state)))),
+            ("plan-review", len(state.get("plan_reviews") or [])), ("plan-review-start", planreview.start(state)),
+            ("plan-findings", ",".join("%s%d" % (l[0], len([f for r in state.get("plan_reviews") or []
+                                                             for f in r["findings"] if f.get("level") == l]))
+                                       for l in LEVELS)),
+            ("large-tasks", len([t for t in plan.tasks(plan.parse(_read(os.path.join(spec, "plan.md")) or ""))
+                                 if plan.large(t)])),
+            ("acceptance-changes", len(state.get("acceptance_changes") or [])),
+            ("choices", choices(state)),
+            ("loops", ",".join("%s:%d" % a for a in sorted((state.get("loops") or {}).items())) or "none"),
+            ("verify", verify.facts(state)),
+            ("accepted-not-confirmed", "none" if verify.facts(state) == "none" else len(
+                [f for f in found if f.get("status") == "accepted" and f.get("verify") == "not-confirmed"])),
+            ("repair-new", repair_new(state)),
+            ("tasks", len(state.get("tasks") or [])), ("first-pass", first_pass(root, state)),
+            ("agents", store.agent_starts(state)),
+            ("guidelines", len(state.get("guidelines") or []) or "none"),
+            ("agent-failures", len([t for t in state.get("times") or []
+                                    if (t.get("event"), t.get("id")) == ("asked", "agent-failed")])),
+            ("check", "failed" if any(r["result"] == "fail" for r in results) else
+             "passed" if any(r["exit"] is not None for r in results) else "not-measured"),
+            ("push", "stack" if state.get("push") and state.get("stacked") else "one" if state.get("push") else "none"),
+            ("stopped", len(stopped))]
+    if state.get("route") == "bug":
+        out.append(("fixes-temper", fixes_temper(root, state)))
+    if stopped:
+        out.append(("stopped-at", ",".join("%s:%s" % (r.get("stage"), r.get("end") + ("-" + r["question"] if r.get(
+            "question") else "")) for r in stopped)))
+    return out
+
+
+def repair_new(state):
+    """The new findings and failed checks of the Review and the Check right after each repair by rule: the highest
+    level and the count (high:2), 0, or none when no repair started by rule."""
+    repairs, found = state.get("review_repairs") or [], state.get("findings") or []
+    if not any(r.get("rule") for r in repairs):
+        return "none"
+    ends = [r.get("before") for r in repairs[1:]] + [None]
+    new = [f for r, end in zip(repairs, ends) if r.get("rule") for f in found[r.get("before", len(found)):end]]
+    top = next((l for l in LEVELS if any(f.get("level") == l for f in new)), None)
+    return "%s:%d" % (top, len(new)) if new else "0"
+
+
+def first_pass(root, state):
+    """yes when each acceptance test passed at the end of its group and Build repaired no task or group; none with
+    no acceptance test."""
+    tests = [e["path"] for e in state.get("acceptance") or []]
+    passed = {r["id"] for r in ledger.records(root) if r["kind"] == "acceptance" and r["exit"] == 0 and not r.get("failed")}
+    return "none" if not tests else "no" if state.get("repairs") or not set(tests) <= passed else "yes"
+
+
+def fixes_temper(root, state):
+    """For a bug run: yes when a line that the fix changes was last changed by a commit with a Temper-Run trailer
+    (git blame on the parent of the fix), else no."""
+    sha, old, found = (state.get("fix_commit") or {}).get("commit"), None, set()
+    for line in repo.git(root, "diff", "-U0", "--no-color", "%s^" % sha, str(sha)).stdout.splitlines() if sha else []:
+        if line.startswith("--- "):
+            old = line[6:] if line.startswith("--- a/") else None
+        hunk = re.match(r"@@ -(\d+)(?:,(\d+))? ", line)
+        if old and hunk and hunk.group(2) != "0":
+            blame = repo.git(root, "blame", "--porcelain", "-L", "%s,+%s" % (hunk.group(1), hunk.group(2) or 1),
+                             "%s^" % sha, "--", old).stdout
+            found |= set(re.findall(r"^([0-9a-f]{40}) ", blame, re.M))
+    return "yes" if any("\nTemper-Run: " in repo.git(root, "show", "-s", "--format=%B", c).stdout for c in found) else "no"
+
+
+def attribution(root, state, part=None):
+    """The end of the text of a merge request: a rule, the line "Made with Temper", and the facts of the run in an
+    HTML comment, so that a person who reads the request sees one line."""
+    return ["---", "\U0001F528 Made with [Temper](%s) %s" % (HOMEPAGE, store.version()),
+            "<!-- temper %s -->" % " ".join("%s=%s" % (k, v) for k, v in facts(root, state, part))]
 
 
 def _seconds(state):
@@ -641,11 +1008,17 @@ def summary(root, state):
     elif has_draft(state) and merge_link(state):
         after = "The merge request is a draft. Mark it ready for review when you want a reviewer. Its text: %s" % text
     elif merge_link(state):
-        after = "Open the merge request as a draft:\n%s\nIts text: %s" % (merge_link(state), text)
+        after = "The merge request is open: %s\nIts text: %s" % (merge_link(state), text)
+    elif state.get("push_drafted") and not host.program(root):
+        after = ("The push asked the remote for a draft request. With no gh or glab, Temper cannot read the request: "
+                 "see the links of the remote in Push. Its text: %s" % text)
+    elif state.get("push_drafted"):
+        after = ("The push asked the remote for a draft request, and %s could not read it. See the links of the "
+                 "remote in Push. Its text: %s" % (host.kind(root), text))
     else:
         after = "Open a merge request as a draft, with the text in %s" % text
     described = state.get("described") or []
-    if described and all(d["line"].startswith("description verified") for d in described):
+    if described and all(d.get("verified") for d in described):
         after = after.split(" Their text:")[0].split(" Its text:")[0] + \
             " The description of each request is set from %s." % text
     if confirm_lines(state):

@@ -5,7 +5,7 @@ import subprocess
 import unittest
 
 from conversation import SAMPLES, file_in_prompt, make_sample, play, remove
-from test_start_run import APPROVAL_1, INTENT, REQUEST
+from test_start_run import APPROVAL_1, INTENT, LEARN, REQUEST
 
 VAGUE = "Make the cart better for customers who come back often."
 QUESTIONS = """## Open questions
@@ -64,7 +64,7 @@ class Intent(object):
 
     def setUp(self):
         self.base, self.path = make_sample(self.kind)
-        self.intent = os.path.join(self.path, ".temper", "specs", "make-the-cart-better-for", "intent.md")
+        self.intent = os.path.join(self.path, ".temper", "specs", "the-cart", "intent.md")
 
     def tearDown(self):
         remove(self.base)
@@ -81,10 +81,15 @@ class Intent(object):
             text = f.read()
         self.assertIn("## Open questions\nNone.\n", text)
         self.assertIn("- Who is a customer who comes back often? -> A customer with an order in the last 30 days "
-                      "(the person, ", text)
-        self.assertIn("- What is better for such a customer? -> Both (the person, ", text)
+                      "(%s, " % self.who(), text)  # the name of git user.name: who decided
+        self.assertIn("- What is better for such a customer? -> Both (%s, " % self.who(), text)
         summary = [e[1] for e in t if e[0] == "show" and e[1].startswith("━━")][0]
         self.assertIn("[pass] no blocking question is left", summary)
+
+    def who(self):
+        import subprocess
+        return subprocess.run(["git", "-C", self.path, "config", "user.name"], capture_output=True,
+                              text=True).stdout.strip() or "the person"
 
     def test_not_known_yet(self):
         """The run takes the first answer, to confirm before the merge."""
@@ -93,7 +98,7 @@ class Intent(object):
         with open(self.intent, encoding="utf-8") as f:
             text = f.read()
         self.assertIn("- Who is a customer who comes back often? -> not known yet: the run takes \"A customer with 3 "
-                      "orders or more\"; confirm it before the merge (the person, ", text)
+                      "orders or more\"; confirm it before the merge (%s, " % self.who(), text)
         with open(os.path.join(self.path, ".temper", "state.json"), encoding="utf-8") as f:
             state = json.load(f)
         self.assertEqual(state["confirm"], [{"question": "Who is a customer who comes back often?",
@@ -109,15 +114,15 @@ class Intent(object):
         self.assertFalse([e for e in t if e[0] == "refused"])
         with open(self.intent, encoding="utf-8") as f:
             text = f.read()
-        self.assertIn("-> A customer with 3 orders or more (the person, ", text)
-        self.assertIn("-> A free gift with the third order (the person, ", text)
+        self.assertIn("-> A customer with 3 orders or more (%s, " % self.who(), text)
+        self.assertIn("-> A free gift with the third order (%s, " % self.who(), text)
 
     def test_a_typed_answer_that_names_a_ready_answer_counts_as_it(self):
         fixtures, _ = series(with_questions, keep)
         play(self.path, fixtures, [("intent-question", "Q1: 2\nQ2: free delivery"), ("approval-1", 1), ("approval-2", 2)],
              request=VAGUE)
         with open(self.intent, encoding="utf-8") as f:
-            self.assertIn("-> Free delivery (the person, ", f.read())
+            self.assertIn("-> Free delivery (%s, " % self.who(), f.read())
 
     def test_a_missing_answer_is_refused_and_the_questions_wait(self):
         fixtures, _ = series(with_questions, keep)
@@ -165,28 +170,29 @@ class Intent(object):
         subprocess.run(["git", "-C", self.path, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit",
                         "-q", "-m", "a decision record"], check=True)
         fixtures, prompts = series(good, good)
-        t = play(self.path, fixtures, [("agent-failed", 2)], request=REQUEST)
+        t = play(self.path, fixtures, [("agent-failed", "Stop")], request=REQUEST)
         self.assertEqual(len(prompts), 2)
         self.assertIn("The decision records of the project: docs/decisions/0001-read-the-fee-from-the-order.md.",
                       prompts[0])
         self.assertIn("Constraints, Decision records, Assumptions", prompts[0])
         self.assertIn("so intent.md needs the section Decision records", prompts[1])
-        self.assertIn(("ask", "agent-failed", ["Try again", "Stop"]), t)
+        self.assertIn(("ask", "agent-failed", ["Try again", "Check my changed files", "Stop"]), t)
 
     def test_no_approval_for_a_failing_document(self):
         fixtures, _ = series(no_validation, no_validation)
-        t = play(self.path, fixtures, [("agent-failed", 2)], request=REQUEST)
+        t = play(self.path, fixtures, [("agent-failed", "Stop")], request=REQUEST)
         self.assertNotIn("approval-1", [e[1] for e in t if e[0] == "ask"])
-        self.assertIn(("ask", "agent-failed", ["Try again", "Stop"]), t)
+        self.assertIn(("ask", "agent-failed", ["Try again", "Check my changed files", "Stop"]), t)
         self.assertFalse([e for e in t if e[0] == "show" and e[1].startswith("━━")])
 
     def test_skills_come_back(self):
-        t = play(self.path, series(good)[0], [("approval-1", 3), ("approval-1", 2), ("approval-1", 3),
-                                              ("approval-1", 3), ("approval-1", 1), ("approval-2", 2)], request=REQUEST)
+        t = play(self.path, series(good)[0], [("approval-1", "More"), ("approval-1", LEARN), ("approval-1", "Grill me"),
+                                              ("approval-1", "More"), ("approval-1", LEARN), ("approval-1", "Teach me"),
+                                              ("approval-1", 1), ("approval-2", 2)], request=REQUEST)
         self.assertEqual([e for e in t if e[0] == "skill"], [("skill", "grill-me"), ("skill", "teach-me")])
         asks = [e for e in t if e[0] == "ask"]
-        self.assertEqual(asks[2], ("ask", "approval-1", APPROVAL_1))
-        self.assertEqual(asks[4], ("ask", "approval-1", APPROVAL_1))
+        self.assertEqual(asks[3], ("ask", "approval-1", APPROVAL_1))
+        self.assertEqual(asks[6], ("ask", "approval-1", APPROVAL_1))
 
     def test_other_repositories_section(self):
         def without(path, prompt):

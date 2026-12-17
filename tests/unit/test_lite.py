@@ -80,5 +80,27 @@ class Limits(unittest.TestCase):
                          ["src/auth/login.py: a path of autonomy.park-on-touch"])
 
 
+class CommitTitle(unittest.TestCase):
+    """A real run (2026-12-10): the request was only a ticket link, and the commit title was that link."""
+
+    def setUp(self):
+        self.root = tempfile.mkdtemp()
+        spec = os.path.join(self.root, ".temper", "specs", "run")
+        os.makedirs(spec)
+        with open(os.path.join(spec, "intent.md"), "w") as f:
+            f.write("# Intent: accept a flight claim\n\n## Summary\n")
+
+    def tearDown(self):
+        shutil.rmtree(self.root)
+
+    def test_a_request_that_is_only_a_url(self):
+        state = {"slug": "run", "request": "https://example.invalid/browse/ABC-12"}
+        self.assertEqual(lite.commit_title(self.root, state), "feat(ABC-12): accept a flight claim")
+
+    def test_a_request_with_words(self):
+        state = {"slug": "run", "request": "ABC-12 accept a flight claim\nmore text"}
+        self.assertEqual(lite.commit_title(self.root, state), "feat(ABC-12): ABC-12 accept a flight claim")
+
+
 if __name__ == "__main__":
     unittest.main()

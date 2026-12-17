@@ -2,7 +2,7 @@
 import re
 import textwrap
 
-from temper_lib.intent import section, without_section
+from temper_lib.intent import record_form_problems, record_tags, section, without_section
 
 ROW_TASKS = "each task has files and a test command"
 ROW_CRITERIA = "each criterion has a scenario and a group"
@@ -10,17 +10,29 @@ ROW_FILES = "each file is in one group"
 ROW_CHECK = "each group has a check command"
 ROWS = (ROW_TASKS, ROW_CRITERIA, ROW_FILES, ROW_CHECK)
 ROW_SOURCES = "each source of the plan is confirmed"
-ROW_RECORDS = "each new decision record of the intent has a task"
-UNCONFIRMED = re.compile(r"\b(missing|unconfirmed|not confirmed)\b", re.I)
+ROW_RECORDS = "each decision record of the plan has its tag and its task"
+# A record that the plan changes and the intent only obeys: the person decides at approval 2, the plan agent does
+# not start again (a real run, 2026-12-14: the plan amended ADR 0009 that the intent obeyed, and every row passed).
+ROW_CHANGED = "each decision record that the plan changes, the intent changes too"
+# Each line of Sources and of Choices has a closed tag: Temper reads the tag, never the words of the line.
+SOURCE_LINE = re.compile(r"^-\s+(.+?)\s+\[(confirmed|unconfirmed)\]:\s*\S")
+CHOICE_KINDS = ("design", "record", "cost", "note")
+SHOWN_KINDS = ("design", "record", "cost")  # the row Decide of the Plan summary; a note stays in plan.md
+CHOICE_LINE = re.compile(r"^-\s+\[(%s)\]:\s*(\S.*)$" % "|".join(CHOICE_KINDS))
 SECTIONS = ("Request", "Groups", "Scenarios")
-OPTIONAL = ("Design", "Other repositories", "Sources")
+OPTIONAL = ("Design", "Choices", "Decision records", "Other repositories", "Sources")
 BY_HAND = "by hand"
 
 GROUP = re.compile(r"^###\s+(G\d+)\s*[:.]?\s*(.*)$")
 TASK = re.compile(r"^####\s+(T\d+)\s*[:.]?\s*(.*)$")
 CRITERION = re.compile(r"^###\s+(AC-\d+)\b(.*)$")
 SCENARIO = re.compile(r"^-\s+(S\d+)\s*[:.]?\s*(.*)$")
-FIELD = re.compile(r"^\s*-\s+(Files|Check|Test|Then|Guard|Removes)\s*:\s*(.*)$", re.I)
+FIELD = re.compile(r"^\s*-\s+(Files|Check|Test|Then|Guard|Removes|Replaces)\s*:\s*(.*)$", re.I)
+# ``- Replaces: `<Class>.<method>`: <why>``: a test that the task replaces on purpose (the behaviour changes). The
+# guard of lost tests accepts that name; a free sentence in the plan is not read (a real run, 2026-12-16)
+REPLACES = re.compile(r"^`([A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)+)`\s*:\s*(\S.*)$")
+
+LARGE_TASK_FILES = 12  # a task with more files is large: the summary marks it, and plan.review auto runs
 
 
 def _command(text):
@@ -52,7 +64,7 @@ def parse(text):
         match = TASK.match(line)
         if match and group is not None:
             task = {"id": match.group(1), "title": match.group(2).strip(), "files": [], "test": None,
-                    "guard": None, "removes": []}
+                    "guard": None, "removes": [], "replaces": [], "bad_replaces": []}
             group["tasks"].append(task)
             continue
         match = FIELD.match(line)
@@ -70,6 +82,12 @@ def parse(text):
             task["guard"] = value.strip() or None
         elif name == "removes" and task is not None:
             task["removes"] = _paths(value)
+        elif name == "replaces" and task is not None:
+            match = REPLACES.match(value.strip())
+            if match:
+                task["replaces"].append((match.group(1), match.group(2).strip()))
+            else:
+                task["bad_replaces"].append(value.strip())
     current = scenario = None
     for line in section(text or "", "Scenarios") or []:
         match = CRITERION.match(line)
@@ -102,6 +120,11 @@ def tasks(found):
     return [t for g in found["groups"] for t in g["tasks"]]
 
 
+def replaced(found):
+    """[(the task, the test name, why)] of each line `- Replaces:` of the plan."""
+    return [(t["id"], name, why) for t in tasks(found) for name, why in t.get("replaces") or []]
+
+
 def removed(found):
     """Each file that a task of the plan removes (its line `- Removes:`), in the order of the plan."""
     out = []
@@ -126,6 +149,22 @@ def form_problems(text):
             out.append("%s has no task (#### T1: <title>)" % group["id"])
     if section(text, "Scenarios") is not None and not any(c["scenarios"] for c in found["criteria"].values()):
         out.append("plan.md has no scenario (### AC-01: completed by G<n>, then - S1: <name>)")
+    return out + tag_problems(text)
+
+
+def _lines(text, name):
+    return [line.strip() for line in section(text, name) or [] if line.strip() and not line.startswith((" ", "\t"))]
+
+
+def tag_problems(text):
+    """Each line of Decision records, Sources and Choices with no closed tag or another tag."""
+    out = record_form_problems(text, "Decision records", "plan.md")
+    out += ["the line \"%s\" of the section Sources of plan.md is not in the form - <source> "
+            "[confirmed|unconfirmed]: <what for>" % line for line in _lines(text, "Sources")
+            if not SOURCE_LINE.match(line)]
+    out += ["the line \"%s\" of the section Choices of plan.md is not in the form - [%s]: <the choice and its "
+            "reason>" % (line, "|".join(CHOICE_KINDS)) for line in _lines(text, "Choices")
+            if not CHOICE_LINE.match(line) and line.rstrip(".").lower() != "none"]
     return out
 
 
@@ -152,6 +191,9 @@ def problems(found, criteria, entries=()):
                 if path not in task["files"]:
                     out.append((ROW_TASKS, "%s removes %s, a file that is not a file of the task (- Files: ...)"
                                 % (task["id"], path)))
+            for value in task.get("bad_replaces") or []:
+                out.append((ROW_TASKS, "%s has the line - Replaces: %s; the form is ``- Replaces: `<Class>.<method>`: "
+                            "<why>``, one line for each test that the task replaces on purpose" % (task["id"], value)))
             if task.get("removes") and task["guard"]:
                 out.append((ROW_TASKS, "%s is a guard task, so it writes no code and cannot remove %s: make it a "
                             "task with a red run and a green run, with no line - Guard:"
@@ -195,16 +237,24 @@ def rows(found, criteria, entries=()):
     return [("fail" if row in failed else "pass", row) for row in ROWS]
 
 
-def text_problems(text, found, new_records, folders):
-    """The failed rows of the text of the plan: a source that is not confirmed (code built on a guess about a
-    contract), and a new decision record of the intent with no task that writes it in a decision folder."""
+def text_problems(text, found, new_records, folders, records=()):
+    """The failed rows of the text of the plan: a source tagged unconfirmed (code built on a guess about a
+    contract), a new decision record of the intent with no task that writes it in a decision folder, and a record
+    of the project that a group edits with no tag changes or supersedes in the section Decision records of the
+    plan."""
     out = []
-    for line in section(text or "", "Sources") or []:
-        if line.strip() and UNCONFIRMED.search(line):
+    for line in _lines(text or "", "Sources"):
+        match = SOURCE_LINE.match(line)
+        if match and match.group(2) == "unconfirmed":
             out.append((ROW_SOURCES, "Sources has a source that is not confirmed: \"%s\". Code may not rest on a "
                         "guess about a contract: give its source (a file, a link, a sample), or take it out of the plan "
-                        "and ask the person to answer it in the intent" % line.strip().lstrip("-* ")))
-    places = [f for f in files(found) if any(f.startswith(d + "/") for d in folders)]
+                        "and ask the person to answer it in the intent" % match.group(1)))
+    tags = record_tags(text or "")
+    for path in files(found):
+        if path in records and tags.get(path) not in ("changes", "supersedes"):
+            out.append((ROW_RECORDS, "a group edits the decision record %s: tag it `[changes]` or `[supersedes]` in "
+                        "the section Decision records of plan.md" % path))
+    places = [f for f in files(found) if any(f.startswith(d + "/") for d in folders) and f not in records]
     if len(places) < len(new_records):
         out.append((ROW_RECORDS, "the intent asks for %d new decision record(s) (%s), and the groups have %d file(s) "
                     "in a decision folder (%s)" % (len(new_records), "; ".join(new_records), len(places),
@@ -212,9 +262,34 @@ def text_problems(text, found, new_records, folders):
     return out
 
 
+def changed_records(text, intent_text):
+    """The decision records that the plan tags changes or supersedes, and that the intent does not tag so: the
+    two documents declare it, and Temper compares the tags (a real run, 2026-12-15: a plan that superseded a
+    record that the intent obeyed passed, because the plan edited no file of that record)."""
+    wanted = ("changes", "supersedes")
+    intent_tags = record_tags(intent_text or "")
+    return [p for p, tag in record_tags(text or "").items() if tag in wanted and intent_tags.get(p) not in wanted]
+
+
 def text_rows(problems_found):
     failed = {row for row, _ in problems_found}
     return [("fail" if row in failed else "pass", row) for row in (ROW_SOURCES, ROW_RECORDS)]
+
+
+def mergeable(found):
+    """[(task id, the task that holds each of its files)]: each task whose files are all in the Files of another
+    task of the same group. Each task is one agent start, which reads the project again (a real run, 2026-12-16:
+    one enum value cost a start of about 1M tokens). Temper reads the Files lines, no text of a task."""
+    out = []
+    for g in found["groups"]:
+        for t in g["tasks"]:
+            if t.get("guard") or t.get("removes"):
+                continue
+            bigger = [o["id"] for o in g["tasks"] if o is not t and set(t["files"]) <= set(o["files"])
+                      and (len(o["files"]) > len(t["files"]) or o["id"] < t["id"])]
+            if t["files"] and bigger:
+                out.append((t["id"], bigger[0]))
+    return out
 
 
 def completes(found):
@@ -235,19 +310,26 @@ def _wrap(text, width, first, rest):
                          break_on_hyphens=False) or [first.rstrip()]
 
 
+def large(task):
+    """True for a task with more files than one build start does well; the summary of Plan always shows it."""
+    return len(task["files"]) > LARGE_TASK_FILES
+
+
 def flow(found, width=60, most=4):
     """The groups in sequence with arrows; below each, its tasks (title and number of files), its check command
-    and the criteria that it completes."""
+    and the criteria that it completes. A large task shows also after the first `most` tasks."""
     done, lines = completes(found), []
     groups = found["groups"]
     for n, g in enumerate(groups):
         bar = "   " if n == len(groups) - 1 else "\u2502  "
         lines += _wrap("%s %s" % (g["id"], g["title"]), width, "", "   ")
-        for t in g["tasks"][:most]:
-            lines += _wrap("%s %s (%s%s)" % (t["id"], t["title"], _plural(len(t["files"]), "file"),
-                                             ", guard" if t.get("guard") else ""), width, bar, bar + "   ")
-        if len(g["tasks"]) > most:
-            lines.append(bar + "and %s" % _plural(len(g["tasks"]) - most, "more task"))
+        shown = [t for i, t in enumerate(g["tasks"]) if i < most or large(t)]
+        for t in shown:
+            lines += _wrap("%s %s (%s%s%s)" % (t["id"], t["title"], _plural(len(t["files"]), "file"),
+                                               ", guard" if t.get("guard") else "",
+                                               ", large" if large(t) else ""), width, bar, bar + "   ")
+        if len(g["tasks"]) > len(shown):
+            lines.append(bar + "and %s" % _plural(len(g["tasks"]) - len(shown), "more task"))
         if g["check"]:
             lines += _wrap("check: %s" % g["check"], width, bar, bar + "   ")
         if done[g["id"]]:
@@ -273,11 +355,18 @@ def design(text, most=2):
             items.append(line[2:].strip())
             takes = items[-1].endswith(":")
         elif takes and line.strip().startswith("- "):
-            items[-1] += ("" if items[-1].endswith(":") else ";") + " " + line.strip()[2:]
+            items[-1] += ("" if items[-1].endswith((":", ".", ";")) else ";") + " " + line.strip()[2:]
     items = [i.rstrip(":") for i in items]
     if not items:
         items = [line.strip() for line in section(text or "", "Design") or [] if line.strip()][:1]
     return items[:most] + (["and %d more in plan.md" % (len(items) - most)] if len(items) > most else [])
+
+
+def choices(text, kinds=SHOWN_KINDS):
+    """The choices of the section Choices of the kinds asked: each choice of the plan that the intent does not make.
+    A note (the order of the build, a hint) stays in plan.md."""
+    found = (CHOICE_LINE.match(line) for line in _lines(text or "", "Choices"))
+    return [m.group(2).strip() for m in found if m and m.group(1) in kinds]
 
 
 def mermaid(found):
@@ -326,9 +415,10 @@ def matches(path, patterns):
     return any(_glob(p).match(path) for p in patterns)
 
 
-def parked(found, patterns):
-    """The files of the plan that match a path of autonomy.park-on-touch."""
-    return [f for f in files(found) if matches(f, patterns)]
+def protected(root, paths):
+    """The one rule of autonomy.park-on-touch: the paths that match one of its patterns."""
+    from temper_lib import config
+    return [p for p in paths if matches(p, config.load(root)["autonomy.park-on-touch"])]
 
 
 def set_status(text, status):
