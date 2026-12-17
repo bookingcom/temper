@@ -12,17 +12,17 @@ test, records it, and decides each check and each next step. No project file cha
 
 ## Watch
 
-### How Temper works (122 s)
+### How Temper works (125 s)
 
 Each stage and each approval, explained with narration.
 
-https://github.com/user-attachments/assets/c152c649-63a1-4413-afb1-9cd450e44a86
+https://github.com/user-attachments/assets/98083f67-bf6d-44ab-b9f2-83db1e2426ca
 
 ### One run, start to finish (24 s)
 
 A feature request goes from the intent to the finish.
 
-https://github.com/user-attachments/assets/c2e9d222-0212-495f-9811-d29bf4c48f5e
+https://github.com/user-attachments/assets/a6cc1317-9d91-4e7e-901e-f0377e9a5584
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/flow-dark.svg">
