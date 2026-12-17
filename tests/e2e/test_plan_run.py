@@ -6,7 +6,8 @@ import sys
 import unittest
 
 import conversation
-from conversation import PLAN, ROOT, SAMPLES, changed_paths, cli, git_log, make_sample, plan_fixture, remove, write
+from conversation import (PLAN, ROOT, SAMPLES, changed_paths, cli, git_log, make_sample, plan_fixture, remove,
+                          reported, write)
 from test_start_run import FIXTURES, INTENT, LEARN, REQUEST, SLUG, TYPED, file_in_prompt
 
 PLAN_LINE = "Temper · Plan · agent: plan (opus) · started"
@@ -260,6 +261,7 @@ class Plan(object):
         self.assertIn(("show", PLAN_LINE), t)
         self.assertIn(("ask", "approval-2", [NEW, CURRENT, "Share it", "More"]), t)
         summary = self.summary(t)
+        check = reported(self.path, "- Check: `true`")[len("- Check: `"):-1]  # Maven, Gradle: with a report
         for part in ("━━ Temper · Plan · done ━━\n", " Stage 2 of 6      agent: plan (opus) ",
                      " Made      .temper/specs/%s/plan.md: 1 group, 1 task, 2 files" % SLUG,
                      " Checks    [pass] each task has files and a test command",
@@ -267,7 +269,7 @@ class Plan(object):
                      "           [pass] each file is in one group",
                      "           [pass] each group has a check command",
                      " Flow      G1 the limit in the cart\n              T1 an 11th unit fails (2 files)\n"
-                     "              check: true\n              completes AC-01, AC-02\n",
+                     "              check: %s\n              completes AC-01, AC-02\n" % check,
                      " Proves    2 scenarios for 2 criteria, 0 by hand\n",
                      " Baseline  "):
             self.assertIn(part, summary)
@@ -309,8 +311,10 @@ class Plan(object):
         play(self.path, FIXTURES, TO_PLAN + [("approval-2", 2)], request=REQUEST)
         with open(self.plan, encoding="utf-8") as f:
             text = f.read()
+        check = reported(self.path, "- Check: `true`")[len("- Check: `"):-1]  # Maven, Gradle: with a report
         self.assertIn("## Overview\n\nTemper drew this from the groups below.\n\n```text\n"
-                      "G1 the limit in the cart\n   T1 an 11th unit fails (2 files)\n   check: true\n   completes AC-01, AC-02\n"
+                      "G1 the limit in the cart\n   T1 an 11th unit fails (2 files)\n   check: %s\n   completes AC-01, "
+                      "AC-02\n" % check +
                       "```\n\n```mermaid\nflowchart TD\n"
                       '  subgraph G1["G1 the limit in the cart"]\n    T1["T1 an 11th unit fails"]\n  end\n', text)
         self.assertLess(text.index("## Overview"), text.index("## Groups"))
