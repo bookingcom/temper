@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-## 0.1.1 (2026-12-10)
+## 0.1.1 (2026-12-17)
 
 Lessons of a second real run, a passive measure of use, and a review of the plan before you approve it.
 

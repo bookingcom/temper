@@ -12,11 +12,11 @@ test, records it, and decides each check and each next step. No project file cha
 
 ## Watch
 
-### How Temper works (125 s)
+### How Temper works (126 s)
 
 Each stage and each approval, explained with narration.
 
-https://github.com/user-attachments/assets/98083f67-bf6d-44ab-b9f2-83db1e2426ca
+https://github.com/user-attachments/assets/fc1c5e49-8238-495b-8108-f921dd36f53d
 
 ### One run, start to finish (24 s)
 
