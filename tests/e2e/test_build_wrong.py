@@ -406,8 +406,8 @@ class BuildWrong(object):
         t = play(self.path, fixtures(builder(), plan), TO_BUILD, request=REQUEST)
         self.assertEqual(t[-1], ("done",))
         shown = self.read(".temper/seen.txt")
-        self.assertTrue(shown.startswith("Temper · Build · G1 · group check · %s%s · started " % (seen, check)),
-                        shown)
+        command = reported(self.path, "- Check: `%s%s`" % (seen, check))[len("- Check: `"):-1]  # Maven, Gradle: with
+        self.assertTrue(shown.startswith("Temper · Build · G1 · group check · %s · started " % command), shown)  # a report
 
     def test_group_check_that_skips_each_test_fails(self):
         """A check with exit 0 whose JUnit report shows each test skipped ran no test: the row fails."""
