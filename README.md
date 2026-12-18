@@ -16,13 +16,13 @@ test, records it, and decides each check and each next step. No project file cha
 
 Each stage and each approval, explained with narration.
 
-https://github.com/user-attachments/assets/fc1c5e49-8238-495b-8108-f921dd36f53d
+https://github.com/user-attachments/assets/633c7e65-9221-4a93-89f1-12166f916ff1
 
 ### One run, start to finish (24 s)
 
 A feature request goes from the intent to the finish.
 
-https://github.com/user-attachments/assets/a6cc1317-9d91-4e7e-901e-f0377e9a5584
+https://github.com/user-attachments/assets/5c28735c-0924-4574-86d3-773063ceeb74
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/flow-dark.svg">
