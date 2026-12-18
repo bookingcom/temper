@@ -28,6 +28,10 @@
   lists add up. Each other key there stops with where to move it. `report.md` names the file of each key.
 - The release runs four jobs at the same time: the tag check and the tests of Python, Maven and Gradle
   (`tests/run.py --all --only python|maven|gradle`). The release waits for the four; a failed job cancels the others.
+- A new headline, "Exactly what you meant.", in the README, the home page and the banner, with the line "You approve.
+  AI writes. Temper enforces." in the text. A new sentence about Temper in each description: "Temper holds AI-written code to
+  what you approved: tests that fail first, an independent review, checks that a script judges from evidence."
+  The two videos and the poster of the teaser show the new headline; the teaser starts with the logo and the name.
 
 ## 0.1.1 (2026-12-17)
 

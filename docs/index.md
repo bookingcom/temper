@@ -2,14 +2,14 @@
 title: Temper
 ---
 
-<p align="center"><img src="assets/temper-banner.jpg" alt="Temper. Your AI writes fast. Temper makes it last." width="800"></p>
+<p align="center"><img src="assets/temper-banner.jpg" alt="Temper. Exactly what you meant. For AI coding agents." width="800"></p>
 
 # Temper
 
-**Your AI writes fast. Temper makes it last.**
+**Exactly what you meant.** You approve. AI writes. Temper enforces.
 
-**Temper makes AI-written code earn its merge: tests that fail first, an independent review, and checks that a
-script judges from recorded evidence, with your approval of the intent, the plan and the result.**
+**Temper holds AI-written code to what you approved: tests that fail first, an independent review, checks that a
+script judges from evidence.**
 
 Temper is a plugin for Claude Code. You type what you want. Agents write the intent, the plan, the tests and
 the code. A script runs each test and each check, and decides each next step. You decide three times: the
@@ -17,7 +17,7 @@ intent, the plan and the result.
 
 ## Watch
 
-**How Temper works** (126 s): each stage and each approval, explained with narration.
+**How Temper works** (123 s): each stage and each approval, explained with narration.
 
 <video controls preload="none" width="100%" poster="assets/temper-explainer.jpg">
   <source src="assets/temper-explainer.mp4" type="video/mp4">

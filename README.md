@@ -1,28 +1,28 @@
-<p align="center"><img src="docs/assets/temper-banner.jpg" alt="Temper. Your AI writes fast. Temper makes it last." width="800"></p>
+<p align="center"><img src="docs/assets/temper-banner.jpg" alt="Temper. Exactly what you meant. For AI coding agents." width="800"></p>
 
 # Temper
 
-**Your AI writes fast. Temper makes it last.**
+**Exactly what you meant.** You approve. AI writes. Temper enforces.
 
-**Temper makes AI-written code earn its merge: tests that fail first, an independent review, and checks that a
-script judges from recorded evidence, with your approval of the intent, the plan and the result.**
+**Temper holds AI-written code to what you approved: tests that fail first, an independent review, checks that a
+script judges from evidence.**
 
 Temper is a plugin for Claude Code. Agents write the intent, the plan, the tests and the code. A script runs each
 test, records it, and decides each check and each next step. No project file changes before you approve the plan.
 
 ## Watch
 
-### How Temper works (126 s)
+### How Temper works (123 s)
 
 Each stage and each approval, explained with narration.
 
-https://github.com/user-attachments/assets/fc1c5e49-8238-495b-8108-f921dd36f53d
+https://github.com/user-attachments/assets/633c7e65-9221-4a93-89f1-12166f916ff1
 
 ### One run, start to finish (24 s)
 
 A feature request goes from the intent to the finish.
 
-https://github.com/user-attachments/assets/a6cc1317-9d91-4e7e-901e-f0377e9a5584
+https://github.com/user-attachments/assets/5c28735c-0924-4574-86d3-773063ceeb74
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/flow-dark.svg">
