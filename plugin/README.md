@@ -71,6 +71,9 @@ A ticket key of the request is the scope in the place of the slug, and the branc
 **The skills and the packs.** `skills/grill-me` and `skills/teach-me` are talks with you behind "More"; they
 change no file. `packs/*.md` are rules that the agents read: `tdd`, `security`, `architecture` (these three on by
 default; `architecture` makes the agents read the decision records of the project), `quality`, `git`, `api-design` and `performance`.
+A pack can also be a `.md` file of your project (`packs: [tdd, ./team-rules.md]`): the agents of the stages of
+its front matter line `stages:` read it, or each agent when it has none. The project rules win over a pack file,
+and a pack file wins over a built-in pack; no rule changes or skips a check.
 
 **Limits.** Temper is not a sandbox. A shell command can still write a file. A model can set `TEMPER_COMMIT`.
 The main conversation is a model, and no rule can force it.

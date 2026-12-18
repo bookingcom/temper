@@ -59,6 +59,7 @@ def begin(root, request, route="full"):
     """Start a run: the stops of 6.0, the state, then the baseline in the background."""
     repo.preflight(root)
     config.guideline_files(root)  # a path of review.guidelines that does not exist stops the run here
+    config.pack_files(root)  # and a pack file that does not exist
     commands = config.load(root)["check.commands"]
     facts = {"branch": repo.current_branch(root), "base": repo.head_commit(root),
              "default_branch": repo.default_branch(root),
@@ -174,9 +175,10 @@ def _head(root, state, stage):
 
 def _tail(root, state, stage):
     lines = []
-    found = packs.for_stage(stage, config.load(root)["packs"])
+    found = packs.for_stage(stage, config.load(root)["packs"], config.pack_files(root))
     if found:
-        lines.append("Read these packs, and obey their rules for the %s stage: %s" % (TITLE[stage], ", ".join(found)))
+        lines.append("Read these packs, and obey their rules for the %s stage: %s. %s" % (
+            TITLE[stage], ", ".join(found), packs.ORDER))
     if state.get("agent_note"):
         lines += ["", state["agent_note"]]
     return lines

@@ -485,3 +485,8 @@ is `built`.
 | B520 | request.labels: glab adds the labels to the merge request with --label after its description | unit/test_host.py::Labels.test_gitlab_adds_the_labels | built |
 | B521 | A label that the host does not have gives a warning line, never a stop | unit/test_host.py::Labels.test_a_label_that_the_host_does_not_have_is_a_warning | built |
 | B522 | With no gh or glab, the report says that the labels were not set | unit/test_host.py::Labels.test_no_program_says_the_labels_were_not_set | built |
+| B523 | A pack file of the project (an entry of packs with a / or .md) is read by the agents of the stages of its front matter line stages: | unit/test_packs.py::PackFiles.test_a_pack_file_with_stages | built |
+| B524 | A pack file with no line stages: in its front matter is read by the agents of each stage | unit/test_packs.py::PackFiles.test_a_pack_file_with_no_stages_goes_to_each_stage | built |
+| B525 | A pack file that does not exist stops with the line that says what to change | unit/test_packs.py::PackFiles.test_the_config_gives_the_absolute_paths | built |
+| B526 | The prompt line of the packs gives the order: project rules over a pack file over a built-in pack; no rule changes a check | unit/test_packs.py::PackFiles.test_the_order_of_the_rules_is_in_the_prompt_line | built |
+| B527 | The build agent prompt names the pack file of the config | e2e/test_build_run.py::Build.test_the_build_agent_reads_a_pack_file_of_the_project | built |

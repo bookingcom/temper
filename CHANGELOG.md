@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- A pack can be a `.md` file of the project: `packs: [tdd, ./team-rules.md]`. The agents of the stages of its front
+  matter line `stages:` read it; with no such line, each agent. A path that does not exist stops the start with what
+  to change. The project rules win over a pack file, and a pack file wins over a built-in pack.
 - `request.labels`: `gh` or `glab` adds the labels to the draft request. A label that the host does not have is a
   warning, never a stop; with no `gh` or `glab`, the report says that the labels were not set.
 - `report.md` has a section Time: for each stage, the time of the agents, of the commands and of the wait for you.

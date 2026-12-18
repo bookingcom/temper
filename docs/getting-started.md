@@ -107,7 +107,10 @@ check.env:
   `performance` and `architecture`. The default is `[tdd, security, architecture]`. With `architecture`, the
   agents read the decision records of the project (for example `docs/decisions/` or `docs/adr/`), and the intent
   names each record that touches the change. With `packs: []`, the agents read no pack: set it when you want only
-  your own review guidelines.
+  your own review guidelines. An entry with a `/` or the end `.md` is a file of your rules, relative to the root
+  (`packs: [tdd, ./team-rules.md]`). Its front matter line `stages: [build, review]` names the agents that read it;
+  with no such line, each agent reads it. When rules disagree, `AGENTS.md`, `CLAUDE.md` and `.claude/rules/` win over
+  a pack file, and a pack file wins over a built-in pack. No rule changes or skips a check of Temper.
 - `review.block-on`: the levels of a finding of Review that stop the run until you repair or accept it. The
   default is `[critical, high]`. In the review of the plan, a finding at these levels gives the plan agent one
   more start.

@@ -184,6 +184,20 @@ class Build(object):
                                  ("acceptance", AC02[0]), ("group-check", "G2"), ("acceptance", AC02[0])])  # each
         # test is written (its red run) when its group starts
 
+    def test_the_build_agent_reads_a_pack_file_of_the_project(self):
+        # B1: packs: [tdd, .claude/team-rules.md]. The file has no line stages:, so each agent reads it.
+        os.makedirs(os.path.join(self.path, ".claude"), exist_ok=True)
+        with open(os.path.join(self.path, ".claude", "team-rules.md"), "w", encoding="utf-8") as f:
+            f.write("# Team rules\n\n- Each error names the item.\n")
+        with open(os.path.join(self.path, ".claude", "temper.config.yaml"), "w", encoding="utf-8") as f:
+            f.write("packs: [tdd, .claude/team-rules.md]\n")
+        builder = build_fixture()
+        play(self.path, fixtures(builder=builder), TO_BUILD, request=REQUEST)
+        line = [l for l in builder.prompts[1].splitlines() if l.startswith("Read these packs")][0]
+        self.assertIn(os.path.join(self.path, ".claude", "team-rules.md"), line)
+        self.assertIn("tdd.md", line)
+        self.assertIn("a pack file wins over a built-in pack", line)
+
     def test_commits_on_a_new_branch(self):
         t = play(self.path, fixtures(), [("approval-1", 1), ("approval-2", 1)], request=REQUEST)
         self.assertEqual(t[-1], ("done",))
