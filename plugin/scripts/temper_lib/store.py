@@ -90,6 +90,7 @@ def stamp(state, event, ident=None, **fields):
         if last is not None and last["event"] == event:
             last.update({"at": now(), "epoch": time.time()})
             return
+    fields.setdefault("stage", state.get("stage"))  # the stage at the stamp: the events command reads it
     times.append(dict({"event": event, "at": now(), "epoch": time.time()}, **({"id": ident} if ident else {}),
                       **fields))
 

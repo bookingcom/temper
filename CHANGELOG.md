@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- An event of an answer keeps the stage of its question and comes before the start of the next stage; each time
+  event keeps the stage of its stamp (the rehearsal of 2026-12-18).
 - `events.command` expands a `~` at the start of each part, as a pack path does: `~/bridge.py` works.
 - The tests never read the user file of the developer: `tests/run.py` points `TEMPER_USER_FILE` to no file.
 - `docs/extension-points.md` and `plugin/README.md` list what an outside tool can rely on: the config keys, the

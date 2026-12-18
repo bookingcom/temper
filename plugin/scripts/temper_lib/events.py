@@ -40,11 +40,11 @@ def line(state, event, stage, at, extra=None):
 
 def of_time(state, t):
     """(event, stage, extra) of one time event of state.json, or None when it is not an event of the list."""
-    name, stage = t.get("event") or "", state.get("stage")
+    name, stage = t.get("event") or "", t.get("stage") or state.get("stage")  # the stage at the stamp
     if name == "start":
         return "run_start", stage, {}
     if name == "repair":
-        return "repair", t.get("stage") or stage, {}
+        return "repair", stage, {}
     if name == "asked":
         return "question", stage, {"question": t.get("id")}
     if name in ("answer", "stopped"):

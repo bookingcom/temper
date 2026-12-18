@@ -506,3 +506,4 @@ is `built`.
 | B541 | EP7: the hook on Skill and its default empty list | plugin/test_extension_points.py::ExtensionPoints.test_ep7_the_hooks | built |
 | B542 | events.command expands a ~ at the start of each part to the home folder | unit/test_events.py::Events.test_a_tilde_is_the_home_folder | built |
 | B543 | The test runner points TEMPER_USER_FILE to a path with no file: the user file of the developer changes no test | plugin/test_runner.py::NoUserFile.test_the_runner_hides_the_user_file | built |
+| B544 | The event of an answer has the stage of its question and comes before the stage_start of the next stage | e2e/test_finish.py::Finish.test_the_events_command_gets_each_event_in_order | built |

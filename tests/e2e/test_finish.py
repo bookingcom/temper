@@ -90,6 +90,17 @@ class Finish(object):
         self.assertTrue(all(set(a) == {"event", "format", "option", "question", "run", "stage", "temper", "ticket",
                                        "time"} for a in answers))
         self.assertEqual(len({l["run"] for l in lines}), 1)
+        # An answer keeps the stage of its question, and comes before the start of the next stage.
+        stage_of = {}
+        for i, l in enumerate(lines):
+            if l["event"] == "question":
+                stage_of[l["question"]] = l["stage"]
+            elif l["event"] == "answer":
+                self.assertEqual(l["stage"], stage_of[l["question"]], l)
+        for gate, nxt in (("approval-1", "plan"), ("approval-2", "build"), ("approval-3", "finish")):
+            answer = max(i for i, l in enumerate(lines) if l["event"] == "answer" and l["question"] == gate)
+            start = min(i for i, l in enumerate(lines) if l["event"] == "stage_start" and l["stage"] == nxt)
+            self.assertLess(answer, start, gate)
         self.assertNotIn(REQUEST[:20], text)  # no text of the person
 
     def test_three_approvals_only(self):

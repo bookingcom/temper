@@ -1271,8 +1271,9 @@ def answer(root, state, qid, numbers=None, text=None):
             _stamp_answer(state, qid, label, number=number)
             _answer_interrupt(state, number)
         else:
+            _stamp_time(state, qid, label, number=number)
             _choose(root, state, label, frozen)
-            _stamp_answer(state, qid, label, number=number)
+            _stamp_answer(state, qid, label, number=number, stamped=True)
     store.save_state(root, state)
 
 
@@ -1311,15 +1312,22 @@ def _baseline_command(root, state, command):
                                "check.commands:", "  test: %s" % command])
 
 
-def _stamp_answer(state, qid, text, kind=None, number=None):
-    state.pop("note", None)
-    state.pop("wait_line", None)
-    state.pop("boxed", None)  # the next question shows its own text
-    # The id of the option for the events command: its number, or typed, stop, back. Never the text.
+def _stamp_time(state, qid, text, kind=None, number=None):
+    """The time event of an answer. It comes before the flow acts on the choice, so the event keeps the stage of
+    the question and comes before the start of the next stage (a real run, 2026-12-18)."""
     option = "stop" if text == "Stop" else "back" if text == BACK else "typed" if kind == "typed" else \
         str(number) if number else None
     store.stamp(state, "stopped" if text == "Stop" else "answer", qid,
                 **({"option": option} if option else {}))  # a Stop does not end the wait
+
+
+def _stamp_answer(state, qid, text, kind=None, number=None, stamped=False):
+    state.pop("note", None)
+    state.pop("wait_line", None)
+    state.pop("boxed", None)  # the next question shows its own text
+    # The id of the option for the events command: its number, or typed, stop, back. Never the text.
+    if not stamped:
+        _stamp_time(state, qid, text, kind, number)
     state["asked"], state["waiting"] = None, None
     kind = kind or ("finding" if state.get("step") == "findings-pick" else "option")  # the report reads the kind
     state.setdefault("answers", []).append({"id": qid, "answer": text, "at": store.now(), "kind": kind})
