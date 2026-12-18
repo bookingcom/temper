@@ -32,7 +32,7 @@ class Docs(unittest.TestCase):
 
     def test_the_tagline_of_the_banner_is_in_the_text(self):
         for path in ("README.md", "docs/index.md"):
-            self.assertIn("# Temper **Your AI writes fast. Temper makes it last.**", read(path), path)
+            self.assertIn("# Temper **Deterministic gates for non-deterministic agents.**", read(path), path)
 
     def test_the_two_videos(self):
         for name in ("temper-explainer", "temper-one-run"):

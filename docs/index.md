@@ -2,11 +2,11 @@
 title: Temper
 ---
 
-<p align="center"><img src="assets/temper-banner.jpg" alt="Temper. Your AI writes fast. Temper makes it last." width="800"></p>
+<p align="center"><img src="assets/temper-banner.jpg" alt="Temper. Deterministic gates for non-deterministic agents." width="800"></p>
 
 # Temper
 
-**Your AI writes fast. Temper makes it last.**
+**Deterministic gates for non-deterministic agents.**
 
 **Temper makes AI-written code earn its merge: tests that fail first, an independent review, and checks that a
 script judges from recorded evidence, with your approval of the intent, the plan and the result.**
