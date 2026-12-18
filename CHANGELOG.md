@@ -5,6 +5,7 @@
 - A new headline, "Exactly what you meant.", in the README, the home page and the banner, with the line "You approve.
   AI writes. Temper enforces." in the text. A new sentence about Temper in each description: "Temper holds AI-written code to
   what you approved: tests that fail first, an independent review, checks that a script judges from evidence."
+  The two videos and the poster of the teaser show the new headline; the teaser starts with the logo and the name.
 
 ## 0.1.1 (2026-12-17)
 
