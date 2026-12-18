@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- A workflow guard: `guard.skills` names the skills that cannot start while a run is active (a hook on the tool
+  `Skill`; exact names, empty by default). It denies with a message to the model, with no question to you. The
+  skills `temper:*` always pass.
 - The agents read each `.md` file of `.claude/rules/` with `AGENTS.md` and `CLAUDE.md`, at the same rank. The intent
   can declare a rule of such a file in Project rules, with its path and line as the source.
 - A pack can be a `.md` file of the project: `packs: [tdd, ./team-rules.md]`. The agents of the stages of its front
