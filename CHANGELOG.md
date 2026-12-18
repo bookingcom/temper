@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- `docs/extension-points.md` and `plugin/README.md` list what an outside tool can rely on: the config keys, the
+  user file, the packs, the rule files, the event line, the run files and the hooks. Each point has a test; a break
+  comes only with a new `y` and a line here.
 - A workflow guard: `guard.skills` names the skills that cannot start while a run is active (a hook on the tool
   `Skill`; exact names, empty by default). It denies with a message to the model, with no question to you. The
   skills `temper:*` always pass.

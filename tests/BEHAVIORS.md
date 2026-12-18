@@ -496,3 +496,11 @@ is `built`.
 | B531 | With no active run, the hook on Skill allows each skill | unit/test_guard_skill.py::SkillGuard.test_no_run_allows_each_skill | built |
 | B532 | The skills temper:* always pass the hook on Skill | unit/test_guard_skill.py::SkillGuard.test_the_skills_of_temper_always_pass | built |
 | B533 | guard.skills is empty by default and takes exact names only | unit/test_guard_skill.py::SkillGuard.test_a_skill_that_is_not_listed_passes | built |
+| B534 | docs/extension-points.md lists seven extension points, and plugin/README.md names each one | plugin/test_extension_points.py::ExtensionPoints.test_the_page_lists_seven_points_and_the_readme_names_each | built |
+| B535 | EP1: the page names the eleven config keys of config.py | plugin/test_extension_points.py::ExtensionPoints.test_ep1_the_config_keys | built |
+| B536 | EP2: the user file, its three keys, the repository file wins, the lists add up | plugin/test_extension_points.py::ExtensionPoints.test_ep2_the_user_file | built |
+| B537 | EP3: the built-in packs, the pack files and the stages of the front matter | plugin/test_extension_points.py::ExtensionPoints.test_ep3_the_packs | built |
+| B538 | EP4: the rule files, at one rank, and the order of the rules | plugin/test_extension_points.py::ExtensionPoints.test_ep4_the_rule_files | built |
+| B539 | EP5: the event line of format 1, its events, stages and fields | plugin/test_extension_points.py::ExtensionPoints.test_ep5_the_event_line | built |
+| B540 | EP6: the fields of state.json, ledger.jsonl, runs.jsonl and the commit trailers | plugin/test_extension_points.py::ExtensionPoints.test_ep6_the_run_files | built |
+| B541 | EP7: the hook on Skill and its default empty list | plugin/test_extension_points.py::ExtensionPoints.test_ep7_the_hooks | built |
