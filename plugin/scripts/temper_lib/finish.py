@@ -349,7 +349,8 @@ def report(root, state, status):
     measured = (["", "Not measured: " + " ".join(detect.how_to_set(root, unset)[:1])] +
                 ["", "How to measure it:", ""] + ["    " + line for line in detect.how_to_set(root, unset)[1:]]
                 if unset else [])
-    for title, body in (("Flow", flow_lines), ("Criteria", criteria), ("Checks", _checks(root) + measured),
+    for title, body in (("Flow", flow_lines), ("Time", words.time_table(state, ledger.records(root))),
+                        ("Criteria", criteria), ("Checks", _checks(root) + measured),
                         ("Review of the plan", _plan_reviews(state)),
                         ("Risk", risk_lines(root, state)),
                         ("Findings", _findings(root, state) + verify.report_lines(state)), ("Repairs", _repairs(state)),

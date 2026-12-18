@@ -479,3 +479,5 @@ is `built`.
 | B514 | A timeout of the events command does not stop the run; the report has one warning line | unit/test_events.py::Events.test_a_timeout_does_not_stop_the_run | built |
 | B515 | A failed events command (no program, an exit code) gives one warning line with the count and the first reason | unit/test_events.py::Events.test_a_failure_gives_one_warning_line | built |
 | B516 | A full run with an events command writes run_start first, run_end (finished) last, each stage start and the three approvals | e2e/test_finish.py::Finish.test_the_events_command_gets_each_event_in_order | built |
+| B517 | The section Time of report.md gives, for each stage, the agent time, the command time (the ledger of the run) and the wait for the person; a baseline run is its own row | unit/test_time_table.py::TimeTable.test_the_rows | built |
+| B518 | The report of an e2e run has the section Time with a row for each stage and a total | e2e/test_finish.py::Finish.test_report | built |

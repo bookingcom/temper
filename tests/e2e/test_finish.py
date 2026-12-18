@@ -108,6 +108,11 @@ class Finish(object):
         self.assertNotIn(" Next      ", question)
         report = [self.read(self.spec("report.md"))]
         text = report[0]
+        # C1: the section Time, one row for each stage, with the agents, the commands and the wait.
+        table = text[text.index("## Time"):text.index("## Criteria")]
+        self.assertIn("| Stage | Agents | Commands | Wait for you |", table)
+        for stage in ("Intent", "Plan", "Build", "Review", "Check", "Total"):
+            self.assertRegex(table, r"\| %s \| \d+ (min|s) \| \d+ (min|s) \| \d+ (min|s) \|" % stage, stage)
         for part in ("- Status: waits for your approval of the result",
                      "- Route: full", "- Branch: main", "- Time worked: ", " min. Time waited: ",
                      "## Flow\n\n- Intent  2 criteria, ", "\n- Plan    2 groups, 3 tasks, ",

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `report.md` has a section Time: for each stage, the time of the agents, of the commands and of the wait for you.
 - The events command (`events.command`): one JSON line (`format: 1`) on stdin at `run_start`, `stage_start`,
   `stage_end`, `question`, `answer`, `repair` and `run_end`, with ids and times only. No shell, a 5 s limit; a failure
   never stops a run and gives one warning line in `report.md`.
