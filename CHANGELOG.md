@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `request.labels`: `gh` or `glab` adds the labels to the draft request. A label that the host does not have is a
+  warning, never a stop; with no `gh` or `glab`, the report says that the labels were not set.
 - `report.md` has a section Time: for each stage, the time of the agents, of the commands and of the wait for you.
 - The events command (`events.command`): one JSON line (`format: 1`) on stdin at `run_start`, `stage_start`,
   `stage_end`, `question`, `answer`, `repair` and `run_end`, with ids and times only. No shell, a 5 s limit; a failure

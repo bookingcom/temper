@@ -36,7 +36,8 @@ only in git and in the request. Delete the lines if you do not want them.
   in a temporary `git worktree`, and puts each repair into the part of its group.
 - `gh` (a GitHub origin) or `glab` (any other origin with `glab` logged in), only when installed and logged in:
   after the push, to open the draft or to write its description from `merge-request.md` (it asks for the request
-  up to 5 times, as the server can open it a moment after the push). Else Temper prints the text to copy.
+  up to 5 times, as the server can open it a moment after the push), then to add the labels of `request.labels`
+  (a missing label is a warning). Else Temper prints the text to copy, and the report says the labels were not set.
 - The test command of your project: `check.commands.test`, else the first that fits the root (`npm test`,
   `mvn -q test`, `./gradlew test` or `gradle test`, `python3 -m pytest -q`, `make test`); the first run in a
   repository asks before it runs one (`commands`). It runs at the baseline, for each test of a task, and at Check. With it, the other commands
