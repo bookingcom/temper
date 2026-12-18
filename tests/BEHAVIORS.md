@@ -482,7 +482,7 @@ is `built`.
 | B517 | The section Time of report.md gives, for each stage, the agent time, the command time (the ledger of the run) and the wait for the person; a baseline run is its own row | unit/test_time_table.py::TimeTable.test_the_rows | built |
 | B518 | The report of an e2e run has the section Time with a row for each stage and a total | e2e/test_finish.py::Finish.test_report | built |
 | B519 | request.labels: gh adds each label to the pull request with --add-label after its description | unit/test_host.py::Labels.test_github_adds_each_label | built |
-| B520 | request.labels: glab adds the labels to the merge request with --label after its description | unit/test_host.py::Labels.test_gitlab_adds_the_labels | built |
+| B520 | request.labels: glab adds the labels to the merge request with --label after its description | unit/test_host.py::Labels.test_glab_adds_the_labels | built |
 | B521 | A label that the host does not have gives a warning line, never a stop | unit/test_host.py::Labels.test_a_label_that_the_host_does_not_have_is_a_warning | built |
 | B522 | With no gh or glab, the report says that the labels were not set | unit/test_host.py::Labels.test_no_program_says_the_labels_were_not_set | built |
 | B523 | A pack file of the project (an entry of packs with a / or .md) is read by the agents of the stages of its front matter line stages: | unit/test_packs.py::PackFiles.test_a_pack_file_with_stages | built |

@@ -191,7 +191,7 @@ class Labels(Describe):
         self.assertEqual(host.label(self.p.path, "b", ["temper", "ai"], True), "labels set with gh: temper, ai")
         self.assertEqual(self.calls()[-1], "pr edit b --add-label temper --add-label ai")
 
-    def test_gitlab_adds_the_labels(self):
+    def test_glab_adds_the_labels(self):
         self.origin("https://code.example.com/o/r.git")
         self.tool("glab")
         self.assertEqual(host.label(self.p.path, "b", ["temper"], True), "labels set with glab: temper")
