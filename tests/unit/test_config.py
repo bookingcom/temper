@@ -274,6 +274,7 @@ class UserFile(unittest.TestCase):
         self.home = os.path.realpath(tempfile.mkdtemp(prefix="temper-home-"))
         self.env = mock.patch.dict(os.environ, {"HOME": self.home})
         self.env.start()
+        os.environ.pop("TEMPER_USER_FILE", None)  # the test runner points it to no file
         self.p = Project()
 
     def tearDown(self):

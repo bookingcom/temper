@@ -5,7 +5,7 @@ event, the stage, the run id, the ticket key, the time (UTC) and the version of 
 prompt, no file content and no text of the person: a question gives the id of the question, an answer the id of
 the option (its number, or typed, stop, back).
 
-Temper splits the command with shlex.split and starts the program with no shell, in the root of the repository,
+Temper splits the command with shlex.split, expands a ~ at the start of each part, and starts the program with no shell, in the root of the repository,
 with the environment of the session. It waits up to LIMIT seconds for each event, so the order is exact. A failure
 or a timeout never stops a run: the report has one warning line.
 
@@ -13,6 +13,7 @@ The events come from the time events of state.json (store.stamp), at each save: 
 time events already sent. With no command, nothing runs and the state does not change.
 """
 import json
+import os
 import shlex
 import subprocess
 import time
@@ -58,7 +59,8 @@ def of_time(state, t):
 def run(root, command, text):
     """Run the command with one line on stdin. None when it passed, else the reason of the failure."""
     try:
-        out = subprocess.run(shlex.split(command), input=text + "\n", cwd=root, capture_output=True, text=True,
+        args = [os.path.expanduser(a) if a.startswith("~") else a for a in shlex.split(command)]  # ~ as in packs
+        out = subprocess.run(args, input=text + "\n", cwd=root, capture_output=True, text=True,
                              timeout=LIMIT)
     except subprocess.TimeoutExpired:
         return "it ran more than %d s" % LIMIT

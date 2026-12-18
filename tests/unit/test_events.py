@@ -25,6 +25,7 @@ class Events(unittest.TestCase):
         self.home = os.path.realpath(tempfile.mkdtemp(prefix="temper-home-"))
         self.env = mock.patch.dict(os.environ, {"HOME": self.home})
         self.env.start()
+        os.environ.pop("TEMPER_USER_FILE", None)  # the test runner points it to no file
         self.p = Project()
         self.out = os.path.join(self.home, "events.jsonl")
         self.p.write("tools/writer.py", WRITER)
@@ -118,6 +119,16 @@ class Events(unittest.TestCase):
         self.assertEqual(kwargs["cwd"], self.p.path)
         self.assertEqual(kwargs["timeout"], 5)
         self.assertNotIn("env", kwargs)  # the environment of the session, with no variable of Temper
+
+    def test_a_tilde_is_the_home_folder(self):
+        # A profile writes events.command in the user file: ~/bridge.py must work, as a pack path with ~ does.
+        self.p.write("w.py", WRITER)
+        os.rename(os.path.join(self.p.path, "w.py"), os.path.join(self.home, "writer.py"))
+        self.command("%s ~/writer.py ~/events.jsonl" % sys.executable)
+        s = self.state()
+        store.stamp(s, "start")
+        store.save_state(self.p.path, s)
+        self.assertEqual([l["event"] for l in self.lines()], ["run_start"])
 
     def test_a_timeout_does_not_stop_the_run(self):
         self.p.write("tools/slow.py", "import time\ntime.sleep(30)\n")

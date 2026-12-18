@@ -504,3 +504,5 @@ is `built`.
 | B539 | EP5: the event line of format 1, its events, stages and fields | plugin/test_extension_points.py::ExtensionPoints.test_ep5_the_event_line | built |
 | B540 | EP6: the fields of state.json, ledger.jsonl, runs.jsonl and the commit trailers | plugin/test_extension_points.py::ExtensionPoints.test_ep6_the_run_files | built |
 | B541 | EP7: the hook on Skill and its default empty list | plugin/test_extension_points.py::ExtensionPoints.test_ep7_the_hooks | built |
+| B542 | events.command expands a ~ at the start of each part to the home folder | unit/test_events.py::Events.test_a_tilde_is_the_home_folder | built |
+| B543 | The test runner points TEMPER_USER_FILE to a path with no file: the user file of the developer changes no test | plugin/test_runner.py::NoUserFile.test_the_runner_hides_the_user_file | built |

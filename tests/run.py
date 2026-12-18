@@ -23,6 +23,9 @@ sys.dont_write_bytecode = True
 os.environ["PYTHONDONTWRITEBYTECODE"] = "1"
 # Many Maven JVMs start at the same time: each one compiles with several threads at its start, so they fight for
 # the CPU. These options halve the time of 18 runs at the same time (measured 12 s -> 6 s). Your MAVEN_OPTS wins.
+# The user file of the developer (~/.config/temper/config.yaml) must not change a test: no file here. A test of
+# the user file removes the variable and sets HOME to a temporary folder.
+os.environ["TEMPER_USER_FILE"] = os.path.join(os.path.dirname(os.path.abspath(__file__)), "no-user-file", "config.yaml")
 os.environ.setdefault("MAVEN_OPTS", "-XX:TieredStopAtLevel=1 -XX:+UseSerialGC -XX:CICompilerCount=1")
 
 HERE = os.path.dirname(os.path.abspath(__file__))

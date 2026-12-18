@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `events.command` expands a `~` at the start of each part, as a pack path does: `~/bridge.py` works.
+- The tests never read the user file of the developer: `tests/run.py` points `TEMPER_USER_FILE` to no file.
 - `docs/extension-points.md` and `plugin/README.md` list what an outside tool can rely on: the config keys, the
   user file, the packs, the rule files, the event line, the run files and the hooks. Each point has a test; a break
   comes only with a new `y` and a line here.

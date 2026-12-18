@@ -72,3 +72,16 @@ class OnlyOneTool(unittest.TestCase):
         self.assertIsNone(run.only_option(["--all"]))
         with self.assertRaises(SystemExit):
             run.only_option(["--only", "java"])
+
+
+class NoUserFile(unittest.TestCase):
+    """The user file of the developer (~/.config/temper/config.yaml) never changes a test: the runner points
+    TEMPER_USER_FILE to a path with no file."""
+
+    def test_the_runner_hides_the_user_file(self):
+        sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
+                                        "plugin", "scripts"))
+        from temper_lib import config
+        path = os.environ["TEMPER_USER_FILE"]
+        self.assertEqual(config.user_path(), path)
+        self.assertFalse(os.path.exists(path))

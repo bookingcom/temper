@@ -8,6 +8,8 @@ Only people of Booking.com contribute code to this repository. Other people can 
   Gradle copy: a pull request runs it. `--all` runs every copy: a release runs it. `--only python|maven|gradle`
   keeps the tests of one build tool; the three sets are the set of the mode. The default suite runs on main
   after each merge of a pull request, and by hand on three systems (Actions > quality > Run workflow).
+- `tests/run.py` sets `TEMPER_USER_FILE` to a path with no file, so your `~/.config/temper/config.yaml` changes
+  no test. A test of the user file removes the variable and sets `HOME` to a temporary folder.
 - The CLI uses the Python standard library only, and runs on Python 3.9 or later.
 - A pull request that is not a release adds one line under "Unreleased" in `CHANGELOG.md`.
 

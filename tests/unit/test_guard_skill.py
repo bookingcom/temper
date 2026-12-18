@@ -31,7 +31,7 @@ class SkillGuard(unittest.TestCase):
         data = json.dumps({"hook_event_name": "PreToolUse", "tool_name": tool, "cwd": self.p.path,
                            "tool_input": {"skill": skill}})
         result = subprocess.run([sys.executable, "-I", SKILL_GUARD], input=data, capture_output=True, text=True,
-                                env=dict(os.environ, HOME=self.home))
+                                env=dict({k: v for k, v in os.environ.items() if k != "TEMPER_USER_FILE"}, HOME=self.home))
         self.assertEqual(result.returncode, 0, result.stderr)
         return result.stdout.strip()
 

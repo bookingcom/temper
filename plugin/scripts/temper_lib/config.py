@@ -42,8 +42,9 @@ def defaults():
 
 
 def user_path():
-    """The user file: ~/.config/temper/config.yaml (the home folder of HOME)."""
-    return os.path.join(os.path.expanduser("~"), USER_REL)
+    """The user file: ~/.config/temper/config.yaml (the home folder of HOME). TEMPER_USER_FILE sets another path:
+    the test runner points it to no file, so the file of the developer never changes a test."""
+    return os.environ.get("TEMPER_USER_FILE") or os.path.join(os.path.expanduser("~"), USER_REL)
 
 
 def is_pack_path(entry):
