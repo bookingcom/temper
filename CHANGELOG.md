@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- A user file, `~/.config/temper/config.yaml`, with only `events.command`, `guard.skills` and `packs`: a profile on
+  the machine of a person needs no change in each repository. The repository file wins for `events.command`; the
+  lists add up. Each other key there stops with where to move it. `report.md` names the file of each key.
 - The release runs four jobs at the same time: the tag check and the tests of Python, Maven and Gradle
   (`tests/run.py --all --only python|maven|gradle`). The release waits for the four; a failed job cancels the others.
 

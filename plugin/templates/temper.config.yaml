@@ -1,6 +1,10 @@
-# The config of Temper: eight keys. A key that is not here has its default.
+# The config of Temper: eleven keys. A key that is not here has its default.
 # Each repository has its own file, so each repository has its own commands.
-# The packs that the agents read: tdd, security, quality, git, api-design, performance, architecture.
+# A person can also have ~/.config/temper/config.yaml with only events.command, guard.skills and packs: the
+# repository file wins for events.command, and the lists add up. The report names the file of each.
+# The packs that the agents read: tdd, security, quality, git, api-design, performance, architecture, or the path
+# of a .md file of your rules, relative to the root (./team-rules.md). A pack file with a front matter line
+# "stages: [build, review]" is read by the agents of these stages; with no such line, by the agents of each stage.
 packs: [tdd, security, architecture]
 # The levels of a Review finding that stop the run until you repair or accept it.
 review.block-on: [critical, high]
@@ -20,6 +24,15 @@ plan.review: auto
 # of the code and of the plan reads them, with the packs. For only your rules, set packs: [] too. With no key,
 # the first run asks when REVIEW.md or .claude/review-profiles/ exists. [] gives no guidelines, and no question.
 # review.guidelines: [REVIEW.md]
+# The labels of the draft merge request (gh or glab adds them). A label that does not exist on the host gives a
+# warning, never a stop. With no gh or glab, the report says that the labels were not set.
+# request.labels: [temper]
+# A command that gets one JSON line on stdin at each event of a run (run_start, stage_start, stage_end, question,
+# answer, repair, run_end). No shell: Temper splits the line and starts the program in the root, and waits up to
+# 5 s. A failure never stops a run. The line holds no code and no text of a person.
+# events.command: python3 tools/temper-events.py
+# Skills that cannot start while a Temper run is active (exact names). The skills temper:* always start.
+# guard.skills: [brainstorming, writing-plans]
 # The commands of your project, one indented "name: command" line each (test, coverage, lint, security).
 # `/temper:temper init` writes the commands that it finds in the project. With no test command, Temper finds
 # one from the root of the project. A command that is not set is "not measured": the report says how to set it.

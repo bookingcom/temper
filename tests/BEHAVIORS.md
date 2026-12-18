@@ -468,3 +468,7 @@ is `built`.
 | B503 | Permitted name pattern: lite.is_test decides from the path (a folder or file name with test or spec) or the acceptance entries, never from the text of a file | unit/test_name_patterns.py::LiteTestFile.test_the_pattern | built |
 | B504 | Permitted name pattern: testguard decides that a deleted file is a test file from its path only | unit/test_name_patterns.py::DeletedTestFile.test_the_pattern | built |
 | B505 | Permitted name pattern: baseline.not_run finds integration tests by the file name *IT.java; the text of a file does not decide | unit/test_name_patterns.py::IntegrationTestFiles.test_the_text_of_a_file_does_not_decide | built |
+| B506 | The user file ~/.config/temper/config.yaml gives events.command, guard.skills and packs; with no user file nothing changes | unit/test_config.py::UserFile.test_each_permitted_key | built |
+| B507 | A key of the user file that is not events.command, guard.skills or packs stops with the line to move it to the repository file | unit/test_config.py::UserFile.test_a_key_that_is_not_permitted_stops_with_where_to_move_it | built |
+| B508 | events.command of the repository file wins over the user file; guard.skills and packs of the two files add up | unit/test_config.py::UserFile.test_the_lists_add_up | built |
+| B509 | report.md names the file of each key that the user file may hold | unit/test_config.py::UserFile.test_the_report_names_the_source_of_each_key | built |

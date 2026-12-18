@@ -1,7 +1,10 @@
-"""The config, .claude/temper.config.yaml, with seven keys."""
+"""The config, .claude/temper.config.yaml, with eleven keys, and the user file ~/.config/temper/config.yaml."""
 import os
+import shutil
 import sys
+import tempfile
 import unittest
+from unittest import mock
 
 from clihelp import ROOT, Project
 
@@ -10,7 +13,7 @@ from temper_lib import config, store  # noqa: E402
 
 DEFAULTS = {"packs": ["tdd", "security", "architecture"], "review.block-on": ["critical", "high"],
             "autonomy.park-on-touch": [], "plan.review": "auto", "check.commands": {}, "check.env": {}, "review.guidelines": None,
-            "branch.name": None}
+            "branch.name": None, "events.command": None, "request.labels": [], "guard.skills": []}
 
 FULL = """# Temper
 packs: [tdd, security, quality]
@@ -262,6 +265,99 @@ class Guidelines(unittest.TestCase):
         self.assertIn("docs/missing.md", result.stdout)
         self.assertNotIn("\n", result.stdout.strip())
         self.assertFalse(os.path.exists(self.p.file(".temper/state.json")))
+
+class UserFile(unittest.TestCase):
+    """B6: ~/.config/temper/config.yaml, then the file of the repository. HOME is a temporary folder: the file of
+    the developer never changes a test."""
+
+    def setUp(self):
+        self.home = os.path.realpath(tempfile.mkdtemp(prefix="temper-home-"))
+        self.env = mock.patch.dict(os.environ, {"HOME": self.home})
+        self.env.start()
+        self.p = Project()
+
+    def tearDown(self):
+        self.env.stop()
+        self.p.remove()
+        shutil.rmtree(self.home, ignore_errors=True)
+
+    def user(self, text):
+        folder = os.path.join(self.home, ".config", "temper")
+        os.makedirs(folder, exist_ok=True)
+        with open(os.path.join(folder, "config.yaml"), "w", encoding="utf-8") as f:
+            f.write(text)
+
+    def test_no_user_file_changes_nothing(self):
+        self.assertEqual(config.load(self.p.path), DEFAULTS)
+        self.assertEqual(config.sources(self.p.path), {})
+
+    def test_each_permitted_key(self):
+        self.user("events.command: /opt/bridge --mode a\nguard.skills: [brainstorming]\npacks: [~/rules/team.md]\n")
+        got = config.load(self.p.path)
+        self.assertEqual(got["events.command"], "/opt/bridge --mode a")
+        self.assertEqual(got["guard.skills"], ["brainstorming"])
+        self.assertEqual(got["packs"], ["tdd", "security", "architecture", "~/rules/team.md"])
+        self.assertEqual(config.sources(self.p.path), {"events.command": "user file", "guard.skills": "user file",
+                                                       "packs": "user file"})
+
+    def test_a_key_that_is_not_permitted_stops_with_where_to_move_it(self):
+        self.user("review.block-on: [critical]\n")
+        with self.assertRaises(store.Stop) as e:
+            config.load(self.p.path)
+        line = str(e.exception)
+        self.assertIn("~/.config/temper/config.yaml line 1", line)
+        self.assertIn("Move it to .claude/temper.config.yaml", line)
+
+    def test_a_relative_pack_path_in_the_user_file_stops(self):
+        self.user("packs: [rules/team.md]\n")
+        with self.assertRaises(store.Stop) as e:
+            config.load(self.p.path)
+        self.assertIn("absolute or starts with ~", str(e.exception))
+
+    def test_the_repository_file_wins_for_events_command(self):
+        self.user("events.command: user-bridge\n")
+        self.p.write(".claude/temper.config.yaml", "events.command: repo-bridge\n")
+        self.assertEqual(config.load(self.p.path)["events.command"], "repo-bridge")
+        self.assertEqual(config.sources(self.p.path)["events.command"],
+                         "repository file (it wins over the user file)")
+
+    def test_the_lists_add_up(self):
+        self.user("guard.skills: [brainstorming, writing-plans]\npacks: [/abs/team.md]\n")
+        self.p.write(".claude/temper.config.yaml", "guard.skills: [writing-plans, executing-plans]\npacks: [tdd]\n")
+        got = config.load(self.p.path)
+        self.assertEqual(got["guard.skills"], ["writing-plans", "executing-plans", "brainstorming"])
+        self.assertEqual(got["packs"], ["tdd", "/abs/team.md"])
+        self.assertEqual(config.sources(self.p.path)["packs"], "repository file and user file")
+
+
+    def test_the_report_names_the_source_of_each_key(self):
+        from temper_lib import finish
+        self.assertEqual(finish.source_lines(self.p.path), [])
+        self.user("guard.skills: [brainstorming]\n")
+        self.p.write(".claude/temper.config.yaml", "events.command: bridge\n")
+        self.assertEqual(finish.source_lines(self.p.path), [
+            "- Config of the person: events.command from the repository file; guard.skills from the user file"])
+
+
+class NewKeys(unittest.TestCase):
+    def test_the_forms(self):
+        got = config.parse("events.command: python3 tools/bridge.py --to 'a b'\nrequest.labels: [temper, ai]\n"
+                           "guard.skills:\n  - brainstorming\n")
+        self.assertEqual(got["events.command"], "python3 tools/bridge.py --to 'a b'")
+        self.assertEqual(got["request.labels"], ["temper", "ai"])
+        self.assertEqual(got["guard.skills"], ["brainstorming"])
+
+    def test_a_command_that_does_not_split_stops(self):
+        with self.assertRaises(store.Stop) as e:
+            config.parse("events.command: bridge 'open\n")
+        self.assertIn("events.command", str(e.exception))
+
+    def test_a_pack_path(self):
+        self.assertEqual(config.parse("packs: [tdd, ./team-rules.md, rules/a]\n")["packs"],
+                         ["tdd", "./team-rules.md", "rules/a"])
+        with self.assertRaises(store.Stop):
+            config.parse("packs: [team-rules]\n")  # no / and no .md: the name of a built-in pack
+
 
 if __name__ == "__main__":
     unittest.main()
