@@ -40,3 +40,35 @@ class JavaCopies(unittest.TestCase):
             with open(os.path.join(e2e, module + ".py"), encoding="utf-8") as f:
                 self.assertIn("def %s" % (method + "(" if method else "test_"), f.read(), name)
 
+
+
+class OnlyOneTool(unittest.TestCase):
+    """--only python|maven|gradle: the release runs the three sets as three jobs at the same time."""
+
+    def ids(self, mode, only=None):
+        return {c.id() for _, s in run.suites() for c in run.cases(s) if not run.leaves_out(c, mode, only)}
+
+    def test_the_three_sets_add_up_to_the_set_of_all(self):
+        for mode in ("all", "default", "quick"):
+            sets = [self.ids(mode, tool) for tool in run.KINDS]
+            self.assertEqual(set().union(*sets), self.ids(mode), mode)
+            self.assertEqual(sum(len(s) for s in sets), len(self.ids(mode)), mode)  # no test in two sets
+
+    def test_each_set_has_tests_in_a_release(self):
+        for tool in run.KINDS:
+            self.assertTrue(self.ids("all", tool), tool)
+
+    def test_the_kind_of_a_test(self):
+        case = JavaCopies.case
+        self.assertEqual(run.kind(case(self, "test_review_run", "ReviewMaven", "test_a")), "maven")
+        self.assertEqual(run.kind(case(self, "test_review_run", "ReviewGradle", "test_a")), "gradle")
+        self.assertEqual(run.kind(case(self, "test_review_run", "ReviewPython", "test_a")), "python")
+        self.assertEqual(run.kind(case(self, "test_samples", "Samples", "test_maven")), "maven")
+        self.assertEqual(run.kind(case(self, "test_samples", "Samples", "test_gradle")), "gradle")
+        self.assertEqual(run.kind(case(self, "test_samples", "Samples", "test_python")), "python")
+
+    def test_a_wrong_value_stops(self):
+        self.assertEqual(run.only_option(["--all", "--only", "maven"]), "maven")
+        self.assertIsNone(run.only_option(["--all"]))
+        with self.assertRaises(SystemExit):
+            run.only_option(["--only", "java"])

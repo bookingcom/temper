@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- The release runs four jobs at the same time: the tag check and the tests of Python, Maven and Gradle
+  (`tests/run.py --all --only python|maven|gradle`). The release waits for the four; a failed job cancels the others.
+
 ## 0.1.1 (2026-12-17)
 
 Lessons of a second real run, a passive measure of use, and a review of the plan before you approve it.
