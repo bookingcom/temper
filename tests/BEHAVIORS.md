@@ -472,3 +472,10 @@ is `built`.
 | B507 | A key of the user file that is not events.command, guard.skills or packs stops with the line to move it to the repository file | unit/test_config.py::UserFile.test_a_key_that_is_not_permitted_stops_with_where_to_move_it | built |
 | B508 | events.command of the repository file wins over the user file; guard.skills and packs of the two files add up | unit/test_config.py::UserFile.test_the_lists_add_up | built |
 | B509 | report.md names the file of each key that the user file may hold | unit/test_config.py::UserFile.test_the_report_names_the_source_of_each_key | built |
+| B510 | The events command gets one JSON line of format 1 for each event (run_start, stage_start, stage_end, question, answer, repair, run_end), in the order of the time events, each one time | unit/test_events.py::Events.test_each_event_in_order | built |
+| B511 | The event line holds the format, the event, the stage, the run id, the ticket key, the UTC time and the version; an answer gives the id of the option, never the text | unit/test_events.py::Events.test_the_line_holds_only_the_fields_of_format_1 | built |
+| B512 | With no events.command, Temper starts no process and the state does not change | unit/test_events.py::Events.test_no_command_starts_no_process | built |
+| B513 | The events command runs with no shell, in the root, with the environment of the session and a 5 s limit | unit/test_events.py::Events.test_no_shell | built |
+| B514 | A timeout of the events command does not stop the run; the report has one warning line | unit/test_events.py::Events.test_a_timeout_does_not_stop_the_run | built |
+| B515 | A failed events command (no program, an exit code) gives one warning line with the count and the first reason | unit/test_events.py::Events.test_a_failure_gives_one_warning_line | built |
+| B516 | A full run with an events command writes run_start first, run_end (finished) last, each stage start and the three approvals | e2e/test_finish.py::Finish.test_the_events_command_gets_each_event_in_order | built |

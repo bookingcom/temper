@@ -4,7 +4,7 @@ One repair by rule, then the question build-failed. No repair by rule for an age
 file. The repair note says what to do for the kind of failure. Each route gives only its own options and its next
 step."""
 
-from temper_lib import baseline, repo, terminal
+from temper_lib import baseline, repo, store, terminal
 
 CHANGED = "an acceptance test changed"
 KINDS = ("changed", "no-red", "red-passed", "other")  # the kind of a failure: a field, never read from its text
@@ -64,6 +64,7 @@ def repair(state, why, stage, group=None):
     f["repairs"] += 1
     first = f["reason"].splitlines()[0]
     state.setdefault("repairs", []).append({"unit": f["unit"], "group": group, "why": why, "reason": first})
+    store.stamp(state, "repair", stage=stage.lower())  # an event of the events command
     state["show_next"].append("Temper · %s · %s failed: %s · %s" % (
         stage, f["unit"], first, "one repair by rule" if why == "by rule" else "repair %d (your answer)" % f["repairs"]))
     state["agent_note"] = note(f["reason"], f.get("stopped"), f.get("kind", "other"))

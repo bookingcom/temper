@@ -3,6 +3,7 @@ import json
 import os
 import re
 import subprocess
+import sys
 import unittest
 
 from conversation import SAMPLES, changed_paths, cli, git_log, make_sample, play, prompt_list, remove, write
@@ -64,6 +65,32 @@ class Finish(object):
     def read(self, path):
         with open(path, encoding="utf-8") as f:
             return f.read()
+
+    def test_the_events_command_gets_each_event_in_order(self):
+        # A1: a command that writes each line to a file. The config is committed: a clean tree at the start.
+        out = os.path.join(self.base, "events.jsonl")
+        write(self.path, "tools/events.py", "import sys\nwith open(sys.argv[1], 'a') as f:\n    f.write(sys.stdin.read())\n")
+        write(self.path, ".claude/temper.config.yaml", "events.command: %s tools/events.py %s\n" % (sys.executable, out))
+        git(self.path, "add", "-A")
+        git(self.path, "commit", "-q", "-m", "events")
+        self.play(FINISH)
+        with open(out, encoding="utf-8") as f:
+            text = f.read()
+        lines = [json.loads(l) for l in text.splitlines()]
+        names = [l["event"] for l in lines]
+        self.assertEqual((names[0], names[-1]), ("run_start", "run_end"))
+        self.assertEqual(lines[-1]["end"], "finished")
+        self.assertEqual(names.count("run_start"), 1)
+        starts = [l["stage"] for l in lines if l["event"] == "stage_start"]
+        self.assertEqual([s for s in ("intent", "plan", "build", "review", "check", "finish") if s in starts],
+                         ["intent", "plan", "build", "review", "check", "finish"])
+        asked = [l["question"] for l in lines if l["event"] == "question"]
+        self.assertEqual([q for q in asked if q.startswith("approval-")], ["approval-1", "approval-2", "approval-3"])
+        answers = [l for l in lines if l["event"] == "answer"]
+        self.assertTrue(all(set(a) == {"event", "format", "option", "question", "run", "stage", "temper", "ticket",
+                                       "time"} for a in answers))
+        self.assertEqual(len({l["run"] for l in lines}), 1)
+        self.assertNotIn(REQUEST[:20], text)  # no text of the person
 
     def test_three_approvals_only(self):
         t = self.play(FINISH)

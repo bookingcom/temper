@@ -8,7 +8,7 @@ import os
 import re
 import time
 
-from temper_lib import (check, detect, gates, host, intent, ledger, plan, planreview, repo, review, stack, store,
+from temper_lib import (check, config, detect, events, gates, host, intent, ledger, plan, planreview, repo, review, stack, store,
                         terminal, verify, words)
 
 QUESTIONS = ("approval-3", "approval-3-more", "approval-3-change", "approval-3-push", "push-failed")
@@ -315,6 +315,13 @@ def route(state):
     return "full (it started as lite: Make a plan)" if state.get("from_lite") else state["route"]
 
 
+def source_lines(root):
+    """The line of the report that names the file of each key that the user file may hold (B6): nothing hidden."""
+    found = config.sources(root)
+    return ["- Config of the person: %s" % "; ".join("%s from the %s" % (k, v) for k, v in sorted(found.items()))] \
+        if found else []
+
+
 def report(root, state, status):
     worked, waited = words.times(state)
     lines = ["# Temper report: %s" % state["slug"], "",
@@ -325,6 +332,7 @@ def report(root, state, status):
              "- Branch: %s" % state.get("branch"),
              "- Review guidelines: %s" % (", ".join(state.get("guidelines") or []) or "none"),
              "- Time worked: %d min. Time waited: %d min." % (worked, waited)]
+    lines += source_lines(root) + ["- " + w for w in [events.report_line(state)] if w]
     gap = words.gap_line(state, ledger.records(root))
     if gap:
         lines.append(gap)
@@ -783,6 +791,7 @@ def _end(root, state):
         store.write_file(text, request_text(root, state))
     store.mark_reported(root)  # the stopped runs are in this text: the next one does not count them again
     state["end_text"], state["step"] = summary(root, state), "end"
+    events.end(root, state, "finished")
 
 
 def _title(root, state):

@@ -84,7 +84,8 @@ class Docs(unittest.TestCase):
         """The owner, 2026-12-04: what Temper runs and changes, easy to read."""
         with open(os.path.join(ROOT, "plugin", "README.md"), encoding="utf-8") as f:
             text = f.read()
-        self.assertLessEqual(len([l for l in text.splitlines() if l.strip()]), 60)
+        # 75: 0.1.2 adds the list of extension points (B4); its details are in docs/extension-points.md.
+        self.assertLessEqual(len([l for l in text.splitlines() if l.strip()]), 75)
         section = text[text.index("## What Temper runs and changes"):]
         for part in ("`scripts/temper.py`", "`scripts/guard_hold.py`", "`scripts/show_text.py`", "`pre-commit`",
                      "`git fetch origin`", "`git push -u origin <branch>`", "The test command of your project"):

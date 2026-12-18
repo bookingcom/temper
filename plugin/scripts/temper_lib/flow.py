@@ -10,7 +10,7 @@ import re
 import tempfile
 import time
 
-from temper_lib import (announce, baseline, build, catalog, check, config, detect, finish, fix, gates,
+from temper_lib import (announce, baseline, build, catalog, check, config, detect, events, finish, fix, gates,
                         install, intent, lite, packs, plan, planreview, repo, review, rules, store, terminal, verify)
 
 APPROVAL_IDS = ("approval-1", "approval-2", "approval-3")
@@ -155,6 +155,7 @@ def _abandon(root, state):
     baseline.stop(root)
     verify.put_back(root, state)
     store.record_end(root, state)
+    events.end(root, state, "abandoned")
     store.abandon(root)
     text = "The run %s is abandoned. Its commits, its branch and its files stay." % state["slug"]
     if not state.get("new_request"):
@@ -1265,11 +1266,11 @@ def answer(root, state, qid, numbers=None, text=None):
             raise store.Stop("Give an option number from 1 to %d." % len(ask["options"]), 2)
         label = ask["options"][number - 1]["label"]
         if state.get("interrupt"):
-            _stamp_answer(state, qid, label)
+            _stamp_answer(state, qid, label, number=number)
             _answer_interrupt(state, number)
         else:
             _choose(root, state, label, frozen)
-            _stamp_answer(state, qid, label)
+            _stamp_answer(state, qid, label, number=number)
     store.save_state(root, state)
 
 
@@ -1308,11 +1309,15 @@ def _baseline_command(root, state, command):
                                "check.commands:", "  test: %s" % command])
 
 
-def _stamp_answer(state, qid, text, kind=None):
+def _stamp_answer(state, qid, text, kind=None, number=None):
     state.pop("note", None)
     state.pop("wait_line", None)
     state.pop("boxed", None)  # the next question shows its own text
-    store.stamp(state, "stopped" if text == "Stop" else "answer", qid)  # a Stop does not end the wait
+    # The id of the option for the events command: its number, or typed, stop, back. Never the text.
+    option = "stop" if text == "Stop" else "back" if text == BACK else "typed" if kind == "typed" else \
+        str(number) if number else None
+    store.stamp(state, "stopped" if text == "Stop" else "answer", qid,
+                **({"option": option} if option else {}))  # a Stop does not end the wait
     state["asked"], state["waiting"] = None, None
     kind = kind or ("finding" if state.get("step") == "findings-pick" else "option")  # the report reads the kind
     state.setdefault("answers", []).append({"id": qid, "answer": text, "at": store.now(), "kind": kind})
