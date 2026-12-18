@@ -5,9 +5,8 @@ import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-ONE_SENTENCE = ("Temper makes AI-written code earn its merge: tests that fail first, an independent review, and "
-                "checks that a script judges from recorded evidence, with your approval of the intent, the plan and "
-                "the result.")
+ONE_SENTENCE = ("Temper holds AI-written code to what you approved: tests that fail first, an independent review, "
+                "checks that a script judges from evidence.")
 ROOT_FILES = ("LICENSE", "NOTICE", "README.md", "CONTRIBUTING.md",
               "SECURITY.md", "CHANGELOG.md")
 

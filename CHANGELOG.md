@@ -2,7 +2,9 @@
 
 ## Unreleased
 
-- A new headline: "Deterministic gates for non-deterministic agents.", in the READMEs, the home page and the banner.
+- A new headline, "Exactly what you meant.", in the README, the home page and the banner, with the line "You approve.
+  AI writes. Temper enforces." in the text. A new sentence about Temper in each description: "Temper holds AI-written code to
+  what you approved: tests that fail first, an independent review, checks that a script judges from evidence."
 
 ## 0.1.1 (2026-12-17)
 

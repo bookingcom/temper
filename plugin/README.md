@@ -1,7 +1,7 @@
 # Temper
 
-Temper makes AI-written code earn its merge: tests that fail first, an independent review, and checks that a
-script judges from recorded evidence, with your approval of the intent, the plan and the result.
+Temper holds AI-written code to what you approved: tests that fail first, an independent review, checks that a
+script judges from evidence.
 
 Install: `/plugin marketplace add bookingcom/temper`, then `/plugin install temper`. It needs `python3` 3.9 or
 later and `git`, on macOS or Linux. Start: `/temper:temper "<feature>"`, `/temper:temper lite "<feature>"` or

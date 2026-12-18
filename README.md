@@ -1,11 +1,11 @@
-<p align="center"><img src="docs/assets/temper-banner.jpg" alt="Temper. Deterministic gates for non-deterministic agents." width="800"></p>
+<p align="center"><img src="docs/assets/temper-banner.jpg" alt="Temper. Exactly what you meant. For AI coding agents." width="800"></p>
 
 # Temper
 
-**Deterministic gates for non-deterministic agents.**
+**Exactly what you meant.** You approve. AI writes. Temper enforces.
 
-**Temper makes AI-written code earn its merge: tests that fail first, an independent review, and checks that a
-script judges from recorded evidence, with your approval of the intent, the plan and the result.**
+**Temper holds AI-written code to what you approved: tests that fail first, an independent review, checks that a
+script judges from evidence.**
 
 Temper is a plugin for Claude Code. Agents write the intent, the plan, the tests and the code. A script runs each
 test, records it, and decides each check and each next step. No project file changes before you approve the plan.
