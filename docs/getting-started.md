@@ -84,7 +84,7 @@ change the files yourself), Check my changed files (after an agent failed two ti
 
 ## The config
 
-The file `.claude/temper.config.yaml` has eight keys. Each key that is not there has its default.
+The file `.claude/temper.config.yaml` has eleven keys. Each key that is not there has its default.
 
 ```yaml
 packs: [tdd, security, architecture]
@@ -101,13 +101,19 @@ check.commands:
 check.env:
   JAVA_HOME: /opt/jdk-21
   PATH: /opt/jdk-21/bin:$PATH
+request.labels: [temper]
+events.command: python3 tools/temper-events.py
+guard.skills: [brainstorming, writing-plans]
 ```
 
 - `packs`: the rules that the agents read. The packs are `tdd`, `security`, `quality`, `git`, `api-design`,
   `performance` and `architecture`. The default is `[tdd, security, architecture]`. With `architecture`, the
   agents read the decision records of the project (for example `docs/decisions/` or `docs/adr/`), and the intent
   names each record that touches the change. With `packs: []`, the agents read no pack: set it when you want only
-  your own review guidelines.
+  your own review guidelines. An entry with a `/` or the end `.md` is a file of your rules, relative to the root
+  (`packs: [tdd, ./team-rules.md]`). Its front matter line `stages: [build, review]` names the agents that read it;
+  with no such line, each agent reads it. When rules disagree, `AGENTS.md`, `CLAUDE.md` and `.claude/rules/` win over
+  a pack file, and a pack file wins over a built-in pack. No rule changes or skips a check of Temper.
 - `review.block-on`: the levels of a finding of Review that stop the run until you repair or accept it. The
   default is `[critical, high]`. In the review of the plan, a finding at these levels gives the plan agent one
   more start.
@@ -134,6 +140,19 @@ check.env:
   `lcov.info`, `coverage-summary.json`); with no report file, coverage is not measured.
 - `check.env`: the variables that Temper sets for each command of your project that it runs. A `$NAME` in a
   value is your own variable.
+- `request.labels`: the labels that `gh` or `glab` adds to the draft request. A label that the host does not have
+  is a warning, never a stop. With no `gh` or `glab`, the report says that the labels were not set.
+- `events.command`: a program that gets one JSON line on stdin at each event of a run (the start and end of the
+  run and of each stage, each question, each answer, each repair). The line holds ids and times only. Temper starts
+  it with no shell, in the root, and waits up to 5 s; a failure never stops the run. The fields are in
+  [extension-points.md](extension-points.md).
+- `guard.skills`: the skills that cannot start while a run is active (exact names). The default is empty. The
+  skills `temper:*` always start.
+
+Your own file `~/.config/temper/config.yaml` can hold `events.command`, `guard.skills` and `packs` for each
+repository on your computer. The file of the repository wins for `events.command`; the two lists add up, and a pack
+path there is absolute or starts with `~`. Each other key there stops Temper with the line to move it. `report.md`
+names the file of each of these keys.
 
 An unknown key or a value of the wrong form stops Temper with one clear line.
 

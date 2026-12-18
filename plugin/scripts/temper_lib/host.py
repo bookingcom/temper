@@ -160,3 +160,26 @@ def _set(root, branch, base, title, text, opened):
         return ("description set with glab" if code == 0 else "glab mr update failed: %s" % _last(out)), code == 0
     return ("draft merge request opened with glab, with its description" if code == 0
             else "glab mr create failed: %s" % _last(out)), code == 0
+
+
+def label(root, branch, labels, made):
+    """Add the labels of request.labels to the request of branch, after its description. made: the program opened
+    or found the request. Returns the line of the report. A label that the host does not have gives a warning,
+    never a stop: the request stays as it is."""
+    if not labels:
+        return None
+    names = ", ".join(labels)
+    tool = program(root)
+    if tool is None:
+        return "labels not set (%s): there is no gh or glab. Add them on the page of the request" % names
+    if not made:
+        return "labels not set (%s): %s did not open or find the request" % (names, tool)
+    if tool == "gh":
+        args = ["gh", "pr", "edit", branch] + [a for n in labels for a in ("--add-label", n)]
+    else:
+        args = ["glab", "mr", "update", branch, "--label", ",".join(labels)]
+    code, out = _run(root, args)
+    if code == 0:
+        return "labels set with %s: %s" % (tool, names)
+    return ("warning: labels not set (%s): %s failed: %s. A label that the host does not have stops nothing: add it "
+            "on the host, or change request.labels" % (names, tool, _last(out)))

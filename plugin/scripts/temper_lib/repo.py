@@ -135,12 +135,17 @@ def decision_records(root, rev=None):
 
 
 INSTRUCTIONS = ("AGENTS.md", "CLAUDE.md", "CONTRIBUTING.md")  # the project instructions, at the root
+RULES_DIR = os.path.join(".claude", "rules")  # each .md file in it is a project instruction too, of the same rank
 
 
 def instruction_files(root):
     """The project instructions that the root has: each agent reads them whole (a real run, 2026-12-16: the build
-    agent named a constant that AGENTS.md forbids, and the review did not see it)."""
-    return [n for n in INSTRUCTIONS if os.path.isfile(os.path.join(root, n))]
+    agent named a constant that AGENTS.md forbids, and the review did not see it). Then each .md file of
+    .claude/rules/, by its path from the root."""
+    found = [n for n in INSTRUCTIONS if os.path.isfile(os.path.join(root, n))]
+    rules = os.path.join(root, RULES_DIR)
+    return found + sorted(os.path.relpath(os.path.join(d, n), root).replace(os.sep, "/")
+                          for d, _, names in os.walk(rules) for n in names if n.endswith(".md"))
 
 
 def instruction_line(root):

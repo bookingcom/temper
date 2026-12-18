@@ -1,6 +1,9 @@
 # The release of a version: on a tag v<version>. The tag must be the version of plugin.json, and CHANGELOG.md
 # must have a section for it. A release that exists for the tag (made in the page of the host) gets the title
 # and the notes; else the job makes it. Users get a new version only from a tag.
+# Four jobs run at the same time: the tag check (seconds, so a wrong tag fails first) and the tests of each build
+# tool (tests/run.py --all --only python|maven|gradle: the three sets are the set of --all). The release runs
+# only after the four pass. A failed job cancels the run, so the other jobs stop: fail-fast works only in a matrix.
 name: release
 
 on:
@@ -9,35 +12,14 @@ on:
 
 permissions:
   contents: write
+  actions: write  # gh run cancel, after a failed job
 
 jobs:
-  release:
+  check-tag:
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.9"
-      - uses: actions/cache@v4  # the Maven and Gradle files of the job quality on main
-        with:
-          path: |
-            ~/.m2/repository
-            ~/.gradle/caches
-          key: java-${{ runner.os }}-${{ hashFiles('tests/make_sample.py') }}
-      - name: The Maven and Gradle files, one build at a time
-        # With no files, the first Maven and Gradle runs of the suite download them at the same time, and their
-        # baselines fail (the release of 0.1.1: each Java copy of test_build_run stopped at the question baseline).
-        run: |
-          git config --global user.name "Temper tests"
-          git config --global user.email "tests@example.invalid"
-          git config --global init.defaultBranch main
-          python3 tests/make_sample.py "$RUNNER_TEMP/warm-maven" --java maven
-          (cd "$RUNNER_TEMP/warm-maven" && mvn -q test)
-          python3 tests/make_sample.py "$RUNNER_TEMP/warm-gradle" --java gradle
-          (cd "$RUNNER_TEMP/warm-gradle" && gradle -q test)
-      - name: The tests of Temper
-        run: python3 tests/run.py --all
       - name: The tag is the version, and CHANGELOG.md has its section
         run: |
           python3 - "${GITHUB_REF_NAME}" <<'PY'
@@ -57,6 +39,101 @@ jobs:
               sys.exit("CHANGELOG.md has no section ## %s." % version)
           open("notes.md", "w", encoding="utf-8").write("".join(lines).strip() + "\n")
           PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: notes
+          path: notes.md
+      - name: A failed job stops the other jobs
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run cancel ${{ github.run_id }} --repo "${GITHUB_REPOSITORY}"
+
+  tests-python:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.9"
+      - name: The tests of Temper, with no Maven or Gradle copy
+        run: |
+          git config --global user.name "Temper tests"
+          git config --global user.email "tests@example.invalid"
+          git config --global init.defaultBranch main
+          python3 tests/run.py --all --only python
+      - name: A failed job stops the other jobs
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run cancel ${{ github.run_id }} --repo "${GITHUB_REPOSITORY}"
+
+  tests-maven:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.9"
+      - uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository
+          key: maven-${{ runner.os }}-${{ hashFiles('tests/make_sample.py') }}
+      - name: The Maven files, before the suite
+        # With no files, the first Maven runs of the suite download them at the same time, and their baselines
+        # fail (the release of 0.1.1: each Java copy of test_build_run stopped at the question baseline).
+        run: |
+          git config --global user.name "Temper tests"
+          git config --global user.email "tests@example.invalid"
+          git config --global init.defaultBranch main
+          python3 tests/make_sample.py "$RUNNER_TEMP/warm-maven" --java maven
+          (cd "$RUNNER_TEMP/warm-maven" && mvn -q test)
+      - name: The Maven copies of the tests
+        run: python3 tests/run.py --all --only maven
+      - name: A failed job stops the other jobs
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run cancel ${{ github.run_id }} --repo "${GITHUB_REPOSITORY}"
+
+  tests-gradle:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.9"
+      - uses: actions/cache@v4
+        with:
+          path: ~/.gradle/caches
+          key: gradle-${{ runner.os }}-${{ hashFiles('tests/make_sample.py') }}
+      - name: The Gradle files, before the suite
+        run: |
+          git config --global user.name "Temper tests"
+          git config --global user.email "tests@example.invalid"
+          git config --global init.defaultBranch main
+          python3 tests/make_sample.py "$RUNNER_TEMP/warm-gradle" --java gradle
+          (cd "$RUNNER_TEMP/warm-gradle" && gradle -q test)
+      - name: The Gradle copies of the tests
+        run: python3 tests/run.py --all --only gradle
+      - name: A failed job stops the other jobs
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run cancel ${{ github.run_id }} --repo "${GITHUB_REPOSITORY}"
+
+  release:
+    needs: [check-tag, tests-python, tests-maven, tests-gradle]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: notes
       - name: The release
         env:
           GH_TOKEN: ${{ github.token }}

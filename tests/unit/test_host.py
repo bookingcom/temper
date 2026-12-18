@@ -32,13 +32,19 @@ elif args[:2] == ["pr", "view"]:
 elif args[:2] == ["mr", "view"]:
     print(json.dumps({"description": open(store).read(), "web_url": "https://host.example/o/r/-/merge_requests/9",
                       "draft": True}))
+elif args[:2] == ["pr", "edit"] and "--add-label" in args:
+    if "missing" in args:
+        print("could not add label: 'missing' not found"); sys.exit(1)
 elif args[:2] in (["pr", "create"], ["pr", "edit"]):
     keep("--body")
     if args[1] == "create":
         open(made, "w").write("https://github.example/o/r/pull/7")
         print("Creating pull request... done: a link that Temper does not read")
 elif args[:2] in (["mr", "create"], ["mr", "update"]):
-    keep("--description")
+    if "--label" in args and "missing" in args[args.index("--label") + 1]:
+        print("label not found: missing"); sys.exit(1)
+    if "--description" in args:
+        keep("--description")
 """
 
 
@@ -174,6 +180,54 @@ elif args[:2] == ["mr", "update"]:
         self.assertIsNone(shutil.which("gh"))
         self.assertEqual(host.describe(self.p.path, "b", None, "t", "x", False),
                          ("no description set: gh is not installed. Copy the text of the file", None))
+
+
+class Labels(Describe):
+    """B3: request.labels. gh and glab add the labels after the description; a missing label is a warning."""
+
+    def test_github_adds_each_label(self):
+        self.origin("https://github.com/o/r.git")
+        self.tool("gh")
+        self.assertEqual(host.label(self.p.path, "b", ["temper", "ai"], True), "labels set with gh: temper, ai")
+        self.assertEqual(self.calls()[-1], "pr edit b --add-label temper --add-label ai")
+
+    def test_glab_adds_the_labels(self):
+        self.origin("https://code.example.com/o/r.git")
+        self.tool("glab")
+        self.assertEqual(host.label(self.p.path, "b", ["temper"], True), "labels set with glab: temper")
+        self.assertEqual(self.calls()[-1], "mr update b --label temper")
+
+    def test_a_label_that_the_host_does_not_have_is_a_warning(self):
+        for url, name in (("https://github.com/o/r.git", "gh"), ("https://code.example.com/o/r.git", "glab")):
+            subprocess.run(["git", "-C", self.p.path, "remote", "remove", "origin"], capture_output=True)
+            self.origin(url)
+            self.tool(name)
+            line = host.label(self.p.path, "b", ["temper", "missing"], True)
+            self.assertTrue(line.startswith("warning: labels not set (temper, missing): %s failed: " % name), line)
+            self.assertIn("stops nothing", line)
+
+    def test_no_program_says_the_labels_were_not_set(self):
+        import shutil
+        self.origin("https://github.com/o/r.git")
+        only_git = os.path.join(self.bin, "only-git")
+        os.makedirs(only_git)
+        os.symlink(shutil.which("git", path=self.path), os.path.join(only_git, "git"))
+        os.environ["PATH"] = only_git
+        self.assertEqual(host.label(self.p.path, "b", ["temper"], False),
+                         "labels not set (temper): there is no gh or glab. Add them on the page of the request")
+        self.assertFalse(os.path.exists(self.log))
+
+    def test_no_labels_no_call(self):
+        self.origin("https://github.com/o/r.git")
+        self.tool("gh")
+        self.assertIsNone(host.label(self.p.path, "b", [], True))
+        self.assertFalse(os.path.exists(self.log))
+
+    def test_the_report_and_the_push_name_the_labels(self):
+        from temper_lib import finish
+        state = {"described": [{"branch": "b", "line": "x", "verified": True, "labels": "labels set with gh: temper"}]}
+        self.assertEqual(finish.label_lines(state, "b"), ["labels: labels set with gh: temper"])
+        self.assertEqual(finish.label_lines(state, "other"), [])
 
 
 if __name__ == "__main__":

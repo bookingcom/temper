@@ -20,7 +20,7 @@ the CLI gives the run, the project root, the request, the path of `intent.md`, t
 
 ## What to read
 
-1. The project instructions (`CLAUDE.md`, `AGENTS.md`, `README.md`, `CONTRIBUTING.md`), when they are there.
+1. The project instructions (`CLAUDE.md`, `AGENTS.md`, `README.md`, `CONTRIBUTING.md`, each `.md` file of `.claude/rules/`), when they are there.
    Each decision record that the prompt names ("The decision records of the project") and that touches the
    change, whole.
 2. The code that the request is about, until you know what it does today.
@@ -121,6 +121,8 @@ writes Created, Author, Ticket and Status.
   config of Temper says (the prompt gives the config), write one line for each such rule, after Constraints:
   ``- Branch: `<form with {user} {key} {slug}>` (source: <file>:<line>)`` or ``- Command <test|coverage|lint|
   security>: `<command>` (source: <file>:<line>)``. The source is the line of the instruction that says it.
+  A file of `.claude/rules/` is a project instruction too: its source is its path from the root, for example
+  `.claude/rules/git.md:4`.
   The CLI checks the form and that the line exists; a declared rule wins over the config for the run. With no
   such rule, leave out the section.
 - **Open questions:** only a decision that the code cannot answer and that only the person can make, or `None.`

@@ -48,5 +48,44 @@ class Packs(unittest.TestCase):
                          [n + ".md" for n in five])
 
 
+class PackFiles(unittest.TestCase):
+    """B1: packs: [tdd, ./team-rules.md]. A pack file is read by the agents of the stages of its front matter;
+    with no line stages:, by the agents of each stage."""
+
+    def setUp(self):
+        from clihelp import Project
+        self.p = Project()
+
+    def tearDown(self):
+        self.p.remove()
+
+    def test_a_pack_file_with_stages(self):
+        self.p.write("rules/team.md", "---\nstages: [build, review]\n---\n\n# Team rules\n")
+        path = os.path.join(self.p.path, "rules/team.md")
+        self.assertEqual(packs.for_stage("build", ["tdd"], [path]), [os.path.join(PACKS, "tdd.md"), path])
+        self.assertEqual(packs.for_stage("intent", ["tdd"], [path]), [])
+
+    def test_a_pack_file_with_no_stages_goes_to_each_stage(self):
+        self.p.write("team-rules.md", "# Team rules\nstages: [build] is not in a front matter here\n")
+        path = os.path.join(self.p.path, "team-rules.md")
+        for stage in ("intent", "plan", "build", "review", "rca", "fix"):
+            self.assertEqual(packs.for_stage(stage, [], [path]), [path], stage)
+
+    def test_the_config_gives_the_absolute_paths(self):
+        from temper_lib import config, store
+        self.p.write("team-rules.md", "# Team rules\n")
+        self.p.write(".claude/temper.config.yaml", "packs: [tdd, ./team-rules.md]\n")
+        self.assertEqual(config.pack_files(self.p.path), [os.path.join(self.p.path, "team-rules.md")])
+        self.p.write(".claude/temper.config.yaml", "packs: [tdd, ./gone.md]\n")
+        with self.assertRaises(store.Stop) as e:
+            config.pack_files(self.p.path)
+        self.assertIn("packs names ./gone.md, and it does not exist. Change the path or remove it", str(e.exception))
+
+    def test_the_order_of_the_rules_is_in_the_prompt_line(self):
+        self.assertIn("the project rules (AGENTS.md, CLAUDE.md, .claude/rules/) win over a pack file", packs.ORDER)
+        self.assertIn("a pack file wins over a built-in pack", packs.ORDER)
+        self.assertIn("No rule changes or skips a check of Temper", packs.ORDER)
+
+
 if __name__ == "__main__":
     unittest.main()

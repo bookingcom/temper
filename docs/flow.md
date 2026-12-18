@@ -190,7 +190,8 @@ and commit.
   `findings` comes at once. The row Check and `findings` say "row" for a failed row of git and the reports, not
   "command".
 - **Finish.** The CLI writes `report.md`: each criterion, each check, the risk, each finding with its result of
-  verify, each repair, each answer of yours, the commits, the times, and the loops: each start of an agent again after a failed check, each
+  verify, each repair, each answer of yours, the commits, the times (the section Time: for each stage, the agents, the
+  commands and the wait for you), and the loops: each start of an agent again after a failed check, each
   repair and each move back to an earlier stage. A repair of Check is "Check, repair n" in Repairs, Loops and
   Flow. Each line of Repairs gives "#n [level] title"; the full text of each finding stays in Findings. Finish
   makes no commit: the documents of the run stay in `.temper/`, which git

@@ -219,13 +219,24 @@ class Agents(unittest.TestCase):
         self.assertIn("An assertion on each item of a list first checks its size, or that it is not empty",
                       " ".join(read("plugin/packs/tdd.md").split()))
 
+    def test_each_agent_that_names_claude_md_names_the_rules_folder(self):
+        """B2 of 0.1.2: .claude/rules/ has the rank of AGENTS.md and CLAUDE.md."""
+        folder = os.path.join(ROOT, "plugin", "agents")
+        named = 0
+        for name in sorted(os.listdir(folder)):
+            text = " ".join(read("plugin/agents/" + name).split())
+            if "`CLAUDE.md`" in text:
+                named += 1
+                self.assertIn("`.claude/rules/`", text, name)
+        self.assertGreaterEqual(named, 6)
+
     def test_the_build_and_review_agents_obey_the_project_instructions(self):
         """A real run (2026-12-16): the build agent named a constant that AGENTS.md forbids, the review did not see
         it, and the review closed a finding whose repair did less than it asked."""
         build = " ".join(read("plugin/agents/build.md").split())
         review = " ".join(read("plugin/agents/review.md").split())
         self.assertIn("Read the project instructions that the prompt names (`AGENTS.md`, `CLAUDE.md`, "
-                      "`CONTRIBUTING.md`) whole before you write code.", build)
+                      "`CONTRIBUTING.md`, each `.md` file of `.claude/rules/`) whole before you write code.", build)
         self.assertIn("A change that breaks one of their rules is a finding at the level medium or higher. Its claim "
                       "names the file and the line of the rule", review)
         self.assertIn("When the repair of a kept finding does less (a comment where the finding asks for a change of "

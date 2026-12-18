@@ -10,7 +10,7 @@ import re
 import tempfile
 import time
 
-from temper_lib import (announce, baseline, build, catalog, check, config, detect, finish, fix, gates,
+from temper_lib import (announce, baseline, build, catalog, check, config, detect, events, finish, fix, gates,
                         install, intent, lite, packs, plan, planreview, repo, review, rules, store, terminal, verify)
 
 APPROVAL_IDS = ("approval-1", "approval-2", "approval-3")
@@ -59,6 +59,7 @@ def begin(root, request, route="full"):
     """Start a run: the stops of 6.0, the state, then the baseline in the background."""
     repo.preflight(root)
     config.guideline_files(root)  # a path of review.guidelines that does not exist stops the run here
+    config.pack_files(root)  # and a pack file that does not exist
     commands = config.load(root)["check.commands"]
     facts = {"branch": repo.current_branch(root), "base": repo.head_commit(root),
              "default_branch": repo.default_branch(root),
@@ -155,6 +156,7 @@ def _abandon(root, state):
     baseline.stop(root)
     verify.put_back(root, state)
     store.record_end(root, state)
+    events.end(root, state, "abandoned")
     store.abandon(root)
     text = "The run %s is abandoned. Its commits, its branch and its files stay." % state["slug"]
     if not state.get("new_request"):
@@ -173,9 +175,10 @@ def _head(root, state, stage):
 
 def _tail(root, state, stage):
     lines = []
-    found = packs.for_stage(stage, config.load(root)["packs"])
+    found = packs.for_stage(stage, config.load(root)["packs"], config.pack_files(root))
     if found:
-        lines.append("Read these packs, and obey their rules for the %s stage: %s" % (TITLE[stage], ", ".join(found)))
+        lines.append("Read these packs, and obey their rules for the %s stage: %s. %s" % (
+            TITLE[stage], ", ".join(found), packs.ORDER))
     if state.get("agent_note"):
         lines += ["", state["agent_note"]]
     return lines
@@ -1265,11 +1268,12 @@ def answer(root, state, qid, numbers=None, text=None):
             raise store.Stop("Give an option number from 1 to %d." % len(ask["options"]), 2)
         label = ask["options"][number - 1]["label"]
         if state.get("interrupt"):
-            _stamp_answer(state, qid, label)
+            _stamp_answer(state, qid, label, number=number)
             _answer_interrupt(state, number)
         else:
+            _stamp_time(state, qid, label, number=number)
             _choose(root, state, label, frozen)
-            _stamp_answer(state, qid, label)
+            _stamp_answer(state, qid, label, number=number, stamped=True)
     store.save_state(root, state)
 
 
@@ -1308,11 +1312,22 @@ def _baseline_command(root, state, command):
                                "check.commands:", "  test: %s" % command])
 
 
-def _stamp_answer(state, qid, text, kind=None):
+def _stamp_time(state, qid, text, kind=None, number=None):
+    """The time event of an answer. It comes before the flow acts on the choice, so the event keeps the stage of
+    the question and comes before the start of the next stage (a real run, 2026-12-18)."""
+    option = "stop" if text == "Stop" else "back" if text == BACK else "typed" if kind == "typed" else \
+        str(number) if number else None
+    store.stamp(state, "stopped" if text == "Stop" else "answer", qid,
+                **({"option": option} if option else {}))  # a Stop does not end the wait
+
+
+def _stamp_answer(state, qid, text, kind=None, number=None, stamped=False):
     state.pop("note", None)
     state.pop("wait_line", None)
     state.pop("boxed", None)  # the next question shows its own text
-    store.stamp(state, "stopped" if text == "Stop" else "answer", qid)  # a Stop does not end the wait
+    # The id of the option for the events command: its number, or typed, stop, back. Never the text.
+    if not stamped:
+        _stamp_time(state, qid, text, kind, number)
     state["asked"], state["waiting"] = None, None
     kind = kind or ("finding" if state.get("step") == "findings-pick" else "option")  # the report reads the kind
     state.setdefault("answers", []).append({"id": qid, "answer": text, "at": store.now(), "kind": kind})

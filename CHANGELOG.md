@@ -2,6 +2,33 @@
 
 ## Unreleased
 
+- An event of an answer keeps the stage of its question and comes before the start of the next stage; each time
+  event keeps the stage of its stamp (the rehearsal of 2026-12-18).
+- `events.command` expands a `~` at the start of each part, as a pack path does: `~/bridge.py` works.
+- The tests never read the user file of the developer: `tests/run.py` points `TEMPER_USER_FILE` to no file.
+- `docs/extension-points.md` and `plugin/README.md` list what an outside tool can rely on: the config keys, the
+  user file, the packs, the rule files, the event line, the run files and the hooks. Each point has a test; a break
+  comes only with a new `y` and a line here.
+- A workflow guard: `guard.skills` names the skills that cannot start while a run is active (a hook on the tool
+  `Skill`; exact names, empty by default). It denies with a message to the model, with no question to you. The
+  skills `temper:*` always pass.
+- The agents read each `.md` file of `.claude/rules/` with `AGENTS.md` and `CLAUDE.md`, at the same rank. The intent
+  can declare a rule of such a file in Project rules, with its path and line as the source.
+- A pack can be a `.md` file of the project: `packs: [tdd, ./team-rules.md]`. The agents of the stages of its front
+  matter line `stages:` read it; with no such line, each agent. A path that does not exist stops the start with what
+  to change. The project rules win over a pack file, and a pack file wins over a built-in pack.
+- `request.labels`: `gh` or `glab` adds the labels to the draft request. A label that the host does not have is a
+  warning, never a stop; with no `gh` or `glab`, the report says that the labels were not set.
+- `report.md` has a section Time: for each stage, the time of the agents, of the commands and of the wait for you.
+- The events command (`events.command`): one JSON line (`format: 1`) on stdin at `run_start`, `stage_start`,
+  `stage_end`, `question`, `answer`, `repair` and `run_end`, with ids and times only. No shell, a 5 s limit; a failure
+  never stops a run and gives one warning line in `report.md`.
+- A user file, `~/.config/temper/config.yaml`, with only `events.command`, `guard.skills` and `packs`: a profile on
+  the machine of a person needs no change in each repository. The repository file wins for `events.command`; the
+  lists add up. Each other key there stops with where to move it. `report.md` names the file of each key.
+- The release runs four jobs at the same time: the tag check and the tests of Python, Maven and Gradle
+  (`tests/run.py --all --only python|maven|gradle`). The release waits for the four; a failed job cancels the others.
+
 ## 0.1.1 (2026-12-17)
 
 Lessons of a second real run, a passive measure of use, and a review of the plan before you approve it.
