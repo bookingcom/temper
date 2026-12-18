@@ -22,7 +22,7 @@ packs to obey.
 
 1. The intent, whole, and each decision record that it names in "Decision records", whole. The plan obeys
    each record.
-2. The project instructions (`CLAUDE.md`, `AGENTS.md`, `README.md`, `CONTRIBUTING.md`), when they are there.
+2. The project instructions (`CLAUDE.md`, `AGENTS.md`, `README.md`, `CONTRIBUTING.md`, each `.md` file of `.claude/rules/`), when they are there.
 3. The code that the change touches, its tests, and how one test runs alone (the build file, the test folder).
    Search the code for the callers and the existing tests of each class or function that the change touches.
 4. **Other repositories**, when the host has a code search tool. Only read. Write each repository and why in

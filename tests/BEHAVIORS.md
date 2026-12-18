@@ -490,3 +490,5 @@ is `built`.
 | B525 | A pack file that does not exist stops with the line that says what to change | unit/test_packs.py::PackFiles.test_the_config_gives_the_absolute_paths | built |
 | B526 | The prompt line of the packs gives the order: project rules over a pack file over a built-in pack; no rule changes a check | unit/test_packs.py::PackFiles.test_the_order_of_the_rules_is_in_the_prompt_line | built |
 | B527 | The build agent prompt names the pack file of the config | e2e/test_build_run.py::Build.test_the_build_agent_reads_a_pack_file_of_the_project | built |
+| B528 | Each .md file of .claude/rules/ is a project instruction: the prompt line names it, and a rule of Project rules can have it as its source | unit/test_project_rules.py::Sources.test_a_file_of_the_rules_folder_is_a_project_instruction | built |
+| B529 | Each agent file that names CLAUDE.md names .claude/rules/ too | plugin/test_pages.py::Agents.test_each_agent_that_names_claude_md_names_the_rules_folder | built |

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The agents read each `.md` file of `.claude/rules/` with `AGENTS.md` and `CLAUDE.md`, at the same rank. The intent
+  can declare a rule of such a file in Project rules, with its path and line as the source.
 - A pack can be a `.md` file of the project: `packs: [tdd, ./team-rules.md]`. The agents of the stages of its front
   matter line `stages:` read it; with no such line, each agent. A path that does not exist stops the start with what
   to change. The project rules win over a pack file, and a pack file wins over a built-in pack.

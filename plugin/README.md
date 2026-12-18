@@ -62,7 +62,7 @@ only in git and in the request. Delete the lines if you do not want them.
   message, and `verify.json`. A proven test goes into the repair commit; a test that is not a red is removed.
 - Before your approval of the plan, review also reads `plan.md` and writes only `plan-review.json`: for a large
   plan (`plan.review`) or from More. A finding that only you can settle comes to you (`plan-decide`).
-- Each agent reads `AGENTS.md`, `CLAUDE.md` and `CONTRIBUTING.md` of the root whole; build obeys their rules, and
+- Each agent reads `AGENTS.md`, `CLAUDE.md`, `CONTRIBUTING.md` and each `.md` file of `.claude/rules/` whole; build obeys their rules, and
   review checks them. They can read other repositories with a code search tool; they write only in this one.
 
 **The commits** (none is pushed without your click): one for each group (`feat(<slug>): <title>`, "Part 1 of 3" in the body), one for each repair or change (`fix(<slug>): repair of: ...`).
