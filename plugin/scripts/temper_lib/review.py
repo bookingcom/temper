@@ -1090,6 +1090,7 @@ def choose(root, state, label):
         repairs.append({"n": len(repairs) + 1, "for": [f["number"] for f in found], "commit": None, "files": 0,
                         "stage": state["stage"], "rewrite": sorted(set(f["file"] for f in found)),
                         "before": len(state["findings"])})
+        store.stamp(state, "repair", stage=state["stage"])
         verify.place(root, state, repairs[-1]["for"])
         state.update({"stage": "review", "step": "rewrite-agent", "agent_started": False, "agent_note": None,
                       "last_fix": "repair", "attempts": 0, "rewrite_tree": filerule.snapshot(root)})
@@ -1098,6 +1099,7 @@ def choose(root, state, label):
         found = [f for f in state["findings"] if f["status"] == "open"]
         repairs.append({"n": len(repairs) + 1, "for": [f["number"] for f in repairable(state, found)],
                         "commit": None, "files": 0, "stage": state["stage"], "before": len(state["findings"])})
+        store.stamp(state, "repair", stage=state["stage"])
         verify.place(root, state, repairs[-1]["for"])
         filerule.snapshot(root)  # Undo the repair puts back the work tree of this moment
         state.update({"stage": "review", "step": "review-repair-agent", "agent_started": False, "agent_note": None,

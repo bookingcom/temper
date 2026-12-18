@@ -59,6 +59,19 @@ class Sources(unittest.TestCase):
             "Project rules: the source Makefile:1 of the command lint is not a project instruction of this "
             "repository (AGENTS.md)"])
 
+    def test_a_file_of_the_rules_folder_is_a_project_instruction(self):
+        """B2 of 0.1.2: .claude/rules/*.md has the rank of AGENTS.md and CLAUDE.md."""
+        from temper_lib import repo
+        os.makedirs(os.path.join(self.root, ".claude", "rules", "java"))
+        for rel in (".claude/rules/git.md", ".claude/rules/java/style.md", ".claude/rules/notes.txt"):
+            with open(os.path.join(self.root, rel), "w") as f:
+                f.write("# Git\n\nBranch: team/<key>-<slug>\n")
+        self.assertEqual(repo.instruction_files(self.root),
+                         ["AGENTS.md", ".claude/rules/git.md", ".claude/rules/java/style.md"])
+        self.assertIn(".claude/rules/git.md", repo.instruction_line(self.root))
+        found = intent.project_rules("## Project rules\n- Branch: `team/{key}-{slug}` (source: .claude/rules/git.md:3)\n")[0]
+        self.assertEqual(rules.source_problems(self.root, found), [])
+
 
 class Render(unittest.TestCase):
     def test_each_field(self):

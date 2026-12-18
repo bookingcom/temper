@@ -462,3 +462,48 @@ is `built`.
 | B497 | The plan agent puts a task of one value, one record or one signature into the task that uses it; Temper lists each task whose files another task of its group holds (from the Files lines), and the review of the plan gets that list to ask for a merge | unit/test_plan.py::Mergeable.test_a_task_whose_files_another_task_of_its_group_holds | built |
 | B498 | The prompt of the review of the plan names the tasks that can merge, and no line when none can | unit/test_loops.py::PlanReviewDecide.test_the_prompt_names_the_tasks_that_can_merge | built |
 | B499 | The job release restores the Maven and Gradle files and builds each Java sample one time before the full suite | plugin/test_workflows.py::Workflows.test_release_has_the_java_files_before_the_suite | built |
+| B500 | tests/run.py --only python, maven or gradle keeps the tests of one build tool; the three sets add up to the set of the mode, with no test in two sets | plugin/test_runner.py::OnlyOneTool.test_the_three_sets_add_up_to_the_set_of_all | built |
+| B501 | The release runs check-tag and the tests of Python, Maven and Gradle as four jobs at the same time; the job release needs the four | plugin/test_workflows.py::Workflows.test_release_runs_four_jobs_at_the_same_time_then_the_release | built |
+| B502 | Each Java job of the release warms and caches only its own build tool, with its own cache key | plugin/test_workflows.py::Workflows.test_each_java_job_warms_only_its_own_tool | built |
+| B503 | Permitted name pattern: lite.is_test decides from the path (a folder or file name with test or spec) or the acceptance entries, never from the text of a file | unit/test_name_patterns.py::LiteTestFile.test_the_pattern | built |
+| B504 | Permitted name pattern: testguard decides that a deleted file is a test file from its path only | unit/test_name_patterns.py::DeletedTestFile.test_the_pattern | built |
+| B505 | Permitted name pattern: baseline.not_run finds integration tests by the file name *IT.java; the text of a file does not decide | unit/test_name_patterns.py::IntegrationTestFiles.test_the_text_of_a_file_does_not_decide | built |
+| B506 | The user file ~/.config/temper/config.yaml gives events.command, guard.skills and packs; with no user file nothing changes | unit/test_config.py::UserFile.test_each_permitted_key | built |
+| B507 | A key of the user file that is not events.command, guard.skills or packs stops with the line to move it to the repository file | unit/test_config.py::UserFile.test_a_key_that_is_not_permitted_stops_with_where_to_move_it | built |
+| B508 | events.command of the repository file wins over the user file; guard.skills and packs of the two files add up | unit/test_config.py::UserFile.test_the_lists_add_up | built |
+| B509 | report.md names the file of each key that the user file may hold | unit/test_config.py::UserFile.test_the_report_names_the_source_of_each_key | built |
+| B510 | The events command gets one JSON line of format 1 for each event (run_start, stage_start, stage_end, question, answer, repair, run_end), in the order of the time events, each one time | unit/test_events.py::Events.test_each_event_in_order | built |
+| B511 | The event line holds the format, the event, the stage, the run id, the ticket key, the UTC time and the version; an answer gives the id of the option, never the text | unit/test_events.py::Events.test_the_line_holds_only_the_fields_of_format_1 | built |
+| B512 | With no events.command, Temper starts no process and the state does not change | unit/test_events.py::Events.test_no_command_starts_no_process | built |
+| B513 | The events command runs with no shell, in the root, with the environment of the session and a 5 s limit | unit/test_events.py::Events.test_no_shell | built |
+| B514 | A timeout of the events command does not stop the run; the report has one warning line | unit/test_events.py::Events.test_a_timeout_does_not_stop_the_run | built |
+| B515 | A failed events command (no program, an exit code) gives one warning line with the count and the first reason | unit/test_events.py::Events.test_a_failure_gives_one_warning_line | built |
+| B516 | A full run with an events command writes run_start first, run_end (finished) last, each stage start and the three approvals | e2e/test_finish.py::Finish.test_the_events_command_gets_each_event_in_order | built |
+| B517 | The section Time of report.md gives, for each stage, the agent time, the command time (the ledger of the run) and the wait for the person; a baseline run is its own row | unit/test_time_table.py::TimeTable.test_the_rows | built |
+| B518 | The report of an e2e run has the section Time with a row for each stage and a total | e2e/test_finish.py::Finish.test_report | built |
+| B519 | request.labels: gh adds each label to the pull request with --add-label after its description | unit/test_host.py::Labels.test_github_adds_each_label | built |
+| B520 | request.labels: glab adds the labels to the merge request with --label after its description | unit/test_host.py::Labels.test_glab_adds_the_labels | built |
+| B521 | A label that the host does not have gives a warning line, never a stop | unit/test_host.py::Labels.test_a_label_that_the_host_does_not_have_is_a_warning | built |
+| B522 | With no gh or glab, the report says that the labels were not set | unit/test_host.py::Labels.test_no_program_says_the_labels_were_not_set | built |
+| B523 | A pack file of the project (an entry of packs with a / or .md) is read by the agents of the stages of its front matter line stages: | unit/test_packs.py::PackFiles.test_a_pack_file_with_stages | built |
+| B524 | A pack file with no line stages: in its front matter is read by the agents of each stage | unit/test_packs.py::PackFiles.test_a_pack_file_with_no_stages_goes_to_each_stage | built |
+| B525 | A pack file that does not exist stops with the line that says what to change | unit/test_packs.py::PackFiles.test_the_config_gives_the_absolute_paths | built |
+| B526 | The prompt line of the packs gives the order: project rules over a pack file over a built-in pack; no rule changes a check | unit/test_packs.py::PackFiles.test_the_order_of_the_rules_is_in_the_prompt_line | built |
+| B527 | The build agent prompt names the pack file of the config | e2e/test_build_run.py::Build.test_the_build_agent_reads_a_pack_file_of_the_project | built |
+| B528 | Each .md file of .claude/rules/ is a project instruction: the prompt line names it, and a rule of Project rules can have it as its source | unit/test_project_rules.py::Sources.test_a_file_of_the_rules_folder_is_a_project_instruction | built |
+| B529 | Each agent file that names CLAUDE.md names .claude/rules/ too | plugin/test_pages.py::Agents.test_each_agent_that_names_claude_md_names_the_rules_folder | built |
+| B530 | During an active run, the hook on Skill denies a skill of guard.skills with the message: the stage, the skill, continue with /temper:temper or stop the run | unit/test_guard_skill.py::SkillGuard.test_an_active_run_denies_a_listed_skill_with_the_message | built |
+| B531 | With no active run, the hook on Skill allows each skill | unit/test_guard_skill.py::SkillGuard.test_no_run_allows_each_skill | built |
+| B532 | The skills temper:* always pass the hook on Skill | unit/test_guard_skill.py::SkillGuard.test_the_skills_of_temper_always_pass | built |
+| B533 | guard.skills is empty by default and takes exact names only | unit/test_guard_skill.py::SkillGuard.test_a_skill_that_is_not_listed_passes | built |
+| B534 | docs/extension-points.md lists seven extension points, and plugin/README.md names each one | plugin/test_extension_points.py::ExtensionPoints.test_the_page_lists_seven_points_and_the_readme_names_each | built |
+| B535 | EP1: the page names the eleven config keys of config.py | plugin/test_extension_points.py::ExtensionPoints.test_ep1_the_config_keys | built |
+| B536 | EP2: the user file, its three keys, the repository file wins, the lists add up | plugin/test_extension_points.py::ExtensionPoints.test_ep2_the_user_file | built |
+| B537 | EP3: the built-in packs, the pack files and the stages of the front matter | plugin/test_extension_points.py::ExtensionPoints.test_ep3_the_packs | built |
+| B538 | EP4: the rule files, at one rank, and the order of the rules | plugin/test_extension_points.py::ExtensionPoints.test_ep4_the_rule_files | built |
+| B539 | EP5: the event line of format 1, its events, stages and fields | plugin/test_extension_points.py::ExtensionPoints.test_ep5_the_event_line | built |
+| B540 | EP6: the fields of state.json, ledger.jsonl, runs.jsonl and the commit trailers | plugin/test_extension_points.py::ExtensionPoints.test_ep6_the_run_files | built |
+| B541 | EP7: the hook on Skill and its default empty list | plugin/test_extension_points.py::ExtensionPoints.test_ep7_the_hooks | built |
+| B542 | events.command expands a ~ at the start of each part to the home folder | unit/test_events.py::Events.test_a_tilde_is_the_home_folder | built |
+| B543 | The test runner points TEMPER_USER_FILE to a path with no file: the user file of the developer changes no test | plugin/test_runner.py::NoUserFile.test_the_runner_hides_the_user_file | built |
+| B544 | The event of an answer has the stage of its question and comes before the stage_start of the next stage | e2e/test_finish.py::Finish.test_the_events_command_gets_each_event_in_order | built |

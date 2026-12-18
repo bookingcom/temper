@@ -1,4 +1,4 @@
-"""Run the tests of Temper: python3 tests/run.py [--serial] [--quick | --all]
+"""Run the tests of Temper: python3 tests/run.py [--serial] [--quick | --all] [--only python|maven|gradle]
 
 The tests use the standard library only, and run on Python 3.9 or later. Each test runs in a process of its own,
 several at the same time: most of them wait on git, on the samples and on their baselines.
@@ -8,6 +8,9 @@ starts JVMs. With no flag, they run only where the build tool matters (JAVA_TEST
 Check, the test command after a repair, the baseline, the bug run). With --all, each copy runs (a release).
 With --quick, none runs; test_samples still builds both samples. A pull request runs --quick. TEMPER_TEST_WORKERS
 sets the number of tests at the same time. After a merge, main runs the default suite.
+With --only, the run keeps the tests of one build tool: maven (the Maven copies and the Maven sample), gradle (the
+same for Gradle) or python (each other test). The three sets together are the set of the mode: the release runs
+them as three jobs at the same time.
 """
 import os
 import subprocess
@@ -20,6 +23,9 @@ sys.dont_write_bytecode = True
 os.environ["PYTHONDONTWRITEBYTECODE"] = "1"
 # Many Maven JVMs start at the same time: each one compiles with several threads at its start, so they fight for
 # the CPU. These options halve the time of 18 runs at the same time (measured 12 s -> 6 s). Your MAVEN_OPTS wins.
+# The user file of the developer (~/.config/temper/config.yaml) must not change a test: no file here. A test of
+# the user file removes the variable and sets HOME to a temporary folder.
+os.environ["TEMPER_USER_FILE"] = os.path.join(os.path.dirname(os.path.abspath(__file__)), "no-user-file", "config.yaml")
 os.environ.setdefault("MAVEN_OPTS", "-XX:TieredStopAtLevel=1 -XX:+UseSerialGC -XX:CICompilerCount=1")
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -49,6 +55,25 @@ def skips(case, mode):
     return mode == "quick" or not ({module, "%s.%s" % (module, case._testMethodName)} & JAVA_TESTS)
 
 
+KINDS = ("python", "maven", "gradle")
+
+
+def kind(case):
+    """The build tool of a test: maven, gradle or python (each test that is not a Maven or Gradle copy)."""
+    name = type(case).__name__
+    for tool in ("maven", "gradle"):
+        if name.endswith(tool.capitalize()):
+            return tool
+        if type(case).__module__ == "test_samples" and getattr(case, "_testMethodName", "") == "test_" + tool:
+            return tool
+    return "python"
+
+
+def leaves_out(case, mode, only=None):
+    """True for a test that this run does not run: the mode skips it, or --only names another build tool."""
+    return skips(case, mode) or (only is not None and kind(case) != only)
+
+
 def cases(suite):
     for item in suite:
         if isinstance(item, unittest.TestSuite):
@@ -58,8 +83,8 @@ def cases(suite):
             yield item
 
 
-def serial(mode="default"):
-    suite = unittest.TestSuite(c for _, s in suites() for c in cases(s) if not skips(c, mode))
+def serial(mode="default", only=None):
+    suite = unittest.TestSuite(c for _, s in suites() for c in cases(s) if not leaves_out(c, mode, only))
     result = unittest.TextTestRunner(verbosity=1).run(suite)
     return 0 if result.wasSuccessful() else 1
 
@@ -81,14 +106,16 @@ def run_one(job):
     return name, out.returncode, out.stderr + out.stdout, time.time() - begin
 
 
-def parallel(mode="default"):
+def parallel(mode="default", only=None):
     jobs, count = [], 0
     for folder, suite in suites():
         for case in cases(suite):
             if isinstance(case, unittest.loader._FailedTest):  # a module that does not import
+                if only not in (None, "python"):
+                    continue
                 jobs.append((folder, case.id().split(".", 1)[1]))
                 continue
-            if skips(case, mode):
+            if leaves_out(case, mode, only):
                 continue
             count += 1
             name = "%s.%s.%s" % (type(case).__module__, type(case).__name__, case._testMethodName)
@@ -111,6 +138,19 @@ def parallel(mode="default"):
     return 1 if failed else 0
 
 
+def only_option(args):
+    """The value of --only, or None. A value that is not a build tool stops with the three values."""
+    if "--only" not in args:
+        return None
+    index = args.index("--only")
+    value = args[index + 1] if index + 1 < len(args) else ""
+    if value not in KINDS:
+        sys.exit("--only takes one of: %s" % ", ".join(KINDS))
+    return value
+
+
 if __name__ == "__main__":
-    mode = "quick" if "--quick" in sys.argv[1:] else "all" if "--all" in sys.argv[1:] else "default"
-    sys.exit(serial(mode) if "--serial" in sys.argv[1:] else parallel(mode))
+    args = sys.argv[1:]
+    mode = "quick" if "--quick" in args else "all" if "--all" in args else "default"
+    only = only_option(args)
+    sys.exit(serial(mode, only) if "--serial" in args else parallel(mode, only))

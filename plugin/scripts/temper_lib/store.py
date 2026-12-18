@@ -73,10 +73,12 @@ def load_state(root):
 
 
 def save_state(root, state):
+    from temper_lib import events  # events reads this module
+    events.flush(root, state)  # the events command, when the config has one: each new time event, in order
     write_file(state_path(root), json.dumps(state, indent=2, ensure_ascii=False) + "\n")
 
 
-def stamp(state, event, ident=None):
+def stamp(state, event, ident=None, **fields):
     """One time event: {event, id} for a question (asked, answer, stopped and the id of the question), else
     {event} (start, <stage>-start, <stage>-done). Temper reads the fields, not the words of an event. The end of
     a stage counts one time: a second `<stage>-done` with no start between moves the end that is there (a real
@@ -88,7 +90,9 @@ def stamp(state, event, ident=None):
         if last is not None and last["event"] == event:
             last.update({"at": now(), "epoch": time.time()})
             return
-    times.append(dict({"event": event, "at": now(), "epoch": time.time()}, **({"id": ident} if ident else {})))
+    fields.setdefault("stage", state.get("stage"))  # the stage at the stamp: the events command reads it
+    times.append(dict({"event": event, "at": now(), "epoch": time.time()}, **({"id": ident} if ident else {}),
+                      **fields))
 
 
 def waits(state, end=None):

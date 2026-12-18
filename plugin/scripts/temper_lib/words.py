@@ -108,6 +108,70 @@ def gap_line(state, records, end=None):
             "time worked counts them." % (total // 60, total % 60, spans))
 
 
+STAGE_ORDER = ("rca", "intent", "plan", "build", "fix", "review", "check", "finish")
+
+
+def _stage_starts(state):
+    """[(epoch, stage)] of each start of a stage, in time order."""
+    return sorted((t["epoch"], t["event"][:-len("-start")]) for t in state.get("times") or []
+                  if t["event"].endswith("-start") and t["event"][:-len("-start")] in STAGE_ORDER)
+
+
+def _stage_at(starts, epoch):
+    """The stage that started last before epoch, or None (before the first stage)."""
+    found = None
+    for begin, stage in starts:
+        if begin <= epoch:
+            found = stage
+    return found
+
+
+def time_rows(state, records, end=None):
+    """[(stage, agent seconds, command seconds, wait seconds)] for each stage of the run, in the order of the
+    flow. Commands: each test run of the ledger of this run, in the stage that started last before it began
+    (a baseline run is its own row: it runs while the intent agent works). Wait: each wait for an answer, in the
+    stage that started last before the question. Agents: the time of the stage less its waits and commands."""
+    starts = _stage_starts(state)
+    commands, waited = {}, {}
+    for r in records:
+        e = _epoch(r.get("at"))
+        if e is None or r.get("run") != state.get("slug"):
+            continue
+        seconds = r.get("seconds") or 0
+        stage = "baseline" if r.get("kind") == "baseline" else _stage_at(starts, e - seconds)
+        commands[stage] = commands.get(stage, 0) + seconds
+    for begin, finish in store.waits(state, end if end is not None else time.time()):
+        stage = _stage_at(starts, begin)
+        waited[stage] = waited.get(stage, 0) + (finish - begin)
+    rows = []
+    for stage in STAGE_ORDER:
+        if not any(s == stage for _, s in starts):
+            continue
+        command = commands.get(stage, 0)
+        rows.append((stage, max(store.stage_seconds(state, stage) - command, 0), command, waited.get(stage, 0)))
+    if commands.get("baseline"):
+        rows.insert(0, ("baseline", 0, commands["baseline"], 0))
+    return rows
+
+
+def _minutes(seconds):
+    return "%d min" % int(round(seconds / 60.0)) if seconds >= 60 or not seconds else "%d s" % int(seconds)
+
+
+def time_table(state, records, end=None):
+    """The section Time of report.md: one row for each stage, with the agents, the commands and the wait."""
+    rows = time_rows(state, records, end)
+    if not rows:
+        return []
+    names = {"rca": "Root cause", "baseline": "Baseline (while Intent runs)"}
+    lines = ["| Stage | Agents | Commands | Wait for you |", "|---|---|---|---|"]
+    lines += ["| %s | %s | %s | %s |" % (names.get(s, s.capitalize()), _minutes(a), _minutes(c), _minutes(w))
+              for s, a, c, w in rows]
+    totals = [sum(r[i] for r in rows) for i in (1, 2, 3)]
+    lines.append("| Total | %s | %s | %s |" % tuple(_minutes(t) for t in totals))
+    return lines
+
+
 def times(state, end=None):
     """(minutes worked, minutes waited), from the timestamps of state.json."""
     worked, waited = seconds(state, end)

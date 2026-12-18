@@ -18,7 +18,7 @@ path of `rca.md`, the template, and the packs to obey.
 
 ## How to find the root cause
 
-1. Read the project instructions (`CLAUDE.md`, `AGENTS.md`, `README.md`, `CONTRIBUTING.md`), when they are there.
+1. Read the project instructions (`CLAUDE.md`, `AGENTS.md`, `README.md`, `CONTRIBUTING.md`, each `.md` file of `.claude/rules/`), when they are there.
 2. Find the code that the bug reaches, from the entry point to the line that goes wrong. Read its tests.
 3. Make two or three hypotheses. For each one, find the evidence that keeps it or rejects it: a line of code, a
    test run, a value. Keep the one that the evidence proves. If you skip this, say why in Root cause.

@@ -8,7 +8,7 @@ import os
 import re
 import time
 
-from temper_lib import (check, detect, gates, host, intent, ledger, plan, planreview, repo, review, stack, store,
+from temper_lib import (check, config, detect, events, gates, host, intent, ledger, plan, planreview, repo, review, stack, store,
                         terminal, verify, words)
 
 QUESTIONS = ("approval-3", "approval-3-more", "approval-3-change", "approval-3-push", "push-failed")
@@ -315,6 +315,13 @@ def route(state):
     return "full (it started as lite: Make a plan)" if state.get("from_lite") else state["route"]
 
 
+def source_lines(root):
+    """The line of the report that names the file of each key that the user file may hold (B6): nothing hidden."""
+    found = config.sources(root)
+    return ["- Config of the person: %s" % "; ".join("%s from the %s" % (k, v) for k, v in sorted(found.items()))] \
+        if found else []
+
+
 def report(root, state, status):
     worked, waited = words.times(state)
     lines = ["# Temper report: %s" % state["slug"], "",
@@ -325,6 +332,8 @@ def report(root, state, status):
              "- Branch: %s" % state.get("branch"),
              "- Review guidelines: %s" % (", ".join(state.get("guidelines") or []) or "none"),
              "- Time worked: %d min. Time waited: %d min." % (worked, waited)]
+    lines += source_lines(root) + ["- " + w for w in [events.report_line(state)] if w]
+    lines += ["- Labels of %s: %s" % (d["branch"], d["labels"]) for d in state.get("described") or [] if d.get("labels")]
     gap = words.gap_line(state, ledger.records(root))
     if gap:
         lines.append(gap)
@@ -341,7 +350,8 @@ def report(root, state, status):
     measured = (["", "Not measured: " + " ".join(detect.how_to_set(root, unset)[:1])] +
                 ["", "How to measure it:", ""] + ["    " + line for line in detect.how_to_set(root, unset)[1:]]
                 if unset else [])
-    for title, body in (("Flow", flow_lines), ("Criteria", criteria), ("Checks", _checks(root) + measured),
+    for title, body in (("Flow", flow_lines), ("Time", words.time_table(state, ledger.records(root))),
+                        ("Criteria", criteria), ("Checks", _checks(root) + measured),
                         ("Review of the plan", _plan_reviews(state)),
                         ("Risk", risk_lines(root, state)),
                         ("Findings", _findings(root, state) + verify.report_lines(state)), ("Repairs", _repairs(state)),
@@ -693,7 +703,8 @@ def _push(root, state):
     state["push_drafted"] = drafted
     if not found:
         line, made = _describe(root, state, state["branch"], None, title, TEXT, drafted)
-        state["push_result"] = "\n".join([pushed_lines(state["branch"], output)] + _with(line, made))
+        state["push_result"] = "\n".join([pushed_lines(state["branch"], output)] + _with(line, made) +
+                                         label_lines(state, state["branch"]))
     else:
         results.append((last, output, drafted))
         out = []
@@ -703,9 +714,14 @@ def _push(root, state):
                                    os.path.basename(_part_text(root, state, p)), d)
             out.append("part %d of %d, base %s: %s" % (p["n"], len(found), p["base"],
                                                          "\n".join([pushed_lines(p["branch"], text)]
-                                                                   + _with(line, made))))
+                                                                   + _with(line, made) + label_lines(state, p["branch"]))))
         state["push_result"] = "\n".join(out)
     _end(root, state)
+
+
+def label_lines(state, branch):
+    """The line of the labels of request.labels for the request of branch, or []."""
+    return ["labels: %s" % d["labels"] for d in state.get("described") or [] if d["branch"] == branch and d.get("labels")]
 
 
 def _with(line, made):
@@ -720,8 +736,10 @@ def _describe(root, state, branch, base, title, name, drafted):
     text = _read(os.path.join(store.spec_dir(root, state["slug"]), name)) or ""
     opened = drafted and host.request_after_push(root, branch) is not None
     line, made = host.describe(root, branch, base, title, text, opened)
-    state.setdefault("described", []).append({"branch": branch, "line": line,
-                                              "verified": bool(made and made.get("verified"))})
+    labels = host.label(root, branch, config.load(root, rules=False)["request.labels"], made)
+    state.setdefault("described", []).append(dict({"branch": branch, "line": line,
+                                                   "verified": bool(made and made.get("verified"))},
+                                                  **({"labels": labels} if labels else {})))
     if made:
         state.setdefault("requests", []).append({"branch": branch, "url": made["url"], "draft": made["draft"]})
     return line, made
@@ -778,11 +796,14 @@ def push_step(root, state):
 def _end(root, state):
     """The summary of Finish, with the flow and the path of report.md."""
     store.stamp(state, "finish-done")
+    if any(d.get("labels") for d in state.get("described") or []):  # the labels come after the push
+        store.write_file(path(root, state), report(root, state, "finished"))
     text = os.path.join(store.spec_dir(root, state["slug"]), TEXT)
     if not (state.get("push") and os.path.exists(text)):  # after a push, the text stays the text that the server got
         store.write_file(text, request_text(root, state))
     store.mark_reported(root)  # the stopped runs are in this text: the next one does not count them again
     state["end_text"], state["step"] = summary(root, state), "end"
+    events.end(root, state, "finished")
 
 
 def _title(root, state):

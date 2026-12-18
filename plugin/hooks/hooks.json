@@ -1,5 +1,5 @@
 {
-  "description": "Temper's hooks. The write guard: while a run is active and before the approval that lets Temper change project files, it denies a write to a project file outside .temper/, and a question whose words are not those of the CLI; it only denies or says nothing. The show text: on the screen only, it shows the last show text of the CLI in place of a line [temper show], and during a run other text of the model in italics after 'Claude:'; it changes and denies nothing. Both fail open on each error.",
+  "description": "Temper's hooks. The write guard: while a run is active and before the approval that lets Temper change project files, it denies a write to a project file outside .temper/, and a question whose words are not those of the CLI; it only denies or says nothing. The show text: on the screen only, it shows the last show text of the CLI in place of a line [temper show], and during a run other text of the model in italics after 'Claude:'; it changes and denies nothing. The workflow guard: during an active run, it denies a skill that guard.skills of the config names (the skills temper:* always pass); it only denies or says nothing. Each fails open on each error.",
   "hooks": {
     "PreToolUse": [
       {
@@ -8,6 +8,15 @@
           {
             "type": "command",
             "command": "python3 -I \"${CLAUDE_PLUGIN_ROOT}/scripts/guard_hold.py\""
+          }
+        ]
+      },
+      {
+        "matcher": "Skill",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I \"${CLAUDE_PLUGIN_ROOT}/scripts/guard_skill.py\""
           }
         ]
       }
