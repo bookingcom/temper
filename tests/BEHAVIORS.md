@@ -518,3 +518,15 @@ is `built`.
 | B553 | Pipeline: an open comment thread keeps the request unready, with the count of threads of a person and of a bot; a bot is the mark of the host or a name of pipeline.bot-authors | unit/test_ready.py::HostItems.test_an_open_thread_fails_and_names_who | built |
 | B554 | Pipeline: the newest overview of each bot must be newer than the head commit; with no overview the item is not applicable | unit/test_ready.py::HostItems.test_the_overview_of_a_bot_must_be_newer_than_the_head | built |
 | B555 | Pipeline: the condition to wait for is a check that waits or an overview that is older than the head; a failed check is no wait | unit/test_ready.py::Waits.test_a_check_that_waits_is_the_condition | built |
+| B556 | Pipeline: a check that runs gives the state waiting, with the condition and the line to run /temper:temper pipeline again | unit/test_pipeline.py::Start.test_a_check_that_runs_gives_waiting_with_the_condition_and_the_command | built |
+| B557 | Pipeline: the state file .temper/pipeline/<branch>.json stays after a run ends: it is not a run file | unit/test_pipeline.py::Start.test_the_state_file_is_not_a_run_file | built |
+| B558 | Pipeline: with no run of Temper, items 7 and 9 are not applicable | unit/test_pipeline.py::Start.test_with_no_run_items_7_and_9_are_not_applicable | built |
+| B559 | Pipeline: a conflict or a thread of a person gives needs-human, with what the person does next | unit/test_pipeline.py::Start.test_a_conflict_and_a_thread_of_a_person_give_needs_human_with_what_to_do | built |
+| B560 | Pipeline: a head that changed with no commit of Temper asks pipeline-head and stops | unit/test_pipeline.py::Start.test_a_head_that_changed_outside_temper_asks_and_stops | built |
+| B561 | Pipeline: Continue with the new head takes the new head and keeps the counters of the repairs | unit/test_pipeline.py::Start.test_continue_takes_the_new_head_and_keeps_the_counters | built |
+| B562 | Pipeline: Stop keeps the old head, and the next start asks again | unit/test_pipeline.py::Start.test_stop_keeps_the_old_head_and_asks_again | built |
+| B563 | Pipeline: a closed or merged request gives one line and stops | unit/test_pipeline.py::Start.test_a_closed_request_gives_one_line | built |
+| B564 | Pipeline: with no request or no program, the list is not measured and says what to do | unit/test_pipeline.py::Start.test_no_request_gives_the_list_not_measured_and_what_to_do | built |
+| B565 | Pipeline: while a run is active, the word gives "Finish the run <slug> first." | unit/test_pipeline.py::Start.test_an_active_run_comes_first | built |
+| B566 | Pipeline: ready only when each item is pass or not applicable; not measured never passes | unit/test_pipeline.py::Decide.test_an_item_not_measured_is_never_ready | built |
+| B567 | Pipeline: 2 attempts for one signature or 5 for one request give bound-reached | unit/test_pipeline.py::Decide.test_two_attempts_for_one_signature_or_five_in_all_reach_the_bound | built |

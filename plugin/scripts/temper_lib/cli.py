@@ -3,7 +3,7 @@ import json
 import os
 import sys
 
-from temper_lib import baseline, build, config, flow, install, repo, review, store, verify, words
+from temper_lib import baseline, build, config, flow, install, pipeline, repo, review, store, verify, words
 
 USAGE = ("Usage: temper.py start [--lite | --fix] --stdin | next | agent-done <name> | answer <id> <n> [<n> ...] | "
          "answer <id> --stdin\nFor agents: temper.py task red|green|guard <id> | task need <id> <path> | "
@@ -54,6 +54,9 @@ def cmd_start(args):
         return 0
     if word == "lite":  # `lite <feature>`: the request is the text after the word
         request, route, word = request.split(None, 1)[1].strip(), "lite", None
+    if word == "pipeline":
+        _emit(root, pipeline.start(root))
+        return 0
     if word is not None:
         _emit(root, {"show": word_text(root, word), "action": "done"})
         return 0
@@ -107,6 +110,9 @@ def cmd_next(args):
         raise store.Stop(USAGE, 2)
     root = repo.find_root()
     state = store.load_state(root)
+    if state is None and pipeline.pending(root):
+        _emit(root, pipeline.start(root))
+        return 0
     if state is None:
         _emit(root, {"show": 'No run is active. Start one with /temper:temper "<feature>".', "action": "done"})
         return 0
@@ -134,6 +140,12 @@ def cmd_answer(args):
         raise store.Stop(USAGE, 2)
     qid, values = args[0], args[1:]
     root = repo.find_root()
+    if qid.startswith("pipeline-") and store.load_state(root) is None:
+        if len(values) != 1 or not values[0].isdigit():
+            raise store.Stop("Give one option number.", 2)
+        print(pipeline.answer(root, qid, int(values[0])))
+        store.keep_ask(root, {"action": "answered"})
+        return 0
     state = _active(root)
     if values == ["--stdin"]:
         flow.answer(root, state, qid, text=sys.stdin.read().rstrip("\n"))
