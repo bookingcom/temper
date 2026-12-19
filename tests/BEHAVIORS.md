@@ -530,3 +530,12 @@ is `built`.
 | B565 | Pipeline: while a run is active, the word gives "Finish the run <slug> first." | unit/test_pipeline.py::Start.test_an_active_run_comes_first | built |
 | B566 | Pipeline: ready only when each item is pass or not applicable; not measured never passes | unit/test_pipeline.py::Decide.test_an_item_not_measured_is_never_ready | built |
 | B567 | Pipeline: 2 attempts for one signature or 5 for one request give bound-reached | unit/test_pipeline.py::Decide.test_two_attempts_for_one_signature_or_five_in_all_reach_the_bound | built |
+| B568 | Events: each stamp of the code is an event of the events command, or a note of events.NOT_EVENTS | unit/test_events_cover.py::Cover.test_each_stamp_of_the_code_is_an_event_or_a_note | built |
+| B569 | Events: a task, a group, the acceptance agent and the request agent give unit_start and unit_end with the field unit | unit/test_events_cover.py::Cover.test_units_give_unit_events | built |
+| B570 | Events: a repair of a group has the plain stage build, with why, unit and group as fields | unit/test_events_cover.py::Cover.test_a_repair_has_its_fields_and_the_plain_stage | built |
+| B571 | Events: pipeline is a stage of the events | unit/test_events_cover.py::Cover.test_the_pipeline_is_a_stage | built |
+| B572 | Events: a line of a request that no run of Temper made has run null | unit/test_events_cover.py::Cover.test_a_line_with_no_run_has_run_null | built |
+| B573 | Pipeline: one start sends stage_start and stage_end of pipeline, with pipeline_state, status, request and head_sha | unit/test_pipeline.py::Events.test_one_start_sends_stage_start_and_stage_end_with_the_state | built |
+| B574 | Pipeline: the question pipeline-head and its answer are events, and Continue sends no second stage_start | unit/test_pipeline.py::Events.test_the_question_and_the_answer_are_events | built |
+| B575 | Pipeline: a trailer Temper-Run with no files of the run on this computer gives items 7 and 9 not measured, and the summary names the run id | unit/test_pipeline.py::Start.test_a_run_id_with_no_files_here_is_not_measured | built |
+| B576 | Pipeline: a failure of the events command is one warning line under the summary; the step does not stop | unit/test_pipeline.py::Start.test_a_failed_events_command_is_a_warning_line | built |

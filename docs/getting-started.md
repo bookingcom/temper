@@ -143,7 +143,8 @@ guard.skills: [brainstorming, writing-plans]
 - `request.labels`: the labels that `gh` or `glab` adds to the draft request. A label that the host does not have
   is a warning, never a stop. With no `gh` or `glab`, the report says that the labels were not set.
 - `events.command`: a program that gets one JSON line on stdin at each event of a run (the start and end of the
-  run and of each stage, each question, each answer, each repair). The line holds ids and times only. Temper starts
+  run and of each stage, of each task, group and agent, each question, each answer, each repair, and each start
+  of `/temper:temper pipeline`). The line holds ids and times only. Temper starts
   it with no shell, in the root, and waits up to 5 s; a failure never stops the run. The fields are in
   [extension-points.md](extension-points.md).
 - `guard.skills`: the skills that cannot start while a run is active (exact names). The default is empty. The

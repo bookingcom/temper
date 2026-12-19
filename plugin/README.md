@@ -46,7 +46,7 @@ only in git and in the request. Delete the lines if you do not want them.
   runs at the baseline too: when it passes there, Check runs it; when it fails, the report names it and how to
   set another. Your config always wins. Each runs with your environment and the variables of `check.env`.
 - The events command, only when `events.command` is set: one JSON line of ids and times on stdin at each event of
-  a run, with no shell and a 5 s limit; a failure never stops a run (`docs/extension-points.md`).
+  a run (each stage, task, group, agent, question, answer and repair) and of each pipeline start, with no shell and a 5 s limit; a failure never stops a run (`docs/extension-points.md`).
 - The test results come from the reports that the run wrote, never from the console: the JUnit XML of Maven and
   Gradle, of pytest (Temper adds `--junitxml` to `PYTEST_ADDOPTS`), and the report file of a flag in the command
   for Jest, Vitest or node:test. The full output of a failed run goes to `.temper/logs`.

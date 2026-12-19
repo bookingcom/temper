@@ -1,6 +1,9 @@
 """The events command (config key events.command): one JSON line on stdin for each event of a run.
 
-The events: run_start, stage_start, stage_end, question, answer, repair, run_end. The line (format 1) holds the
+The events: run_start, stage_start, stage_end, unit_start, unit_end, question, answer, repair, run_end. A unit is a
+part of a stage: a task (T1), a group (G1), the acceptance agent, or the request agent. repair has the optional
+fields why (by rule, answer, checks, findings), unit, group and agent. Format 1 only adds names and optional
+fields: a reader of format 1 ignores what it does not know. The line (format 1) holds the
 event, the stage, the run id, the ticket key, the time (UTC) and the version of Temper. It holds no code, no
 prompt, no file content and no text of the person: a question gives the id of the question, an answer the id of
 the option (its number, or typed, stop, back).
@@ -14,14 +17,18 @@ time events already sent. With no command, nothing runs and the state does not c
 """
 import json
 import os
+import re
 import shlex
 import subprocess
 import time
 
 FORMAT = 1
 LIMIT = 5  # seconds
-STAGES = ("intent", "plan", "build", "review", "check", "finish", "rca", "fix")
-NAMES = ("run_start", "stage_start", "stage_end", "question", "answer", "repair", "run_end")
+STAGES = ("intent", "plan", "build", "review", "check", "finish", "rca", "fix", "pipeline")
+NAMES = ("run_start", "stage_start", "stage_end", "unit_start", "unit_end", "question", "answer", "repair", "run_end")
+UNIT = re.compile(r"^(T\d+|G\d+|acceptance|request)-(start|done)$")  # a part of a stage: a task, a group, an agent
+REPAIR_FIELDS = ("why", "unit", "group", "agent")  # the optional fields of repair; each one is a word or an id
+NOT_EVENTS = ("plan approved again", "hold lifted", "make a plan", "review-passed")  # notes of the report only
 
 
 def utc(epoch=None):
@@ -32,7 +39,8 @@ def utc(epoch=None):
 def line(state, event, stage, at, extra=None):
     """The JSON line of one event, format 1."""
     from temper_lib import store
-    body = {"format": FORMAT, "event": event, "stage": stage, "run": store.run_id(state),
+    run = state["run_id"] if "run_id" in state and state["run_id"] is None else store.run_id(state)
+    body = {"format": FORMAT, "event": event, "stage": stage, "run": run,
             "ticket": state.get("key") or None, "time": at, "temper": store.version()}
     body.update(extra or {})
     return json.dumps(body, sort_keys=True)
@@ -44,7 +52,7 @@ def of_time(state, t):
     if name == "start":
         return "run_start", stage, {}
     if name == "repair":
-        return "repair", stage, {}
+        return "repair", stage, {k: t[k] for k in REPAIR_FIELDS if t.get(k)}
     if name == "asked":
         return "question", stage, {"question": t.get("id")}
     if name in ("answer", "stopped"):
@@ -53,6 +61,9 @@ def of_time(state, t):
     for end, event in (("-start", "stage_start"), ("-done", "stage_end")):
         if name.endswith(end) and name[:-len(end)] in STAGES:
             return event, name[:-len(end)], {}
+    unit = UNIT.match(name)
+    if unit:
+        return ("unit_start" if unit.group(2) == "start" else "unit_end"), stage, {"unit": unit.group(1)}
     return None
 
 
@@ -83,6 +94,20 @@ def _send(root, state, command, event, stage, at, extra=None):
         fails = state.setdefault("event_failures", {"count": 0, "first": None})
         fails["count"] += 1
         fails["first"] = fails["first"] or "%s: %s" % (event, reason)
+
+
+def direct(root, run_id, events, key=None):
+    """Send events at once, with no state.json: the Pipeline stage, which runs with no active run. run is the id
+    of the run of Temper that made the request, or None; key is the ticket key of the branch, or None. events: [(event, stage, extra)]. Returns the reason of
+    the first failure, or None."""
+    command = _command(root)
+    if not command:
+        return None
+    state, first = {"run_id": run_id, "key": key}, None
+    for event, stage, extra in events:
+        reason = run(root, command, line(state, event, stage, utc(), extra))
+        first = first or (reason and "%s: %s" % (event, reason))
+    return first
 
 
 def flush(root, state):

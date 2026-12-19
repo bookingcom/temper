@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Events: each stamp of a run is an event. New events `unit_start` and `unit_end` (a task, a group, the acceptance
+  agent, the request agent). `repair` comes also when an agent starts again after failed checks, and has the
+  optional fields `why`, `unit`, `group` and `agent`. A repair of a group has the stage `build`, not
+  `build · g1`. The stage `pipeline` sends `stage_start` and `stage_end` with `pipeline_state`, `status`,
+  `request` and `head_sha`, and its question and answer. `format` stays 1. A test checks each stamp of the code.
+
 ## 0.1.2 (2026-12-19)
 
 - An event of an answer keeps the stage of its question and comes before the start of the next stage; each time

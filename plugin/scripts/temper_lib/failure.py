@@ -64,7 +64,8 @@ def repair(state, why, stage, group=None):
     f["repairs"] += 1
     first = f["reason"].splitlines()[0]
     state.setdefault("repairs", []).append({"unit": f["unit"], "group": group, "why": why, "reason": first})
-    store.stamp(state, "repair", stage=stage.lower())  # an event of the events command
+    store.stamp(state, "repair", stage=stage.split(" · ")[0].lower(), why=why, unit=f["unit"],
+                group=group)  # an event of the events command: the plain stage, the unit and the group as fields
     state["show_next"].append("Temper · %s · %s failed: %s · %s" % (
         stage, f["unit"], first, "one repair by rule" if why == "by rule" else "repair %d (your answer)" % f["repairs"]))
     state["agent_note"] = note(f["reason"], f.get("stopped"), f.get("kind", "other"))

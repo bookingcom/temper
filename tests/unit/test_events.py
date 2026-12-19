@@ -58,7 +58,7 @@ class Events(unittest.TestCase):
         store.stamp(s, "intent-start")
         store.stamp(s, "asked", "approval-1")
         store.stamp(s, "answer", "approval-1", option="1")
-        store.stamp(s, "G1-start")  # a group is not a stage: no event
+        store.stamp(s, "G1-start")  # a group is a unit of a stage
         store.stamp(s, "repair", stage="build")
         store.stamp(s, "intent-done")
         store.save_state(self.p.path, s)
@@ -66,7 +66,8 @@ class Events(unittest.TestCase):
         got = self.lines()
         self.assertEqual([(l["event"], l["stage"]) for l in got], [
             ("run_start", "intent"), ("stage_start", "intent"), ("question", "intent"), ("answer", "intent"),
-            ("repair", "build"), ("stage_end", "intent"), ("run_end", "intent")])
+            ("unit_start", "intent"), ("repair", "build"), ("stage_end", "intent"), ("run_end", "intent")])
+        self.assertEqual(got[4]["unit"], "G1")
         self.assertEqual(got[2]["question"], "approval-1")
         self.assertEqual((got[3]["question"], got[3]["option"]), ("approval-1", "1"))
         self.assertEqual(got[-1]["end"], "finished")

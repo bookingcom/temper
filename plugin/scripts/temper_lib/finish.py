@@ -454,6 +454,7 @@ def request_prompt(root, state, head, tail):
 def agent_action(root, state, head, tail):
     if not state.get("agent_started"):
         state["agent_started"] = True
+        store.stamp(state, "request-start")
         store.save_state(root, state)
     where = "Finish · the text of the request in the form of %s" % template(root)
     return {"show": terminal.start_line(where, "request", terminal.model("request"), state=state),
@@ -478,6 +479,7 @@ def request_done(root, state):
     body = re.sub(r"\n---\s*$", "", body)  # the rule of a footer that the agent wrote
     store.write_file(os.path.join(store.spec_dir(root, state["slug"]), BODY), body + "\n")
     state["templated"] = True
+    store.stamp(state, "request-done")
     store.write_file(text_path(root, state), request_text(root, state))
     state.update({"step": "approval-3", "attempts": 0, "agent_note": None})
     return []

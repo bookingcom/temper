@@ -6,7 +6,7 @@ The state file .temper/pipeline/<branch>.json stays after a run ends: it is not 
 import json
 import os
 
-from temper_lib import config, hostread, ready, repo, store, terminal
+from temper_lib import config, events, hostread, ready, repo, store, terminal
 
 READY, WAITING, NEEDS_HUMAN, BOUND = "ready", "waiting", "needs-human", "bound-reached"
 STATES = (READY, WAITING, NEEDS_HUMAN, BOUND)
@@ -32,13 +32,18 @@ def save(root, branch, data):
     store.write_file(path(root, branch), json.dumps(data, ensure_ascii=False, indent=1, sort_keys=True) + "\n")
 
 
+def run_ids(root, base):
+    """The ids of the trailer Temper-Run on the commits of the branch, in the order of git log."""
+    out = repo.git(root, "log", "--format=%(trailers:key=Temper-Run,valueonly)", "origin/%s..HEAD" % base) \
+        if base else None
+    return [line.strip() for line in (out.stdout if out is not None and out.returncode == 0 else "").splitlines()
+            if line.strip()]
+
+
 def run_slug(root, base):
     """The slug of the run of Temper that made this request, or None: the trailer Temper-Run on a commit of the
     branch, and a folder .temper/specs/<slug>/ with that run id in its state or report."""
-    out = repo.git(root, "log", "--format=%(trailers:key=Temper-Run,valueonly)", "origin/%s..HEAD" % base) \
-        if base else None
-    ids = {line.strip() for line in (out.stdout if out is not None and out.returncode == 0 else "").splitlines()
-           if line.strip()}
+    ids = set(run_ids(root, base))
     if not ids:
         return None
     specs = os.path.join(store.temper_dir(root), "specs")
@@ -61,11 +66,12 @@ def bot_names(root):
         return ()
 
 
-def items(root, facts, slug):
-    """{number: (state, why)} for the eleven items."""
+def items(root, facts, slug, ids=()):
+    """{number: (state, why)} for the eleven items. ids: the run ids of the trailers of the branch."""
     out = ready.host_items(facts, hostread.head_time(root, (facts or {}).get("head")), bot_names(root))
     for n in (7, 9):
-        out[n] = (ready.NOT_APPLICABLE, "no run of Temper made this request") if slug is None \
+        out[n] = (ready.NOT_APPLICABLE, "no run of Temper made this request") if not ids else \
+            (ready.NOT_MEASURED, "the files of the run %s are not on this computer" % ids[0]) if slug is None \
             else (ready.NOT_MEASURED, LATER)
     out[10] = (ready.NOT_MEASURED, LATER)
     return out
@@ -110,9 +116,10 @@ def decide(facts, found, attempts, names=()):
     return NEEDS_HUMAN, causes(facts, found, names)
 
 
-def summary(facts, found, state, lines, slug):
+def summary(facts, found, state, lines, slug, ids=()):
+    run = slug or ("%s: its files are not on this computer" % ids[0] if ids else "none: Temper did not make this request")
     rows = ["Temper · Pipeline · %s %s" % ("request" if facts else "no request", (facts or {}).get("url") or ""),
-            " Run       %s" % (slug or "none: Temper did not make this request")]
+            " Run       %s" % run]
     rows += [" %2d %-14s %s: %s" % (n, s, ready.NAMES[n], why) for n, (s, why) in sorted(found.items())]
     rows.append(" State     %s" % state)
     rows += [" Next      " + lines[0]] + ["           " + line for line in lines[1:]]
@@ -150,11 +157,14 @@ def start(root, accept_head=False):
         data["asked"] = HEAD_ID
         data["new_head"] = new
         save(root, branch, data)
-        return {"show": "", "action": "ask", "ask": head_ask(old, new)}
-    slug = run_slug(root, facts.get("base"))
+        warn = _events(root, branch, facts, [("stage_start", "pipeline", {}),
+                                             ("question", "pipeline", {"question": HEAD_ID})])
+        return {"show": warn or "", "action": "ask", "ask": head_ask(old, new)}
+    slug, ids = run_slug(root, facts.get("base")), run_ids(root, facts.get("base"))
     names = bot_names(root)
-    found = items(root, facts, slug)
+    found = items(root, facts, slug, ids)
     attempts = data.get("attempts") or {}
+    resumed = bool(data.get("continue"))  # the stage started at the question pipeline-head
     pstate, lines = decide(facts, found, attempts, names)
     data.update({"host": facts["tool"], "id": facts["id"], "url": facts.get("url"), "head": new,
                  "base": facts.get("base"), "slug": slug, "state": pstate, "attempts": attempts, "at": store.now(),
@@ -162,7 +172,22 @@ def start(root, accept_head=False):
     for key in ("asked", "new_head", "continue"):
         data.pop(key, None)
     save(root, branch, data)
-    return {"show": summary(facts, found, pstate, lines, slug), "action": "done"}
+    end = {"pipeline_state": pstate, "request": facts["id"], "head_sha": new,
+           "status": "success" if pstate == READY else "failure" if found[3][0] == ready.FAIL else "unknown"}
+    warn = _events(root, branch, facts, ([] if resumed else [("stage_start", "pipeline", {})])
+                   + [("stage_end", "pipeline", end)])
+    return {"show": "\n".join([summary(facts, found, pstate, lines, slug, ids)] + ([warn] if warn else [])),
+            "action": "done"}
+
+
+def _events(root, branch, facts, items):
+    """Send the events of one start, with the run id of the request (None when no run of Temper made it) and the
+    ticket key of the branch. Returns the warning line when the events command failed, else None: a failure never
+    stops the step."""
+    ids = run_ids(root, facts.get("base"))
+    reason = events.direct(root, ids[0] if ids else None, items, repo.ticket_key(branch))
+    return None if reason is None else ("Warning: the events command failed (%s). The step did not stop; the "
+                                        "events of this start are lost. Check events.command." % reason)
 
 
 def answer(root, qid, number):
@@ -174,12 +199,14 @@ def answer(root, qid, number):
     if number not in (1, 2):
         raise store.Stop("Give option 1 or 2.", 2)
     data.pop("asked", None)
+    warn = _events(root, branch, {"base": data.get("base")},
+                   [("answer", "pipeline", {"question": qid, "option": str(number)})])
     if number == 1:
         data["head"], data["continue"] = data.pop("new_head", data.get("head")), True
     else:
         data.pop("new_head", None)
     save(root, branch, data)
-    return "Temper: the answer to %s is recorded." % qid
+    return "\n".join(["Temper: the answer to %s is recorded." % qid] + ([warn] if warn else []))
 
 
 def pending(root):

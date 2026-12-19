@@ -402,6 +402,7 @@ def _failed(state, reasons, agent=None, what=None):
     state["attempts"] = state.get("attempts", 0) + 1
     loops = state.setdefault("loops", {})
     loops[agent] = loops.get(agent, 0) + 1  # each start again after a failed check, for the report
+    store.stamp(state, "repair", stage=state["stage"], why="checks", agent=agent)  # an event of the events command
     state["agent_note"] = ("Your last attempt failed these checks. Repair each one in %s:\n" % (what or DOCS[agent])
                            + "\n".join("- " + r for r in reasons))
     state["failed_reasons"], state["failed_agent"], state["failed_what"] = reasons, agent, what or DOCS.get(agent)

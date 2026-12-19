@@ -87,6 +87,19 @@ class Start(unittest.TestCase):
             pipeline.answer(self.root, "pipeline-head", 2)
         self.assertEqual(self.start(facts(head="b" * 40))["action"], "ask")
 
+    def test_a_run_id_with_no_files_here_is_not_measured(self):
+        with mock.patch.object(pipeline, "run_ids", return_value=["t-0000abcd"]):
+            action = self.start(facts())
+        self.assertIn("Run       t-0000abcd: its files are not on this computer", action["show"])
+        items = pipeline.load(self.root, "feature/x")["items"]
+        self.assertEqual((items["7"][0], items["9"][0]), (ready.NOT_MEASURED, ready.NOT_MEASURED))
+
+    def test_a_failed_events_command_is_a_warning_line(self):
+        with mock.patch("temper_lib.events.direct", return_value="stage_end: it ended with the exit code 1"):
+            action = self.start(facts())
+        self.assertIn("Warning: the events command failed (stage_end: it ended with the exit code 1)", action["show"])
+        self.assertIn("State     ", action["show"])
+
     def test_a_closed_request_gives_one_line(self):
         action = self.start(facts(state=hostread.MERGED))
         self.assertEqual(action["show"], "The request of feature/x is merged. Temper has nothing to do.")
@@ -100,6 +113,38 @@ class Start(unittest.TestCase):
         store.write_file(store.state_path(self.root), json.dumps({"slug": "cart-limit"}))
         with mock.patch.object(store, "load_state", return_value={"slug": "cart-limit"}):
             self.assertEqual(self.start(facts())["show"], "Finish the run cart-limit first.")
+
+
+class Events(unittest.TestCase):
+    def setUp(self):
+        self.root = tempfile.mkdtemp()
+        subprocess.run(["git", "init", "-q", "-b", "feature/x", self.root], check=True)
+
+    def test_one_start_sends_stage_start_and_stage_end_with_the_state(self):
+        with mock.patch.object(hostread, "facts", return_value=facts(checks=[{"name": "t", "state": hostread.PENDING}])), \
+                mock.patch.object(hostread, "head_time", return_value=100), \
+                mock.patch("temper_lib.events.direct") as direct:
+            pipeline.start(self.root)
+        run, sent = direct.call_args[0][1], direct.call_args[0][2]
+        self.assertIsNone(run)
+        self.assertEqual([(e, s) for e, s, _ in sent], [("stage_start", "pipeline"), ("stage_end", "pipeline")])
+        self.assertEqual(sent[1][2], {"pipeline_state": "waiting", "request": 7, "head_sha": "a" * 40,
+                                      "status": "unknown"})
+
+    def test_the_question_and_the_answer_are_events(self):
+        with mock.patch.object(hostread, "facts", return_value=facts()), \
+                mock.patch.object(hostread, "head_time", return_value=100), \
+                mock.patch("temper_lib.events.direct") as direct:
+            pipeline.start(self.root)
+            with mock.patch.object(hostread, "facts", return_value=facts(head="b" * 40)):
+                pipeline.start(self.root)
+            self.assertEqual(direct.call_args[0][2][-1], ("question", "pipeline", {"question": "pipeline-head"}))
+            with mock.patch("temper_lib.repo.current_branch", return_value="feature/x"):
+                pipeline.answer(self.root, "pipeline-head", 1)
+            self.assertEqual(direct.call_args[0][2], [("answer", "pipeline", {"question": "pipeline-head", "option": "1"})])
+            with mock.patch.object(hostread, "facts", return_value=facts(head="b" * 40)):
+                pipeline.start(self.root)
+            self.assertEqual([e for e, _, _ in direct.call_args[0][2]], ["stage_end"])
 
 
 class Decide(unittest.TestCase):
