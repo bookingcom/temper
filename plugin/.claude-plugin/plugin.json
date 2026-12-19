@@ -1,7 +1,7 @@
 {
   "name": "temper",
   "displayName": "Temper",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Temper holds AI-written code to what you approved: tests that fail first, an independent review, checks that a script judges from evidence.",
   "author": {
     "name": "Booking.com",

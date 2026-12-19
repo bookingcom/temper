@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.1.2 (2026-12-19)
+
 - An event of an answer keeps the stage of its question and comes before the start of the next stage; each time
   event keeps the stage of its stamp (the rehearsal of 2026-12-18).
 - `events.command` expands a `~` at the start of each part, as a pack path does: `~/bridge.py` works.
