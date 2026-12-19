@@ -507,3 +507,14 @@ is `built`.
 | B542 | events.command expands a ~ at the start of each part to the home folder | unit/test_events.py::Events.test_a_tilde_is_the_home_folder | built |
 | B543 | The test runner points TEMPER_USER_FILE to a path with no file: the user file of the developer changes no test | plugin/test_runner.py::NoUserFile.test_the_runner_hides_the_user_file | built |
 | B544 | The event of an answer has the stage of its question and comes before the stage_start of the next stage | e2e/test_finish.py::Finish.test_the_events_command_gets_each_event_in_order | built |
+| B545 | Pipeline: the facts of a request (state, draft, head, base, conflict, update, checks, threads, comments) come from the JSON of gh, in one form | unit/test_hostread.py::Reads.test_hub_gives_the_facts_in_the_one_form | built |
+| B546 | Pipeline: with no branch rule (gh), each check of the head counts; with no check, the list is empty | unit/test_hostread.py::Reads.test_hub_with_no_branch_rule_takes_each_check_of_the_head | built |
+| B547 | Pipeline: the same facts come from the JSON of glab; a job that is allowed to fail does not count, and a manual job that blocks has its own state | unit/test_hostread.py::Reads.test_lab_gives_the_facts_in_the_one_form | built |
+| B548 | Pipeline: A pipeline of glab that was skipped is one skipped check, and a pipeline of an older commit waits | unit/test_hostread.py::Reads.test_lab_pipeline_of_an_older_commit_waits | built |
+| B549 | Pipeline: a fact that the host does not give is None, and its item is not measured | unit/test_hostread.py::Reads.test_hub_that_does_not_say_is_none | built |
+| B550 | Pipeline: with no program of the host or no request, each item of the host is not measured, never pass | unit/test_hostread.py::Reads.test_no_request_and_no_program_give_none | built |
+| B551 | Pipeline: the same list judges gh and glab: the same request gives the same states | unit/test_hostread.py::Reads.test_the_same_list_judges_the_two_hosts | built |
+| B552 | Pipeline: a failed check fails item 3; a check that waits, was cancelled, was skipped or waits for a person fails item 4 | unit/test_ready.py::HostItems.test_a_failed_check_and_a_check_that_waits_are_two_items | built |
+| B553 | Pipeline: an open comment thread keeps the request unready, with the count of threads of a person and of a bot; a bot is the mark of the host or a name of pipeline.bot-authors | unit/test_ready.py::HostItems.test_an_open_thread_fails_and_names_who | built |
+| B554 | Pipeline: the newest overview of each bot must be newer than the head commit; with no overview the item is not applicable | unit/test_ready.py::HostItems.test_the_overview_of_a_bot_must_be_newer_than_the_head | built |
+| B555 | Pipeline: the condition to wait for is a check that waits or an overview that is older than the head; a failed check is no wait | unit/test_ready.py::Waits.test_a_check_that_waits_is_the_condition | built |

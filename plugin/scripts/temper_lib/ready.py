@@ -1,0 +1,89 @@
+"""The list of "ready" of the Pipeline stage: the items that the facts of the host decide.
+
+Each item is pass, fail, not measured or not applicable, with one line that says why. Only the CLI judges: a
+fact that the host did not give is "not measured", and that never passes.
+"""
+from temper_lib import hostread
+
+PASS, FAIL, NOT_MEASURED, NOT_APPLICABLE = "pass", "fail", "not measured", "not applicable"
+HOST_ITEMS = (1, 2, 3, 4, 5, 6, 8, 11)
+NAMES = {1: "The request is open", 2: "The request is not a draft", 3: "Each required check is green",
+         4: "No required check waits, is cancelled, is skipped or is missing", 5: "No conflict with the base",
+         6: "No update from the base is necessary", 7: "No blocking finding of Temper is open",
+         8: "No comment thread is open", 9: "The description holds the report summary and the run id",
+         10: "The check commands pass on the head commit", 11: "The newest overview of each review bot is for the head"}
+NO_FACT = "the host did not give this fact"
+STOPPED = {hostread.PENDING: "waits", hostread.CANCEL: "was cancelled", hostread.SKIP: "was skipped",
+           hostread.MANUAL: "waits for a person to start it"}
+
+
+def is_bot(entry, names=()):
+    """A bot: the mark of the host on the author, or a name of the config list pipeline.bot-authors."""
+    return bool(entry.get("bot")) or entry.get("author") in names
+
+
+def overviews(facts, names=()):
+    """The newest comment of each bot that is not on a line of the change: {author: comment}."""
+    newest = {}
+    for c in facts.get("comments") or []:
+        if is_bot(c, names) and (c["author"] not in newest or (c.get("at") or 0) >= (newest[c["author"]].get("at") or 0)):
+            newest[c["author"]] = c
+    return newest
+
+
+def _truth(value, bad, good):
+    if value is None:
+        return NOT_MEASURED, NO_FACT
+    return (FAIL, bad) if value else (PASS, good)
+
+
+def host_items(facts, head_at, names=()):
+    """{number: (state, why)} for the items of HOST_ITEMS. facts is None with no program, no login or no
+    request; head_at is None when this computer does not have the head commit."""
+    if facts is None:
+        return {n: (NOT_MEASURED, "no program of the host, no login, or no request of this branch") for n in HOST_ITEMS}
+    out = {}
+    state = facts.get("state")
+    out[1] = (NOT_MEASURED, NO_FACT) if state is None else \
+        (PASS, "open") if state == hostread.OPEN else (FAIL, "the request is %s" % state)
+    out[2] = (FAIL, "the request is a draft") if facts.get("draft") else (PASS, "not a draft")
+    checks = facts.get("checks")
+    if checks is None:
+        out[3] = out[4] = (NOT_MEASURED, NO_FACT)
+    else:
+        failed = [c["name"] for c in checks if c["state"] == hostread.FAIL]
+        out[3] = (FAIL, "failed: %s" % ", ".join(map(str, failed))) if failed else \
+            (PASS, "%d of %d" % (len([c for c in checks if c["state"] == hostread.PASS]), len(checks)))
+        stopped = ["%s %s" % (c["name"], STOPPED[c["state"]]) for c in checks if c["state"] in STOPPED]
+        out[4] = (FAIL, "; ".join(stopped)) if stopped else (PASS, "none")
+    out[5] = _truth(facts.get("conflict"), "the branch has a conflict with %s" % facts.get("base"), "none")
+    out[6] = _truth(facts.get("update"), "the host asks for an update from %s" % facts.get("base"), "none")
+    threads = facts.get("threads")
+    if threads is None:
+        out[8] = (NOT_MEASURED, NO_FACT)
+    else:
+        left = [t for t in threads if not t["resolved"]]
+        bots = len([t for t in left if is_bot(t, names)])
+        out[8] = (FAIL, "%d open: %d of a person, %d of a bot" % (len(left), len(left) - bots, bots)) if left \
+            else (PASS, "%d threads, none open" % len(threads))
+    if facts.get("comments") is None:
+        out[11] = (NOT_MEASURED, NO_FACT)
+    else:
+        found = overviews(facts, names)
+        old = sorted(a for a, c in found.items() if head_at is not None and (c.get("at") is None or c["at"] < head_at))
+        out[11] = (NOT_APPLICABLE, "no bot wrote an overview") if not found else \
+            (NOT_MEASURED, "this computer does not have the head commit") if head_at is None else \
+            (FAIL, "older than the head: %s" % ", ".join(map(str, old))) if old else \
+            (PASS, "%d of the head" % len(found))
+    return out
+
+
+def waits(facts, items):
+    """The condition to wait for, in one line, when only time can change the list; else None. A check that waits
+    or a pipeline that runs, or an overview that is older than the head."""
+    pending = [c["name"] for c in (facts or {}).get("checks") or [] if c["state"] == hostread.PENDING]
+    if pending:
+        return "the checks end: %s" % ", ".join(map(str, pending))
+    if items.get(11, (None,))[0] == FAIL:
+        return "the review bot reads the head commit"
+    return None
