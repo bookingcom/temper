@@ -28,7 +28,7 @@ plan.review: auto
 # warning, never a stop. With no gh or glab, the report says that the labels were not set.
 # request.labels: [temper]
 # A command that gets one JSON line on stdin at each event of a run (run_start, stage_start, stage_end, unit_start,
-# unit_end, question, answer, repair, run_end), and of each pipeline start. No shell: Temper splits the line and starts the program in the root, and waits up to
+# unit_end, question, answer, repair, check, milestone, wait_start, wait_end, run_end), and of each pipeline start. No shell: Temper splits the line and starts the program in the root, and waits up to
 # 5 s. A failure never stops a run. The line holds no code and no text of a person.
 # events.command: python3 tools/temper-events.py
 # Skills that cannot start while a Temper run is active (exact names). The skills temper:* always start.

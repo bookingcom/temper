@@ -111,6 +111,7 @@ class Reads(unittest.TestCase):
                          {"tool": "gh", "id": 7, "url": "https://github.example/o/r/pull/7", "state": "open",
                           "draft": True, "head": "abc", "base": "main", "conflict": False, "update": True})
         self.assertEqual(f["checks"], [{"name": "tests", "state": "fail"}])  # the required checks only
+        self.assertIsNone(f["pipeline"])  # gh has checks, not one pipeline
         self.assertEqual(f["threads"], [
             {"id": "T1", "resolved": False, "author": "scan", "bot": True, "path": "a.py"},
             {"id": "T2", "resolved": True, "author": "ann", "bot": False, "path": "b.py"}])
@@ -137,6 +138,7 @@ class Reads(unittest.TestCase):
                          {"tool": "glab", "id": 9, "url": "https://code.example/o/r/-/merge_requests/9",
                           "state": "open", "draft": True, "head": "abc", "base": "main", "conflict": False,
                           "update": True})
+        self.assertEqual(f["pipeline"], 55)
         # a job that is allowed to fail does not count; a manual job that blocks is its own state
         self.assertEqual(f["checks"], [{"name": "tests", "state": "fail"}, {"name": "deploy", "state": "manual"},
                                        {"name": "build", "state": "pending"}])

@@ -166,7 +166,7 @@ def end_step(root, state):
     above = over(root, state)
     if above:
         state["lite_over"], state["step"] = above, "lite-limit"
-        gates.record(root, "build", [("fail", ROW_LIMITS)])
+        gates.record(root, "build", [("fail", ROW_LIMITS)], state)
         return
     paths = repo.run_changes(root, state.get("start_dirty"))
     message = commit_title(root, state)
@@ -250,7 +250,7 @@ def path_problems(found, paths):
 def summary(root, state, sha, count):
     t, entries = state["tasks"][0], state["acceptance"]
     rows = [("pass", build.ROW_RED_GREEN), ("pass", build.ROW_ACCEPTANCE), ("pass", ROW_LIMITS)]
-    gates.record(root, "build", rows)
+    gates.record(root, "build", rows, state)
     how = {"already-true": "each acceptance test was already true: no agent start",
            "earlier": "its test passed on the work of an earlier attempt",
            "red-green": "the acceptance tests failed before the code, then passed"}[t["how"]]

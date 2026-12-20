@@ -1,8 +1,11 @@
 """The events command (config key events.command): one JSON line on stdin for each event of a run.
 
-The events: run_start, stage_start, stage_end, unit_start, unit_end, question, answer, repair, run_end. A unit is a
-part of a stage: a task (T1), a group (G1), the acceptance agent, or the request agent. repair has the optional
-fields why (by rule, answer, checks, findings), unit, group and agent. Format 1 only adds names and optional
+The events: run_start, stage_start, stage_end, unit_start, unit_end, question, answer, repair, check, milestone,
+wait_start, wait_end, run_end. A unit is a part of a stage: a task (T1), a group (G1), the acceptance agent, or the
+request agent. repair has the optional fields why (by rule, answer, checks, findings), unit, group, agent and
+request. check: each row of the gates of a stage. milestone: spec-approved, review-ready. A wait is the baseline.
+run_end has end paused at a Stop; run_start has resumed at the continue. A repair of review findings gives
+stage_start and stage_end of build (or fix) with rework. Format 1 only adds names and optional
 fields: a reader of format 1 ignores what it does not know. The line (format 1) holds the
 event, the stage, the run id, the ticket key, the time (UTC) and the version of Temper. It holds no code, no
 prompt, no file content and no text of the person: a question gives the id of the question, an answer the id of
@@ -25,9 +28,10 @@ import time
 FORMAT = 1
 LIMIT = 5  # seconds
 STAGES = ("intent", "plan", "build", "review", "check", "finish", "rca", "fix", "pipeline")
-NAMES = ("run_start", "stage_start", "stage_end", "unit_start", "unit_end", "question", "answer", "repair", "run_end")
+NAMES = ("run_start", "stage_start", "stage_end", "unit_start", "unit_end", "question", "answer", "repair", "check",
+         "milestone", "wait_start", "wait_end", "run_end")
 UNIT = re.compile(r"^(T\d+|G\d+|acceptance|request)-(start|done)$")  # a part of a stage: a task, a group, an agent
-REPAIR_FIELDS = ("why", "unit", "group", "agent")  # the optional fields of repair; each one is a word or an id
+REPAIR_FIELDS = ("why", "unit", "group", "agent", "request")  # the optional fields of repair; each one is a word or an id
 NOT_EVENTS = ("plan approved again", "hold lifted", "make a plan", "review-passed")  # notes of the report only
 
 
@@ -51,6 +55,18 @@ def of_time(state, t):
     name, stage = t.get("event") or "", t.get("stage") or state.get("stage")  # the stage at the stamp
     if name == "start":
         return "run_start", stage, {}
+    if name == "resumed":
+        return "run_start", stage, {"resumed": True}
+    if name == "paused":
+        return "run_end", stage, {"end": "paused"}
+    if name == "check":
+        return "check", stage, {k: t[k] for k in ("check", "result", "group") if t.get(k)}
+    if name == "milestone":
+        return "milestone", stage, {k: t[k] for k in ("name", "doc", "request") if t.get(k) is not None}
+    if name in ("wait-start", "wait-done"):
+        return ("wait_start" if name == "wait-start" else "wait_end"), stage, {"reason": t.get("reason")}
+    if name in ("rework-start", "rework-done") and t.get("to") in STAGES:
+        return ("stage_start" if name == "rework-start" else "stage_end"), t["to"], {"rework": True}
     if name == "repair":
         return "repair", stage, {k: t[k] for k in REPAIR_FIELDS if t.get(k)}
     if name == "asked":

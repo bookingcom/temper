@@ -202,7 +202,8 @@ class Plan(object):
         self.assertEqual([e[1] for e in t if e[0] == "ask"][-3:], ["approval-2"] * 3)
         with open(os.path.join(self.path, ".temper", "state.json"), encoding="utf-8") as f:
             state = json.load(f)
-        self.assertEqual((state["times"][-1]["event"], state["times"][-1]["id"]), ("stopped", "approval-2"))
+        self.assertEqual([t["event"] for t in state["times"][-2:]], ["stopped", "paused"])  # paused: run_end
+        self.assertEqual(state["times"][-2]["id"], "approval-2")
         self.assertEqual(state["plan_reviews"][-1]["decided"], "Go to my approval")
 
     def test_stop_at_plan_decide_keeps_the_question(self):
@@ -213,7 +214,8 @@ class Plan(object):
         play(self.path, fixtures, TO_PLAN + [("plan-decide", "Stop")], request=REQUEST)
         with open(os.path.join(self.path, ".temper", "state.json"), encoding="utf-8") as f:
             state = json.load(f)
-        self.assertEqual((state["times"][-1]["event"], state["times"][-1]["id"]), ("stopped", "plan-decide"))
+        self.assertEqual([t["event"] for t in state["times"][-2:]], ["stopped", "paused"])  # paused: run_end
+        self.assertEqual(state["times"][-2]["id"], "plan-decide")
         t = play(self.path, fixtures, [("plan-decide", "Go to my approval"), ("approval-2", "More"),
                                        ("approval-2", "Grill me, Teach me or Stop"), ("approval-2", "Stop")])
         self.assertEqual([e[1] for e in t if e[0] == "ask"], ["plan-decide"] + ["approval-2"] * 3)

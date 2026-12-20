@@ -48,7 +48,7 @@ for each event, and waits up to 5 s. stdin holds one JSON line, `format: 1`:
 | Field | Value |
 |---|---|
 | `format` | `1` |
-| `event` | `run_start`, `stage_start`, `stage_end`, `unit_start`, `unit_end`, `question`, `answer`, `repair` or `run_end` |
+| `event` | `run_start`, `stage_start`, `stage_end`, `unit_start`, `unit_end`, `question`, `answer`, `repair`, `check`, `milestone`, `wait_start`, `wait_end` or `run_end` |
 | `stage` | `intent`, `plan`, `build`, `review`, `check`, `finish`, `rca`, `fix` or `pipeline` |
 | `run` | the run id (`t-` and 8 hex digits); `null` in the stage `pipeline` for a request that no run of Temper made |
 | `ticket` | the ticket key of the request, or `null`; in the stage `pipeline`, the ticket key in the name of the branch |
@@ -56,15 +56,25 @@ for each event, and waits up to 5 s. stdin holds one JSON line, `format: 1`:
 | `temper` | the version of Temper |
 | `question` | `question` and `answer` only: the id of the question |
 | `option` | `answer` only: the number of the option, or `typed`, `stop`, `back` |
-| `end` | `run_end` only: `finished` or `abandoned` |
+| `end` | `run_end` only: `finished`, `abandoned` or `paused` (a Stop at a question: the run continues later) |
+| `resumed` | `run_start` only: `true` when a paused run continues |
+| `rework` | `stage_start` and `stage_end` only: `true` when the work goes back to an earlier stage (a repair of review findings is rework of `build`, or of `fix` in a bug run) |
+| `check` | `check` only: the text of the check row of the stage (a check of Temper, never text of a person) |
+| `result` | `check` only: `pass`, `fail` or another result of the gates |
+| `name` | `milestone` only: `spec-approved` (the first approval of the intent or the root cause) or `review-ready` (the request is open on the host) |
+| `doc` | `milestone` `spec-approved` only: `intent` or `rca` |
+| `reason` | `wait_start` and `wait_end` only: `baseline` (Temper waits for the tests of the project) |
 | `unit` | `unit_start` and `unit_end`: `T<n>` (a task), `G<n>` (a group), `acceptance` or `request` (an agent); `repair`, when known: the task or group that failed |
+| `request` | `repair` and `milestone` `review-ready`, optional: the number of the request on the host |
 | `why` | `repair` only, optional: `by rule`, `answer`, `checks` (an agent starts again after failed checks) or `findings` (a repair of review findings) |
-| `group` | `repair` only, optional: the group of the failed task |
+| `group` | `repair` and `check`, optional: the group of the failed task or of the group check |
 | `agent` | `repair` only, optional: the agent that starts again after failed checks |
 | `pipeline_state` | `stage_end` of `pipeline` only: `ready`, `waiting`, `needs-human` or `bound-reached` |
-| `status` | `stage_end` of `pipeline` only: `success` (ready), `failure` (a required check failed) or `unknown` |
+| `status` | `stage_end` of `pipeline` only: `success` (ready), `failure` (a required check failed) or `unknown` (the checks did not end, or the head is not `source_sha`) |
 | `request` | `stage_end` of `pipeline` only: the number of the request on the host |
 | `head_sha` | `stage_end` of `pipeline` only: the head commit that the start read |
+| `source_sha` | `stage_end` of `pipeline` only: the newest commit of the branch with the trailer `Temper-Run`, or `null` |
+| `pipeline_id` | `stage_end` of `pipeline` only: the id of the pipeline of the head from `glab`; `null` from `gh` |
 
 The line holds no code, no prompt, no file content and no text of a person. A failure or a timeout never stops a
 run. A change that breaks the line changes `format`. A new event name or a new optional field is not a break: a

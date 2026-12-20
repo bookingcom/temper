@@ -335,6 +335,22 @@ def digest(path):
     return h.hexdigest()
 
 
+def milestone(state, name, **fields):
+    """A milestone of the run, one time each: spec-approved, review-ready. An event of the events command."""
+    done = state.setdefault("milestones", [])
+    if name in done:
+        return
+    done.append(name)
+    stamp(state, "milestone", name=name, **fields)
+
+
+def request_number(state):
+    """The number of the newest request of the run on the host, from its url, or None."""
+    found = [r.get("url") or "" for r in state.get("requests") or []]
+    tail = found[-1].rstrip("/").rsplit("/", 1)[-1] if found else ""
+    return int(tail) if tail.isdigit() else None
+
+
 def stamps(paths):
     """{path: [mtime_ns, size]} of each file of paths that is there. A report file that a command wrote or changed
     has a new stamp: Temper compares stamps, not times, so no time window decides."""

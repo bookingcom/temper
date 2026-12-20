@@ -84,7 +84,8 @@ def head_time(root, commit):
 def facts(root, branch):
     """The facts of the request of branch, in one form for each host, or None with no program or no request:
 
-    tool, id, url, state (open, closed, merged), draft, head (commit), base (branch), conflict and update (True,
+    tool, id, url, state (open, closed, merged), draft, head (commit), base (branch), pipeline (the id of the
+    pipeline of the head on glab; None on gh, which has checks and no one pipeline), conflict and update (True,
     False, or None when the host does not say), checks ([{name, state}], or None), threads ([{id, resolved,
     author, bot, path}], or None), comments ([{id, author, bot, at}], or None).
     """
@@ -103,6 +104,7 @@ def _hub(root, branch):
         return None
     found = {"tool": "gh", "id": data["number"], "url": data.get("url"), "state": GH_STATES.get(data.get("state")),
              "draft": bool(data.get("isDraft")), "head": data.get("headRefOid"), "base": data.get("baseRefName"),
+             "pipeline": None,
              "conflict": {"CONFLICTING": True, "MERGEABLE": False}.get(data.get("mergeable")),
              "update": None if data.get("mergeStateStatus") in (None, "UNKNOWN")
              else data.get("mergeStateStatus") == "BEHIND"}
@@ -167,7 +169,9 @@ def _lab(root, branch):
              "head": data.get("sha"), "base": data.get("target_branch"),
              "conflict": conflict if isinstance(conflict, bool) else None,
              "update": None if status in (None, "checking", "unchecked", "preparing") else status == "need_rebase"}
-    found["checks"] = _lab_checks(root, data.get("head_pipeline"), data.get("sha"))
+    pipe = data.get("head_pipeline")
+    found["pipeline"] = pipe.get("id") if isinstance(pipe, dict) and isinstance(pipe.get("id"), int) else None
+    found["checks"] = _lab_checks(root, pipe, data.get("sha"))
     found["threads"], found["comments"] = _lab_threads(root, data["iid"])
     return found
 

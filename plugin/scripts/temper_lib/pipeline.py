@@ -40,6 +40,25 @@ def run_ids(root, base):
             if line.strip()]
 
 
+def source_sha(root, base):
+    """The commit that Temper delivered: the newest commit of the branch with the trailer Temper-Run, or None."""
+    out = repo.git(root, "log", "--format=%H %(trailers:key=Temper-Run,valueonly)", "origin/%s..HEAD" % base) \
+        if base else None
+    for line in (out.stdout if out is not None and out.returncode == 0 else "").splitlines():
+        parts = line.split()
+        if len(parts) > 1:
+            return parts[0]
+    return None
+
+
+def status(pstate, found, head, source):
+    """success, failure or unknown, for the head that Temper delivered. unknown: the checks did not end, or the head
+    of the request is not the commit that Temper delivered."""
+    if source is not None and source != head:
+        return "unknown"
+    return "success" if pstate == READY else "failure" if found[3][0] == ready.FAIL else "unknown"
+
+
 def run_slug(root, base):
     """The slug of the run of Temper that made this request, or None: the trailer Temper-Run on a commit of the
     branch, and a folder .temper/specs/<slug>/ with that run id in its state or report."""
@@ -172,8 +191,9 @@ def start(root, accept_head=False):
     for key in ("asked", "new_head", "continue"):
         data.pop(key, None)
     save(root, branch, data)
-    end = {"pipeline_state": pstate, "request": facts["id"], "head_sha": new,
-           "status": "success" if pstate == READY else "failure" if found[3][0] == ready.FAIL else "unknown"}
+    source = source_sha(root, facts.get("base"))
+    end = {"pipeline_state": pstate, "request": facts["id"], "head_sha": new, "source_sha": source,
+           "pipeline_id": facts.get("pipeline"), "status": status(pstate, found, new, source)}
     warn = _events(root, branch, facts, ([] if resumed else [("stage_start", "pipeline", {})])
                    + [("stage_end", "pipeline", end)])
     return {"show": "\n".join([summary(facts, found, pstate, lines, slug, ids)] + ([warn] if warn else [])),

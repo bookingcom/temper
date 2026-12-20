@@ -539,3 +539,10 @@ is `built`.
 | B574 | Pipeline: the question pipeline-head and its answer are events, and Continue sends no second stage_start | unit/test_pipeline.py::Events.test_the_question_and_the_answer_are_events | built |
 | B575 | Pipeline: a trailer Temper-Run with no files of the run on this computer gives items 7 and 9 not measured, and the summary names the run id | unit/test_pipeline.py::Start.test_a_run_id_with_no_files_here_is_not_measured | built |
 | B576 | Pipeline: a failure of the events command is one warning line under the summary; the step does not stop | unit/test_pipeline.py::Start.test_a_failed_events_command_is_a_warning_line | built |
+| B577 | Events: each result of a check of a stage is a check event, with the group of a group check; the same rows again send nothing | unit/test_events_cover.py::PartB.test_each_check_result_is_a_check_event_once | built |
+| B578 | Events: a repair of review findings is rework: stage_start and stage_end of build (fix in a bug run) with rework true | unit/test_events_cover.py::PartB.test_a_repair_of_findings_is_rework_of_build | built |
+| B579 | Events: the milestones spec-approved and review-ready come one time each; review-ready has the number of the request | unit/test_events_cover.py::PartB.test_a_milestone_comes_one_time_with_the_request_number | built |
+| B580 | Events: a repair of findings has the number of the request when one is open | unit/test_events_cover.py::PartB.test_a_repair_has_the_request_number_when_a_request_is_open | built |
+| B581 | Events: a wait for the baseline is wait_start and wait_end; a Stop is run_end with end paused; the continue is run_start with resumed | unit/test_events_cover.py::PartB.test_a_wait_and_a_pause_and_a_resume | built |
+| B582 | Pipeline: the status of stage_end is for the commit that Temper delivered: unknown when the head is another commit or the checks did not end | unit/test_pipeline.py::Status.test_the_status_is_for_the_head_that_temper_delivered | built |
+| B583 | Pipeline: the id of the pipeline of the head comes from glab; gh gives none | unit/test_hostread.py::Reads.test_lab_gives_the_facts_in_the_one_form | built |

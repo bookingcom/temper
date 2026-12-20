@@ -340,11 +340,11 @@ def agent_done(root, state, name):
         reasons = ([] if not missing else ["intent.md does not exist"] if text is None
                    else ["intent.md has no section: %s" % ", ".join(missing)])
         if reasons:
-            gates.record(root, "intent", [("fail", intent.ROW_SECTIONS)])
+            gates.record(root, "intent", [("fail", intent.ROW_SECTIONS)], state)
     elif stage == "rca":
         reasons = fix.form_problems(text)
         if reasons:
-            gates.record(root, "rca", [("fail", fix.ROW_SECTIONS)])
+            gates.record(root, "rca", [("fail", fix.ROW_SECTIONS)], state)
     else:
         reasons = plan.form_problems(text)
     if reasons:
@@ -462,7 +462,7 @@ def _run_checks(root, state):
     found = intent_problems(root, state, text)
     if found:
         failed = {row for row, _ in found}
-        gates.record(root, "intent", [("fail" if r in failed else "pass", r) for r in intent.ROWS])
+        gates.record(root, "intent", [("fail" if r in failed else "pass", r) for r in intent.ROWS], state)
         _failed(state, [reason for _, reason in found])
         return
     if intent.open_questions(text):
@@ -473,7 +473,7 @@ def _run_checks(root, state):
     rows = intent.rows(text)
     if state.get("confirm"):  # a blocking question with the answer "Not known yet" is a guess, not a pass
         rows = [("fail" if r == intent.ROW_QUESTIONS else result, r) for result, r in rows]
-    gates.record(root, "intent", rows)
+    gates.record(root, "intent", rows, state)
     if state.get("confirm"):
         gates.accept(root, "intent", intent.ROW_QUESTIONS)
     _passed(state, "intent-ready" if _lifts(state) == "approval-1" else "approval-1")
@@ -495,7 +495,7 @@ def _run_plan_checks(root, state):
     if state.get("lite_paths") is not None:  # after "Make a plan"
         more = lite.path_problems(found, state["lite_paths"])
         bad, rows = bad + more, rows + [("fail" if more else "pass", lite.ROW_PATHS)]
-    gates.record(root, "plan", rows)
+    gates.record(root, "plan", rows, state)
     if bad:
         _failed(state, [reason for _, reason in bad])
         return
@@ -517,7 +517,7 @@ def _run_rca_checks(root, state):
     _rename_slug(root, state)
     text = _read(doc_path(root, state, "rca")) or ""
     found = fix.problems(text)
-    gates.record(root, "rca", fix.rows(text))
+    gates.record(root, "rca", fix.rows(text), state)
     if found:
         _failed(state, [reason for _, reason in found])
         return
@@ -578,8 +578,12 @@ def _branch_step(root, state):
 def _plan_ready(root, state):
     """Wait for a baseline that runs, then the question `baseline` when it is red or missing. The bug run
     does not ask about a red baseline: a failing test can be the bug."""
+    begin = time.time()
     record, waited = baseline.wait(root)
-    if waited:
+    if waited:  # Temper waited for the tests of the project: the time of the environment, not of an agent
+        store.stamp(state, "wait-start", reason="baseline")
+        state["times"][-1].update({"epoch": begin, "at": time.strftime("%Y-%m-%dT%H:%M:%S%z", time.localtime(begin))})
+        store.stamp(state, "wait-done", reason="baseline")
         state["wait_line"] = "Temper · Baseline · waits for your project's tests (%s) · started" % record["command"]
     red = baseline.counts_as_none(record) or (record["status"] == "failed" and state.get("route") != "bug")
     state["step"] = "baseline-question" if red and not state.get("baseline_answer") else _lifts(state)
@@ -944,6 +948,8 @@ CHECKS = {"verify-done": review.after_verify, "commands-edited": _commands_edite
 def next_action(root, state):
     """The show of an agent is only its start line: text before it comes first, alone, with the action show
 . The state keeps that text, so the next call gives the agent."""
+    if state.pop("resume_next", False):
+        store.stamp(state, "resumed")  # run_start with resumed: the run continues after a pause
     action = _next_action(root, state)
     if action["action"] == "agent" and "\n" in action["show"]:
         before, start = action["show"].rsplit("\n", 1)
@@ -1072,6 +1078,7 @@ def _next_action(root, state):
         return {"show": "", "action": "skill", "skill": {"name": step, "document": doc_path(root, state)}}
     if step == "stopped":
         state["step"] = state.pop("resume", APPROVAL.get(stage))
+        state["resume_next"] = True  # the next start of the loop is a run_start with resumed
         store.save_state(root, state)
         return {"show": " ".join([state.pop("stop_note", None) or "Temper stopped.", "The run %s is saved in .temper/. "
                 "Nothing is removed. Type /temper:temper with no text to continue it." % state["slug"]]),
@@ -1341,6 +1348,7 @@ def _stop(state, step, note=None):
               "findings-pick": "findings"}.get(
         step, step)
     state["step"], state["resume"], state["waiting"], state["stop_note"] = "stopped", resume, resume, note
+    store.stamp(state, "paused")  # run_end with end paused: the run continues later
     state.pop("boxed", None)  # on the continue, the summary comes again before the question
 
 
@@ -1399,6 +1407,7 @@ def _rename_slug(root, state):
 
 
 def _approve_intent(root, state):
+    store.milestone(state, "spec-approved", doc="intent")
     path = intent_path(root, state)
     store.write_file(path, intent.set_status(_read(path), "accepted"))
     state["stage"], state["step"] = "plan", "plan-agent"
@@ -1419,6 +1428,8 @@ def _approve_plan(root, state, new, default):
     store.stamp(state, "hold lifted")
     route = state.get("route")
     doc = {"bug": "rca", "lite": "intent"}.get(route, "plan")
+    if doc == "rca":
+        store.milestone(state, "spec-approved", doc="rca")
     path = doc_path(root, state, doc)
     store.write_file(path, plan.set_status(_read(path), "accepted" if doc == "intent" else "approved"))  # 6.2
     if doc == "plan":
@@ -1455,6 +1466,7 @@ def _choose(root, state, label, frozen):
         elif label == "Approve the intent":
             _approve_intent(root, state)
         elif label == LITE:  # option 2 of approval 1: the route is lite
+            store.milestone(state, "spec-approved", doc="intent")
             path = intent_path(root, state)
             store.write_file(path, intent.set_status(_read(path), "accepted"))
             state.update({"route": "lite", "lite_option": True, "step": "intent-ready"})

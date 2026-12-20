@@ -7,6 +7,12 @@
   optional fields `why`, `unit`, `group` and `agent`. A repair of a group has the stage `build`, not
   `build · g1`. The stage `pipeline` sends `stage_start` and `stage_end` with `pipeline_state`, `status`,
   `request` and `head_sha`, and its question and answer. `format` stays 1. A test checks each stamp of the code.
+- More events for a metrics tool: `check` (each check row of a stage, with its result), `milestone`
+  (`spec-approved`, `review-ready` with the number of the request), `wait_start` and `wait_end` (Temper waits for
+  the baseline), `run_end` with `end: paused` at a Stop and `run_start` with `resumed` at the continue, and
+  `stage_start`/`stage_end` of `build` with `rework` for a repair of review findings. `repair` has the number of
+  the request when one is open. The end of the pipeline stage has `source_sha` (the commit that Temper delivered)
+  and `pipeline_id` (`glab`); `status` is `unknown` when the head is not that commit.
 
 ## 0.1.2 (2026-12-19)
 

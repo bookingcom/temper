@@ -1021,7 +1021,7 @@ def group_end(root, state):
                 entry["criteria"]), entry["command"], run["exit"])] + ledger.failed_text(run)
     rows = [("pass", ROW_RED_GREEN), ("fail" if check["exit"] != 0 else "pass", ROW_GROUP_CHECK),
             ("fail" if changed or failed_tests else "pass", ROW_ACCEPTANCE), ("pass", ROW_FILES)]
-    gates.record(root, "build " + g["id"], rows)
+    gates.record(root, "build " + g["id"], rows, state)
     if problems:
         fail(root, state, "\n".join(problems), "changed" if changed else "other",
              changed_tests_now + [p for p in failed_tests if p not in changed_tests_now])
@@ -1149,7 +1149,7 @@ def build_summary(root, state):
     entries = state["acceptance"]
     rows = [("pass" if all(t["status"] == "done" for t in state["tasks"]) else "fail", ROW_RED_GREEN),
             ("pass" if not changed_tests(root, entries) else "fail", ROW_ACCEPTANCE), ("pass", ROW_FILES)]
-    gates.record(root, "build", rows)
+    gates.record(root, "build", rows, state)
     proves = passing(entries)
     proves += ["%s: checked by hand, no test" % i for i, v, _ in criteria if v == "by hand"]
     commits = [(x, c) for x in done for c in x.get("commits") or [{"commit": x["commit"], "files": x["files"]}]]

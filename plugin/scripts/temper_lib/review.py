@@ -402,7 +402,7 @@ def _record_open(root, state):
     """The row of the open findings again (after a repair or an answer); the other rows of Review stay."""
     kept = [(r["result"], r["check"]) for r in gates.rows(root)
             if r["stage"] == "review" and not r["check"].startswith(ROW_OPEN)]
-    gates.record(root, "review", kept + [block_row(state, _levels(root))])
+    gates.record(root, "review", kept + [block_row(state, _levels(root))], state)
     if not [f for f in state["findings"] if f["source"] == "build" and f["status"] == "open"]:
         gates.accept(root, "build", build.ROW_ACCEPTANCE)
 
@@ -654,7 +654,7 @@ def run_checks(root, state):
         rows = [r for r in rows if r[1] != ROW_CRITERIA]
     levels = _levels(root)
     if reasons:
-        gates.record(root, "review", rows + [block_row(state, levels)])
+        gates.record(root, "review", rows + [block_row(state, levels)], state)
         return reasons
     found = intent.criterion_words(build._read(os.path.join(store.spec_dir(root, state["slug"]), "intent.md")) or "")
     state["by_hand"] = {i: w for i, v, w, _, _ in found if i and v == "by hand"}
@@ -666,7 +666,7 @@ def run_checks(root, state):
     state["review_runs"] += 1
     state["files_read"] = len(data["files_read"])
     state["attempts"], state["agent_note"] = 0, None
-    gates.record(root, "review", rows + [block_row(state, levels)])
+    gates.record(root, "review", rows + [block_row(state, levels)], state)
     if verify.new(state, levels):  # a second agent tries to prove each new blocking finding before a repair
         verify.start(state, verify.new(state, levels))
     else:
@@ -813,6 +813,8 @@ def repair_after(root, state):
     """Commit the repair (or the change of approval 3) with each changed path, then the acceptance tests and the
     test command of the run, with one more start of the build agent by rule when they fail; then Review."""
     kind, last = last_fix(state)
+    if kind == "repair":
+        store.stamp(state, "rework-done", to="fix" if state.get("route") == "bug" else "build")
     paths = repo.run_changes(root, state.get("start_dirty"))
     last["protected"] = sorted(set(last.get("protected") or []) | set(plan.protected(root, paths)))
     if kind == "repair" and state.get("stopped"):
@@ -891,7 +893,7 @@ def repair_after(root, state):
     link(root, state)
     failed = [p for p in problems if p[0] in [e["path"] for e in entries]]
     gates.record(root, "build", [("pass", build.ROW_RED_GREEN), ("fail" if failed else "pass", build.ROW_ACCEPTANCE),
-                                 ("pass", build.ROW_FILES)])
+                                 ("pass", build.ROW_FILES)], state)
     _record_open(root, state)
     own = [f for f in state["findings"] if f["source"] == "build" and f["status"] == "open" and cause(state, f) is None]
     if own:  # the retry by rule failed too, and not only from a finding on an acceptance test: the findings come to
@@ -1090,7 +1092,8 @@ def choose(root, state, label):
         repairs.append({"n": len(repairs) + 1, "for": [f["number"] for f in found], "commit": None, "files": 0,
                         "stage": state["stage"], "rewrite": sorted(set(f["file"] for f in found)),
                         "before": len(state["findings"])})
-        store.stamp(state, "repair", stage=state["stage"], why="findings")
+        store.stamp(state, "repair", stage=state["stage"], why="findings", request=store.request_number(state))
+        store.stamp(state, "rework-start", to="fix" if state.get("route") == "bug" else "build")  # the code again
         verify.place(root, state, repairs[-1]["for"])
         state.update({"stage": "review", "step": "rewrite-agent", "agent_started": False, "agent_note": None,
                       "last_fix": "repair", "attempts": 0, "rewrite_tree": filerule.snapshot(root)})
@@ -1099,7 +1102,8 @@ def choose(root, state, label):
         found = [f for f in state["findings"] if f["status"] == "open"]
         repairs.append({"n": len(repairs) + 1, "for": [f["number"] for f in repairable(state, found)],
                         "commit": None, "files": 0, "stage": state["stage"], "before": len(state["findings"])})
-        store.stamp(state, "repair", stage=state["stage"], why="findings")
+        store.stamp(state, "repair", stage=state["stage"], why="findings", request=store.request_number(state))
+        store.stamp(state, "rework-start", to="fix" if state.get("route") == "bug" else "build")  # the code again
         verify.place(root, state, repairs[-1]["for"])
         filerule.snapshot(root)  # Undo the repair puts back the work tree of this moment
         state.update({"stage": "review", "step": "review-repair-agent", "agent_started": False, "agent_note": None,

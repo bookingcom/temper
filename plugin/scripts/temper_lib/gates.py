@@ -28,14 +28,23 @@ def _save(root, all_rows):
     store.write_file(path(root), json.dumps({"rows": all_rows}, indent=2, ensure_ascii=False) + "\n")
 
 
-def record(root, stage, checks):
-    """checks: a list of (result, text). The rows of the stage replace its earlier rows."""
+def record(root, stage, checks, state=None):
+    """checks: a list of (result, text). The rows of the stage replace its earlier rows. With state, each row is a
+    check event of the events command, only when the rows of the stage changed: a summary that records the same rows
+    again sends nothing."""
     for result, _ in checks:
         if result not in RESULTS:
             raise ValueError("unknown result: %s" % result)
-    kept = [r for r in rows(root) if r["stage"] != stage]
+    before = rows(root)
+    kept = [r for r in before if r["stage"] != stage]
     new = [{"stage": stage, "check": text, "result": result, "accepted": False} for result, text in checks]
     _save(root, kept + new)
+    old = [(r["check"], r["result"]) for r in before if r["stage"] == stage]
+    if state is not None and old != [(text, result) for result, text in checks]:
+        from temper_lib import store
+        name, _, group = stage.partition(" ")
+        for result, text in checks:
+            store.stamp(state, "check", stage=name, check=text, result=result, **({"group": group} if group else {}))
 
 
 def accept(root, stage, check):

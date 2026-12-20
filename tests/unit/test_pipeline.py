@@ -129,7 +129,7 @@ class Events(unittest.TestCase):
         self.assertIsNone(run)
         self.assertEqual([(e, s) for e, s, _ in sent], [("stage_start", "pipeline"), ("stage_end", "pipeline")])
         self.assertEqual(sent[1][2], {"pipeline_state": "waiting", "request": 7, "head_sha": "a" * 40,
-                                      "status": "unknown"})
+                                      "source_sha": None, "pipeline_id": None, "status": "unknown"})
 
     def test_the_question_and_the_answer_are_events(self):
         with mock.patch.object(hostread, "facts", return_value=facts()), \
@@ -145,6 +145,20 @@ class Events(unittest.TestCase):
             with mock.patch.object(hostread, "facts", return_value=facts(head="b" * 40)):
                 pipeline.start(self.root)
             self.assertEqual([e for e, _, _ in direct.call_args[0][2]], ["stage_end"])
+
+
+class Status(unittest.TestCase):
+    def found(self, three):
+        out = {n: (ready.PASS, "") for n in range(1, 12)}
+        out[3] = (three, "")
+        return out
+
+    def test_the_status_is_for_the_head_that_temper_delivered(self):
+        self.assertEqual(pipeline.status("ready", self.found(ready.PASS), "a", "a"), "success")
+        self.assertEqual(pipeline.status("needs-human", self.found(ready.FAIL), "a", "a"), "failure")
+        self.assertEqual(pipeline.status("waiting", self.found(ready.PASS), "a", "a"), "unknown")
+        self.assertEqual(pipeline.status("ready", self.found(ready.PASS), "b", "a"), "unknown")
+        self.assertEqual(pipeline.status("ready", self.found(ready.PASS), "b", None), "success")
 
 
 class Decide(unittest.TestCase):

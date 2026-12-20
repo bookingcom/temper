@@ -744,6 +744,7 @@ def _describe(root, state, branch, base, title, name, drafted):
                                                   **({"labels": labels} if labels else {})))
     if made:
         state.setdefault("requests", []).append({"branch": branch, "url": made["url"], "draft": made["draft"]})
+        store.milestone(state, "review-ready", request=store.request_number(state))
     return line, made
 
 
