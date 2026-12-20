@@ -147,6 +147,46 @@ class Events(unittest.TestCase):
             self.assertEqual([e for e, _, _ in direct.call_args[0][2]], ["stage_end"])
 
 
+class Scope(unittest.TestCase):
+    """P3: a request with no run of Temper. A repair changes only files that the request already changes."""
+
+    def setUp(self):
+        self.root = tempfile.mkdtemp()
+        git = lambda *a: subprocess.run(["git"] + list(a), cwd=self.root, check=True, capture_output=True)  # noqa
+        self.git = git
+        git("init", "-q", "-b", "main")
+        git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "base")
+        git("update-ref", "refs/remotes/origin/main", "HEAD")
+        git("checkout", "-q", "-b", "feature/x")
+        for name in ("src/a.py", "tests/test_a.py"):
+            os.makedirs(os.path.dirname(os.path.join(self.root, name)), exist_ok=True)
+            with open(os.path.join(self.root, name), "w") as f:
+                f.write("x\n")
+        git("add", "-A")
+        git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "change")
+
+    def test_with_no_run_the_scope_is_the_files_of_the_request(self):
+        self.assertEqual(pipeline.scope(self.root, "main", None), (["src/a.py", "tests/test_a.py"], "the request"))
+
+    def test_a_repair_outside_the_files_of_the_request_is_outside(self):
+        self.assertEqual(pipeline.outside(self.root, "main", None, ["src/a.py", "src/b.py"]), ["src/b.py"])
+
+    def test_with_a_run_the_scope_is_the_files_of_rca_md(self):
+        store.write_file(os.path.join(store.spec_dir(self.root, "cart"), "rca.md"), "# RCA\n\n## Files\n\n- src/cart.py\n")
+        self.assertEqual(pipeline.scope(self.root, "main", "cart"), (["src/cart.py"], "rca.md"))
+        self.assertEqual(pipeline.outside(self.root, "main", "cart", ["src/a.py"]), ["src/a.py"])
+
+    def test_with_a_run_the_plan_comes_first(self):
+        store.write_file(os.path.join(store.spec_dir(self.root, "cart"), "plan.md"), "# Plan\n")
+        with mock.patch("temper_lib.plan.files", return_value=["src/limit.py"]):
+            self.assertEqual(pipeline.scope(self.root, "main", "cart"), (["src/limit.py"], "plan.md"))
+
+    def test_no_scope_that_temper_can_read_permits_no_repair(self):
+        self.assertEqual(pipeline.scope(self.root, "gone", None), (None, "the request"))
+        self.assertEqual(pipeline.outside(self.root, "gone", None, ["src/a.py"]), ["src/a.py"])
+        self.assertEqual(pipeline.scope(self.root, "main", "no-files")[0], None)
+
+
 class Status(unittest.TestCase):
     def found(self, three):
         out = {n: (ready.PASS, "") for n in range(1, 12)}

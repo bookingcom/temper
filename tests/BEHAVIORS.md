@@ -546,3 +546,8 @@ is `built`.
 | B581 | Events: a wait for the baseline is wait_start and wait_end; a Stop is run_end with end paused; the continue is run_start with resumed | unit/test_events_cover.py::PartB.test_a_wait_and_a_pause_and_a_resume | built |
 | B582 | Pipeline: the status of stage_end is for the commit that Temper delivered: unknown when the head is another commit or the checks did not end | unit/test_pipeline.py::Status.test_the_status_is_for_the_head_that_temper_delivered | built |
 | B583 | Pipeline: the id of the pipeline of the head comes from glab; gh gives none | unit/test_hostread.py::Reads.test_lab_gives_the_facts_in_the_one_form | built |
+| B584 | Pipeline: with no run of Temper, the scope of a repair is the files that the request already changes (git, from the base on origin to the head) | unit/test_pipeline.py::Scope.test_with_no_run_the_scope_is_the_files_of_the_request | built |
+| B585 | Pipeline: a file of a repair that the request does not change is outside the scope | unit/test_pipeline.py::Scope.test_a_repair_outside_the_files_of_the_request_is_outside | built |
+| B586 | Pipeline: with a run of a bug, the scope is the files of rca.md | unit/test_pipeline.py::Scope.test_with_a_run_the_scope_is_the_files_of_rca_md | built |
+| B587 | Pipeline: with a run, the files of the approved plan.md are the scope | unit/test_pipeline.py::Scope.test_with_a_run_the_plan_comes_first | built |
+| B588 | Pipeline: a scope that Temper cannot read permits no repair: each path is outside | unit/test_pipeline.py::Scope.test_no_scope_that_temper_can_read_permits_no_repair | built |

@@ -6,7 +6,7 @@ The state file .temper/pipeline/<branch>.json stays after a run ends: it is not 
 import json
 import os
 
-from temper_lib import config, events, hostread, ready, repo, store, terminal
+from temper_lib import config, events, fix, hostread, plan, ready, repo, store, terminal
 
 READY, WAITING, NEEDS_HUMAN, BOUND = "ready", "waiting", "needs-human", "bound-reached"
 STATES = (READY, WAITING, NEEDS_HUMAN, BOUND)
@@ -76,6 +76,33 @@ def run_slug(root, base):
             if any(i in text for i in ids):
                 return slug
     return None
+
+
+def scope(root, base, slug):
+    """(files, source): the files that a repair may change (SPEC 20.5). With a run of Temper: the files of the
+    approved plan.md, or of rca.md for a bug run. With no run: the files that the request already changes, from git
+    (the base on origin to the head). files is None when Temper cannot read them: then no repair is possible."""
+    if slug is not None:
+        spec = store.spec_dir(root, slug)
+        for name, read in (("plan.md", lambda t: plan.files(plan.parse(t))), ("rca.md", fix.files)):
+            try:
+                with open(os.path.join(spec, name), encoding="utf-8") as f:
+                    return read(f.read()), name
+            except OSError:
+                continue
+        return None, "the run %s" % slug
+    if not base:
+        return None, "the request"
+    out = repo.git(root, "diff", "--name-only", "--no-renames", "origin/%s...HEAD" % base)
+    if out.returncode != 0:
+        return None, "the request"
+    return [line for line in out.stdout.splitlines() if line.strip()], "the request"
+
+
+def outside(root, base, slug, paths):
+    """The paths of a repair that are not in the scope, in order. With no scope that Temper can read, each path."""
+    allowed, _ = scope(root, base, slug)
+    return list(paths) if allowed is None else [p for p in paths if p not in allowed]
 
 
 def bot_names(root):
