@@ -607,5 +607,88 @@ class Base(Repo):
         self.assertEqual(git(self.root, "status", "--porcelain", "--untracked-files=no"), "")
 
 
+class Watch(Repo):
+    """The wait for CI after Finish and push (P12): an option of the person. The next start asks pipeline-watch;
+    Wait reads CI until it ends, then the start gives the list of ready."""
+
+    def setUp(self):
+        super().setUp()
+        self.config(test="true")
+        pipeline.offer(self.root, BRANCH)
+
+    def answer(self, number):
+        with mock.patch("temper_lib.repo.current_branch", return_value=BRANCH):
+            return pipeline.answer(self.root, pipeline.WATCH_ID, number)
+
+    def test_the_offer_asks_the_question_first(self):
+        act = self.start()
+        self.assertEqual((act["action"], act["ask"]["id"]), ("ask", pipeline.WATCH_ID))
+        self.assertEqual([o["label"] for o in act["ask"]["options"]],
+                         ["Wait for CI, then run Pipeline", "End here"])
+        self.assertIn("CI", act["ask"]["question"])
+        with mock.patch("temper_lib.repo.current_branch", return_value=BRANCH):
+            self.assertTrue(pipeline.pending(self.root))
+
+    def test_end_here_waits_for_nothing(self):
+        self.start()
+        self.assertIn("/temper:temper pipeline", self.answer(2))
+        self.assertNotIn("watch", self.data())
+        self.assertNotIn("watch_offer", self.data())
+
+    def test_wait_reads_ci_until_it_ends_then_gives_the_list(self):
+        self.start()
+        self.answer(1)
+        self.assertIn("since", self.data()["watch"])
+        running = self.facts(checks=[{"name": "tests", "state": hostread.PENDING}])
+        reads = iter([running, running, self.facts()])
+        now = [self.data()["watch"]["since"]]
+        sleep = lambda s: now.__setitem__(0, now[0] + s)
+        with mock.patch.object(hostread, "facts", side_effect=lambda root, branch: next(reads)):
+            self.assertIsNone(pipeline.watch(self.root, BRANCH, self.data(), clock=lambda: now[0], sleep=sleep))
+        self.assertNotIn("watch", self.data())
+        act = self.start()
+        self.assertIn("Pipeline", act["show"] or act.get("ask", {}).get("question", ""))
+
+    def test_one_call_ends_before_the_timeout_and_the_loop_reads_again(self):
+        self.start()
+        self.answer(1)
+        running = self.facts(checks=[{"name": "tests", "state": hostread.PENDING}])
+        now = [self.data()["watch"]["since"]]
+        with mock.patch.object(hostread, "facts", return_value=running):
+            act = pipeline.watch(self.root, BRANCH, self.data(), clock=lambda: now[0],
+                                 sleep=lambda s: now.__setitem__(0, now[0] + s))
+        self.assertEqual(act["action"], "show")
+        self.assertIn("tests", act["show"])
+        self.assertLessEqual(now[0] - self.data()["watch"]["since"], pipeline.WATCH_CALL)
+        self.assertIn("watch", self.data())
+
+    def test_the_wait_stops_after_the_total(self):
+        self.start()
+        self.answer(1)
+        data = self.data()
+        data["watch"]["since"] -= pipeline.WATCH_TOTAL
+        running = self.facts(checks=[{"name": "tests", "state": hostread.PENDING}])
+        with mock.patch.object(hostread, "facts", return_value=running):
+            act = pipeline.watch(self.root, BRANCH, data, sleep=lambda s: None)
+        self.assertEqual(act["action"], "done")
+        self.assertNotIn("watch", self.data())
+
+    def test_the_end_of_a_run_after_a_push_makes_the_offer(self):
+        from temper_lib import flow
+        pipeline.save(self.root, BRANCH, {})
+        with mock.patch("temper_lib.store.end_run"):
+            act = flow.next_action(self.root, {"step": "end", "stage": "finish", "end_text": "done",
+                                               "watch_offer": True, "branch": BRANCH, "slug": "s"})
+            plain = flow.next_action(self.root, {"step": "end", "stage": "finish", "end_text": "done",
+                                                 "watch_offer": False, "branch": BRANCH, "slug": "s"})
+        self.assertEqual((act["action"], plain["action"]), ("show", "done"))
+        self.assertTrue(self.data()["watch_offer"])
+
+    def test_a_new_head_with_no_check_yet_waits_a_short_time(self):
+        self.assertTrue(pipeline._running(self.facts(checks=[]), 10))
+        self.assertFalse(pipeline._running(self.facts(checks=[]), pipeline.WATCH_SETTLE))
+        self.assertIsNone(pipeline._running(None, 10))
+
+
 if __name__ == "__main__":
     unittest.main()

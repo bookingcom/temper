@@ -242,8 +242,11 @@ be the bug.
 
 `/temper:temper pipeline`, after Finish opened the request (or on any request of the branch that is checked out).
 It works with no active run. One start reads the request with `gh` or `glab`, gives a list of 11 items, does
-at most one thing, and stops. It never waits and never starts a timer: run it again when the checks of the host
-end.
+at most one thing, and stops. Run it again when the checks of the host end.
+
+After Finish and push, with `gh` or `glab`, Temper asks `pipeline-watch`. Wait keeps the session open: Temper
+reads CI each 30 s and says that it waits, then runs the Pipeline stage one time when CI ends (at most 60 min).
+End here stops, and you type the command yourself. Temper waits only when you choose Wait.
 
 | # | Item | From |
 |---|---|---|
@@ -313,6 +316,7 @@ word Back returns to the question before, and nothing changes.
 | `pipeline-push` | Pipeline: a repair is committed and each check command passes on it | Push the repair / Keep it on this computer / Stop |
 | `pipeline-reset` | Pipeline: the repairs reached a bound | Reset the counters / Stop |
 | `pipeline-ready` | Pipeline: each item except the draft passes | Mark the request ready for review / Keep the draft / Stop |
+| `pipeline-watch` | After Finish and push, with `gh` or `glab` | Wait for CI, then run Pipeline / End here |
 
 ## When something goes wrong
 

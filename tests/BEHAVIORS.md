@@ -602,3 +602,8 @@ is `built`.
 | B637 | Pipeline: a run with no run.json is not measured for items 7 and 9 | unit/test_pipefix.py::WithRun.test_a_run_with_no_run_json_is_not_measured | built |
 | B638 | Pipeline: the section Pipeline is the last section of report.md, and a new start replaces it | unit/test_pipefix.py::WithRun.test_the_section_pipeline_is_the_last_section_of_report_md_and_a_new_start_replaces_it | built |
 | B639 | Pipeline: with no run, the section is .temper/pipeline/<branch>.md | unit/test_pipefix.py::NoRunReport.test_with_no_run_the_section_is_in_the_pipeline_folder | built |
+| B640 | Pipeline: after Finish and push, the next start asks pipeline-watch (Wait / End here) | unit/test_pipefix.py::Watch.test_the_offer_asks_the_question_first | built |
+| B641 | Pipeline: Wait reads CI until it ends, then the start gives the list of ready | unit/test_pipefix.py::Watch.test_wait_reads_ci_until_it_ends_then_gives_the_list | built |
+| B642 | Pipeline: the wait stops after 60 min with the manual command | unit/test_pipefix.py::Watch.test_the_wait_stops_after_the_total | built |
+| B643 | Events: a repair of the plan sends repair with the stage plan | unit/test_events.py::PlanRepair.test_a_plan_repair_stamps_repair_with_the_stage_plan | built |
+| B644 | Tests: each test module imports isolate first, so no test reads the user file | plugin/test_runner.py::NoUserFile.test_each_test_module_imports_isolate_first | built |

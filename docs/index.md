@@ -75,7 +75,8 @@ review guidelines of your project (`REVIEW.md`), it asks before the review reads
 - **The pipeline, after Finish.** `/temper:temper pipeline` reads the request with `gh` or `glab` and checks 11
   items: the checks of the host, conflicts, threads, the description, and your check commands on the head. It
   repairs at most one thing for each start, with a proof, and asks before it pushes. A thread of a person always
-  goes to you. When each item passes, it asks you to mark the draft ready. It never merges and never waits.
+  goes to you. When each item passes, it asks you to mark the draft ready. It never merges. After Finish and
+  push, it waits for CI only when you choose Wait.
 - **Git first.** Local commits on a branch. Nothing is pushed without your click. With a request template of
   your project, the request agent writes the request text in its form. After the push, `gh` or `glab`, when
   installed, gives the draft request its description, and Temper reads it back.

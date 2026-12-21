@@ -274,11 +274,13 @@ class Finish(object):
         path = os.environ["PATH"]
         os.environ["PATH"] = folder + os.pathsep + path
         try:
-            t = self.play([("approval-3", 2), ("approval-3", 1)])
+            t = self.play([("approval-3", 2), ("approval-3", 1), ("pipeline-watch", 2)])
         finally:
             os.environ["PATH"] = path
         self.assertEqual(self.read(body), self.read(self.spec("merge-request.md")))
-        box = " ".join(self.shows(t)[-1].split())
+        # With gh, the push is followed by the question of the wait for CI (P12): End here waits for nothing.
+        self.assertEqual(self.asks(t)[-1], ("pipeline-watch", ["Wait for CI, then run Pipeline", "End here"]))
+        box = " ".join([x for x in self.shows(t) if "Finish · done" in x][-1].split())
         self.assertIn("description: description verified: gh reads back the text of the file", box)
         self.assertIn("draft: https://github.example/o/r/pull/7", box)
 

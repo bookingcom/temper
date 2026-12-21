@@ -720,6 +720,7 @@ def _push(root, state):
                                                          "\n".join([pushed_lines(p["branch"], text)]
                                                                    + _with(line, made) + label_lines(state, p["branch"]))))
         state["push_result"] = "\n".join(out)
+    state["watch_offer"] = bool(host.program(root))  # the next start asks pipeline-watch (the wait for CI)
     _end(root, state)
 
 

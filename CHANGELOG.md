@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Pipeline after Finish and push: with `gh` or `glab`, the question `pipeline-watch` asks if Temper waits for CI.
+  Wait reads CI each 30 s and runs the Pipeline stage one time when CI ends (at most 60 min). End here keeps the
+  manual command. Temper waits only when you choose Wait.
 - Events, from a real run of an events command: a repair of the plan after its review sends `repair` with the
   stage `plan`. Finish starts when Check ends, so `stage_start` of `finish` comes before approval 3 and the
   request agent. The tests never read the user file (`tests/isolate.py`), also in a run of one folder: a user

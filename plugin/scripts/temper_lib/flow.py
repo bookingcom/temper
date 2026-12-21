@@ -10,7 +10,7 @@ import re
 import tempfile
 import time
 
-from temper_lib import (announce, baseline, build, catalog, check, config, detect, events, finish, fix, gates,
+from temper_lib import (pipeline, announce, baseline, build, catalog, check, config, detect, events, finish, fix, gates,
                         install, intent, lite, packs, plan, planreview, repo, review, rules, store, terminal, verify)
 
 APPROVAL_IDS = ("approval-1", "approval-2", "approval-3")
@@ -1085,6 +1085,9 @@ def _next_action(root, state):
                 "action": "done"}
     if step == "end":
         store.end_run(root)
+        if state.get("watch_offer"):  # after Finish and push: the next start asks pipeline-watch
+            pipeline.offer(root, state["branch"])
+            return {"show": state["end_text"], "action": "show"}
         return {"show": state["end_text"], "action": "done"}
     raise store.Stop("The run is at an unknown step: %s." % step)
 

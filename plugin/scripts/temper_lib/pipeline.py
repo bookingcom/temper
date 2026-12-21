@@ -1,10 +1,12 @@
 """The Pipeline stage (SPEC section 20): one start reads the request of the branch, gives the list of "ready",
-writes the state file, and stops in one state. It never waits and never runs again by itself.
+writes the state file, and stops in one state. It waits for CI only when the person chose it after Finish and push
+(the question pipeline-watch), and then for at most WATCH_TOTAL seconds.
 
 The state file .temper/pipeline/<branch>.json stays after a run ends: it is not a file of store.RUN_FILES.
 """
 import json
 import os
+import time
 
 from temper_lib import config, events, fix, host, hostread, pipefix, pipeready, plan, ready, repo, store, terminal
 
@@ -13,6 +15,9 @@ STATES = (READY, WAITING, NEEDS_HUMAN, BOUND)
 BOUND_SIGNATURE, BOUND_REQUEST = pipefix.BOUND_SIGNATURE, pipefix.BOUND_REQUEST
 HEAD_ID = "pipeline-head"
 LATER = "Temper does not compute this item yet"
+WATCH_ID = "pipeline-watch"
+WATCH_POLL, WATCH_CALL, WATCH_TOTAL, WATCH_SETTLE = 30, 480, 3600, 120  # s: one read of CI, one call (under the 10 min
+# timeout of a command), the whole wait, and the time that a host can take to show the checks of a new head
 
 
 def path(root, branch):
@@ -271,6 +276,15 @@ def start(root, accept_head=False):
     if branch is None:
         return {"show": "No branch is checked out. Check out the branch of the request, then run "
                         "/temper:temper pipeline again.", "action": "done"}
+    first = load(root, branch)
+    if first.get("watch_offer"):
+        first["asked"] = WATCH_ID
+        save(root, branch, first)
+        return {"show": "", "action": "ask", "ask": watch_ask()}
+    if first.get("watch"):
+        act = watch(root, branch, first)
+        if act is not None:
+            return act
     facts = hostread.facts(root, branch)
     if facts is None:
         return {"show": summary(None, items(root, None, None), NEEDS_HUMAN, [
@@ -380,7 +394,7 @@ def _events(root, branch, facts, items):
                                         "events of this start are lost. Check events.command." % reason)
 
 
-QUESTIONS = (HEAD_ID, pipefix.PUSH_ID, pipefix.RESET_ID, pipeready.READY_ID)
+QUESTIONS = (HEAD_ID, pipefix.PUSH_ID, pipefix.RESET_ID, pipeready.READY_ID, WATCH_ID)
 
 
 def answer(root, qid, number):
@@ -399,6 +413,14 @@ def answer(root, qid, number):
             data["head"], data["continue"] = data.pop("new_head", data.get("head")), True
         else:
             data.pop("new_head", None)
+    elif qid == WATCH_ID:
+        data.pop("watch_offer", None)
+        data.setdefault("log", []).append({"at": store.now(), "question": qid, "answer": ("wait", "end")[number - 1]})
+        if number == 1:
+            data["watch"] = {"since": time.time()}
+            lines.append("Temper waits for CI of the request, then runs the Pipeline stage once.")
+        else:
+            lines.append("Run /temper:temper pipeline when CI of the request ends.")
     elif qid == pipefix.RESET_ID:
         data.setdefault("log", []).append({"at": store.now(), "question": qid,
                                            "answer": "reset" if number == 1 else "stop"})
@@ -485,4 +507,58 @@ def pending(root):
     branch = repo.current_branch(root)
     data = load(root, branch) if branch else {}
     return bool(data.get("continue") or (data.get("repair") or {}).get("step") == "after"
-                or data.get("overview_step") == "after")
+                or data.get("overview_step") == "after"
+                or data.get("watch_offer") or data.get("watch"))
+
+
+# The wait for CI after Finish and push: an option of the person, never a default (the owner, 2026-12-21)
+def offer(root, branch):
+    """After Finish and push with gh or glab: the next start asks pipeline-watch."""
+    data = load(root, branch)
+    data["watch_offer"] = True
+    save(root, branch, data)
+
+
+def watch_ask():
+    return terminal.ask(WATCH_ID, terminal.question_text(
+        "The push is done. CI of the request starts now and can take many minutes.\nWhat to do: choose Wait when "
+        "this session can stay open: Temper reads CI each %d s, then runs the Pipeline stage once. It pushes and "
+        "marks nothing without your yes." % WATCH_POLL),
+        [("Wait for CI, then run Pipeline", "Temper waits up to %d min for CI, then gives the list of ready"
+          % (WATCH_TOTAL // 60)),
+         ("End here", "Temper ends now. Run /temper:temper pipeline yourself when CI ends")])
+
+
+def _running(facts, waited):
+    """The names of the checks that still run; True when the host shows no check yet (a new head); a false value
+    when CI ended or Temper cannot read it."""
+    checks = (facts or {}).get("checks")
+    if checks is None:
+        return None
+    if not checks:
+        return waited < WATCH_SETTLE
+    return [c["name"] for c in checks if c.get("state") == hostread.PENDING]
+
+
+def watch(root, branch, data, clock=time.time, sleep=time.sleep):
+    """One call of the wait: Temper reads CI each WATCH_POLL s for up to WATCH_CALL s. None when CI ended: the start
+    goes on and gives the list of ready. Else the action: show (the loop calls next again), or done after
+    WATCH_TOTAL s."""
+    since, stop = data["watch"]["since"], clock() + WATCH_CALL
+    while True:
+        left = _running(hostread.facts(root, branch), clock() - since)
+        if not left:
+            data.pop("watch", None)
+            save(root, branch, data)
+            return None
+        names = ", ".join(left[:3]) if isinstance(left, list) else "no check yet"
+        minutes = int((clock() - since) // 60)
+        if clock() - since >= WATCH_TOTAL:
+            data.pop("watch", None)
+            save(root, branch, data)
+            return {"show": "Temper · Pipeline · CI still runs after %d min: %s.\nRun /temper:temper pipeline when "
+                            "CI ends." % (minutes, names), "action": "done"}
+        if clock() + WATCH_POLL > stop:
+            return {"show": "Temper · Pipeline · waits for CI, %d min: %s. Temper reads it again." % (minutes, names),
+                    "action": "show"}
+        sleep(WATCH_POLL)
