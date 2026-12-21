@@ -8,6 +8,7 @@ import unittest
 
 from conversation import (SAMPLES, cli, file_in_prompt, git_log, make_sample, plan_fixture, play, remove, reported,
                           reported_body)
+from conversation import write as cwrite
 from test_start_run import FIXTURES, REQUEST, SLUG
 
 PLAN = """# Plan: the quantity limit
@@ -191,8 +192,9 @@ class Build(object):
         os.makedirs(os.path.join(self.path, ".claude"), exist_ok=True)
         with open(os.path.join(self.path, ".claude", "team-rules.md"), "w", encoding="utf-8") as f:
             f.write("# Team rules\n\n- Each error names the item.\n")
-        with open(os.path.join(self.path, ".claude", "temper.config.yaml"), "w", encoding="utf-8") as f:
-            f.write("packs: [tdd, .claude/team-rules.md]\n")
+        # The config keeps the test command of the sample: in the Maven and Gradle samples it runs the acceptance
+        # tests too, and acceptance record refuses a new acceptance file that the test command does not run.
+        cwrite(self.path, ".claude/temper.config.yaml", "packs: [tdd, .claude/team-rules.md]\n")
         builder = build_fixture()
         play(self.path, fixtures(builder=builder), TO_BUILD, request=REQUEST)
         line = [l for l in builder.prompts[1].splitlines() if l.startswith("Read these packs")][0]
