@@ -98,6 +98,8 @@ around them, and the kept findings; name each file of the repair in `files_read`
 The prompt says `route: plan`: no code is written yet. Read the intent and the plan whole, and the code that the
 plan names. Write only the file that the prompt names, in its form:
 no `review.json`, no `files_read`, no `criteria`. A finding names a group, a task or a section of the plan. Use
-`high` or `critical` only when the plan, as it is, makes a change that is wrong or not complete.
+`high` or `critical` only when the plan, as it is, makes a change that is wrong or not complete. A plan line
+that says a test checks something, in a task with no line `- Checks:` that names the test case, is a finding:
+Temper proves only the cases that such a line names.
 
 Reply in one line: `review: done, <n> findings`.

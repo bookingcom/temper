@@ -290,3 +290,25 @@ class Choices(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class NamedChecks(unittest.TestCase):
+    """0.2.0 FF: a plan line `- Checks: <case>` names a test case; at the end of its group, that case ran and passed."""
+
+    RUNS = [{"kind": "task-green", "tests": 2, "ran": ["tests.test_cart.Stays.test_cart", "tests.test_cart.Other.x"],
+             "failed": [["tests.test_cart.Other.x", "boom"]]}]
+
+    def test_a_named_case_that_ran(self):
+        self.assertEqual(build.missing_checks([("T3", "Stays.test_cart"), ("T3", "test_cart")], self.RUNS), ([], None))
+
+    def test_a_named_case_that_no_test_ran_stops_the_group(self):
+        lines, gap = build.missing_checks([("T3", "test_body_sha_unchanged"), ("T3", "Other.x")], self.RUNS)
+        self.assertIsNone(gap)
+        self.assertEqual(lines, ["T3 says that its test checks test_body_sha_unchanged, and no test case "
+                                 "test_body_sha_unchanged ran",
+                                 "T3 says that its test checks Other.x, and no test case Other.x ran"])
+
+    def test_runs_with_no_report_are_a_gap(self):
+        lines, gap = build.missing_checks([("T3", "test_body_sha_unchanged")], [{"kind": "task-green", "tests": 0}])
+        self.assertEqual(lines, [])
+        self.assertIn("no report", gap)

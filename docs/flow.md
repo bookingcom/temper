@@ -81,6 +81,12 @@ and commit.
   each line of Choices has a kind (`[design]`, `[record]`, `[cost]`, `[note]`). A task that adds a method to an
   interface or a port has each class that implements it, the test doubles too. A task that replaces an existing
   test on purpose (the behavior changes) has one line for each test: ``- Replaces: `<Class>.<method>`: <why>``.
+  When the plan says that a test checks something, the task has a line `- Checks: <case>, <case>` that names
+  each test case. At the end of the group, each named case must be a test that ran and passed in the runs of the
+  group (task green, acceptance tests, check command, test command of the project), or the group stops: "T3 says
+  that its test checks <case>, and no test case <case> ran". When these runs wrote no report, Temper cannot tell;
+  the summary of the group says so, and it does not block. Temper does not read prose: the plan agent writes the
+  line, and the review of the plan finds a claim with no line. A plan with no line `- Checks:` stays valid.
   An acceptance test has a name of its own: a folder named `acceptance`, or the word acceptance as one part of the
   file name (`test_<name>_acceptance.py`, `<name>_acceptance.sh`, `<Name>AcceptanceTest.java`). The plan check fails
   a task file with such a name, or a task file that is an acceptance test of the run (a plan again in Build), and

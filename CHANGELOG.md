@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- 0.2.0 FF: a plan task line `- Checks: <case>` names the test cases that its test checks. At the end of the
+  group, a named case that no test of the group ran and passed stops the group. With no reports, the summary of
+  the group says that Temper cannot tell. The plan agent writes the line; the review of a plan finds a claim with
+  no line. A plan with no line `- Checks:` stays valid.
 - 0.2.0 FB: each criterion of intent.md has a line `  - Proved by: <running it | running it with fakes | reading
   the file | by hand>`. The intent check refuses an unknown value, and a missing value in a run that starts now
   (state `proof_required`); the intent of an earlier run stays valid. The acceptance agent gets the value of each

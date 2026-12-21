@@ -1238,6 +1238,49 @@ def run_text(root, mark, unit):
     return ledger.failed_text(last[0]) if last and last[0]["exit"] not in (0, None) else []
 
 
+def same_case(name, case):
+    """A test name of a report is the case of a plan line - Checks: when it is that name, or ends with it after a
+    dot, a colon, a hash or a space (a report names the class or the file too)."""
+    return name == case or any(name.endswith(sep + case) for sep in (".", "::", "#", " ", "/"))
+
+
+def missing_checks(named, runs):
+    """named: [(task id, case)] of the lines - Checks: of a group. runs: the ledger records of the group. Returns
+    (the lines of each case that no run names as a test that ran and passed, the gap text when no run wrote a
+    report: Temper cannot tell, and does not block)."""
+    if not named:
+        return [], None
+    if not any(r.get("tests") for r in runs):
+        return [], ("the plan names the cases %s; the test runs of the group wrote no report, so Temper cannot tell "
+                    "whether they ran" % ", ".join(dict.fromkeys(c for _, c in named)))
+    passed = set()
+    for r in runs:
+        passed |= set(r.get("ran") or []) - set(n for n, _ in r.get("failed") or [])
+    return ["%s says that its test checks %s, and no test case %s ran" % (t, c, c) for t, c in named
+            if not any(same_case(n, c) for n in passed)], None
+
+
+def checks_problems(root, state, found, g):
+    """The lines - Checks: of the tasks of group g against the test runs of the group: the task green runs, the
+    acceptance runs of its acceptance tests, its check command and the test command of the project."""
+    named = [(t["id"], c) for t in g["tasks"] for c in t.get("checks") or []]
+    if not named:
+        return [], None
+    ids = set(t["id"] for t in g["tasks"])
+    paths = set(e["path"] for e in state["acceptance"] if acceptance.due_group(e, found) == g["id"] or
+                e.get("group") == g["id"])
+    marks = [_task(state, i).get("mark") for i in ids]
+    start = min([m for m in marks if m is not None] or [0])
+    runs = [r for r in ledger.records(root)[start:] if r.get("run") == state.get("slug") and (
+        (r["kind"] in ("task-green", "task-guard") and r["id"] in ids) or
+        (r["kind"] in ("group-check", "project-test") and r["id"] == g["id"]) or
+        (r["kind"] == "acceptance" and r["id"] in paths))]
+    problems, gap = missing_checks(named, runs)
+    if problems:
+        problems.append("Write each case in the test of its task, or change the plan (its line - Checks:)")
+    return problems, gap
+
+
 def group_end(root, state):
     """The check command of the group, the acceptance tests that are due, then one commit."""
     _, found = _plan(root, state)
@@ -1251,6 +1294,8 @@ def group_end(root, state):
                          "Build · %s · project test" % g["id"], at_end=True) if check["exit"] == 0 else None
     if suite:
         problems += suite
+    named, gap = checks_problems(root, state, found, g) if not problems else ([], None)
+    problems += named
     changed, changed_tests_now = changed_acceptance(root, state)
     failed_tests = []  # the acceptance tests that failed: the row of the acceptance tests
     if changed:
@@ -1264,7 +1309,7 @@ def group_end(root, state):
             failed_tests.append(entry["path"])
             problems += ["the acceptance test %s (%s) failed (%s, exit %s)" % (entry["path"], terminal.id_list(
                 entry["criteria"]), entry["command"], run["exit"])] + ledger.failed_text(run)
-    rows = [("pass", ROW_RED_GREEN), ("fail" if check["exit"] != 0 or suite else "pass", ROW_GROUP_CHECK),
+    rows = [("pass", ROW_RED_GREEN), ("fail" if check["exit"] != 0 or suite or named else "pass", ROW_GROUP_CHECK),
             ("fail" if changed or failed_tests else "pass", ROW_ACCEPTANCE), ("pass", ROW_FILES)]
     gates.record(root, "build " + g["id"], rows, state)
     if problems:
@@ -1304,7 +1349,7 @@ def group_end(root, state):
     done[0].setdefault("commits", []).append({"commit": sha, "files": len(paths), "changed": again})
     state["failure"], state["agent_note"] = None, None
     store.stamp(state, "%s-done" % g["id"])
-    state["show_next"].append(group_summary(root, state, found, g, rows, due))
+    state["show_next"].append(group_summary(root, state, found, g, rows, due, gap))
     state["step"] = "group-start"
 
 
@@ -1348,7 +1393,7 @@ def passing(entries):
     return ["%s passes: it proves %s" % (e["path"], terminal.id_list(e["criteria"])) for e in entries]
 
 
-def group_summary(root, state, found, g, rows, due):
+def group_summary(root, state, found, g, rows, due, gap=None):
     mine = [x for x in state["groups"] if x["id"] == g["id"]][0]
     details, first = [], not state.get("written_shown")
     state["written_shown"] = True
@@ -1374,6 +1419,8 @@ def group_summary(root, state, found, g, rows, due):
         details.append(("Files", _wrap(files)))
     if due:
         details.append(("Proves", _wrap(passing(due))))
+    if gap:
+        details.append(("Checks", _wrap([gap])))
     if first and state.get("baseline_again"):
         details.append(("Baseline", terminal.wrap("ran again on the start of the branch: %s"
                                                   % baseline.line(baseline.load(root)), 0)))

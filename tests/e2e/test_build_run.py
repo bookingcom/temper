@@ -601,6 +601,22 @@ class Build(object):
         self.assertEqual(t[-1], ("done",))
 
 
+    def test_a_plan_check_that_no_test_case_runs(self):
+        """0.2.0 FF: a real run, the plan said that a test checks a sha256 of an unchanged body, and no test did.
+        A line - Checks: names the case; the group stops at its end when no test case of that name ran."""
+        text = PLAN.replace("- Test: `grep -q stays cart/error.txt`\n- Does",
+                            "- Test: `grep -q stays cart/error.txt`\n- Checks: test_body_sha_unchanged\n- Does")
+        if self.kind == "python":  # the tests of this sample write no report: Temper cannot tell, and says so
+            t = play(self.path, fixtures(text=text), TO_BUILD, request=REQUEST)
+            self.assertEqual(t[-1], ("done",))
+            self.assertIn("Temper cannot tell", self.box(t, "Temper · Build · G2 · done").replace("\n            ", " "))
+            return
+        t = play(self.path, fixtures(text=text), TO_BUILD + [("build-failed", "Stop")], request=REQUEST)
+        self.assertIn(("ask", "build-failed", ["Repair again", "Change the plan", "Check again", "Stop"]), t)
+        wanted = "T3 says that its test checks test_body_sha_unchanged, and no test case test_body_sha_unchanged ran"
+        self.assertTrue(any(wanted in s for s in self.shows(t)))
+        self.assertEqual(git_log(self.path), TITLES[1:])  # G1 is done; G2 stops
+
 for _kind in SAMPLES:
     _name = "Build" + _kind.capitalize()
     globals()[_name] = type(_name, (Build, unittest.TestCase), {"kind": _kind})

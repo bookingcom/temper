@@ -421,3 +421,18 @@ class Mergeable(unittest.TestCase):
                                    {"id": "T4", "files": ["b.py"], "guard": "it passes now"}]},
             {"id": "G2", "tasks": [{"id": "T5", "files": ["c.py", "d.py"]}, {"id": "T6", "files": ["d.py", "c.py"]}]}]}
         self.assertEqual(plan.mergeable(found), [("T2", "T1"), ("T6", "T5")])  # c.py of G1 is in no other task of G1
+
+
+CHECKED = PLAN.replace("- Test: `python3 -m unittest tests.test_cart.Stays`",
+                       "- Test: `python3 -m unittest tests.test_cart.Stays`\n"
+                       "- Checks: test_body_sha_unchanged, Stays.test_cart")
+
+
+class Checks(unittest.TestCase):
+    def test_a_task_names_the_cases_that_its_test_checks(self):
+        tasks = plan.tasks(plan.parse(CHECKED))
+        self.assertEqual([t["checks"] for t in tasks], [[], [], ["test_body_sha_unchanged", "Stays.test_cart"]])
+
+    def test_a_plan_with_no_checks_line_stays_valid(self):
+        self.assertEqual([t["checks"] for t in plan.tasks(plan.parse(PLAN))], [[], [], []])
+        self.assertEqual(rows(CHECKED), rows(PLAN))

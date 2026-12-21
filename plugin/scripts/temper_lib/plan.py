@@ -27,7 +27,7 @@ GROUP = re.compile(r"^###\s+(G\d+)\s*[:.]?\s*(.*)$")
 TASK = re.compile(r"^####\s+(T\d+)\s*[:.]?\s*(.*)$")
 CRITERION = re.compile(r"^###\s+(AC-\d+)\b(.*)$")
 SCENARIO = re.compile(r"^-\s+(S\d+)\s*[:.]?\s*(.*)$")
-FIELD = re.compile(r"^\s*-\s+(Files|Check|Test|Then|Guard|Removes|Replaces)\s*:\s*(.*)$", re.I)
+FIELD = re.compile(r"^\s*-\s+(Files|Checks|Check|Test|Then|Guard|Removes|Replaces)\s*:\s*(.*)$", re.I)
 # ``- Replaces: `<Class>.<method>`: <why>``: a test that the task replaces on purpose (the behaviour changes). The
 # guard of lost tests accepts that name; a free sentence in the plan is not read (a real run, 2026-12-16)
 REPLACES = re.compile(r"^`([A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)+)`\s*:\s*(\S.*)$")
@@ -64,7 +64,7 @@ def parse(text):
         match = TASK.match(line)
         if match and group is not None:
             task = {"id": match.group(1), "title": match.group(2).strip(), "files": [], "test": None,
-                    "guard": None, "removes": [], "replaces": [], "bad_replaces": []}
+                    "guard": None, "removes": [], "replaces": [], "bad_replaces": [], "checks": []}
             group["tasks"].append(task)
             continue
         match = FIELD.match(line)
@@ -80,6 +80,8 @@ def parse(text):
             group["check"] = _command(value) or None
         elif name == "guard" and task is not None:
             task["guard"] = value.strip() or None
+        elif name == "checks" and task is not None:  # the test cases that the task says its test checks
+            task["checks"] += [c.strip(" `") for c in value.split(",") if c.strip(" `")]
         elif name == "removes" and task is not None:
             task["removes"] = _paths(value)
         elif name == "replaces" and task is not None:

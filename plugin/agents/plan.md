@@ -53,6 +53,11 @@ make a task of one value, one record or one signature alone. Put it into the tas
   (`sh tests/x.sh ac01_limit`, `tests/test_x.py::test_ac01`, `-Dtest=LimitIT#ac01`): the acceptance agent writes
   that case, and Temper checks that it exists.
 - `- Does:` what to write: the names, the inputs and the outputs, the error cases, and a value for each case.
+- `- Checks: <case>, <case>` whenever the plan says that a test checks something (for example a sha256 of a
+  body that does not change): the name of each test case that checks it, as the report names it or its last
+  part (`test_body_sha_unchanged`, `CartTest.keepsTheBody`). At the end of the group, Temper stops the group when
+  no test case of that name ran and passed. Temper does not read the prose of the plan: a check that has no line
+  `- Checks:` is not proved.
 - `- Guard:` only for a task whose test passes on the code before the change (a test that keeps a behavior, or
   test data that moves), with the reason: `- Guard: the routes do not change; these tests keep them as they
   are`. A guard task writes no code and has no `- Removes:` line: a task that deletes or changes code is not a
