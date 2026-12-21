@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- 0.2.0: a run saved before that change, which waits at the typed step of Write the test again, asks about the
+  test, and its typed text goes to the acceptance agent, not to the plan agent. Back and Change the plan drop the
+  old key.
 - 0.2.0: Write the test again starts the acceptance agent at once, with no typed step and no ok. The agent gets
   the reason of the build agent from task wrong, or else the facts of Temper: the failed test, its command and
   the failure.

@@ -649,6 +649,10 @@ def current_ask(root, state):
     q, step, gid = state.get("file_question") or {}, state["step"], state["group"]
     if step == "build-failed":
         return _failed_ask(state)
+    if step == "build-change" and state.get("correct_tests"):  # a run saved before the typed step went away
+        return {"id": state["change_id"], "header": "Temper", "free_text": True,
+                "question": "What is wrong in the acceptance test? Type it, or type ok to give the reason of the build "
+                            "agent. The acceptance agent writes the test again."}
     if step == "build-change":
         return {"id": state["change_id"], "header": "Temper", "free_text": True,
                 "question": "What must change in the plan of %s? Type it. The plan agent changes the plan; the "
@@ -708,6 +712,7 @@ def choose(root, state, label):
         return
     if label == CHANGE:
         state.pop("file_question", None)
+        state.pop("correct_tests", None)
         state["change_id"], state["step"] = state["step"], "build-change"
         return
     if state["step"] == "build-failed":
@@ -756,7 +761,13 @@ def replan_note(state):
 
 
 def typed(root, state, text):
-    """The typed text of build-change: Change the plan."""
+    """The typed text of build-change: Change the plan. A run saved before the typed step of Write the test again went
+    away still has correct_tests: its text goes to the acceptance agent, and a bare ok gives the reason of the agent."""
+    if state.pop("correct_tests", None):
+        if text.strip().lower() != "ok":
+            state["failure"]["person_reason"] = text.strip()
+        rewrite(root, state)
+        return
     replan(state, text)
 
 
@@ -764,6 +775,8 @@ def rewrite_reason(state):
     """The reason that Write the test again gives to the acceptance agent: the reason of the build agent from task
     wrong, or else the facts of Temper (the failed tests, the command and its exit, the failure)."""
     f = state.get("failure") or {}
+    if f.get("person_reason"):
+        return "The person says: %s" % f["person_reason"]
     if f.get("agent_reason"):
         return "The build agent says: %s" % f["agent_reason"]
     entries = [e for e in state.get("acceptance", []) if e["path"] in f.get("acceptance", [])]

@@ -312,3 +312,43 @@ class NamedChecks(unittest.TestCase):
         lines, gap = build.missing_checks([("T3", "test_body_sha_unchanged")], [{"kind": "task-green", "tests": 0}])
         self.assertEqual(lines, [])
         self.assertIn("no report", gap)
+
+
+class OldTypedStep(unittest.TestCase):
+    """A run saved before Write the test again lost its typed step waits at build-change with correct_tests. It asks
+    about the test, and its typed text goes to the acceptance agent, not to the plan agent."""
+
+    def setUp(self):
+        self.p = Project()
+        self.addCleanup(self.p.remove)
+
+    def state(self, root):
+        return {"slug": "s", "group": "G1", "unit": "G1", "step": "build-change", "change_id": "build-failed",
+                "correct_tests": ["tests/acceptance/ac01.sh"], "stage": "build", "groups": [{"id": "G1"}],
+                "acceptance": [{"path": "tests/acceptance/ac01.sh", "command": "sh tests/acceptance/ac01.sh"}],
+                "failure": {"unit": "G1", "acceptance": ["tests/acceptance/ac01.sh"], "reason": "exit 1",
+                            "agent_reason": "the agent reason"}}
+
+    def test_it_asks_about_the_test(self):
+        ask = build.current_ask(self.p.path, self.state(self.p.path))
+        self.assertIn("acceptance agent", ask["question"])
+        self.assertNotIn("plan", ask["question"])
+
+    def test_typed_text_goes_to_the_acceptance_agent(self):
+        state = self.state(self.p.path)
+        build.typed(self.p.path, state, "the test checks Hi, the intent says Hello")
+        self.assertNotIn("correct_tests", state)
+        self.assertEqual(state["step"], "acceptance-agent")
+        self.assertEqual(state["build_rewrite"]["why"], "The person says: the test checks Hi, the intent says Hello")
+
+    def test_ok_gives_the_reason_of_the_build_agent(self):
+        state = self.state(self.p.path)
+        build.typed(self.p.path, state, "ok")
+        self.assertEqual(state["build_rewrite"]["why"], "The build agent says: the agent reason")
+
+    def test_change_the_plan_drops_the_old_key(self):
+        state = self.state(self.p.path)
+        state["step"] = "build-failed"
+        build.choose(self.p.path, state, build.CHANGE)
+        self.assertNotIn("correct_tests", state)
+        self.assertIn("plan", build.current_ask(self.p.path, state)["question"])
