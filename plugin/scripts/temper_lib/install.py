@@ -41,7 +41,8 @@ if failed:
           % state.get("slug"))
     for check in failed:
         print("  [fail] %s" % check)
-    print("Answer the question of the run (/temper:temper), or end it: /temper:temper abandon")
+    print("Answer the question of the run (/temper:temper). To finish by hand and keep the record of the run: "
+          "/temper:temper handoff. To end it with no record: /temper:temper abandon")
     sys.exit(1)
 TEMPER_GATE
 """

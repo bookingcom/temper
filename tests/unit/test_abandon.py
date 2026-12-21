@@ -158,3 +158,55 @@ class HowItEnded(unittest.TestCase):
         self.assertEqual(self.p.run("answer", "abandon", "1").returncode, 0)
         self.p.next()
         self.assertEqual([(r["stage"], r["end"]) for r in self.runs()], [("intent", "left")])
+
+
+class HandOff(Base):
+    """handoff: the run ends, the lock and the commit gate open, and the record stays with the open findings
+    (a real run, 2026-12-21: after Stop the commit gate stayed shut, and only abandon was left)."""
+
+    def runs(self):
+        with open(self.p.file(".temper/runs.jsonl")) as f:
+            return [json.loads(line) for line in f]
+
+    def test_handoff_asks(self):
+        got = self.start("handoff")
+        self.assertEqual(got["ask"]["id"], "handoff")
+        self.assertEqual([o["label"] for o in got["ask"]["options"]], ["Yes", "No"])
+
+    def test_handoff_ends_the_run_and_keeps_the_record(self):
+        state_file = self.p.file(".temper/state.json")
+        with open(state_file) as f:
+            state = json.load(f)
+        state.setdefault("findings", []).append({"number": 1, "level": "high", "file": "a.sh", "line": 3,
+                                                 "claim": "a guard of the repository fails", "status": "open",
+                                                 "reason": None, "source": "review"})
+        with open(state_file, "w") as f:
+            json.dump(state, f)
+        with open(self.p.file(".temper/gates.json"), "w") as f:
+            json.dump({"rows": [{"stage": "review", "check": "no open finding that blocks", "result": "fail"}]}, f)
+        self.start("handoff")
+        self.answer("handoff", 1)
+        got = self.p.next()
+        self.assertEqual(got["action"], "done")
+        self.assertIn("handed off", got["show"])
+        for rel in ("state.json", "lock", "gates.json"):
+            self.assertFalse(os.path.exists(self.p.file(".temper/" + rel)), rel)
+        with open(self.p.file(".temper/specs/hello/report.md")) as f:
+            report = f.read()
+        self.assertIn("## Handed to a person", report)
+        self.assertIn("#1 [high]", report)
+        self.assertIn("[fail] no open finding that blocks", report)
+        self.assertTrue(os.path.exists(self.p.file(".temper/specs/hello/intent.md")))
+        self.assertEqual([r["end"] for r in self.runs()], ["handoff"])
+        self.assertEqual(self.start("other")["action"], "agent")
+
+    def test_no_handoff_without_a_run(self):
+        self.p.run("start", "--stdin", stdin="abandon")
+        self.answer("abandon", 1)
+        self.p.next()
+        self.assertEqual(self.start("handoff")["show"], "No run is active.")
+
+    def test_the_commit_gate_names_handoff(self):
+        here = os.path.dirname(os.path.abspath(__file__))
+        with open(os.path.join(here, "..", "..", "plugin", "scripts", "temper_lib", "install.py")) as f:
+            self.assertIn("/temper:temper handoff", f.read())

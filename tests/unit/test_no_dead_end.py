@@ -61,6 +61,7 @@ CASES = [
     ("guidelines", "guidelines", {"step": "guidelines-question"}),
     ("baseline", "baseline", {"step": "baseline-question"}),
     ("abandon", "abandon", {"interrupt": {"id": "abandon", "request": None, "route": "full"}}),
+    ("handoff", "handoff", {"interrupt": {"id": "handoff", "request": None, "route": "full"}}),
     ("second-start", "second-start", {"interrupt": {"id": "second-start", "request": "x", "route": "full"}}),
 ] + [("agent-failed of %s" % a, "agent-failed", dict(agent_failed(a), stage=s)) for a, s in (
     ("intent", "intent"), ("plan", "plan"), ("rca", "rca"), ("acceptance", "build"), ("rewrite", "review"),

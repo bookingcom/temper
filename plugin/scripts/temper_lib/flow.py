@@ -11,7 +11,7 @@ import tempfile
 import time
 
 from temper_lib import (pipeline, announce, baseline, build, catalog, check, config, detect, events, finish, fix, gates,
-                        install, intent, lite, packs, plan, planreview, repo, review, rules, store, terminal, verify)
+                        install, intent, lite, packs, plan, planreview, repo, review, rules, store, terminal, verify, words)
 
 APPROVAL_IDS = ("approval-1", "approval-2", "approval-3")
 STOP = {"label": "Stop", "description": "Save the run and stop. Nothing is removed."}
@@ -126,6 +126,12 @@ def interrupt(root, state, qid, request=None, route="full"):
 
 def _interrupt_ask(state):
     slug = state["slug"]
+    if state["interrupt"]["id"] == "handoff":
+        return _ask("handoff", "Hand off the run %s to a person? Temper writes the report with the open findings "
+                    "and the failed checks, then ends the run. The lock and the commit gate open. Its commits, its "
+                    "branch and its files stay." % slug, [
+                        ("Yes", "Write the report, end the run, and open the commit gate. You finish by hand."),
+                        ("No", "The run goes on at its question.")])
     if state["interrupt"]["id"] == "abandon":
         return _ask("abandon", "Abandon the run %s? Its commits, its branch and its files stay." % slug, [
             ("Yes", "Remove the state of the run and its lock. Nothing else is removed."),
@@ -140,9 +146,12 @@ def _answer_interrupt(state, number):
     qid = state["interrupt"]["id"]
     request = state["interrupt"]["request"]
     route, state["interrupt"] = state["interrupt"].get("route"), None
-    if (qid == "abandon" and number == 1) or (qid != "abandon" and number == 2):
+    if (qid in ("abandon", "handoff") and number == 1) or (qid == "second-start" and number == 2):
         state["ended_at"] = state["step"]  # how the run ended, for runs.jsonl: the step before abandon
-    if qid == "abandon":
+    if qid == "handoff":
+        if number == 1:
+            state["step"], state["handed_off"] = "handoff", True
+    elif qid == "abandon":
         if number == 1:
             state["step"] = "abandon"
     elif number == 2:
@@ -163,6 +172,27 @@ def _abandon(root, state):
         return {"show": text, "action": "done"}
     begin(root, state["new_request"], state.get("new_route") or "full")
     return {"show": text, "action": "show"}  # the next call gives the first agent of the new run
+
+
+def _handoff(root, state):
+    """End the run and keep its record: report.md with the open findings and the failed checks, as handed to a
+    person. The lock and gates.json go, so the commit gate opens (a real run, 2026-12-21)."""
+    baseline.stop(root)
+    verify.put_back(root, state)
+    rows = [r for r in gates.rows(root) if r.get("result") == "fail" and not r.get("accepted")]
+    opened = [f for f in state.get("findings") or [] if f.get("status") == "open"]
+    lines = [words.report_so_far(state), "", "## Handed to a person", "",
+             "Temper ended the run at the stage %s. A person finishes it by hand." % state.get("stage"), ""]
+    lines += ["- [fail] %s" % r["check"] for r in rows] or ["- No failed check."]
+    lines += [""] + (["- %s" % review.finding_line(f) for f in opened] or ["- No open finding."])
+    path = os.path.join(store.spec_dir(root, state["slug"]), "report.md")
+    store.write_file(path, "\n".join(lines) + "\n")
+    store.record_end(root, state)
+    events.end(root, state, "handed-off")
+    store.abandon(root)
+    return {"show": "The run %s is handed off. The report with the open findings: %s. The commit gate is open. "
+            "Its commits, its branch and its files stay." % (state["slug"], os.path.relpath(path, root)),
+            "action": "done"}
 
 
 # The agents
@@ -985,6 +1015,8 @@ def _next_action(root, state):
         return {"show": "", "action": "ask", "ask": ask}
     if state["step"] == "abandon":
         return _abandon(root, state)
+    if state["step"] == "handoff":
+        return _handoff(root, state)
     for _ in range(40):
         step = state["step"]
         if step in announce.LONG and state.get("announced") != step:  # the commands of the step come alone first
@@ -1081,7 +1113,8 @@ def _next_action(root, state):
         state["resume_next"] = True  # the next start of the loop is a run_start with resumed
         store.save_state(root, state)
         return {"show": " ".join([state.pop("stop_note", None) or "Temper stopped.", "The run %s is saved in .temper/. "
-                "Nothing is removed. Type /temper:temper with no text to continue it." % state["slug"]]),
+                "Nothing is removed. Type /temper:temper with no text to continue it. To finish it by hand and keep "
+                "its record: /temper:temper handoff." % state["slug"]]),
                 "action": "done"}
     if step == "end":
         store.end_run(root)

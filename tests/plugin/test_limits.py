@@ -15,11 +15,11 @@ MAX_PROMPT_BYTES = 80000
 MAX_CONFIG_KEYS = 8  # 0.1.1: branch.name; 0.1.1: plan.review limits the cost of the review of the plan; review.guidelines adds the
 # review rules of the project to the packs
 MAX_FILE_BYTES = 100 * 1024
-MAX_QUESTION_IDS = 18  # 0.1.1: commands and guidelines (the first run in a repository), repair-design
+MAX_QUESTION_IDS = 19  # 0.2.0: handoff. 0.1.1: commands and guidelines (the first run in a repository), repair-design
 MAX_CHECK_ROWS = 30
 ALLOWED_QUESTION_IDS = {"repair-design", "intent-question", "approval-1", "branch", "baseline", "approval-2",
                      "file-other-group", "file-no-group", "build-failed", "findings", "lite-limit",
-                     "approval-3", "second-start", "abandon", "agent-failed", "share",
+                     "approval-3", "second-start", "abandon", "handoff", "agent-failed", "share",
                         "commands", "guidelines"}
 PROMPT_FOLDERS =("plugin/commands/", "plugin/agents/", "plugin/skills/", "plugin/packs/")
 

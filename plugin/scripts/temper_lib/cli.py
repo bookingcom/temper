@@ -48,8 +48,8 @@ def cmd_start(args):
     root = repo.find_root()
     word = words.find(request, route)
     state = store.load_state(root)
-    if word == "abandon" and state is not None:
-        flow.interrupt(root, state, "abandon")
+    if word in ("abandon", "handoff") and state is not None:
+        flow.interrupt(root, state, word)
         _emit(root, flow.next_action(root, state))
         return 0
     if word == "lite":  # `lite <feature>`: the request is the text after the word
@@ -92,7 +92,7 @@ def word_text(root, word):
         return init_text(root, state)
     if word == "init --remove":
         return "\n".join(install.remove(root))
-    if word == "abandon":
+    if word in ("abandon", "handoff"):
         return "No run is active."
     if word == "status":
         return "No run is active." if state is None else words.status(state, flow.waits(root, state))

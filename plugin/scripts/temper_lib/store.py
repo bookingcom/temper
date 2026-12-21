@@ -213,7 +213,9 @@ RUNS = "runs.jsonl"  # one line for each run that ended before Finish: its stage
 def how_it_ended(state):
     """How a run that did not reach Finish ended: stop (at a named question), agent-failure, check-failed, or
     left (the person went away at a question or an agent)."""
-    events = [t for t in state.get("times") or [] if t.get("id") not in ("abandon", "second-start")]
+    if state.get("handed_off"):
+        return "handoff", None
+    events = [t for t in state.get("times") or [] if t.get("id") not in ("abandon", "handoff", "second-start")]
     last = events[-1] if events else {}
     if last.get("event") == "stopped":
         return "stop", last.get("id")

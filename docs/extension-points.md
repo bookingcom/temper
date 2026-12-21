@@ -56,7 +56,7 @@ for each event, and waits up to 5 s. stdin holds one JSON line, `format: 1`:
 | `temper` | the version of Temper |
 | `question` | `question` and `answer` only: the id of the question |
 | `option` | `answer` only: the number of the option, or `typed`, `stop`, `back` |
-| `end` | `run_end` only: `finished`, `abandoned` or `paused` (a Stop at a question: the run continues later) |
+| `end` | `run_end` only: `finished`, `abandoned`, `handed-off` (`/temper:temper handoff`: a person finishes by hand) or `paused` (a Stop at a question: the run continues later) |
 | `resumed` | `run_start` only: `true` when a paused run continues |
 | `rework` | `stage_start` and `stage_end` only: `true` when the work goes back to an earlier stage (a repair of review findings is rework of `build`, or of `fix` in a bug run) |
 | `check` | `check` only: the text of the check row of the stage (a check of Temper, never text of a person) |

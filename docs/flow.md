@@ -320,6 +320,7 @@ word Back returns to the question before, and nothing changes.
 | `agent-failed` | An agent left work of the wrong form two times | Try again / Check my changed files (you correct the file; the same checks run, no agent starts) / Stop; for the review of the plan also Go on with no review; for Write the test again also Back to the findings (the files go back as before the agent); for a repair with no declaration of its design also I decide the design (the question `repair-design`); for the request agent also Use the text of Temper |
 | `second-start` | A start while a run is active | Continue the run / Abandon it and start the new one / Stop |
 | `abandon` | `/temper:temper abandon` | Yes / No |
+| `handoff` | `/temper:temper handoff` | Yes (write `report.md` with the open findings and the failed checks, end the run, open the lock and the commit gate) / No |
 | `pipeline-head` | Pipeline: the head of the request changed with no commit of Temper | Continue with the new head / Stop |
 | `pipeline-push` | Pipeline: a repair is committed and each check command passes on it | Push the repair / Keep it on this computer / Stop |
 | `pipeline-reset` | Pipeline: the repairs reached a bound | Reset the counters / Stop |

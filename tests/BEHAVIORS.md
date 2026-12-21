@@ -613,3 +613,6 @@ is `built`.
 | B648 | Pipeline: a file that the proposal does not list is not committed | unit/test_pipefix.py::Propose.test_a_file_that_the_proposal_does_not_list_is_not_committed | built |
 | B649 | Pipeline: a reply-only proposal posts the reply only after the yes | unit/test_pipefix.py::Propose.test_a_reply_only_proposal_posts_after_the_yes | built |
 | B650 | Pipeline: a bot thread that the repair cannot answer (no file changed) gets pipeline-thread at once | unit/test_pipefix.py::Propose.test_a_bot_thread_that_the_repair_cannot_answer_gets_the_proposal | built |
+| B651 | `handoff` asks Yes / No while a run is active | unit/test_abandon.py::HandOff.test_handoff_asks | built |
+| B652 | `handoff` writes report.md with the open findings and failed checks, removes the state, the lock and gates.json, and records the end handoff | unit/test_abandon.py::HandOff.test_handoff_ends_the_run_and_keeps_the_record | built |
+| B653 | The commit gate names `handoff` | unit/test_abandon.py::HandOff.test_the_commit_gate_names_handoff | built |

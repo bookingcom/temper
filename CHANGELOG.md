@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- 0.2.0 FH: a new end state, `/temper:temper handoff`. It writes `report.md` with the open findings and the
+  failed checks as handed to a person, ends the run, and opens the lock and the commit gate. Before, after Stop
+  the commit gate refused each commit, and only abandon was left, which kept no record. The commit gate and the
+  Stop text name it.
 - Pipeline commits say what changed and why, from a real request: `fix(<scope>): repair of the failed test
   check`, `style(<scope>): the format command of the project`, `chore(<scope>): merge main into the branch`,
   `fix(<scope>): answer the review thread on <path:line>`, and for a proposal its own line, with the reason in

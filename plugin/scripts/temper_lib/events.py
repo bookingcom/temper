@@ -141,7 +141,7 @@ def flush(root, state):
 
 
 def end(root, state, how):
-    """run_end: at Finish (how: finished) or at abandon (how: abandoned). The state is not saved after it."""
+    """run_end: at Finish (how: finished), at abandon (how: abandoned) or at handoff (how: handed-off). The state is not saved after it."""
     command = _command(root)
     if command:
         flush(root, state)

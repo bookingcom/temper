@@ -88,6 +88,7 @@ change the files yourself), Check my changed files (after an agent failed two ti
 | `/temper:temper init` | Installs the commit gate and writes the config template, with the commands it finds |
 | `/temper:temper init --remove` | Removes the commit gate |
 | `/temper:temper abandon` | Ends the run. Its commits, its branch and its files stay |
+| `/temper:temper handoff` | Ends the run and keeps its record: `report.md` lists the open findings and the failed checks as handed to a person. The commit gate opens, so you finish by hand |
 | `/temper:temper lite "<feature>"` | A run with no plan |
 | `/temper:fix "<bug>"` | A bug run. With no text, it continues the saved run |
 | `/temper:temper pipeline` | Reads the request of the branch: the list of "ready", at most one repair, then the mark ready. No run is active |
