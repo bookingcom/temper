@@ -19,6 +19,10 @@
   without the person. A file outside the scope, a path of `autonomy.park-on-touch`, a decision record or a lost
   test stops the repair with no commit. The bounds: 2 attempts for one signature, 5 for one request, then the
   question `pipeline-reset`. The event `repair` has `attempt` and `check`.
+- Pipeline threads (in work): the twelfth config key `pipeline.bot-authors` names review bots that the host does
+  not mark. An open thread of a bot on a file of the scope is a repair of the fix agent, proved with `task red`
+  and `task green` with the same command. After the push, Temper closes that thread. A thread of a person is
+  never repaired and never closed.
 
 ## 0.1.2 (2026-12-19)
 

@@ -84,7 +84,7 @@ change the files yourself), Check my changed files (after an agent failed two ti
 
 ## The config
 
-The file `.claude/temper.config.yaml` has eleven keys. Each key that is not there has its default.
+The file `.claude/temper.config.yaml` has twelve keys. Each key that is not there has its default.
 
 ```yaml
 packs: [tdd, security, architecture]
@@ -105,6 +105,7 @@ check.env:
 request.labels: [temper]
 events.command: python3 tools/temper-events.py
 guard.skills: [brainstorming, writing-plans]
+pipeline.bot-authors: [review-bot]
 ```
 
 - `packs`: the rules that the agents read. The packs are `tdd`, `security`, `quality`, `git`, `api-design`,
@@ -150,6 +151,8 @@ guard.skills: [brainstorming, writing-plans]
   [extension-points.md](extension-points.md).
 - `guard.skills`: the skills that cannot start while a run is active (exact names). The default is empty. The
   skills `temper:*` always start.
+- `pipeline.bot-authors`: the names of review bots that the host does not mark as a bot. `/temper:temper
+  pipeline` treats their threads and comments as the threads of a bot. The default is empty.
 
 Your own file `~/.config/temper/config.yaml` can hold `events.command`, `guard.skills` and `packs` for each
 repository on your computer. The file of the repository wins for `events.command`; the two lists add up, and a pack

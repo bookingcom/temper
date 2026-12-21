@@ -176,6 +176,8 @@ def cmd_task(args):
         return 0
     if len(args) != 2 or args[0] not in ("red", "green", "guard"):
         raise store.Stop(USAGE, 2)
+    if store.load_state(root) is None and pipeline.repairing(root):  # the proof of a repair of a bot thread
+        return pipeline.task(root, args[0], args[1], sys.stdin.read().strip())
     return build.cmd_task(root, _active(root), args[0], args[1])
 
 

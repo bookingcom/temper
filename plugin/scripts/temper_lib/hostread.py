@@ -15,9 +15,10 @@ PASS, FAIL, PENDING, SKIP, CANCEL, MANUAL = "pass", "fail", "pending", "skip", "
 THREADS = """query($owner: String!, $name: String!, $number: Int!) {
   repository(owner: $owner, name: $name) { pullRequest(number: $number) {
     reviewThreads(first: 100) { nodes { id isResolved path
-      comments(first: 1) { nodes { author { __typename login } } } } }
+      comments(first: 1) { nodes { body author { __typename login } } } } }
     comments(last: 100) { nodes { id createdAt author { __typename login } } } } } }"""
 
+BODY = 4000  # the most characters of the first note of a thread that Temper keeps: the fix agent reads it
 GH_STATES = {"OPEN": OPEN, "CLOSED": CLOSED, "MERGED": MERGED}
 GH_BUCKETS = {"pass": PASS, "fail": FAIL, "pending": PENDING, "skipping": SKIP, "cancel": CANCEL}
 GLAB_STATES = {"opened": OPEN, "closed": CLOSED, "merged": MERGED, "locked": CLOSED}
@@ -87,7 +88,7 @@ def facts(root, branch):
     tool, id, url, state (open, closed, merged), draft, head (commit), base (branch), pipeline (the id of the
     pipeline of the head on glab; None on gh, which has checks and no one pipeline), conflict and update (True,
     False, or None when the host does not say), checks ([{name, state}], or None), threads ([{id, resolved,
-    author, bot, path}], or None), comments ([{id, author, bot, at}], or None).
+    author, bot, path, body}], or None), comments ([{id, author, bot, at}], or None).
     """
     tool = host.program(root)
     if tool == "gh":
@@ -150,7 +151,7 @@ def _hub_threads(root, number):
         first = ((t.get("comments") or {}).get("nodes") or [{}])[0]
         login, bot = author(first)
         out.append({"id": t.get("id"), "resolved": bool(t.get("isResolved")), "author": login, "bot": bot,
-                    "path": t.get("path")})
+                    "path": t.get("path"), "body": (first.get("body") or "")[:BODY]})
     notes = []
     for c in comments:
         login, bot = author(c)
@@ -209,7 +210,8 @@ def _lab_threads(root, number):
         if open_notes:
             place = notes[0].get("position") or {}
             threads.append({"id": row.get("id"), "resolved": all(n.get("resolved") for n in open_notes),
-                            "author": login, "bot": bot, "path": place.get("new_path") or place.get("old_path")})
+                            "author": login, "bot": bot, "path": place.get("new_path") or place.get("old_path"),
+                            "body": (notes[0].get("body") or "")[:BODY]})
         else:
             comments.append({"id": notes[0].get("id"), "author": login, "bot": bot,
                              "at": epoch(notes[0].get("created_at"))})

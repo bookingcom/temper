@@ -231,7 +231,7 @@ def start(root, accept_head=False):
     act = None
     if pstate == NEEDS_HUMAN and pipefix.at_head(root, new) is None:
         act = pipefix.begin(root, data, facts, found, rows, scope(root, facts.get("base"), slug)[0],
-                            ids[0] if ids else None, label(branch, slug))
+                            ids[0] if ids else None, label(branch, slug), names)
     if act is None:
         act = {"state": pstate, "lines": lines, "entry": None}
     elif not act["lines"] and not act.get("ask") and not act.get("agent"):
@@ -333,6 +333,16 @@ def agent_done(root, name):
     data["repair"]["step"] = "after"
     save(root, branch, data)
     return "Temper: the CLI checks the repair now."
+
+
+def task(root, phase, ident, command):
+    """`task red|green P<n>` with no run: the proof of a repair of a thread of a bot. Returns the exit code."""
+    branch = repo.current_branch(root)
+    data = load(root, branch) if branch else {}
+    code, line = pipefix.task(root, data, phase, ident, command)
+    save(root, branch, data)
+    print(line)
+    return code
 
 
 def repairing(root):

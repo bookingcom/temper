@@ -1,5 +1,6 @@
 """pipefix.py: item 10 and the one repair of each start of the Pipeline stage (SPEC 20.5), in a real git repository
 with an origin. The host is a fake: hostread.facts gives the facts of the request."""
+import json
 import os
 import subprocess
 import sys
@@ -226,6 +227,111 @@ class AgentRepair(Repo):
         with mock.patch("temper_lib.repo.current_branch", return_value=BRANCH):
             with self.assertRaises(Exception):
                 pipeline.agent_done(self.root, "fix")
+
+
+class Thread(Repo):
+    def setUp(self):
+        super().setUp()
+        self.config(test="true")
+        self.closed = mock.patch("temper_lib.host.resolve_thread", return_value=(True, "ok"))
+        self.resolve = self.closed.start()
+        self.addCleanup(self.closed.stop)
+
+    def thread(self, **more):
+        t = {"id": "TH1", "resolved": False, "author": "review-bot", "bot": True, "path": "src/a.py",
+             "body": "A must be 3 here, not 2."}
+        t.update(more)
+        return [t]
+
+    def task(self, phase, command):
+        with mock.patch("temper_lib.repo.current_branch", return_value=BRANCH), mock.patch("builtins.print"):
+            return pipeline.task(self.root, phase, "P1", command)
+
+    def test_a_bot_thread_on_a_file_of_the_scope_starts_the_fix_agent_with_its_text(self):
+        action = self.start(threads=self.thread())
+        self.assertEqual((action["action"], action["agent"]["name"]), ("agent", "fix"))
+        prompt = action["agent"]["prompt"]
+        self.assertIn("A review bot (review-bot) wrote a thread on src/a.py", prompt)
+        self.assertIn("A must be 3 here, not 2.", prompt)
+        self.assertIn("task red P1", prompt)
+        self.assertNotIn("A must be 3", json.dumps(self.direct.call_args[0][2]))  # no text in an event
+
+    def test_a_proved_thread_is_committed_pushed_and_closed(self):
+        self.start(threads=self.thread())
+        self.write("tests/test_a.py", "assert open('src/a.py').read() == 'A = 3\\n'\n")
+        self.assertEqual(self.task("red", "python3 tests/test_a.py"), 0)  # 0: the test fails, as it must
+        self.write("src/a.py", "A = 3\n")
+        self.assertEqual(self.task("green", "python3 tests/test_a.py"), 0)
+        self.agent_done()
+        action = self.start(threads=self.thread())
+        self.assertEqual(action["ask"]["id"], "pipeline-push")
+        self.assertEqual(git(self.root, "log", "-1", "--format=%s"), "fix(ABC-7): pipeline thread")
+        self.resolve.assert_not_called()  # not before the push
+        line = self.answer("pipeline-push", 1)
+        self.assertIn("Temper closed the thread of the bot.", line)
+        self.resolve.assert_called_once_with(self.root, "gh", 7, "TH1")
+        self.assertEqual(self.data()["log"][-2]["closed"], "TH1")
+
+    def test_keep_it_does_not_close_the_thread(self):
+        self.start(threads=self.thread())
+        self.write("tests/test_a.py", "assert open('src/a.py').read() == 'A = 3\\n'\n")
+        self.task("red", "python3 tests/test_a.py")
+        self.write("src/a.py", "A = 3\n")
+        self.task("green", "python3 tests/test_a.py")
+        self.agent_done()
+        self.start(threads=self.thread())
+        self.answer("pipeline-push", 2)
+        self.resolve.assert_not_called()
+
+    def test_with_no_proof_the_thread_stays_open_and_nothing_is_committed(self):
+        self.start(threads=self.thread())
+        self.write("src/a.py", "A = 3\n")
+        self.agent_done()
+        action = self.start(threads=self.thread())
+        self.assertIn("No test proved the thread of review-bot on src/a.py", action["show"])
+        self.assertEqual(git(self.root, "log", "-1", "--format=%s"), "config")
+        self.resolve.assert_not_called()
+
+    def test_a_red_that_passes_is_refused(self):
+        self.start(threads=self.thread())
+        self.assertEqual(self.task("red", "true"), 1)
+
+    def test_green_needs_a_red_with_the_same_command(self):
+        self.start(threads=self.thread())
+        self.assertEqual(self.task("green", "true"), 1)
+
+    def test_a_thread_of_a_person_is_never_repaired_or_closed(self):
+        action = self.start(threads=self.thread(author="ann", bot=False))
+        self.assertEqual(action["action"], "done")
+        self.assertIn("Answer the 1 open threads of a person", action["show"])
+        self.assertEqual(self.data()["attempts"], {})
+
+    def test_a_name_of_pipeline_bot_authors_is_a_bot(self):
+        with open(os.path.join(self.root, ".claude", "temper.config.yaml"), "a") as f:
+            f.write("pipeline.bot-authors: [helper]\n")
+        git(self.root, "commit", "-q", "-am", "bots")
+        action = self.start(threads=self.thread(author="helper", bot=False))
+        self.assertEqual(action["action"], "agent")
+
+    def test_a_bot_thread_outside_the_scope_needs_the_person(self):
+        action = self.start(threads=self.thread(path="README.md"))
+        self.assertEqual(action["action"], "done")
+        self.assertIn("outside the scope of a repair", action["show"])
+        self.assertEqual(self.data()["attempts"], {})
+
+
+class Close(unittest.TestCase):
+    def test_the_close_of_a_thread_with_gh_and_glab(self):
+        from temper_lib import host
+        with mock.patch.object(host, "_run", return_value=(0, "ok")) as run:
+            self.assertEqual(host.resolve_thread("/r", "gh", 7, "TH1"), (True, "ok"))
+            args = run.call_args[0][1]
+            self.assertEqual(args[:3], ["gh", "api", "graphql"])
+            self.assertIn("resolveReviewThread", args[4])
+            self.assertEqual(args[-1], "id=TH1")
+            host.resolve_thread("/r", "glab", 9, "d1")
+            self.assertEqual(run.call_args[0][1], ["glab", "api", "--method", "PUT",
+                                                   "projects/:id/merge_requests/9/discussions/d1?resolved=true"])
 
 
 class Bound(Repo):

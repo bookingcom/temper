@@ -30,7 +30,7 @@ GH_VIEW = {"number": 7, "url": "https://github.example/o/r/pull/7", "state": "OP
 GH_THREADS = {"data": {"repository": {"pullRequest": {
     "reviewThreads": {"nodes": [
         {"id": "T1", "isResolved": False, "path": "a.py",
-         "comments": {"nodes": [{"author": {"__typename": "Bot", "login": "scan"}}]}},
+         "comments": {"nodes": [{"body": "Use a lock here.", "author": {"__typename": "Bot", "login": "scan"}}]}},
         {"id": "T2", "isResolved": True, "path": "b.py",
          "comments": {"nodes": [{"author": {"__typename": "User", "login": "ann"}}]}}]},
     "comments": {"nodes": [
@@ -45,7 +45,7 @@ GL_JOBS = [{"name": "tests", "status": "failed", "allow_failure": False},
            {"name": "build", "status": "running", "allow_failure": False}]
 GL_NOTES = [
     {"id": "d1", "individual_note": False, "notes": [
-        {"id": 1, "author": {"username": "scan", "bot": True}, "resolvable": True, "resolved": False,
+        {"id": 1, "author": {"username": "scan", "bot": True}, "resolvable": True, "resolved": False, "body": "Use a lock.",
          "position": {"new_path": "a.py"}}]},
     {"id": "d2", "individual_note": False, "notes": [
         {"id": 2, "author": {"username": "ann"}, "resolvable": True, "resolved": True, "position": {"new_path": "b.py"}},
@@ -113,8 +113,8 @@ class Reads(unittest.TestCase):
         self.assertEqual(f["checks"], [{"name": "tests", "state": "fail"}])  # the required checks only
         self.assertIsNone(f["pipeline"])  # gh has checks, not one pipeline
         self.assertEqual(f["threads"], [
-            {"id": "T1", "resolved": False, "author": "scan", "bot": True, "path": "a.py"},
-            {"id": "T2", "resolved": True, "author": "ann", "bot": False, "path": "b.py"}])
+            {"id": "T1", "resolved": False, "author": "scan", "bot": True, "path": "a.py", "body": "Use a lock here."},
+            {"id": "T2", "resolved": True, "author": "ann", "bot": False, "path": "b.py", "body": ""}])
         self.assertEqual(f["comments"], [{"id": "C1", "author": "review", "bot": True, "at": 1797674400},
                                          {"id": "C2", "author": "ann", "bot": False, "at": 1797678000}])
 
@@ -143,8 +143,8 @@ class Reads(unittest.TestCase):
         self.assertEqual(f["checks"], [{"name": "tests", "state": "fail"}, {"name": "deploy", "state": "manual"},
                                        {"name": "build", "state": "pending"}])
         self.assertEqual(f["threads"], [
-            {"id": "d1", "resolved": False, "author": "scan", "bot": True, "path": "a.py"},
-            {"id": "d2", "resolved": True, "author": "ann", "bot": False, "path": "b.py"}])
+            {"id": "d1", "resolved": False, "author": "scan", "bot": True, "path": "a.py", "body": "Use a lock."},
+            {"id": "d2", "resolved": True, "author": "ann", "bot": False, "path": "b.py", "body": ""}])
         self.assertEqual(f["comments"], [{"id": 4, "author": "review", "bot": True, "at": 1797674400}])
         self.assertIn("api projects/:id/pipelines/55/jobs?per_page=100 --paginate", self.calls())
 

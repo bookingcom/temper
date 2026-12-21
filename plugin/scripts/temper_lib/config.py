@@ -1,4 +1,4 @@
-"""The config, .claude/temper.config.yaml: eleven keys, in a small part of YAML.
+"""The config, .claude/temper.config.yaml: twelve keys, in a small part of YAML.
 
 The CLI uses the standard library only, so it reads only this form: a key with an inline list, a key with
 "- item" lines, a key with one word (plan.review), check.commands with one indented "name: command" line for
@@ -20,7 +20,8 @@ from temper_lib.store import Stop
 
 REL = os.path.join(".claude", "temper.config.yaml")
 PACKS = ("tdd", "security", "quality", "git", "api-design", "performance", "architecture")
-LISTS = ("packs", "review.block-on", "autonomy.park-on-touch", "review.guidelines", "request.labels", "guard.skills")
+LISTS = ("packs", "review.block-on", "autonomy.park-on-touch", "review.guidelines", "request.labels", "guard.skills",
+         "pipeline.bot-authors")
 COMMANDS = ("test", "coverage", "lint", "security", "format")  # format: only the Pipeline stage runs it
 MAPS = ("check.commands", "check.env")
 WORDS = {"plan.review": ("auto", "always", "never")}  # a key with one word of a fixed set
@@ -38,7 +39,8 @@ def defaults():
             "autonomy.park-on-touch": [], "plan.review": "auto", "check.commands": {}, "check.env": {},
             "review.guidelines": None,  # None: no key, so the first run may ask
             "branch.name": None,  # None: feature/{key}-{slug}, or fix/{key}-{slug} for a bug run
-            "events.command": None, "request.labels": [], "guard.skills": []}
+            "events.command": None, "request.labels": [], "guard.skills": [],
+            "pipeline.bot-authors": []}  # the names of review bots that the host does not mark as a bot
 
 
 def user_path():

@@ -1,4 +1,4 @@
-"""The config, .claude/temper.config.yaml, with eleven keys, and the user file ~/.config/temper/config.yaml."""
+"""The config, .claude/temper.config.yaml, with twelve keys, and the user file ~/.config/temper/config.yaml."""
 import os
 import shutil
 import sys
@@ -13,7 +13,7 @@ from temper_lib import config, store  # noqa: E402
 
 DEFAULTS = {"packs": ["tdd", "security", "architecture"], "review.block-on": ["critical", "high"],
             "autonomy.park-on-touch": [], "plan.review": "auto", "check.commands": {}, "check.env": {}, "review.guidelines": None,
-            "branch.name": None, "events.command": None, "request.labels": [], "guard.skills": []}
+            "branch.name": None, "events.command": None, "request.labels": [], "guard.skills": [], "pipeline.bot-authors": []}
 
 FULL = """# Temper
 packs: [tdd, security, quality]

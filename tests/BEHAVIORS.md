@@ -573,3 +573,14 @@ is `built`.
 | B608 | Pipeline: a request that is ready is ready after many attempts: the bound comes only with a repair | unit/test_pipefix.py::Bound.test_a_ready_request_is_ready_after_many_attempts | built |
 | B609 | Pipeline: a format command that fails and changes files is not committed and starts no agent | unit/test_pipefix.py::Format.test_a_format_command_that_fails_and_changes_files_is_not_committed | built |
 | B610 | Pipeline: a commit of the fix agent needs the person: only Temper commits a repair | unit/test_pipefix.py::AgentRepair.test_a_commit_of_the_fix_agent_needs_the_person | built |
+| B611 | Config: pipeline.bot-authors is the twelfth key, a list, empty by default | unit/test_config.py::Parse.test_no_file_gives_the_defaults | built |
+| B612 | Pipeline: an open thread of a bot on a file of the scope starts the fix agent with its text; no text goes to an event | unit/test_pipefix.py::Thread.test_a_bot_thread_on_a_file_of_the_scope_starts_the_fix_agent_with_its_text | built |
+| B613 | Pipeline: a thread proved by task red and task green is committed, and closed only after the push | unit/test_pipefix.py::Thread.test_a_proved_thread_is_committed_pushed_and_closed | built |
+| B614 | Pipeline: Keep it on this computer does not close the thread | unit/test_pipefix.py::Thread.test_keep_it_does_not_close_the_thread | built |
+| B615 | Pipeline: with no proof the thread stays open and nothing is committed | unit/test_pipefix.py::Thread.test_with_no_proof_the_thread_stays_open_and_nothing_is_committed | built |
+| B616 | Pipeline: task red that passes is refused | unit/test_pipefix.py::Thread.test_a_red_that_passes_is_refused | built |
+| B617 | Pipeline: task green needs a task red with the same command | unit/test_pipefix.py::Thread.test_green_needs_a_red_with_the_same_command | built |
+| B618 | Pipeline: a thread of a person is never repaired and never closed | unit/test_pipefix.py::Thread.test_a_thread_of_a_person_is_never_repaired_or_closed | built |
+| B619 | Pipeline: a name of pipeline.bot-authors is a bot | unit/test_pipefix.py::Thread.test_a_name_of_pipeline_bot_authors_is_a_bot | built |
+| B620 | Pipeline: a bot thread outside the scope needs the person, with no attempt | unit/test_pipefix.py::Thread.test_a_bot_thread_outside_the_scope_needs_the_person | built |
+| B621 | Pipeline: the close of a thread uses resolveReviewThread with gh and a PUT of the discussion with glab | unit/test_pipefix.py::Close.test_the_close_of_a_thread_with_gh_and_glab | built |

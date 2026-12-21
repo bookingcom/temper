@@ -183,3 +183,18 @@ def label(root, branch, labels, made):
         return "labels set with %s: %s" % (tool, names)
     return ("warning: labels not set (%s): %s failed: %s. A label that the host does not have stops nothing: add it "
             "on the host, or change request.labels" % (names, tool, _last(out)))
+
+
+RESOLVE = "mutation($id: ID!) { resolveReviewThread(input: {threadId: $id}) { thread { isResolved } } }"
+
+
+def resolve_thread(root, tool, number, thread):
+    """Close one thread of a bot after a repair that the checks proved and the person pushed (SPEC 20.5). Never a
+    thread of a person. Returns (ok, the last line of the output)."""
+    if tool == "gh":
+        args = ["gh", "api", "graphql", "-f", "query=" + RESOLVE, "-f", "id=%s" % thread]
+    else:
+        args = ["glab", "api", "--method", "PUT",
+                "projects/:id/merge_requests/%s/discussions/%s?resolved=true" % (number, thread)]
+    code, output = _run(root, args)
+    return code == 0, _last(output)

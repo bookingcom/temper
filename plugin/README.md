@@ -82,7 +82,7 @@ The main conversation is a model, and no rule can force it.
 
 An outside tool can rely on these points. Each has a test; a break needs a new `y` (`docs/extension-points.md`).
 
-- EP1. The config keys: the eleven keys of `.claude/temper.config.yaml`.
+- EP1. The config keys: the twelve keys of `.claude/temper.config.yaml`.
 - EP2. The user file: `~/.config/temper/config.yaml`, with only `events.command`, `guard.skills`, `packs`.
 - EP3. The packs: built-in names, or `.md` files with the front matter line `stages: [...]`.
 - EP4. The rule files: `AGENTS.md`, `CLAUDE.md`, `CONTRIBUTING.md`, `.claude/rules/*.md`.
