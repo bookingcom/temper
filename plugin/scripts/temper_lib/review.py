@@ -10,8 +10,8 @@ import os
 import re
 import textwrap
 
-from temper_lib import (acceptance, build, config, filerule, gates, intent, ledger, plan, repo, store, terminal,
-                        testguard, verify)
+from temper_lib import (acceptance, build, config, filerule, gates, intent, ledger, plan, planreview, repo, store,
+                        terminal, testguard, verify)
 
 LEVELS = ("critical", "high", "medium", "low")
 ROW_READ = "Review read each changed file"
@@ -456,6 +456,10 @@ def review_prompt(root, state, head, tail):
                      "change them. An overlap with the tests of the tasks is expected: it is not a "
                      "finding. A finding may not ask to change or remove them. A test of theirs that proves nothing is "
                      "still a finding." % ", ".join(tests))
+    found = planreview.open_lines(state) if state.get("route") not in ("bug", "lite") else []
+    if found:  # FD: the findings of the last review of the plan, still open when the person approved the plan
+        lines += ["The open findings of the review of the plan. Check each one in the code: a fault that is still "
+                  "true is a finding of yours:"] + found
     lines += config.guideline_lines(root)
     kind, last = last_fix(state)
     scope = in_scope(root, state)

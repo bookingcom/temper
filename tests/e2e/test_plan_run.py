@@ -145,6 +145,29 @@ class Plan(object):
         self.assertNotIn("no metric for a refusal", box)
 
 
+    def test_an_open_high_finding_of_the_second_review_asks_before_approval(self):
+        """FD (a real run): the second review found a new high finding, and approval 2 came with it as a note only.
+        Now plan-decide names it first, with no third start of the plan agent."""
+        fixtures, prompts = plans(PLAN, PLAN)
+        reviews = []
+
+        def review(path, prompt):
+            reviews.append(prompt)
+            first = {"level": "high", "section": "G1", "title": "no metric for a refusal", "claim": "count it"}
+            later = {"level": "high", "section": "T1", "title": "gate step calls bare mvn", "claim": "use ./mvnw"}
+            conversation.plan_review_fixture(path, prompt, [first] if len(reviews) == 1 else [later])
+        fixtures["plan-review"] = review
+        self.config("plan.review: always\n")
+        t = play(self.path, fixtures, TO_PLAN + [("plan-decide", "Go to my approval"), ("approval-2", 2)],
+                 request=REQUEST)
+        agents = [e[1] for e in t if e[0] == "agent"]
+        self.assertEqual(agents[agents.index("plan"):], ["plan", "plan-review", "plan", "plan-review", "acceptance"])
+        asks = [e for e in t if e[0] == "ask"]
+        self.assertEqual([a[1] for a in asks[-2:]], ["plan-decide", "approval-2"])
+        self.assertEqual(asks[-2][2], ["Change the intent", "Go to my approval", "Stop"])
+        shows = "\n".join(e[1] for e in t if e[0] == "show")
+        self.assertIn("[high] T1: gate step calls bare mvn", shows)
+
     def test_a_finding_that_only_the_person_can_settle_asks_the_person_not_the_plan_agent(self):
         """A blocking finding with decide: person goes to the question plan-decide, with its box first, and the
         plan agent does not start for it. Change the intent starts the intent agent with the finding and the typed

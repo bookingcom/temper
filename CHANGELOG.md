@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- 0.2.0 FD: a blocking finding of the plan review that is still open after the second review goes to the
+  question plan-decide, which names each one, before approval 2. The plan agent does not start a third time. The
+  code review gets each finding of the last plan review as an item to check.
 - 0.2.0 FC: a question has at most 1,500 characters. A longer one (a group failure with many failed tests, many
   findings) keeps its first line, "The facts are above." and its What to do line; the other lines go to the show
   text before the question. Before, the question tool refused it and the hook refused any shorter form.
