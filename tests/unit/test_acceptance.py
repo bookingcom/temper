@@ -108,6 +108,24 @@ class Form(unittest.TestCase):
         self.assertIn("tests/acceptance/ac01.sh is not a red: each test was skipped, so no test ran. "
                       "Make it run here, then run acceptance record", self.problems(tests, entries))
 
+    def test_a_new_acceptance_file_has_the_name_pattern(self):
+        """A task file cannot have the path of an acceptance test by chance: acceptance tests have names of their own."""
+        for good in ("tests/acceptance/ac01.sh", "tests/test_cart_acceptance.py", "t/cart_acceptance.sh",
+                     "src/test/java/a/CartAcceptanceTest.java", "src/test/java/a/CartAcceptanceIT.java",
+                     "web/cart.acceptance.test.ts"):
+            self.assertTrue(acceptance.is_acceptance_name(good), good)
+        for bad in ("tests/test_cart.py", "src/test/java/a/CartTest.java", "tests/ac01.sh", "tests/acceptances.sh"):
+            self.assertFalse(acceptance.is_acceptance_name(bad), bad)
+        self.p.write("tests/ac09.sh", "exit 1\n")
+        tests = [{"path": "tests/ac09.sh", "criteria": ["AC-01"], "command": "sh tests/ac09.sh"}]
+        entries, lines = acceptance.record(self.p.path, tests)
+        self.assertEqual(entries, [])
+        self.assertIn("tests/ac09.sh: the name is not the name of an acceptance test", lines[0])
+        self.assertIn("tests/ac09.sh is not the name of an acceptance test", "\n".join(self.problems(tests, [])))
+        old = [dict(tests[0], result="red", digest=acceptance.digest(self.p.file("tests/ac09.sh")))]
+        again, _ = acceptance.record(self.p.path, tests, old)  # an entry of a run before 0.2.0 FA keeps its path
+        self.assertEqual([e["path"] for e in again], ["tests/ac09.sh"])
+
     def test_an_unchanged_test_is_not_run_again(self):
         """A real run (2026-12-15): the agent ran the record two times with no change of the test files."""
         tests = [dict(TESTS[0], command="echo run >> runs.txt; exit 1")]

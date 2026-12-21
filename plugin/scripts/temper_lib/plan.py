@@ -168,9 +168,11 @@ def tag_problems(text):
     return out
 
 
-def problems(found, criteria, entries=()):
+def problems(found, criteria, entries=(), acceptance_paths=()):
     """The failed rows: [(row, reason)]. criteria: [(id, validation)] of intent.md; entries: its entry points,
-    [(name, file, new)]: the file of each new one is in a group."""
+    [(name, file, new)]: the file of each new one is in a group. acceptance_paths: the acceptance tests of the run
+    (a plan again in Build): no task file is one of them, and no task file has the name of an acceptance test."""
+    from temper_lib.acceptance import is_acceptance_name  # acceptance reads the ledger: not at import
     out = []
     files = {path for g in found["groups"] for path in g["files"]}
     for name, path, new in entries:
@@ -187,6 +189,14 @@ def problems(found, criteria, entries=()):
                 if path not in group["files"]:
                     out.append((ROW_TASKS, "%s names %s, a file that is not a file of its group %s"
                                 % (task["id"], path, group["id"])))
+            for path in task["files"]:
+                if path in acceptance_paths:
+                    out.append((ROW_TASKS, "%s names %s, an acceptance test of this run: no task changes it"
+                                % (task["id"], path)))
+                elif is_acceptance_name(path):
+                    out.append((ROW_TASKS, "%s names %s, a file with the name of an acceptance test: only the "
+                                "acceptance agent writes such a file; give the task file another name"
+                                % (task["id"], path)))
             for path in task.get("removes") or []:
                 if path not in task["files"]:
                     out.append((ROW_TASKS, "%s removes %s, a file that is not a file of the task (- Files: ...)"
@@ -232,8 +242,8 @@ def problems(found, criteria, entries=()):
     return out
 
 
-def rows(found, criteria, entries=()):
-    failed = {row for row, _ in problems(found, criteria, entries)}
+def rows(found, criteria, entries=(), acceptance_paths=()):
+    failed = {row for row, _ in problems(found, criteria, entries, acceptance_paths)}
     return [("fail" if row in failed else "pass", row) for row in ROWS]
 
 

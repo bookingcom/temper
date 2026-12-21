@@ -319,7 +319,8 @@ class Build(object):
         self.assertIn(("ask", "agent-failed", ["Try again", "Check my changed files", "Stop"]), t)
         self.assertEqual(git_log(self.path), ["The sample project"])
         self.assertIn("The checks of agent-done acceptance fail now. Repair each one, then run this command again:\n"
-                      "- README.md is a file that was there before you started: write new files only",
+                      "- README.md is not the name of an acceptance test", accept.outputs[0])  # 0.2.0 FA
+        self.assertIn("\n- README.md is a file that was there before you started: write new files only",
                       accept.outputs[0])  # the agent sees them before it ends
 
     def test_a_red_that_passed_first_is_named(self):
@@ -522,22 +523,22 @@ class Build(object):
             with open(config, "w", encoding="utf-8") as f:
                 f.write("check.commands:\n  test: %s && sh .acceptance.sh --outputFile=.temper/acc.xml\n" % command)
         calls = []
-        bad = acceptance_fixture(tests=(("tests/other/ac01.sh", ["AC-01"], AC01[2]),),
-                                 support={"tests/other/ac01.sh": {"tests/acceptance/extra.sh": "true\n"}})
+        bad = acceptance_fixture(tests=(("tests/other/ac01_acceptance.sh", ["AC-01"], AC01[2]),),
+                                 support={"tests/other/ac01_acceptance.sh": {"tests/acceptance/extra.sh": "true\n"}})
         good = acceptance_fixture()
 
         def accept(path, prompt):
             calls.append(prompt)
             if len(calls) == 1:
                 return bad(path, prompt)
-            for rel in ("tests/other/ac01.sh", "tests/acceptance/extra.sh"):
+            for rel in ("tests/other/ac01_acceptance.sh", "tests/acceptance/extra.sh"):
                 if os.path.exists(os.path.join(path, rel)):
                     os.remove(os.path.join(path, rel))
             good(path, prompt)
         t = play(self.path, fixtures(accept=accept), TO_BUILD, request=REQUEST)
         self.assertIn(("agent-done", "acceptance", 1), t)
         self.assertEqual(t[-1], ("done",))
-        wanted = "the test command of the project does not run tests/other/ac01.sh; CI will not run it"
+        wanted = "the test command of the project does not run tests/other/ac01_acceptance.sh; CI will not run it"
         self.assertIn(wanted, bad.outputs[0])
         self.assertIn(wanted, calls[1])
         self.assertNotIn("does not run", good.outputs[0])

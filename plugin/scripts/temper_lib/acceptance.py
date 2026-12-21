@@ -13,6 +13,22 @@ from temper_lib import baseline, ledger, repo, store
 
 MANIFEST = os.path.join(".temper", "acceptance", "manifest.json")
 FORM = '{"tests": [{"path": "<path>", "criteria": ["AC-01"], "command": "<the command that runs it>"}]}'
+# The names of acceptance test files (0.2.0 FA): a folder named acceptance, or the word acceptance as one part of the
+# file name. A task file never has such a name, so a task cannot own the path of an acceptance test by chance.
+NAME_RULE = ("a folder named acceptance, or the word acceptance as one part of the file name: "
+             "tests/acceptance/<name>.sh, tests/test_<name>_acceptance.py, <name>_acceptance.sh, "
+             "<name>.acceptance.test.ts, <Name>AcceptanceTest.java or <Name>AcceptanceIT.java")
+_LOWER = re.compile(r"(^|[_.-])acceptance([_.-]|$)")
+_CAMEL = re.compile(r"Acceptance(Test|Tests|IT|Spec)?$")
+
+
+def is_acceptance_name(path):
+    """Whether the path has the name of an acceptance test (NAME_RULE)."""
+    parts = path.replace(os.sep, "/").split("/")
+    name = parts[-1].rsplit(".", 1)[0] if "." in parts[-1] else parts[-1]
+    return "acceptance" in parts[:-1] or bool(_LOWER.search(name) or _CAMEL.search(name))
+
+
 RED, ALREADY, SAME, NO_TEST = "red", "already true", "fails as the baseline", "ran no test"
 
 
@@ -191,6 +207,10 @@ def record(root, tests, earlier=(), commands=()):
             lines.append("%s: the file does not exist, so it did not run." % t["path"])
             continue
         e = old.get(t["path"])
+        if not e and not is_acceptance_name(t["path"]):  # an entry of an earlier record keeps its path
+            lines.append("%s: the name is not the name of an acceptance test, so it did not run. Rename it: %s."
+                         % (t["path"], NAME_RULE))
+            continue
         if e and e.get("command") == t["command"] and e.get("digest") == digest(os.path.join(root, t["path"])) \
                 and (e.get("support") or []) == (t.get("support") or []) and e.get("support_digests") == dict(
                     (p, digest(os.path.join(root, p))) for p in t.get("support") or []):
@@ -229,6 +249,8 @@ def problems(root, tests, recorded, needed, before):
         path = os.path.join(root, t["path"])
         if not os.path.isfile(path):
             out.append("%s does not exist" % t["path"])
+        elif t["path"] not in runs and not is_acceptance_name(t["path"]):
+            out.append("%s is not the name of an acceptance test. Rename it: %s" % (t["path"], NAME_RULE))
         elif t["path"] not in runs or runs[t["path"]]["command"] != t["command"]:
             out.append("%s has no recorded run: run acceptance record" % t["path"])
         elif runs[t["path"]]["digest"] != digest(path):

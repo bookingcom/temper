@@ -187,6 +187,19 @@ class PlanChecks(unittest.TestCase):
         text = PLAN.replace("- Check: `python3 -m unittest tests.test_cart`\n", "")
         self.assertEqual(rows(text)[plan.ROW_CHECK], "fail")
 
+    def test_a_task_file_with_the_name_of_an_acceptance_test_fails(self):
+        """A real run: a task named a test file, and the acceptance agent wrote its protected test at that path."""
+        text = PLAN.replace("tests/test_cart.py", "tests/test_cart_acceptance.py")
+        reasons = [r for row, r in plan.problems(plan.parse(text), IDS) if row == plan.ROW_TASKS]
+        self.assertIn("T2 names tests/test_cart_acceptance.py, a file with the name of an acceptance test: only the "
+                      "acceptance agent writes such a file; give the task file another name", reasons)
+        self.assertEqual(rows(PLAN)[plan.ROW_TASKS], "pass")
+
+    def test_a_task_file_that_is_an_acceptance_test_of_the_run_fails(self):
+        reasons = [r for row, r in plan.problems(plan.parse(PLAN), IDS, acceptance_paths=["tests/test_cart.py"])
+                   if row == plan.ROW_TASKS]
+        self.assertIn("T2 names tests/test_cart.py, an acceptance test of this run: no task changes it", reasons)
+
 
 GUARDED = PLAN.replace("- Test: `python3 -m unittest tests.test_cart.Stays`",
                        "- Test: `python3 -m unittest tests.test_cart.Stays`\n- Guard: the cart keeps its rule as it is")

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- 0.2.0 FA: acceptance tests have a name of their own: a folder named `acceptance`, or the word acceptance as one
+  part of the file name (`test_<name>_acceptance.py`, `<name>_acceptance.sh`, `<Name>AcceptanceTest.java`,
+  `<Name>AcceptanceIT.java`). The plan check fails a task file with such a name, or one that is an acceptance test of
+  the run; `acceptance record` refuses a new acceptance file with another name. The plan agent and the acceptance agent
+  know the pattern. A recorded entry keeps its path; the samples in `tests/acceptance/` match already.
 - 0.2.0 FK repair: after acceptance record, a failed project test command whose reports name no test counts
   only when the baseline of that command wrote reports. A command that writes no report cannot show that the
   failure is not a red acceptance test of now; Check judges it.

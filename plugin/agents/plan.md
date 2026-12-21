@@ -63,7 +63,10 @@ make a task of one value, one record or one signature alone. Put it into the tas
   because the behavior changes (for example a test that asserts the old behavior), one line for each test. The
   CLI checks that each test of the baseline still runs; only this line lets a test go, and the report lists it.
 - Do not name an acceptance test on a `- Files:` line: the acceptance agent writes the tests of a group when it
-  starts, and no task changes them.
+  starts, and no task changes them. An acceptance test has a name of its own: a folder named `acceptance`, or the
+  word acceptance as one part of the file name (`tests/acceptance/<name>.sh`, `tests/test_<name>_acceptance.py`,
+  `<name>_acceptance.sh`, `<name>.acceptance.test.ts`, `<Name>AcceptanceTest.java`, `<Name>AcceptanceIT.java`).
+  No file of a task has such a name: the plan check fails it.
 - No test of a task reads the state of git (status, log, diff) or runs the test suite of the project: the CLI
   checks that the tests still pass and that no other file changed.
 

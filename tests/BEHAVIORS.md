@@ -639,3 +639,5 @@ is `built`.
 | B674 | FL: acceptance record refuses a new acceptance file that the reports of the project test command do not name: CI will not run it | e2e/test_build_run.py::Build.test_an_acceptance_test_that_the_test_command_does_not_run | built |
 | B675 | FM: agent-done with a missing output says that the agent may still run and to wait for its report; it counts as an attempt | unit/test_cli.py::IntentRun.test_a_missing_output_says_to_wait_for_the_report | built |
 | B676 | FK repair: after acceptance record, a failed project test command that writes no report goes on to Check, also when the acceptance tests write reports | e2e/test_check_run.py::Check.test_a_red_suite_is_named_at_approval_3 | built |
+| B677 | FA: the plan check fails a task file with the name of an acceptance test, or a task file that is an acceptance test of the run | unit/test_plan.py::PlanChecks.test_a_task_file_with_the_name_of_an_acceptance_test_fails | built |
+| B678 | FA: acceptance record refuses a new acceptance file whose name does not match the pattern; a recorded entry keeps its path | unit/test_acceptance.py::Form.test_a_new_acceptance_file_has_the_name_pattern | built |

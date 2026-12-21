@@ -77,6 +77,10 @@ and commit.
   each line of Choices has a kind (`[design]`, `[record]`, `[cost]`, `[note]`). A task that adds a method to an
   interface or a port has each class that implements it, the test doubles too. A task that replaces an existing
   test on purpose (the behavior changes) has one line for each test: ``- Replaces: `<Class>.<method>`: <why>``.
+  An acceptance test has a name of its own: a folder named `acceptance`, or the word acceptance as one part of the
+  file name (`test_<name>_acceptance.py`, `<name>_acceptance.sh`, `<Name>AcceptanceTest.java`). The plan check fails
+  a task file with such a name, or a task file that is an acceptance test of the run (a plan again in Build), and
+  `acceptance record` refuses a new acceptance file with another name. An entry recorded before 0.2.0 FA keeps its path.
   Temper does not read free words in the plan; another form of the line fails the plan check. The CLI draws the flow of
   the plan in the summary.
 - **The review of the plan.** Before your approval, the review agent reads `plan.md` against the intent: a

@@ -25,6 +25,9 @@ tests, and the packs to obey.
   Read the code to find the entry points of the change. The code of the earlier groups is there: call its real
   names, as it has them now.
 - Write the tests of the criteria of the prompt only. Make new files only, in the test folders of the project.
+  Each new test file has the name of an acceptance test: a folder named `acceptance`, or the word acceptance as one
+  part of the file name (`tests/test_<name>_acceptance.py`, `<name>_acceptance.sh`, `<Name>AcceptanceTest.java`,
+  `<Name>AcceptanceIT.java`; a Java class has the name of its file). `acceptance record` refuses another name.
   Change no file that exists: no acceptance test of an earlier group, no test list, no build file, no code. Write no code of the change, no stub and no placeholder.
 - Do not run a command that changes a file, except the command of Temper in the prompt. Do not ask the person a
   question. When you are done, reply in one line.

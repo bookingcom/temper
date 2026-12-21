@@ -531,8 +531,9 @@ def _run_plan_checks(root, state):
     entries = intent.entry_points(intent_text)
     more = plan.text_problems(text, found, intent.new_records(intent_text), list(repo.DECISION_FOLDERS),
                               repo.decision_records(root, state.get("base")))
-    bad = plan.problems(found, criteria, entries) + more
-    rows = plan.rows(found, criteria, entries) + plan.text_rows(more)
+    tests = [e["path"] for e in state.get("acceptance") or []]  # a plan again in Build keeps their paths
+    bad = plan.problems(found, criteria, entries, tests) + more
+    rows = plan.rows(found, criteria, entries, tests) + plan.text_rows(more)
     state["changed_records"] = plan.changed_records(text, intent_text)
     rows.append(("fail" if state["changed_records"] else "pass", plan.ROW_CHANGED))  # the person decides (6.1)
     if state.get("lite_paths") is not None:  # after "Make a plan"
