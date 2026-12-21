@@ -23,6 +23,15 @@
   not mark. An open thread of a bot on a file of the scope is a repair of the fix agent, proved with `task red`
   and `task green` with the same command. After the push, Temper closes that thread. A thread of a person is
   never repaired and never closed.
+- Pipeline ready (in work): when each item except the draft passes, the review agent reads each new overview of a
+  review bot and writes `.temper/pipeline/<branch>.overview.json` (one concern for each line). A concern with a
+  file and a change is a repair of the fix agent, one time. A draft gives the question `pipeline-ready` with the
+  concerns: Mark the request ready (`gh pr ready` or `glab mr update --ready`, then the draft field is read back),
+  Keep the draft, or Stop. Temper never merges.
+- Each finished run writes `run.json` in its folder: the run id, the open blocking findings and the summary
+  lines. With it, the Pipeline stage measures item 7 (no open blocking finding) and item 9 (the description that
+  the host reads back holds the run id and the summary). The section Pipeline is the last section of
+  `report.md`, or `.temper/pipeline/<branch>.md` with no run: the list, each attempt and each answer.
 
 ## 0.1.2 (2026-12-19)
 

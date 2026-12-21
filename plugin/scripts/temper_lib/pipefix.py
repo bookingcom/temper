@@ -378,6 +378,8 @@ def push(root, data):
     entry[0]["pushed"] = True
     line = "Temper pushed %s. Run /temper:temper pipeline again when the checks end." % sha[:12]
     thread = (data.get("repair") or {}).get("thread")
+    if thread and str(thread).startswith("overview:"):  # a concern of an overview: no thread on the host
+        thread = None
     if thread:
         closed, last = host.resolve_thread(root, data.get("host"), data.get("id"), thread)
         entry[0]["closed"] = thread if closed else None

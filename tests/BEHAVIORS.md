@@ -584,3 +584,21 @@ is `built`.
 | B619 | Pipeline: a name of pipeline.bot-authors is a bot | unit/test_pipefix.py::Thread.test_a_name_of_pipeline_bot_authors_is_a_bot | built |
 | B620 | Pipeline: a bot thread outside the scope needs the person, with no attempt | unit/test_pipefix.py::Thread.test_a_bot_thread_outside_the_scope_needs_the_person | built |
 | B621 | Pipeline: the close of a thread uses resolveReviewThread with gh and a PUT of the discussion with glab | unit/test_pipefix.py::Close.test_the_close_of_a_thread_with_gh_and_glab | built |
+| B622 | Pipeline: a new overview of a bot goes to the review agent first, with its text as data and the path of overview.json | unit/test_pipefix.py::Ready.test_a_new_overview_goes_to_the_review_agent_first | built |
+| B623 | Pipeline: after the overview a draft asks pipeline-ready with the concerns; an overview is read one time | unit/test_pipefix.py::Ready.test_after_the_overview_a_draft_asks_pipeline_ready_with_the_concerns | built |
+| B624 | Pipeline: Mark marks the request with the host and reads the draft field back: state ready | unit/test_pipefix.py::Ready.test_mark_marks_it_and_reads_the_draft_back | built |
+| B625 | Pipeline: a mark that the host does not show needs the person | unit/test_pipefix.py::Ready.test_a_mark_that_the_host_does_not_show_needs_the_person | built |
+| B626 | Pipeline: Keep the draft marks nothing | unit/test_pipefix.py::Ready.test_keep_the_draft | built |
+| B627 | Pipeline: a request that is not a draft, with each item pass, is ready with no question | unit/test_pipefix.py::Ready.test_a_request_that_is_not_a_draft_is_ready_with_no_question | built |
+| B628 | Pipeline: a concern with a file and a change is one repair of the fix agent, then a line of pipeline-ready | unit/test_pipefix.py::Ready.test_a_concern_with_a_file_and_a_change_is_a_repair_of_the_fix_agent_one_time | built |
+| B629 | Pipeline: an overview.json that is not valid is a note, and the overview is read on the host | unit/test_pipefix.py::Ready.test_an_overview_file_that_is_not_valid_is_a_note | built |
+| B630 | Pipeline: the mark ready is gh pr ready or glab mr update --ready | unit/test_pipefix.py::Mark.test_the_mark_ready_with_gh_and_glab | built |
+| B631 | Finish writes run.json: the run id, the open blocking findings (review.block-on) and the summary lines | unit/test_pipefix.py::RunRecord.test_finish_writes_the_open_blocking_findings_and_the_summary | built |
+| B632 | A finished run has run.json with format 1, its slug, no blocking finding and its run id | e2e/test_finish.py::Finish.test_finish | built |
+| B633 | Pipeline: with run.json, items 7 and 9 pass | unit/test_pipefix.py::WithRun.test_with_run_json_items_7_and_9_pass | built |
+| B634 | Pipeline: an open blocking finding of the run fails item 7 | unit/test_pipefix.py::WithRun.test_an_open_blocking_finding_fails_item_7 | built |
+| B635 | Pipeline: a description with no run id or no summary line fails item 9 | unit/test_pipefix.py::WithRun.test_a_description_with_no_run_id_or_no_summary_fails_item_9 | built |
+| B636 | Pipeline: a description that cannot be read back is not measured | unit/test_pipefix.py::WithRun.test_a_description_that_cannot_be_read_is_not_measured | built |
+| B637 | Pipeline: a run with no run.json is not measured for items 7 and 9 | unit/test_pipefix.py::WithRun.test_a_run_with_no_run_json_is_not_measured | built |
+| B638 | Pipeline: the section Pipeline is the last section of report.md, and a new start replaces it | unit/test_pipefix.py::WithRun.test_the_section_pipeline_is_the_last_section_of_report_md_and_a_new_start_replaces_it | built |
+| B639 | Pipeline: with no run, the section is .temper/pipeline/<branch>.md | unit/test_pipefix.py::NoRunReport.test_with_no_run_the_section_is_in_the_pipeline_folder | built |

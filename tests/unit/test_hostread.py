@@ -34,7 +34,7 @@ GH_THREADS = {"data": {"repository": {"pullRequest": {
         {"id": "T2", "isResolved": True, "path": "b.py",
          "comments": {"nodes": [{"author": {"__typename": "User", "login": "ann"}}]}}]},
     "comments": {"nodes": [
-        {"id": "C1", "createdAt": "2026-12-19T10:00:00Z", "author": {"__typename": "Bot", "login": "review"}},
+        {"id": "C1", "createdAt": "2026-12-19T10:00:00Z", "body": "Overview: ok.", "author": {"__typename": "Bot", "login": "review"}},
         {"id": "C2", "createdAt": "2026-12-19T11:00:00Z", "author": {"__typename": "User", "login": "ann"}}]}}}}}
 GL_VIEW = {"iid": 9, "web_url": "https://code.example/o/r/-/merge_requests/9", "state": "opened", "draft": True,
            "sha": "abc", "target_branch": "main", "has_conflicts": False, "detailed_merge_status": "need_rebase",
@@ -115,8 +115,8 @@ class Reads(unittest.TestCase):
         self.assertEqual(f["threads"], [
             {"id": "T1", "resolved": False, "author": "scan", "bot": True, "path": "a.py", "body": "Use a lock here."},
             {"id": "T2", "resolved": True, "author": "ann", "bot": False, "path": "b.py", "body": ""}])
-        self.assertEqual(f["comments"], [{"id": "C1", "author": "review", "bot": True, "at": 1797674400},
-                                         {"id": "C2", "author": "ann", "bot": False, "at": 1797678000}])
+        self.assertEqual(f["comments"], [{"id": "C1", "author": "review", "bot": True, "at": 1797674400, "body": "Overview: ok."},
+                                         {"id": "C2", "author": "ann", "bot": False, "at": 1797678000, "body": ""}])
 
     def test_hub_with_no_branch_rule_takes_each_check_of_the_head(self):
         f = self.hub(required=("no required checks reported on the 'b' branch", 1))
@@ -145,7 +145,7 @@ class Reads(unittest.TestCase):
         self.assertEqual(f["threads"], [
             {"id": "d1", "resolved": False, "author": "scan", "bot": True, "path": "a.py", "body": "Use a lock."},
             {"id": "d2", "resolved": True, "author": "ann", "bot": False, "path": "b.py", "body": ""}])
-        self.assertEqual(f["comments"], [{"id": 4, "author": "review", "bot": True, "at": 1797674400}])
+        self.assertEqual(f["comments"], [{"id": 4, "author": "review", "bot": True, "at": 1797674400, "body": ""}])
         self.assertIn("api projects/:id/pipelines/55/jobs?per_page=100 --paginate", self.calls())
 
     def test_lab_reads_each_page(self):

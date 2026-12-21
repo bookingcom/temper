@@ -4,6 +4,7 @@ The CLI writes report.md and prints it. Approval 3 has the summary of Check in i
 commit of its own: the documents of the run stay in .temper/, which git ignores. Then the run ends and the lock
 goes.
 """
+import json
 import os
 import re
 import time
@@ -796,9 +797,25 @@ def push_step(root, state):
     _prepare(root, state)
 
 
+def run_record(root, state):
+    """run.json in the folder of the run: the facts that /temper:temper pipeline reads after the run ends (items 7
+    and 9 of SPEC 20.2). Ids, numbers and the summary lines that the request text holds: no reading of prose."""
+    doc = _read(os.path.join(store.spec_dir(root, state["slug"]), "intent.md" if state.get("route") != "bug"
+                             else "rca.md")) or ""
+    summary = [l.strip() for l in intent.section(doc, "Summary") or [] if l.strip()] \
+        if state.get("route") != "bug" else [
+            "- %s: %s" % (name, " ".join(l.strip() for l in intent.section(doc, name) or [] if l.strip()))
+            for name in ("Symptom", "Root cause", "Proposed fix") if intent.section(doc, name)]
+    return {"format": 1, "run_id": store.run_id(state), "slug": state["slug"], "route": state.get("route"),
+            "blocking": [f["number"] for f in review.blocking(dict(state, findings=state.get("findings") or [], stage=state.get("stage")), config.load(root)["review.block-on"]) if "number" in f],
+            "summary": summary}
+
+
 def _end(root, state):
     """The summary of Finish, with the flow and the path of report.md."""
     store.stamp(state, "finish-done")
+    store.write_file(os.path.join(store.spec_dir(root, state["slug"]), "run.json"),
+                     json.dumps(run_record(root, state), ensure_ascii=False, indent=1) + "\n")
     if any(d.get("labels") for d in state.get("described") or []):  # the labels come after the push
         store.write_file(path(root, state), report(root, state, "finished"))
     text = os.path.join(store.spec_dir(root, state["slug"]), TEXT)

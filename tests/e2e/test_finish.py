@@ -150,8 +150,11 @@ class Finish(object):
     def test_finish(self):
         t = self.play(FINISH)
         self.assertTrue(git_log(self.path)[0].startswith("feat(%s): the error text" % SLUG), git_log(self.path)[0])
-        for name in ("intent.md", "plan.md", "report.md"):
+        for name in ("intent.md", "plan.md", "report.md", "run.json"):
             self.assertTrue(os.path.exists(self.spec(name)), name)
+        record = json.loads(self.read(self.spec("run.json")))
+        self.assertEqual((record["format"], record["slug"], record["blocking"]), (1, SLUG, []))
+        self.assertRegex(record["run_id"], r"^t-[0-9a-f]+$")
         report = self.read(self.spec("report.md"))
         self.assertIn("- Status: finished", report)
         self.assertIn("approval-3: Finish", report)

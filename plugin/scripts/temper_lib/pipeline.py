@@ -6,7 +6,7 @@ The state file .temper/pipeline/<branch>.json stays after a run ends: it is not 
 import json
 import os
 
-from temper_lib import config, events, fix, hostread, pipefix, plan, ready, repo, store, terminal
+from temper_lib import config, events, fix, host, hostread, pipefix, pipeready, plan, ready, repo, store, terminal
 
 READY, WAITING, NEEDS_HUMAN, BOUND = "ready", "waiting", "needs-human", "bound-reached"
 STATES = (READY, WAITING, NEEDS_HUMAN, BOUND)
@@ -120,8 +120,82 @@ def items(root, facts, slug, ids=(), ten=None):
         out[n] = (ready.NOT_APPLICABLE, "no run of Temper made this request") if not ids else \
             (ready.NOT_MEASURED, "the files of the run %s are not on this computer" % ids[0]) if slug is None \
             else (ready.NOT_MEASURED, LATER)
+    if slug is not None and facts:
+        out.update(run_items(root, facts, slug))
     out[10] = ten or (ready.NOT_MEASURED, "Temper did not run the check commands")
     return out
+
+
+def run_record(root, slug):
+    """run.json of the run (finish.run_record), or None for a run before 0.2.0."""
+    try:
+        with open(os.path.join(store.spec_dir(root, slug), "run.json"), encoding="utf-8") as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) and data.get("run_id") else None
+    except (OSError, ValueError):
+        return None
+
+
+def run_items(root, facts, slug):
+    """Items 7 and 9 with a run of Temper: the open blocking findings of run.json, and the description that the
+    host reads back. It must hold the run id and each summary line that Temper wrote: the text of Temper, compared
+    as text, never read for its meaning."""
+    record = run_record(root, slug)
+    if record is None:
+        why = "the run %s has no run.json (a run before 0.2.0, or a run that did not end)" % slug
+        return {7: (ready.NOT_MEASURED, why), 9: (ready.NOT_MEASURED, why)}
+    blocking = record.get("blocking") or []
+    out = {7: (ready.FAIL, "open blocking findings of the run: %s" % ", ".join("#%s" % n for n in blocking))
+           if blocking else (ready.PASS, "no blocking finding is open")}
+    back = host.read_back(root, facts.get("tool"), facts.get("branch") or repo.current_branch(root))
+    if back is None:
+        out[9] = (ready.NOT_MEASURED, "Temper could not read the description back")
+    else:
+        text = "\n".join(line.strip() for line in back.splitlines())
+        missing = [l for l in record.get("summary") or [] if l.strip() not in text]
+        out[9] = (ready.FAIL, "the description does not hold the run id %s" % record["run_id"]) \
+            if record["run_id"] not in back else \
+            (ready.FAIL, "the description does not hold the summary line: %s" % missing[0][:80]) if missing else \
+            (ready.PASS, "the run id and the summary")
+    return out
+
+
+def report_lines(data):
+    """The section Pipeline of the report (SPEC 20.7): the list, each attempt with its files and commands, the
+    answers of the person."""
+    lines = ["## Pipeline", "", "- Request: %s" % data.get("url"), "- State: %s (%s)" % (data.get("state"),
+                                                                                   data.get("at"))]
+    lines += ["- Item %s, %s: %s, %s" % (n, ready.NAMES[int(n)], s, why) for n, (s, why) in
+              sorted((data.get("items") or {}).items(), key=lambda kv: int(kv[0]))]
+    for a in data.get("log") or []:
+        if "answer" in a:
+            lines.append("- %s: the answer to %s: %s" % (a["at"], a.get("question"), a["answer"]))
+        else:
+            lines.append("- %s: attempt %d, %s, %s: %s%s%s%s" % (
+                a["at"], a["attempt"], a["kind"], a["signature"], a["result"],
+                "; files %s" % ", ".join(a["files"]) if a.get("files") else "",
+                "; commands %s" % " && ".join(a["commands"]) if a.get("commands") else "",
+                "; commit %s" % a["commit"][:12] if a.get("commit") else ""))
+    return lines
+
+
+def write_report(root, branch, data):
+    """The section Pipeline in report.md of the run, or in .temper/pipeline/<branch>.md with no run. The section is
+    the last one of report.md: a new start replaces it."""
+    body = "\n".join(report_lines(data)) + "\n"
+    slug = data.get("slug")
+    target = os.path.join(store.spec_dir(root, slug), "report.md") if slug else \
+        os.path.join(store.temper_dir(root), "pipeline", branch + ".md")
+    try:
+        with open(target, encoding="utf-8") as f:
+            old = f.read()
+    except OSError:
+        old = ""
+    if slug:
+        head = old.split("\n## Pipeline\n")[0].rstrip("\n")
+        store.write_file(target, (head + "\n\n" if head else "") + body)
+    else:
+        store.write_file(target, "# Temper pipeline: %s\n\n%s" % (branch, body))
 
 
 def causes(facts, found, names=()):
@@ -148,7 +222,8 @@ def causes(facts, found, names=()):
             continue
         lines.append("Item %d, %s: %s." % (n, ready.NAMES[n], found[n][1]))
     if not lines and found[2][0] == ready.FAIL:
-        lines.append("Each other item passes. Mark the request ready for review on the host.")
+        lines.append("Each other item passes, and the request is a draft. Run /temper:temper pipeline in the "
+                     "checkout of its head: Temper asks to mark it ready.")
     return lines
 
 
@@ -210,6 +285,11 @@ def start(root, accept_head=False):
         act = pipefix.after_agent(root, data, scope(root, facts.get("base"), slug)[0], ids[0] if ids else None,
                                   label(branch, slug))
         return _close(root, branch, facts, data, act, None, slug, ids, [])
+    note = None
+    if data.get("overview_step") == "after":  # the review agent wrote overview.json
+        found_overviews, note = pipeready.read(root, branch, data.pop("overview_wait", {}))
+        data.setdefault("overviews", {}).update(found_overviews)
+        data.pop("overview_step")
     old, new = data.get("head"), facts.get("head")
     if old and new and old != new and new not in (data.get("own_heads") or []) and not accept_head:
         data["asked"] = HEAD_ID
@@ -228,16 +308,34 @@ def start(root, accept_head=False):
                  "at": store.now(), "items": {str(n): [s, why] for n, (s, why) in sorted(found.items())}})
     for key in ("asked", "new_head", "continue"):
         data.pop(key, None)
-    act = None
+    act, sent = None, [] if resumed else [("stage_start", "pipeline", {})]
+    fresh = pipeready.unread(data, facts, names) if pipeready.near(found) else {}
+    if fresh:  # SPEC 20.6: the review agent reads each new overview of a bot first
+        data["overview_step"] = "agent"
+        data["overview_wait"] = {a: {"id": c["id"]} for a, c in fresh.items()}
+        return _close(root, branch, facts, data, {
+            "state": pstate, "entry": None, "lines": ["The review agent reads the overview of %s now."
+                                                      % ", ".join(sorted(fresh))],
+            "agent": {"name": "review", "prompt": pipeready.prompt(root, branch, facts.get("url"), fresh)}},
+            found, slug, ids, sent)
     if pstate == NEEDS_HUMAN and pipefix.at_head(root, new) is None:
-        act = pipefix.begin(root, data, facts, found, rows, scope(root, facts.get("base"), slug)[0],
-                            ids[0] if ids else None, label(branch, slug), names)
+        act = pipefix.begin(root, data, dict(facts, threads=(facts.get("threads") or []) + pipeready.threads(data)),
+                            found, rows, scope(root, facts.get("base"), slug)[0], ids[0] if ids else None,
+                            label(branch, slug), names)
+        row = (data.get("repair") or {}).get("row") or {}
+        if act and act.get("agent") and str(row.get("id") or "").startswith(pipeready.OVERVIEW):
+            data.setdefault("tried", []).append(row["id"])
+    if act is None and pstate == NEEDS_HUMAN and pipeready.near(found) and facts.get("draft"):
+        data["asked"] = pipeready.READY_ID
+        act = {"state": pstate, "lines": [], "entry": None, "ask": pipeready.ask(data)}
     if act is None:
-        act = {"state": pstate, "lines": lines, "entry": None}
+        act = {"state": pstate, "lines": lines + (pipeready.concern_lines(data) if pstate == READY else []),
+               "entry": None}
     elif not act["lines"] and not act.get("ask") and not act.get("agent"):
         act["lines"] = lines
-    return _close(root, branch, facts, data, act, found, slug, ids,
-                  [] if resumed else [("stage_start", "pipeline", {})])
+    if note:
+        act["lines"] = act["lines"] + ["Note: %s. Read the overview on the host." % note]
+    return _close(root, branch, facts, data, act, found, slug, ids, sent)
 
 
 def _close(root, branch, facts, data, act, found, slug, ids, sent):
@@ -246,6 +344,7 @@ def _close(root, branch, facts, data, act, found, slug, ids, sent):
     pstate, entry = act["state"], act.get("entry")
     data["state"] = pstate
     save(root, branch, data)
+    write_report(root, branch, data)
     if entry is not None:
         sent.append(("repair", "pipeline", {"why": entry["kind"], "attempt": entry["attempt"],
                                             "check": entry["check"], "request": facts["id"]}))
@@ -281,7 +380,7 @@ def _events(root, branch, facts, items):
                                         "events of this start are lost. Check events.command." % reason)
 
 
-QUESTIONS = (HEAD_ID, pipefix.PUSH_ID, pipefix.RESET_ID)
+QUESTIONS = (HEAD_ID, pipefix.PUSH_ID, pipefix.RESET_ID, pipeready.READY_ID)
 
 
 def answer(root, qid, number):
@@ -290,7 +389,7 @@ def answer(root, qid, number):
     data = load(root, branch) if branch else {}
     if qid not in QUESTIONS or data.get("asked") != qid:
         raise store.Stop("No question %s of the pipeline waits." % qid, 2)
-    count = 3 if qid == pipefix.PUSH_ID else 2
+    count = 3 if qid in (pipefix.PUSH_ID, pipeready.READY_ID) else 2
     if number not in range(1, count + 1):
         raise store.Stop("Give an option from 1 to %d." % count, 2)
     data.pop("asked", None)
@@ -306,6 +405,14 @@ def answer(root, qid, number):
         if number == 1:
             data["attempts"], data["continue"] = {}, True
             lines.append("The counters of the repairs are 0 now.")
+    elif qid == pipeready.READY_ID:
+        data.setdefault("log", []).append({"at": store.now(), "question": qid,
+                                           "answer": ("mark", "keep", "stop")[number - 1]})
+        data["state"], line = _mark(root, branch, data) if number == 1 else (
+            NEEDS_HUMAN, "The request stays a draft. Run /temper:temper pipeline again when you want to mark it.")
+        lines.append(line)
+        sent.append(("stage_end", "pipeline", {"pipeline_state": data["state"], "request": data.get("id"),
+                                               "head_sha": data.get("head")}))
     else:
         data.setdefault("log", []).append({"at": store.now(), "question": qid,
                                            "answer": ("push", "keep", "stop")[number - 1]})
@@ -321,13 +428,33 @@ def answer(root, qid, number):
                                                "head_sha": sha or data.get("head")}))
     warn = _events(root, branch, {"base": data.get("base")}, sent)
     save(root, branch, data)
+    write_report(root, branch, data)
     return "\n".join(["Temper: the answer to %s is recorded." % qid] + lines + ([warn] if warn else []))
 
 
+def _mark(root, branch, data):
+    """The answer Mark the request ready: the program of the host marks it, then Temper reads the draft field
+    back. Returns (state, line)."""
+    ok, last = host.mark_ready(root, data.get("host"), data.get("id"))
+    facts = hostread.facts(root, branch) if ok else None
+    if not ok or facts is None or facts.get("draft") is not False:
+        return NEEDS_HUMAN, ("Temper could not mark the request ready (%s). Mark it on the host." % (
+            last if not ok else "the host still says draft"))
+    items = data.get("items") or {}
+    items["2"] = [ready.PASS, "not a draft"]
+    data["items"] = items
+    return READY, "The request is ready for review. Temper does not merge it."
+
+
 def agent_done(root, name):
-    """agent-done with no run: the fix agent of a repair of the pipeline is done. Returns the line to print."""
+    """agent-done with no run: the fix agent of a repair, or the review agent of an overview, is done. Returns the
+    line to print."""
     branch = repo.current_branch(root)
     data = load(root, branch) if branch else {}
+    if name == "review" and data.get("overview_step") == "agent":
+        data["overview_step"] = "after"
+        save(root, branch, data)
+        return "Temper: the CLI reads the overview now."
     if name != "fix" or (data.get("repair") or {}).get("step") != "agent":
         raise store.Stop("No agent %s is running now." % name, 2)
     data["repair"]["step"] = "after"
@@ -346,13 +473,16 @@ def task(root, phase, ident, command):
 
 
 def repairing(root):
-    """True when the fix agent of a repair of the pipeline runs: agent-done goes to agent_done."""
+    """True when an agent of the pipeline runs (the fix agent of a repair, or the review agent of an overview):
+    agent-done goes to agent_done."""
     branch = repo.current_branch(root)
-    return bool(branch and (load(root, branch).get("repair") or {}).get("step") == "agent")
+    data = load(root, branch) if branch else {}
+    return bool(branch and ((data.get("repair") or {}).get("step") == "agent" or data.get("overview_step") == "agent"))
 
 
 def pending(root):
     """True when the next start goes on by itself: after the answer Continue or Reset, or after the fix agent."""
     branch = repo.current_branch(root)
     data = load(root, branch) if branch else {}
-    return bool(data.get("continue") or (data.get("repair") or {}).get("step") == "after")
+    return bool(data.get("continue") or (data.get("repair") or {}).get("step") == "after"
+                or data.get("overview_step") == "after")

@@ -16,7 +16,7 @@ THREADS = """query($owner: String!, $name: String!, $number: Int!) {
   repository(owner: $owner, name: $name) { pullRequest(number: $number) {
     reviewThreads(first: 100) { nodes { id isResolved path
       comments(first: 1) { nodes { body author { __typename login } } } } }
-    comments(last: 100) { nodes { id createdAt author { __typename login } } } } } }"""
+    comments(last: 100) { nodes { id createdAt body author { __typename login } } } } } }"""
 
 BODY = 4000  # the most characters of the first note of a thread that Temper keeps: the fix agent reads it
 GH_STATES = {"OPEN": OPEN, "CLOSED": CLOSED, "MERGED": MERGED}
@@ -88,7 +88,7 @@ def facts(root, branch):
     tool, id, url, state (open, closed, merged), draft, head (commit), base (branch), pipeline (the id of the
     pipeline of the head on glab; None on gh, which has checks and no one pipeline), conflict and update (True,
     False, or None when the host does not say), checks ([{name, state}], or None), threads ([{id, resolved,
-    author, bot, path, body}], or None), comments ([{id, author, bot, at}], or None).
+    author, bot, path, body}], or None), comments ([{id, author, bot, at, body}], or None).
     """
     tool = host.program(root)
     if tool == "gh":
@@ -155,7 +155,8 @@ def _hub_threads(root, number):
     notes = []
     for c in comments:
         login, bot = author(c)
-        notes.append({"id": c.get("id"), "author": login, "bot": bot, "at": epoch(c.get("createdAt"))})
+        notes.append({"id": c.get("id"), "author": login, "bot": bot, "at": epoch(c.get("createdAt")),
+                      "body": (c.get("body") or "")[:BODY]})
     return out, notes
 
 
@@ -214,5 +215,6 @@ def _lab_threads(root, number):
                             "body": (notes[0].get("body") or "")[:BODY]})
         else:
             comments.append({"id": notes[0].get("id"), "author": login, "bot": bot,
-                             "at": epoch(notes[0].get("created_at"))})
+                             "at": epoch(notes[0].get("created_at")),
+                             "body": (notes[0].get("body") or "")[:BODY]})
     return threads, comments

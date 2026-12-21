@@ -334,6 +334,191 @@ class Close(unittest.TestCase):
                                                    "projects/:id/merge_requests/9/discussions/d1?resolved=true"])
 
 
+class Ready(Repo):
+    """SPEC 20.6: the overview of a review bot, and the question pipeline-ready."""
+
+    def setUp(self):
+        super().setUp()
+        self.config(test="true")
+        self.overview = [{"id": "C9", "author": "review-bot", "bot": True, "at": 200,
+                          "body": "Two concerns. Rename A in src/a.py to LIMIT."}]
+
+    def overview_file(self, concerns):
+        path = os.path.join(self.root, ".temper", "pipeline", BRANCH + ".overview.json")
+        with open(path, "w") as f:
+            json.dump({"overviews": [{"author": "review-bot", "comment": "C9", "concerns": concerns}]}, f)
+
+    def review_done(self):
+        with mock.patch("temper_lib.repo.current_branch", return_value=BRANCH):
+            return pipeline.agent_done(self.root, "review")
+
+    def test_a_new_overview_goes_to_the_review_agent_first(self):
+        action = self.start(draft=True, comments=self.overview)
+        self.assertEqual((action["action"], action["agent"]["name"]), ("agent", "review"))
+        self.assertIn("Rename A in src/a.py to LIMIT.", action["agent"]["prompt"])
+        self.assertIn(".temper/pipeline/%s.overview.json" % BRANCH, action["agent"]["prompt"])
+
+    def test_after_the_overview_a_draft_asks_pipeline_ready_with_the_concerns(self):
+        self.start(draft=True, comments=self.overview)
+        self.overview_file([{"text": "The name A is not clear", "file": None, "change": None}])
+        self.review_done()
+        self.assertTrue(pipeline.pending(self.root))
+        action = self.start(draft=True, comments=self.overview)
+        self.assertEqual((action["action"], action["ask"]["id"]), ("ask", "pipeline-ready"))
+        self.assertIn("1. The name A is not clear", action["ask"]["question"])
+        self.assertEqual([o["label"] for o in action["ask"]["options"]],
+                         ["Mark the request ready for review", "Keep the draft", "Stop"])
+        self.assertEqual(self.start(draft=True, comments=self.overview)["action"], "ask")  # read one time only
+
+    def test_mark_marks_it_and_reads_the_draft_back(self):
+        self.start(draft=True)
+        with mock.patch("temper_lib.host.mark_ready", return_value=(True, "ok")) as mark, \
+                mock.patch.object(hostread, "facts", return_value=self.facts(draft=False)):
+            line = self.answer("pipeline-ready", 1)
+        mark.assert_called_once_with(self.root, "gh", 7)
+        self.assertIn("The request is ready for review. Temper does not merge it.", line)
+        self.assertEqual((self.data()["state"], self.data()["items"]["2"][0]), ("ready", ready.PASS))
+
+    def test_a_mark_that_the_host_does_not_show_needs_the_person(self):
+        self.start(draft=True)
+        with mock.patch("temper_lib.host.mark_ready", return_value=(True, "ok")), \
+                mock.patch.object(hostread, "facts", return_value=self.facts(draft=True)):
+            line = self.answer("pipeline-ready", 1)
+        self.assertIn("the host still says draft", line)
+        self.assertEqual(self.data()["state"], "needs-human")
+
+    def test_keep_the_draft(self):
+        self.start(draft=True)
+        with mock.patch("temper_lib.host.mark_ready") as mark:
+            line = self.answer("pipeline-ready", 2)
+        mark.assert_not_called()
+        self.assertIn("stays a draft", line)
+
+    def test_a_request_that_is_not_a_draft_is_ready_with_no_question(self):
+        action = self.start()
+        self.assertEqual(action["action"], "done")
+        self.assertIn("State     ready", action["show"])
+
+    def test_a_concern_with_a_file_and_a_change_is_a_repair_of_the_fix_agent_one_time(self):
+        self.start(draft=True, comments=self.overview)
+        self.overview_file([{"text": "Rename A", "file": "src/a.py", "change": "A to LIMIT"}])
+        self.review_done()
+        action = self.start(draft=True, comments=self.overview)
+        self.assertEqual((action["action"], action["agent"]["name"]), ("agent", "fix"))
+        self.assertIn("Rename A\nThe change: A to LIMIT", action["agent"]["prompt"])
+        self.assertEqual(self.data()["tried"], ["overview:review-bot:1"])
+        self.agent_done()
+        self.start(draft=True, comments=self.overview)  # no file changed: needs-human
+        action = self.start(draft=True, comments=self.overview)
+        self.assertEqual(action["ask"]["id"], "pipeline-ready")
+        self.assertIn("Temper tried a repair", action["ask"]["question"])
+
+    def test_an_overview_file_that_is_not_valid_is_a_note(self):
+        self.start(draft=True, comments=self.overview)
+        self.review_done()
+        action = self.start(draft=True, comments=self.overview)
+        self.assertIn("Note: the review agent wrote no valid", action["show"])
+        self.assertIn("Temper could not read it", action["ask"]["question"])
+
+
+class Mark(unittest.TestCase):
+    def test_the_mark_ready_with_gh_and_glab(self):
+        from temper_lib import host
+        with mock.patch.object(host, "_run", return_value=(0, "ok")) as run:
+            host.mark_ready("/r", "gh", 7)
+            self.assertEqual(run.call_args[0][1], ["gh", "pr", "ready", "7"])
+            host.mark_ready("/r", "glab", 9)
+            self.assertEqual(run.call_args[0][1], ["glab", "mr", "update", "9", "--ready"])
+
+
+class WithRun(Repo):
+    """Items 7 and 9 with a run of Temper, from run.json (SPEC 20.2), and the section Pipeline of report.md."""
+
+    def setUp(self):
+        super().setUp()
+        self.config(test="true")
+        self.write("src/a.py", "A = 5\n")
+        git(self.root, "commit", "-q", "-am", "feat(ABC-7): limit\n\nMade-with: Temper 0.2.0\nTemper-Run: t-00001234")
+        git(self.root, "push", "-q")
+        spec = os.path.join(self.root, ".temper", "specs", "cart-limit")
+        os.makedirs(spec)
+        self.spec = spec
+        with open(os.path.join(spec, "report.md"), "w") as f:
+            f.write("# Temper report: cart-limit\n\n- Run: t-00001234\n")
+        with open(os.path.join(spec, "plan.md"), "w") as f:
+            f.write("# Plan\n")
+
+    def record(self, blocking=()):
+        with open(os.path.join(self.spec, "run.json"), "w") as f:
+            json.dump({"format": 1, "run_id": "t-00001234", "slug": "cart-limit", "route": "feature",
+                       "blocking": list(blocking), "summary": ["Limit the cart to 10 items."]}, f)
+
+    def items(self, back):
+        with mock.patch("temper_lib.host.read_back", return_value=back):
+            self.start()
+        return self.data()["items"]
+
+    def test_with_run_json_items_7_and_9_pass(self):
+        self.record()
+        items = self.items("## Summary\n\nLimit the cart to 10 items.\n\nformat=1 run=t-00001234")
+        self.assertEqual((items["7"][0], items["9"][0]), (ready.PASS, ready.PASS))
+
+    def test_an_open_blocking_finding_fails_item_7(self):
+        self.record(blocking=[3])
+        self.assertEqual(self.items("Limit the cart to 10 items. run=t-00001234")["7"],
+                         [ready.FAIL, "open blocking findings of the run: #3"])
+
+    def test_a_description_with_no_run_id_or_no_summary_fails_item_9(self):
+        self.record()
+        self.assertIn("run id", self.items("Limit the cart to 10 items.")["9"][1])
+        self.assertIn("summary line", self.items("run=t-00001234")["9"][1])
+
+    def test_a_description_that_cannot_be_read_is_not_measured(self):
+        self.record()
+        self.assertEqual(self.items(None)["9"][0], ready.NOT_MEASURED)
+
+    def test_a_run_with_no_run_json_is_not_measured(self):
+        items = self.items("x")
+        self.assertEqual(items["7"][0], ready.NOT_MEASURED)
+        self.assertIn("no run.json", items["7"][1])
+
+    def test_the_section_pipeline_is_the_last_section_of_report_md_and_a_new_start_replaces_it(self):
+        self.record()
+        self.items("Limit the cart to 10 items. run=t-00001234")
+        self.items("Limit the cart to 10 items. run=t-00001234")
+        with open(os.path.join(self.spec, "report.md")) as f:
+            text = f.read()
+        self.assertTrue(text.startswith("# Temper report: cart-limit"))
+        self.assertEqual(text.count("## Pipeline"), 1)
+        self.assertIn("- Item 7, ", text)
+
+
+class NoRunReport(Repo):
+    def test_with_no_run_the_section_is_in_the_pipeline_folder(self):
+        self.config(test="true")
+        self.start()
+        with open(os.path.join(self.root, ".temper", "pipeline", BRANCH + ".md")) as f:
+            text = f.read()
+        self.assertIn("## Pipeline", text)
+        self.assertIn("- State: ready", text)
+
+
+class RunRecord(unittest.TestCase):
+    def test_finish_writes_the_open_blocking_findings_and_the_summary(self):
+        from temper_lib import finish
+        root = tempfile.mkdtemp()
+        spec = os.path.join(root, ".temper", "specs", "s")
+        os.makedirs(spec)
+        with open(os.path.join(spec, "intent.md"), "w") as f:
+            f.write("# Intent\n\n## Summary\n\nLimit the cart.\n\n## Criteria\n\n- AC1 x\n")
+        state = {"slug": "s", "route": "feature", "run_id": "t-1", "stage": "finish", "findings": [
+            {"number": 3, "status": "open", "source": "review", "level": "high"},
+            {"number": 4, "status": "repaired", "source": "review", "level": "high"},
+            {"number": 5, "status": "open", "source": "review", "level": "low"}]}
+        record = finish.run_record(root, state)
+        self.assertEqual((record["run_id"], record["blocking"], record["summary"]), ("t-1", [3], ["Limit the cart."]))
+
+
 class Bound(Repo):
     def setUp(self):
         super().setUp()

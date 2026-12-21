@@ -198,3 +198,11 @@ def resolve_thread(root, tool, number, thread):
                 "projects/:id/merge_requests/%s/discussions/%s?resolved=true" % (number, thread)]
     code, output = _run(root, args)
     return code == 0, _last(output)
+
+
+def mark_ready(root, tool, number):
+    """Mark the draft request ready for review, only after the answer of the person to pipeline-ready (SPEC 20.6).
+    Temper never merges. Returns (ok, the last line of the output)."""
+    args = ["gh", "pr", "ready", str(number)] if tool == "gh" else ["glab", "mr", "update", str(number), "--ready"]
+    code, output = _run(root, args)
+    return code == 0, _last(output)
