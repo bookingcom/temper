@@ -37,7 +37,7 @@ only in git and in the request. Delete the lines if you do not want them.
 - `gh` (a GitHub origin) or `glab` (any other origin with `glab` logged in), only when installed and logged in:
   after the push, to open the draft or to write its description from `merge-request.md` (it asks for the request
   up to 5 times, as the server can open it a moment after the push), then to add the labels of `request.labels`
-  (a missing label is a warning); for `/temper:temper pipeline`, to read the request, close the thread of a bot after your push, and mark the draft ready after your answer. Else Temper prints the text to copy.
+  (a missing label is a warning); for `/temper:temper pipeline`, to read the request, close the thread of a bot after your push, post a reply that you approved, and mark the draft ready after your answer. Else Temper prints the text to copy.
 - The test command of your project: `check.commands.test`, else the first that fits the root (`npm test`,
   `mvn -q test`, `./gradlew test` or `gradle test`, `python3 -m pytest -q`, `make test`); the first run in a
   repository asks before it runs one (`commands`). It runs at the baseline, for each test of a task, and at Check. With it, the other commands

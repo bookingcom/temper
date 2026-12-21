@@ -65,6 +65,10 @@ Claude Code again, so that it loads the hooks of the plugin.
    branch later. Each start reads the request with `gh` or `glab`, shows the list of 11 items, and does at most
    one thing: it says when to run it again, says what you do next, repairs one thing and asks you to push it, or
    asks you to mark the draft ready. It never merges. It works also on a request that no run of Temper made.
+   The output starts with the state and each open thread (its author, place and text). An author that
+   `pipeline.bot-authors` does not name gets one question: a review bot or a person. For a thread that Temper
+   cannot repair by rule, choose Propose a change or Propose a reply: you read it first, and Temper commits or
+   posts it only after your yes.
 
 A small change: `/temper:temper lite "<what you want>"` (no plan; at most 10 files that are not tests and 8
 criteria, and no new decision record). A bug: `/temper:fix "<the bug>"`.
