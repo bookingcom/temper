@@ -501,7 +501,7 @@ class BuildWrong(object):
         self.assertTrue(rewrite.split("\n")[3].startswith("Your work: write again tests/acceptance/ac01.sh. The end "
                                                            "of the group G1 failed on it"), rewrite)
         what = rewrite[rewrite.index("<<<\n") + 4:rewrite.index("\n>>>")]
-        self.assertTrue(what.startswith("No reason was typed. The facts of Temper: the acceptance test "
+        self.assertTrue(what.startswith("The build agent gave no reason. The facts of Temper: the acceptance test "
                                         "tests/acceptance/ac01.sh failed at the end of the group G1."), what)
         self.assertIn("sh tests/acceptance/ac01.sh", what)  # the command and its exit
         self.assertIn("exit", what)

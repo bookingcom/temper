@@ -769,7 +769,7 @@ def rewrite_reason(state):
     entries = [e for e in state.get("acceptance", []) if e["path"] in f.get("acceptance", [])]
     where = ("at the end of the group %s" % state["group"] if f.get("unit", "G").startswith("G") else
              "in the task %s of the group %s" % (f.get("unit"), state["group"]))
-    lines = ["No reason was typed. The facts of Temper: the acceptance test %s failed %s."
+    lines = ["The build agent gave no reason. The facts of Temper: the acceptance test %s failed %s."
              % (", ".join(f.get("acceptance", [])), where)]
     lines += ["Its command: %s" % e["command"] for e in entries]
     lines += [line for line in (f.get("reason") or "").splitlines()[:20]]
