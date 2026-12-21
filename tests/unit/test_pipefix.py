@@ -302,8 +302,10 @@ class Thread(Repo):
         self.assertEqual(self.task("green", "true"), 1)
 
     def test_a_thread_of_a_person_is_never_repaired_or_closed(self):
+        from test_pipeline import known
+        known(self.root, people=["ann"])
         action = self.start(threads=self.thread(author="ann", bot=False))
-        self.assertEqual(action["action"], "done")
+        self.assertEqual((action["action"], action["ask"]["id"]), ("ask", "pipeline-thread"))  # a proposal, if asked
         self.assertIn("Answer the 1 open threads of a person", action["show"])
         self.assertEqual(self.data()["attempts"], {})
 
@@ -478,10 +480,10 @@ class WithRun(Repo):
         self.record()
         self.assertEqual(self.items(None)["9"][0], ready.NOT_MEASURED)
 
-    def test_a_run_with_no_run_json_is_not_measured(self):
+    def test_a_run_with_no_run_json_does_not_block(self):
         items = self.items("x")
-        self.assertEqual(items["7"][0], ready.NOT_MEASURED)
-        self.assertIn("no run.json", items["7"][1])
+        self.assertEqual(items["7"][0], ready.NOT_APPLICABLE)
+        self.assertIn("writes no run.json", items["7"][1])
 
     def test_the_section_pipeline_is_the_last_section_of_report_md_and_a_new_start_replaces_it(self):
         self.record()
@@ -688,6 +690,118 @@ class Watch(Repo):
         self.assertTrue(pipeline._running(self.facts(checks=[]), 10))
         self.assertFalse(pipeline._running(self.facts(checks=[]), pipeline.WATCH_SETTLE))
         self.assertIsNone(pipeline._running(None, 10))
+
+
+class Authors(Repo):
+    """A real request (2026-12-21): a review bot that pipeline.bot-authors did not name counted as a person. An
+    unknown author of an open thread gets the question pipeline-author first."""
+
+    thread = Thread.thread
+
+    def setUp(self):
+        super().setUp()
+        self.config(test="true")
+
+    def answer(self, qid, number):
+        with mock.patch("temper_lib.repo.current_branch", return_value=BRANCH):
+            return pipeline.answer(self.root, qid, number)
+
+    def test_an_unknown_author_asks_bot_or_person(self):
+        action = self.start(threads=self.thread(author="svc.review", bot=False))
+        self.assertEqual((action["action"], action["ask"]["id"]), ("ask", "pipeline-author"))
+        self.assertIn("svc.review", action["ask"]["question"])
+        self.assertIn("src/a.py", action["ask"]["question"])
+
+    def test_a_bot_answer_makes_the_next_start_repair_it(self):
+        self.start(threads=self.thread(author="svc.review", bot=False))
+        self.assertIn("pipeline.bot-authors", self.answer("pipeline-author", 1))
+        self.assertEqual(pipeline.authors(self.root)["bots"], ["svc.review"])
+        self.assertEqual(self.start(threads=self.thread(author="svc.review", bot=False))["action"], "agent")
+
+    def test_a_person_answer_is_asked_one_time(self):
+        self.start(threads=self.thread(author="ann", bot=False))
+        self.answer("pipeline-author", 2)
+        action = self.start(threads=self.thread(author="ann", bot=False))
+        self.assertEqual(action["ask"]["id"], "pipeline-thread")
+        self.assertIn('ann (a person) on src/a.py: "A must be 3 here, not 2."', action["show"])
+
+
+class Propose(Repo):
+    """A thread that Temper cannot repair by rule: the person chooses a proposal, reads it, then Temper commits or
+    posts it only after a second yes. Temper never closes the thread of a person."""
+
+    thread = Thread.thread
+
+    def setUp(self):
+        super().setUp()
+        self.config(test="true")
+        from test_pipeline import known
+        known(self.root, people=["ann"])
+        self.threads = self.thread(author="ann", bot=False)
+
+    def answer(self, qid, number):
+        with mock.patch("temper_lib.repo.current_branch", return_value=BRANCH):
+            return pipeline.answer(self.root, qid, number)
+
+    def done(self, name):
+        with mock.patch("temper_lib.repo.current_branch", return_value=BRANCH):
+            return pipeline.agent_done(self.root, name)
+
+    def test_a_change_is_committed_only_after_the_second_yes(self):
+        self.assertEqual(self.start(threads=self.threads)["ask"]["id"], "pipeline-thread")
+        self.answer("pipeline-thread", 1)
+        action = self.start(threads=self.threads)
+        self.assertEqual(action["agent"]["name"], "fix")
+        self.assertIn("A must be 3 here, not 2.", action["agent"]["prompt"])
+        self.assertIn("Make no commit", action["agent"]["prompt"])
+        self.write("src/a.py", "A = 3\n")
+        self.done("fix")
+        before = self.head()
+        action = self.start(threads=self.threads)
+        self.assertEqual(action["ask"]["id"], "pipeline-proposal")
+        self.assertIn("src/a.py", action["ask"]["question"])
+        self.assertEqual(self.head(), before)  # nothing is committed before the answer
+        self.answer("pipeline-proposal", 1)
+        action = self.start(threads=self.threads)
+        self.assertEqual(action["ask"]["id"], "pipeline-push")
+        self.assertNotEqual(self.head(), before)
+        self.assertIsNone(self.data()["repair"]["thread"])  # a push never closes the thread of a person
+
+    def test_a_dropped_change_is_undone(self):
+        self.start(threads=self.threads)
+        self.answer("pipeline-thread", 1)
+        self.start(threads=self.threads)
+        self.write("src/a.py", "A = 3\n")
+        self.write("src/new.py", "B = 1\n")
+        self.done("fix")
+        self.start(threads=self.threads)
+        self.answer("pipeline-proposal", 2)
+        action = self.start(threads=self.threads)
+        self.assertIn("dropped the proposal", action["show"])
+        self.assertEqual(git(self.root, "status", "--porcelain", "--", "src"), "")
+
+    def test_a_reply_is_posted_only_after_the_second_yes(self):
+        self.start(threads=self.threads)
+        self.answer("pipeline-thread", 2)
+        action = self.start(threads=self.threads)
+        self.assertEqual(action["agent"]["name"], "review")
+        from temper_lib import host, pipepropose, store
+        store.write_file(pipepropose.reply_path(self.root, BRANCH), "A stays 2: the plan says so.\n")
+        self.done("review")
+        action = self.start(threads=self.threads)
+        self.assertIn("A stays 2: the plan says so.", action["ask"]["question"])
+        self.answer("pipeline-proposal", 1)
+        with mock.patch.object(host, "reply_thread", return_value=(True, "ok")) as post:
+            action = self.start(threads=self.threads)
+        post.assert_called_once_with(self.root, "gh", 7, "TH1", "A stays 2: the plan says so.")
+        self.assertIn("posted the reply", action["show"])
+
+    def test_i_answer_it_myself_asks_no_more(self):
+        self.start(threads=self.threads)
+        self.answer("pipeline-thread", 3)
+        action = self.start(threads=self.threads)
+        self.assertEqual(action["action"], "done")
+        self.assertIn("Answer the 1 open threads of a person", action["show"])
 
 
 if __name__ == "__main__":

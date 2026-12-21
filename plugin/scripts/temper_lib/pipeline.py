@@ -8,13 +8,21 @@ import json
 import os
 import time
 
-from temper_lib import config, events, fix, host, hostread, pipefix, pipeready, plan, ready, repo, store, terminal
+from temper_lib import (config, events, fix, host, hostread, pipefix, pipepropose, pipeready, plan, ready, repo, store,
+                        terminal)
 
 READY, WAITING, NEEDS_HUMAN, BOUND = "ready", "waiting", "needs-human", "bound-reached"
 STATES = (READY, WAITING, NEEDS_HUMAN, BOUND)
 BOUND_SIGNATURE, BOUND_REQUEST = pipefix.BOUND_SIGNATURE, pipefix.BOUND_REQUEST
 HEAD_ID = "pipeline-head"
 LATER = "Temper does not compute this item yet"
+OLD_RUN = ("the run %s was made by Temper before 0.2.0, which writes no run.json: Temper cannot check this item, "
+           "and it does not block")
+AUTHOR_ID = "pipeline-author"
+SHORT = {1: "open", 3: "CI green", 4: "no check waits", 5: "no conflict", 6: "base up to date",
+         7: "no blocking finding", 8: "no open thread", 9: "description", 10: "check commands on the head",
+         11: "overviews read"}
+QUOTE = 300  # the most characters of a thread in the output
 WATCH_ID = "pipeline-watch"
 WATCH_POLL, WATCH_CALL, WATCH_TOTAL, WATCH_SETTLE = 30, 480, 3600, 120  # s: one read of CI, one call (under the 10 min
 # timeout of a command), the whole wait, and the time that a host can take to show the checks of a new head
@@ -110,11 +118,57 @@ def outside(root, base, slug, paths):
     return list(paths) if allowed is None else [p for p in paths if p not in allowed]
 
 
-def bot_names(root):
+def authors_path(root):
+    return os.path.join(store.temper_dir(root), "pipeline", "authors.json")
+
+
+def authors(root):
+    """{"bots": [...], "people": [...]}: the answers of the person to pipeline-author, on this computer."""
     try:
-        return tuple(config.load(root).get("pipeline.bot-authors") or ())
+        with open(authors_path(root), encoding="utf-8") as f:
+            data = json.load(f)
+    except (OSError, ValueError):
+        data = {}
+    return {k: list(data.get(k) or []) for k in ("bots", "people")} if isinstance(data, dict) else \
+        {"bots": [], "people": []}
+
+
+def bot_names(root):
+    """The bots: the config list pipeline.bot-authors and the answers of the person to pipeline-author."""
+    try:
+        names = tuple(config.load(root).get("pipeline.bot-authors") or ())
     except Exception:  # a config that does not load: no names, the mark of the host still counts
-        return ()
+        names = ()
+    return names + tuple(a for a in authors(root)["bots"] if a not in names)
+
+
+def unknown_authors(root, facts, names):
+    """The authors of open threads that are not a bot and that the person did not name a person, in order."""
+    people, out = authors(root)["people"], []
+    for t in (facts or {}).get("threads") or []:
+        who = t.get("author")
+        if not t["resolved"] and who and not ready.is_bot(t, names) and who not in people and who not in out:
+            out.append(who)
+    return out
+
+
+def author_ask(who, facts):
+    t = [x for x in facts.get("threads") or [] if x.get("author") == who and not x["resolved"]][0]
+    return terminal.ask(AUTHOR_ID, terminal.question_text(
+        "%s wrote an open thread %s, and pipeline.bot-authors does not name it.\nWhat to do: say if it is a review "
+        "bot. Temper repairs the threads of a bot with a proof; it leaves the threads of a person to you." %
+        (who, place(t) and "on " + place(t) or "on the request")),
+        [("A review bot", "Temper adds %s to the bots of this computer. Add it to pipeline.bot-authors for your "
+                          "team" % who),
+         ("A person", "Temper leaves the threads of %s to you" % who)])
+
+
+def place(t):
+    return ("%s:%s" % (t["path"], t["line"]) if t.get("line") else t["path"]) if t.get("path") else ""
+
+
+def open_threads(facts):
+    return [t for t in (facts or {}).get("threads") or [] if not t["resolved"]]
 
 
 def items(root, facts, slug, ids=(), ten=None):
@@ -123,8 +177,7 @@ def items(root, facts, slug, ids=(), ten=None):
     out = ready.host_items(facts, hostread.head_time(root, (facts or {}).get("head")), bot_names(root))
     for n in (7, 9):
         out[n] = (ready.NOT_APPLICABLE, "no run of Temper made this request") if not ids else \
-            (ready.NOT_MEASURED, "the files of the run %s are not on this computer" % ids[0]) if slug is None \
-            else (ready.NOT_MEASURED, LATER)
+            (ready.NOT_APPLICABLE, OLD_RUN % ids[0]) if slug is None else (ready.NOT_MEASURED, LATER)
     if slug is not None and facts:
         out.update(run_items(root, facts, slug))
     out[10] = ten or (ready.NOT_MEASURED, "Temper did not run the check commands")
@@ -147,8 +200,8 @@ def run_items(root, facts, slug):
     as text, never read for its meaning."""
     record = run_record(root, slug)
     if record is None:
-        why = "the run %s has no run.json (a run before 0.2.0, or a run that did not end)" % slug
-        return {7: (ready.NOT_MEASURED, why), 9: (ready.NOT_MEASURED, why)}
+        why = OLD_RUN % slug
+        return {7: (ready.NOT_APPLICABLE, why), 9: (ready.NOT_APPLICABLE, why)}
     blocking = record.get("blocking") or []
     out = {7: (ready.FAIL, "open blocking findings of the run: %s" % ", ".join("#%s" % n for n in blocking))
            if blocking else (ready.PASS, "no blocking finding is open")}
@@ -244,13 +297,28 @@ def decide(facts, found, names=()):
     return NEEDS_HUMAN, causes(facts, found, names)
 
 
-def summary(facts, found, state, lines, slug, ids=()):
-    run = slug or ("%s: its files are not on this computer" % ids[0] if ids else "none: Temper did not make this request")
-    rows = ["Temper · Pipeline · %s %s" % ("request" if facts else "no request", (facts or {}).get("url") or ""),
-            " Run       %s" % run]
-    rows += [" %2d %-14s %s: %s" % (n, s, ready.NAMES[n], why) for n, (s, why) in sorted(found.items())]
+def summary(facts, found, state, lines, slug, ids=(), names=(), details=None):
+    """The output of one start: the state and its cause first, each open thread with its text, what to do, then the
+    items in short. The list of the 11 items is in the section Pipeline of the report (details)."""
+    run = slug or (ids[0] if ids else "none: Temper did not make this request")
+    rows = ["━━ Temper · Pipeline · %s ━━" % state,
+            " Request   %s" % ((facts or {}).get("url") or "no request"), " Run       %s" % run]
+    for t in open_threads(facts):
+        who = "%s (%s)" % (t.get("author") or "someone", "a bot" if ready.is_bot(t, names) else "a person")
+        text = " ".join((t.get("body") or "").split())
+        text = text if len(text) <= QUOTE else text[:QUOTE].rsplit(" ", 1)[0] + " ..."
+        rows += terminal.row("Thread", terminal.wrap("%s%s: \"%s\"" % (who, place(t) and " on " + place(t), text), 2))
+    rows += terminal.row("Next", lines)
+    passed = [SHORT[n] for n, (st, _) in sorted(found.items()) if st == ready.PASS and n in SHORT]
+    if passed:
+        rows += terminal.row("Passes", terminal.wrap(" · ".join(passed), 2))
+    if found.get(2, (None,))[0] == ready.FAIL:
+        rows += terminal.row("Draft", terminal.wrap("Temper asks to mark it ready when nothing else blocks", 2))
+    rows += terminal.row("Not known", [p for n, (st, why) in sorted(found.items()) if st == ready.NOT_MEASURED
+                                       for p in terminal.wrap("item %d, %s: %s" % (n, ready.NAMES[n], why), 2)])
     rows.append(" State     %s" % state)
-    rows += [" Next      " + lines[0]] + ["           " + line for line in lines[1:]]
+    if details:
+        rows.append(" Details   the 11 items: %s" % details)
     return "\n".join(rows)
 
 
@@ -299,6 +367,13 @@ def start(root, accept_head=False):
         act = pipefix.after_agent(root, data, scope(root, facts.get("base"), slug)[0], ids[0] if ids else None,
                                   label(branch, slug))
         return _close(root, branch, facts, data, act, None, slug, ids, [])
+    proposal = (data.get("proposal") or {}).get("step")
+    if proposal in ("start", "after", "commit", "post", "drop"):  # a proposal for a thread (pipepropose)
+        names = bot_names(root)
+        act = pipepropose.begin(root, branch, data, facts.get("url")) if proposal == "start" else \
+            pipepropose.after(root, branch, data) if proposal == "after" else \
+            pipepropose.act(root, branch, data, facts, ids[0] if ids else None, label(branch, slug), names)
+        return _close(root, branch, facts, data, act, None, slug, ids, [])
     note = None
     if data.get("overview_step") == "after":  # the review agent wrote overview.json
         found_overviews, note = pipeready.read(root, branch, data.pop("overview_wait", {}))
@@ -313,6 +388,12 @@ def start(root, accept_head=False):
                                              ("question", "pipeline", {"question": HEAD_ID})])
         return {"show": warn or "", "action": "ask", "ask": head_ask(old, new)}
     names = bot_names(root)
+    unknown = unknown_authors(root, facts, names)
+    if unknown:  # a bot that the config does not name is not a person: the person says which
+        data["asked"], data["author"] = AUTHOR_ID, unknown[0]
+        save(root, branch, data)
+        warn = _events(root, branch, facts, [("question", "pipeline", {"question": AUTHOR_ID})])
+        return {"show": warn or "", "action": "ask", "ask": author_ask(unknown[0], facts)}
     ten, rows = pipefix.item10(root, data, new)
     found = items(root, facts, slug, ids, ten)
     resumed = bool(data.get("continue"))  # the stage started at a question of the pipeline
@@ -339,6 +420,11 @@ def start(root, accept_head=False):
         row = (data.get("repair") or {}).get("row") or {}
         if act and act.get("agent") and str(row.get("id") or "").startswith(pipeready.OVERVIEW):
             data.setdefault("tried", []).append(row["id"])
+    rest = pipepropose.left(data, facts, names) if act is None and pstate == NEEDS_HUMAN else []
+    if rest:  # a thread that Temper cannot repair by rule: the person chooses a proposal
+        data["asked"], data["asked_thread"] = pipepropose.THREAD_ID, rest[0]
+        act = {"state": pstate, "lines": lines, "entry": None,
+               "ask": pipepropose.thread_ask(rest[0], ready.is_bot(rest[0], names))}
     if act is None and pstate == NEEDS_HUMAN and pipeready.near(found) and facts.get("draft"):
         data["asked"] = pipeready.READY_ID
         act = {"state": pstate, "lines": [], "entry": None, "ask": pipeready.ask(data)}
@@ -376,7 +462,10 @@ def _close(root, branch, facts, data, act, found, slug, ids, sent):
             "pipeline_state": pstate, "request": facts["id"], "head_sha": head, "source_sha": source,
             "pipeline_id": facts.get("pipeline"), "status": status(pstate, found, head, source)}))
     warn = _events(root, branch, facts, sent)
-    show = "\n".join([summary(facts, found, pstate, lines, slug, ids)] + ([warn] if warn else []))
+    details = os.path.relpath(os.path.join(store.spec_dir(root, slug), "report.md") if slug else
+                              os.path.join(store.temper_dir(root), "pipeline", branch + ".md"), root)
+    show = "\n".join([summary(facts, found, pstate, lines, slug, ids, bot_names(root), details)] +
+                     ([warn] if warn else []))
     if act.get("ask"):
         return {"show": show, "action": "ask", "ask": act["ask"]}
     if act.get("agent"):
@@ -394,7 +483,8 @@ def _events(root, branch, facts, items):
                                         "events of this start are lost. Check events.command." % reason)
 
 
-QUESTIONS = (HEAD_ID, pipefix.PUSH_ID, pipefix.RESET_ID, pipeready.READY_ID, WATCH_ID)
+QUESTIONS = (HEAD_ID, pipefix.PUSH_ID, pipefix.RESET_ID, pipeready.READY_ID, WATCH_ID, AUTHOR_ID,
+             pipepropose.THREAD_ID, pipepropose.DECIDE_ID)
 
 
 def answer(root, qid, number):
@@ -403,7 +493,7 @@ def answer(root, qid, number):
     data = load(root, branch) if branch else {}
     if qid not in QUESTIONS or data.get("asked") != qid:
         raise store.Stop("No question %s of the pipeline waits." % qid, 2)
-    count = 3 if qid in (pipefix.PUSH_ID, pipeready.READY_ID) else 2
+    count = 3 if qid in (pipefix.PUSH_ID, pipeready.READY_ID, pipepropose.THREAD_ID) else 2
     if number not in range(1, count + 1):
         raise store.Stop("Give an option from 1 to %d." % count, 2)
     data.pop("asked", None)
@@ -413,6 +503,32 @@ def answer(root, qid, number):
             data["head"], data["continue"] = data.pop("new_head", data.get("head")), True
         else:
             data.pop("new_head", None)
+    elif qid == pipepropose.THREAD_ID:
+        t = data.pop("asked_thread", None) or {}
+        data.setdefault("log", []).append({"at": store.now(), "question": qid,
+                                           "answer": ("change", "reply", "self")[number - 1]})
+        if number == 3:
+            data.setdefault("self_threads", []).append(t.get("id"))
+            lines.append("The thread on %s is yours to answer." % pipepropose.where(t))
+        else:
+            data["proposal"] = {"step": "start", "kind": ("change", "reply")[number - 1], "thread": t}
+            data["continue"] = True
+    elif qid == pipepropose.DECIDE_ID:
+        p = data.get("proposal") or {}
+        data.setdefault("log", []).append({"at": store.now(), "question": qid, "answer": ("yes", "drop")[number - 1]})
+        p["step"] = ("commit" if p.get("kind") == "change" else "post") if number == 1 else "drop"
+        data["continue"] = True
+    elif qid == AUTHOR_ID:
+        who, known = data.pop("author", None), authors(root)
+        if who:
+            known["bots" if number == 1 else "people"].append(who)
+            store.write_file(authors_path(root), json.dumps(known, indent=1, sort_keys=True) + "\n")
+            data.setdefault("log", []).append({"at": store.now(), "question": qid,
+                                               "answer": ("bot", "person")[number - 1]})
+            lines.append(("%s is a review bot on this computer. Add it to pipeline.bot-authors of "
+                          ".claude/temper.config.yaml for your team." if number == 1 else
+                          "%s is a person: Temper leaves the threads of %s to you.") % ((who,) * (1 if number == 1 else 2)))
+        data["continue"] = True
     elif qid == WATCH_ID:
         data.pop("watch_offer", None)
         data.setdefault("log", []).append({"at": store.now(), "question": qid, "answer": ("wait", "end")[number - 1]})
@@ -473,6 +589,10 @@ def agent_done(root, name):
     line to print."""
     branch = repo.current_branch(root)
     data = load(root, branch) if branch else {}
+    if (data.get("proposal") or {}).get("step") == "agent" and name in ("fix", "review"):
+        data["proposal"]["step"] = "after"
+        save(root, branch, data)
+        return "Temper: the CLI shows the proposal now."
     if name == "review" and data.get("overview_step") == "agent":
         data["overview_step"] = "after"
         save(root, branch, data)
@@ -499,7 +619,8 @@ def repairing(root):
     agent-done goes to agent_done."""
     branch = repo.current_branch(root)
     data = load(root, branch) if branch else {}
-    return bool(branch and ((data.get("repair") or {}).get("step") == "agent" or data.get("overview_step") == "agent"))
+    return bool(branch and ((data.get("repair") or {}).get("step") == "agent" or data.get("overview_step") == "agent"
+                            or (data.get("proposal") or {}).get("step") == "agent"))
 
 
 def pending(root):
@@ -508,7 +629,8 @@ def pending(root):
     data = load(root, branch) if branch else {}
     return bool(data.get("continue") or (data.get("repair") or {}).get("step") == "after"
                 or data.get("overview_step") == "after"
-                or data.get("watch_offer") or data.get("watch"))
+                or data.get("watch_offer") or data.get("watch")
+                or (data.get("proposal") or {}).get("step") in ("start", "after", "commit", "post", "drop"))
 
 
 # The wait for CI after Finish and push: an option of the person, never a default (the owner, 2026-12-21)

@@ -537,7 +537,7 @@ is `built`.
 | B572 | Events: a line of a request that no run of Temper made has run null | unit/test_events_cover.py::Cover.test_a_line_with_no_run_has_run_null | built |
 | B573 | Pipeline: one start sends stage_start and stage_end of pipeline, with pipeline_state, status, request and head_sha | unit/test_pipeline.py::Events.test_one_start_sends_stage_start_and_stage_end_with_the_state | built |
 | B574 | Pipeline: the question pipeline-head and its answer are events, and Continue sends no second stage_start | unit/test_pipeline.py::Events.test_the_question_and_the_answer_are_events | built |
-| B575 | Pipeline: a trailer Temper-Run with no files of the run on this computer gives items 7 and 9 not measured, and the summary names the run id | unit/test_pipeline.py::Start.test_a_run_id_with_no_files_here_is_not_measured | built |
+| B575 | Pipeline: a run id with no run.json here (before 0.2.0) does not block items 7 and 9 | unit/test_pipeline.py::Start.test_a_run_id_with_no_run_json_here_does_not_block | built |
 | B576 | Pipeline: a failure of the events command is one warning line under the summary; the step does not stop | unit/test_pipeline.py::Start.test_a_failed_events_command_is_a_warning_line | built |
 | B577 | Events: each result of a check of a stage is a check event, with the group of a group check; the same rows again send nothing | unit/test_events_cover.py::PartB.test_each_check_result_is_a_check_event_once | built |
 | B578 | Events: a repair of review findings is rework: stage_start and stage_end of build (fix in a bug run) with rework true | unit/test_events_cover.py::PartB.test_a_repair_of_findings_is_rework_of_build | built |
@@ -599,7 +599,7 @@ is `built`.
 | B634 | Pipeline: an open blocking finding of the run fails item 7 | unit/test_pipefix.py::WithRun.test_an_open_blocking_finding_fails_item_7 | built |
 | B635 | Pipeline: a description with no run id or no summary line fails item 9 | unit/test_pipefix.py::WithRun.test_a_description_with_no_run_id_or_no_summary_fails_item_9 | built |
 | B636 | Pipeline: a description that cannot be read back is not measured | unit/test_pipefix.py::WithRun.test_a_description_that_cannot_be_read_is_not_measured | built |
-| B637 | Pipeline: a run with no run.json is not measured for items 7 and 9 | unit/test_pipefix.py::WithRun.test_a_run_with_no_run_json_is_not_measured | built |
+| B637 | Pipeline: a run with no run.json (before 0.2.0) does not block items 7 and 9 | unit/test_pipefix.py::WithRun.test_a_run_with_no_run_json_does_not_block | built |
 | B638 | Pipeline: the section Pipeline is the last section of report.md, and a new start replaces it | unit/test_pipefix.py::WithRun.test_the_section_pipeline_is_the_last_section_of_report_md_and_a_new_start_replaces_it | built |
 | B639 | Pipeline: with no run, the section is .temper/pipeline/<branch>.md | unit/test_pipefix.py::NoRunReport.test_with_no_run_the_section_is_in_the_pipeline_folder | built |
 | B640 | Pipeline: after Finish and push, the next start asks pipeline-watch (Wait / End here) | unit/test_pipefix.py::Watch.test_the_offer_asks_the_question_first | built |
@@ -607,3 +607,8 @@ is `built`.
 | B642 | Pipeline: the wait stops after 60 min with the manual command | unit/test_pipefix.py::Watch.test_the_wait_stops_after_the_total | built |
 | B643 | Events: a repair of the plan sends repair with the stage plan | unit/test_events.py::PlanRepair.test_a_plan_repair_stamps_repair_with_the_stage_plan | built |
 | B644 | Tests: each test module imports isolate first, so no test reads the user file | plugin/test_runner.py::NoUserFile.test_each_test_module_imports_isolate_first | built |
+| B645 | Pipeline: an unknown author of an open thread gets pipeline-author (bot or person) | unit/test_pipefix.py::Authors.test_an_unknown_author_asks_bot_or_person | built |
+| B646 | Pipeline: a bot answer makes the next start repair its thread | unit/test_pipefix.py::Authors.test_a_bot_answer_makes_the_next_start_repair_it | built |
+| B647 | Pipeline: a proposed change is committed only after pipeline-proposal, and a push never closes the thread of a person | unit/test_pipefix.py::Propose.test_a_change_is_committed_only_after_the_second_yes | built |
+| B648 | Pipeline: a dropped proposal is undone | unit/test_pipefix.py::Propose.test_a_dropped_change_is_undone | built |
+| B649 | Pipeline: a proposed reply is posted only after pipeline-proposal | unit/test_pipefix.py::Propose.test_a_reply_is_posted_only_after_the_second_yes | built |

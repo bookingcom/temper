@@ -248,6 +248,13 @@ After Finish and push, with `gh` or `glab`, Temper asks `pipeline-watch`. Wait k
 reads CI each 30 s and says that it waits, then runs the Pipeline stage one time when CI ends (at most 60 min).
 End here stops, and you type the command yourself. Temper waits only when you choose Wait.
 
+The output starts with the state, then each open thread with its author, its place and its text, then what to do.
+The 11 items are in the section Pipeline of the report. An author that `pipeline.bot-authors` does not name gets
+`pipeline-author` one time: Temper keeps the answer in `.temper/pipeline/authors.json`. For a thread that Temper
+cannot repair by rule, `pipeline-thread` offers a proposal: the fix agent writes a change with no commit, or the
+review agent writes a reply. You read it, and Temper commits or posts it only after `pipeline-proposal`. Temper
+never closes the thread of a person.
+
 | # | Item | From |
 |---|---|---|
 | 1, 2 | The request is open, and not a draft | the host |
@@ -317,6 +324,9 @@ word Back returns to the question before, and nothing changes.
 | `pipeline-reset` | Pipeline: the repairs reached a bound | Reset the counters / Stop |
 | `pipeline-ready` | Pipeline: each item except the draft passes | Mark the request ready for review / Keep the draft / Stop |
 | `pipeline-watch` | After Finish and push, with `gh` or `glab` | Wait for CI, then run Pipeline / End here |
+| `pipeline-author` | Pipeline: an open thread has an author that is not a known bot or person | A review bot / A person |
+| `pipeline-thread` | Pipeline: an open thread that Temper cannot repair by rule (a person, or a bot whose repair stopped) | Propose a change / Propose a reply / I answer it myself |
+| `pipeline-proposal` | Pipeline: the agent wrote the proposal | Commit the change / Drop the change, or Post the reply / Drop the reply |
 
 ## When something goes wrong
 

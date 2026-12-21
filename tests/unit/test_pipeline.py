@@ -23,6 +23,12 @@ def facts(**more):
     return base
 
 
+
+def known(root, bots=(), people=()):
+    """The answers of the person to pipeline-author, on this computer."""
+    from temper_lib import store
+    store.write_file(pipeline.authors_path(root), json.dumps({"bots": list(bots), "people": list(people)}))
+
 class Start(unittest.TestCase):
     def setUp(self):
         self.root = tempfile.mkdtemp()
@@ -53,6 +59,7 @@ class Start(unittest.TestCase):
         self.assertEqual(items["9"][0], ready.NOT_APPLICABLE)
 
     def test_a_conflict_and_a_thread_of_a_person_give_needs_human_with_what_to_do(self):
+        known(self.root, people=["ann"])
         action = self.start(facts(conflict=True, threads=[{"id": "T", "resolved": False, "author": "ann",
                                                            "bot": False, "path": "a.py"}]))
         self.assertIn("State     needs-human", action["show"])
@@ -88,12 +95,15 @@ class Start(unittest.TestCase):
             pipeline.answer(self.root, "pipeline-head", 2)
         self.assertEqual(self.start(facts(head="b" * 40))["action"], "ask")
 
-    def test_a_run_id_with_no_files_here_is_not_measured(self):
+    def test_a_run_id_with_no_run_json_here_does_not_block(self):
+        """A real request (2026-12-21): a run of Temper 0.1.2 writes no run.json. Items 7 and 9 say so and do not
+        block: else the request could never be ready."""
         with mock.patch.object(pipeline, "run_ids", return_value=["t-0000abcd"]):
             action = self.start(facts())
-        self.assertIn("Run       t-0000abcd: its files are not on this computer", action["show"])
+        self.assertIn("Run       t-0000abcd", action["show"])
         items = pipeline.load(self.root, "feature/x")["items"]
-        self.assertEqual((items["7"][0], items["9"][0]), (ready.NOT_MEASURED, ready.NOT_MEASURED))
+        self.assertEqual((items["7"][0], items["9"][0]), (ready.NOT_APPLICABLE, ready.NOT_APPLICABLE))
+        self.assertIn("before 0.2.0, which writes no run.json", items["7"][1])
 
     def test_a_failed_events_command_is_a_warning_line(self):
         with mock.patch("temper_lib.events.direct", return_value="stage_end: it ended with the exit code 1"):

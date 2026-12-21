@@ -302,6 +302,8 @@ def finish(root, data, entry, paths, before_rows, allowed, run_id, label, merged
         found = problems(root, allowed, paths, before_rows, after)
     if found or failed:
         entry["result"] = "; ".join(found) or "the command %s fails after the repair" % failed[0]["name"]
+        if thread:  # a thread of a bot whose repair stopped goes to the person, with a proposal (pipepropose)
+            data.setdefault("stopped_threads", []).append(thread)
         if merged:
             repo.git(root, "reset", "--keep", merged)
         lines = ["The repair stopped: %s." % r for r in found] + [

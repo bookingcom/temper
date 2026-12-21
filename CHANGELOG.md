@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Pipeline output, from a real request: the state comes first, then each open thread with its author, place and
+  text, then what to do; the 11 items are in the report. An unknown author of a thread gets the question
+  `pipeline-author` (a review bot or a person). For a thread that Temper cannot repair by rule, `pipeline-thread`
+  offers a change by the fix agent or a reply by the review agent; Temper commits or posts it only after
+  `pipeline-proposal`. A run of Temper before 0.2.0 has no run.json: items 7 and 9 say so and do not block.
 - Pipeline after Finish and push: with `gh` or `glab`, the question `pipeline-watch` asks if Temper waits for CI.
   Wait reads CI each 30 s and runs the Pipeline stage one time when CI ends (at most 60 min). End here keeps the
   manual command. Temper waits only when you choose Wait.

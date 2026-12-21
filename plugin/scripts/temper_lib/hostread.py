@@ -14,7 +14,7 @@ PASS, FAIL, PENDING, SKIP, CANCEL, MANUAL = "pass", "fail", "pending", "skip", "
 
 THREADS = """query($owner: String!, $name: String!, $number: Int!) {
   repository(owner: $owner, name: $name) { pullRequest(number: $number) {
-    reviewThreads(first: 100) { nodes { id isResolved path
+    reviewThreads(first: 100) { nodes { id isResolved path line
       comments(first: 1) { nodes { body author { __typename login } } } } }
     comments(last: 100) { nodes { id createdAt body author { __typename login } } } } } }"""
 
@@ -151,7 +151,7 @@ def _hub_threads(root, number):
         first = ((t.get("comments") or {}).get("nodes") or [{}])[0]
         login, bot = author(first)
         out.append({"id": t.get("id"), "resolved": bool(t.get("isResolved")), "author": login, "bot": bot,
-                    "path": t.get("path"), "body": (first.get("body") or "")[:BODY]})
+                    "path": t.get("path"), "line": t.get("line"), "body": (first.get("body") or "")[:BODY]})
     notes = []
     for c in comments:
         login, bot = author(c)
@@ -212,6 +212,7 @@ def _lab_threads(root, number):
             place = notes[0].get("position") or {}
             threads.append({"id": row.get("id"), "resolved": all(n.get("resolved") for n in open_notes),
                             "author": login, "bot": bot, "path": place.get("new_path") or place.get("old_path"),
+                            "line": place.get("new_line") or place.get("old_line"),
                             "body": (notes[0].get("body") or "")[:BODY]})
         else:
             comments.append({"id": notes[0].get("id"), "author": login, "bot": bot,

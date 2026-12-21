@@ -200,6 +200,22 @@ def resolve_thread(root, tool, number, thread):
     return code == 0, _last(output)
 
 
+REPLY = ("mutation($id: ID!, $body: String!) { addPullRequestReviewThreadReply(input: {pullRequestReviewThreadId: "
+         "$id, body: $body}) { comment { id } } }")
+
+
+def reply_thread(root, tool, number, thread, text):
+    """Post a reply on one thread, only after the answer of the person to pipeline-proposal. Temper does not close
+    the thread. Returns (ok, the last line of the output)."""
+    if tool == "gh":
+        args = ["gh", "api", "graphql", "-f", "query=" + REPLY, "-f", "id=%s" % thread, "-f", "body=%s" % text]
+    else:
+        args = ["glab", "api", "--method", "POST", "projects/:id/merge_requests/%s/discussions/%s/notes" %
+                (number, thread), "-f", "body=%s" % text]
+    code, output = _run(root, args)
+    return code == 0, _last(output)
+
+
 def mark_ready(root, tool, number):
     """Mark the draft request ready for review, only after the answer of the person to pipeline-ready (SPEC 20.6).
     Temper never merges. Returns (ok, the last line of the output)."""

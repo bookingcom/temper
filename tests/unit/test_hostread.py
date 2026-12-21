@@ -114,8 +114,8 @@ class Reads(unittest.TestCase):
         self.assertEqual(f["checks"], [{"name": "tests", "state": "fail"}])  # the required checks only
         self.assertIsNone(f["pipeline"])  # gh has checks, not one pipeline
         self.assertEqual(f["threads"], [
-            {"id": "T1", "resolved": False, "author": "scan", "bot": True, "path": "a.py", "body": "Use a lock here."},
-            {"id": "T2", "resolved": True, "author": "ann", "bot": False, "path": "b.py", "body": ""}])
+            {"id": "T1", "resolved": False, "author": "scan", "bot": True, "path": "a.py", "line": None, "body": "Use a lock here."},
+            {"id": "T2", "resolved": True, "author": "ann", "bot": False, "path": "b.py", "line": None, "body": ""}])
         self.assertEqual(f["comments"], [{"id": "C1", "author": "review", "bot": True, "at": 1797674400, "body": "Overview: ok."},
                                          {"id": "C2", "author": "ann", "bot": False, "at": 1797678000, "body": ""}])
 
@@ -144,8 +144,8 @@ class Reads(unittest.TestCase):
         self.assertEqual(f["checks"], [{"name": "tests", "state": "fail"}, {"name": "deploy", "state": "manual"},
                                        {"name": "build", "state": "pending"}])
         self.assertEqual(f["threads"], [
-            {"id": "d1", "resolved": False, "author": "scan", "bot": True, "path": "a.py", "body": "Use a lock."},
-            {"id": "d2", "resolved": True, "author": "ann", "bot": False, "path": "b.py", "body": ""}])
+            {"id": "d1", "resolved": False, "author": "scan", "bot": True, "path": "a.py", "line": None, "body": "Use a lock."},
+            {"id": "d2", "resolved": True, "author": "ann", "bot": False, "path": "b.py", "line": None, "body": ""}])
         self.assertEqual(f["comments"], [{"id": 4, "author": "review", "bot": True, "at": 1797674400, "body": ""}])
         self.assertIn("api projects/:id/pipelines/55/jobs?per_page=100 --paginate", self.calls())
 
