@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- 0.2.0 FC: a question has at most 1,500 characters. A longer one (a group failure with many failed tests, many
+  findings) keeps its first line, "The facts are above." and its What to do line; the other lines go to the show
+  text before the question. Before, the question tool refused it and the hook refused any shorter form.
 - EP3: the pack stage `pipeline`. A pack with `stages: [pipeline]` reaches the agents of the Pipeline stage (the
   fix agent that repairs a failed check or a bot thread, and the review agent that reads a thread or an overview).
 - 0.2.0 FK: Build runs the test command of the project after `acceptance record` and at the end of each group. A new failed test that is not an acceptance test of now, and that did not fail in the baseline, goes back to the acceptance agent, or fails the group.

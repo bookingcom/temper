@@ -308,6 +308,11 @@ also type text: text that names an option counts as that option. At an approval,
 text that starts with "Share it" shares the document, and the word Stop stops. At a question of typed text, the
 word Back returns to the question before, and nothing changes.
 
+A question has at most 1,500 characters, because the question tool of a host refuses more than about 2,000. A
+longer question, for example the output of many failed tests or many findings, keeps its first line, the line
+"The facts are above." and its line "What to do". The other lines show on your screen just before the question,
+in the text of `[temper show]`. The hook of the question compares the short question, so it and the tool agree.
+
 | Id | When | The options |
 |---|---|---|
 | `commands` | The first run in a repository: the config has no test command, and Temper found one | Use them / Change them / Stop |

@@ -3,7 +3,7 @@ import json
 import os
 import sys
 
-from temper_lib import baseline, build, config, flow, install, pipeline, repo, review, store, verify, words
+from temper_lib import baseline, build, config, flow, install, pipeline, repo, review, store, terminal, verify, words
 
 USAGE = ("Usage: temper.py start [--lite | --fix] --stdin | next | agent-done <name> | answer <id> <n> [<n> ...] | "
          "answer <id> --stdin\nFor agents: temper.py task red|green|guard <id> | task need <id> <path> | "
@@ -28,6 +28,7 @@ def _emit(root, action):
     reads it again (a real run, 2026-12-16: the context of the main conversation grew to 259K tokens, the prompts in
     it two times). The JSON is compact for the same reason."""
     where = action.pop("where", None)  # for the screen only: the model does not get it
+    terminal.fit(action)  # a long question: its facts go to the show, before the question
     store.keep_ask(root, action)
     store.keep_show(root, action, where)
     if action.get("action") == "agent":
