@@ -586,6 +586,27 @@ class Review(object):
         self.assertIn(WRITE, self.asks(t)[3][1], self.asks(t))
         self.assertEqual(t[-1], ("done",))
 
+    def test_a_wrong_test_names_its_findings(self):
+        """0.2.0 FG repair: a real run had 7 findings, and one `task wrong` sent all 7 to Write the test again. Now
+        `task wrong R1 <path> #1` ties only #1 to the test, so Repair stays possible for #2. An unknown number is
+        refused."""
+        base, prompts = builder(), []
+
+        def build(path, prompt):
+            if "Your repair: repair 1 " not in prompt:
+                return base(path, prompt)
+            prompts.append(prompt)
+            out = cli(path, "task", "wrong", "R1", "tests/acceptance/ac01.sh", "#9", stdin="the test is wrong")
+            self.assertEqual(out.returncode, 2, out.stdout + out.stderr)
+            self.assertIn("#9 is not a finding of repair 1", out.stdout + out.stderr)
+            out = cli(path, "task", "wrong", "R1", "tests/acceptance/ac01.sh", "#1", stdin="the test is wrong")
+            self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
+        t = self.play(reviewer([LIMIT, ERROR]), [("findings", "Stop")], build=build)
+        self.assertIn("task wrong R1 <path of the test> #<number>", prompts[0])
+        options = self.asks(t)[2][1]
+        self.assertIn(WRITE, options, self.asks(t))
+        self.assertIn("Repair these findings", options, self.asks(t))
+
     def test_a_long_reason_ends_with_a_mark_and_a_file(self):
         """A real run (2026-12-15): the line "The agent:" stopped in the middle of a path, with no mark."""
         words = ("#1 needs a change to the acceptance test src/test/java/com/example/cart/discount/"

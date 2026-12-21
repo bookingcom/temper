@@ -101,7 +101,8 @@ test must pass on the code as it is.
   repair of a low finding must not make a new finding of the same kind. Do not leave out a part of a criterion
   or of the example of the intent as out of scope. When the fault of a finding is in an
   acceptance test (for example a line of the test breaks a check of the project), change nothing for it: run
-  `task wrong R<n> <path of the test>` with the reason on standard input. The findings question then offers
+  `task wrong R<n> <path of the test> #<number> ...` with the reason on standard input. After the path, name
+  each finding that the test is about, for example `#1 #3`, and no other. The findings question then offers
   Write the test again with your reason. When you cannot repair a finding for another reason, change nothing for
   it: run `task stop R<n>` with the reason on standard input. A change that does not do what a finding asks is not a repair. When the repair
   would undo an earlier repair, or the finding conflicts with an acceptance test, do not change the code back:

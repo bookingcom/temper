@@ -635,3 +635,4 @@ is `built`.
 | B670 | FJ: a test of the reports that passes in the red run, or a listed case that no failed test names, is refused | unit/test_acceptance.py::EachCaseRed.test_a_reported_check_that_passes_before_the_code_is_refused | built |
 | B671 | FE: a red run that Temper asked for after the code is named recovered with stash in the summary of Build | e2e/test_build_run.py::Build.test_a_red_run_recovered_with_stash_is_named | built |
 | B672 | FE: report.md names a red run that came after the code, recovered with stash, from the task flag | unit/test_build.py::RedPassedFirst.test_a_red_run_recovered_with_stash | built |
+| B673 | FG repair: task wrong R1 <path> #1 ties only #1 to the test; Repair stays possible for #2; an unknown number is refused | e2e/test_review_run.py::Review.test_a_wrong_test_names_its_findings | built |

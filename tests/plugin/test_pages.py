@@ -193,7 +193,7 @@ class Agents(unittest.TestCase):
         conflict."""
         build = " ".join(read("plugin/agents/build.md").split())
         self.assertIn("When the fault of a finding is in an acceptance test (for example a line of the test breaks a "
-                      "check of the project), change nothing for it: run `task wrong R<n> <path of the test>` with "
+                      "check of the project), change nothing for it: run `task wrong R<n> <path of the test> #<number> ...` with "
                       "the reason on standard input.", build)
         self.assertIn("When you cannot repair a finding for another reason, change nothing for it: run `task stop "
                       "R<n>` with the reason on standard input.", build)

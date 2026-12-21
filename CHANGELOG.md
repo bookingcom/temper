@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- 0.2.0 FG repair: `task wrong R<n> <path> #3 #5` names the findings of the repair that the wrong test is
+  about. Only those go to Write the test again, and Repair stays possible for the others. An unknown number is
+  refused (exit 2). With no number, each finding of the repair goes to the test, as before.
 - 0.2.0 FE: when Temper asked for the red run of a task after its code (task green with no red run, or
   a repair for a missing red run), the summary of Build and report.md say that the red run came after the code
   (recovered with stash). The CLI sets the flag `red_recovered` on the task.

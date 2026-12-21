@@ -522,8 +522,9 @@ def repair_prompt(root, state, head, tail):
                  "and its comments.")
     lines.append("When the fault of a finding is in an acceptance test (for example a line of the test breaks a "
                  "check of the project), change nothing for it: run %s with the reason on standard input, and stop. "
-                 "The person can then give the reason to the acceptance agent." % build._command(
-                     "task", "wrong", "R%d" % n, "<path of the test>"))
+                 "After the path, name each finding that the test is about, for example #1 #3 (the numbers of the "
+                 "findings above). The person can then give the reason to the acceptance agent." % build._command(
+                     "task", "wrong", "R%d" % n, "<path of the test>", "#<number>"))
     lines.append("When you cannot repair a finding for another reason, change nothing for it: run %s with the reason "
                  "on standard input, and stop. A change that does not do what a finding asks is not a repair."
                  % build._command("task", "stop", "R%d" % n))
@@ -839,14 +840,17 @@ def repair_after(root, state):
     wrong = state.pop("wrong_tests", None) if kind == "repair" else None
     if wrong:  # the repair declared an acceptance test wrong: the menu offers Write the test again with its reason
         last["wrong"], reason = wrong, state.pop("wrong_reason", None)
-        for k in last["for"]:
+        named = state.pop("wrong_findings", None)  # task wrong #<n>: only those; none named: each finding
+        last["wrong_for"] = named if named is not None else list(last["for"])
+        for k in last["wrong_for"]:
             f = _find(state, k)
             if f["file"] not in wrong:
                 f["test_file"], f["wrong_reason"] = wrong[0], reason
     if kind == "repair" and not paths and not last.get("commit"):  # nothing changed: no Review again
         last["empty"] = True
-        for k in last["for"]:
-            _find(state, k)["stuck"] = True
+        for k in last["for"]:  # a finding that task wrong did not name was not tried: the agent stopped first
+            if k in (last.get("wrong_for") or last["for"]):
+                _find(state, k)["stuck"] = True
         _to_findings(root, state, last)
         return
     if kind == "repair" and last.get("design") == "changed" and not last.get("design_answer"):

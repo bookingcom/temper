@@ -1030,9 +1030,11 @@ def cmd_need(root, state, unit, path, why):
             "%s can change it." % (rel, other[0][1], state["group"]))
 
 
-def cmd_wrong(root, state, unit, path, why):
-    """`temper task wrong <unit> <path>`: the agent declares that an acceptance test is wrong, as a field (the
-    path), with its reason. build-failed then offers Write the test again for that test, with the reason."""
+def cmd_wrong(root, state, unit, path, why, numbers=()):
+    """`temper task wrong <unit> <path> [#<n> ...]`: the agent declares that an acceptance test is wrong, as a
+    field (the path), with its reason. build-failed then offers Write the test again for that test, with the
+    reason. In a Review repair, each #<n> names a finding of the repair that the test is about; with none, each
+    finding of the repair is about it."""
     if not _unit_now(state, unit) or state["step"] not in ("task-agent", "group-repair-agent",
                                                            "review-repair-agent"):
         raise store.Stop("No task or repair %s runs now." % unit, 2)
@@ -1042,15 +1044,36 @@ def cmd_wrong(root, state, unit, path, why):
     tests = [e["path"] for e in state.get("acceptance", [])]
     if rel not in tests:
         raise store.Stop("%s is not an acceptance test of the run: %s." % (rel, ", ".join(tests) or "none yet"), 2)
+    named = _wrong_numbers(state, unit, numbers)
     lines = [line.strip() for line in (why or "").splitlines() if line.strip()]
     if not lines:
         raise store.Stop("Give the reason on standard input: what is wrong in the test.", 2)
+    if named is not None:
+        state["wrong_findings"] = sorted(set(state.get("wrong_findings") or []) | set(named))
     state["stopped"] = store.reason_text(root, "\n".join(lines), "wrong-" + unit)
     state["wrong_tests"] = sorted(set(state.get("wrong_tests") or []) | {rel})
     state["wrong_reason"] = "\n".join(lines)  # whole: the person can give it to the acceptance agent with "ok"
     store.save_state(root, state)
     return ("Temper: %s is recorded as wrong, with your reason. Stop now: the person decides if the acceptance agent "
             "writes it again." % rel)
+
+
+def _wrong_numbers(state, unit, numbers):
+    """The finding numbers that `task wrong` names, or None when it names none (each finding of the repair)."""
+    if not numbers:
+        return None
+    if state["step"] != "review-repair-agent":
+        raise store.Stop("Finding numbers are for a repair of Review only: run %s." % _command(
+            "task", "wrong", unit, "<path of the test>"), 2)
+    mine = state["review_repairs"][-1]["for"]
+    named = []
+    for word in numbers:
+        found = re.match(r"^#(\d+)$", word)
+        if found is None or int(found.group(1)) not in mine:
+            raise store.Stop("%s is not a finding of repair %d. Its findings: %s." % (
+                word, state["review_repairs"][-1]["n"], ", ".join("#%d" % k for k in mine)), 2)
+        named.append(int(found.group(1)))
+    return named
 
 
 def cmd_stop(root, state, unit, why):
