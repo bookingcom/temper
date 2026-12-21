@@ -37,6 +37,11 @@ tests, and the packs to obey.
 
 1. For each criterion with a test tag, at least one test of that level (`unit test`, `integration test`,
    `end-to-end test`), with the framework of the project. A `by hand` criterion gets no test.
+   The prompt says how each criterion is proved. A test runs the code and checks what it does: its output, its
+   exit code, the files that it writes, the calls that it makes. For `running it with fakes`, put a fake in place
+   of each outside tool (a stub command on the PATH, an HTTP stub), and check what the code gives it. Read the text
+   of a source file (with a regex, for example) only for a criterion proved by `reading the file`: a test of the
+   text fixes a layout that the intent did not ask for, and a correct build fails it.
 2. Call the code only through the entry points of the intent, with their names, as a caller writes them after
    the change: build a class with the constructor that the intent gives, never by reflection. Never test
    through a helper that the plan may not keep. When the prompt names files that the change removes, do not

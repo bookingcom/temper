@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- 0.2.0 FB: each criterion of intent.md has a line `  - Proved by: <running it | running it with fakes | reading
+  the file | by hand>`. The intent check refuses an unknown value, and a missing value in a run that starts now
+  (state `proof_required`); the intent of an earlier run stays valid. The acceptance agent gets the value of each
+  criterion, and only a test of `reading the file` reads the text of a source file. The intent agent writes each
+  criterion as an observable result; a placement or order rule only when it matters, with the reason.
 - 0.2.0 FA: acceptance tests have a name of their own: a folder named `acceptance`, or the word acceptance as one
   part of the file name (`test_<name>_acceptance.py`, `<name>_acceptance.sh`, `<Name>AcceptanceTest.java`,
   `<Name>AcceptanceIT.java`). The plan check fails a task file with such a name, or one that is an acceptance test of

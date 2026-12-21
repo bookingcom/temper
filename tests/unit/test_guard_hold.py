@@ -131,6 +131,7 @@ Nothing.
 
 ## Acceptance criteria
 - AC-01 [required] [unit test]: it says hello. Why: a test.
+  - Proved by: running it
 
 ## Scope
 - In scope: the greeting.

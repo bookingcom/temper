@@ -164,6 +164,20 @@ class AcceptancePrompt(unittest.TestCase):
         finally:
             p.remove()
 
+    def test_the_acceptance_agent_gets_how_each_criterion_is_proved(self):
+        """A real run: tests read a workflow file with a regex, and a correct build failed them."""
+        p = Project()
+        try:
+            p.write(".temper/specs/s/intent.md", "# Intent\n\n## Acceptance criteria\n- AC-01 [required] "
+                                                  "[unit test]: x\n  - Why: y\n  - Proved by: running it with fakes\n"
+                                                  "- AC-02 [required] [unit test]: z\n  - Why: y\n"
+                                                  "  - Proved by: reading the file\n")
+            text = build.acceptance_prompt(p.path, {"slug": "s", "route": "full"}, [], [])
+            self.assertIn("How each criterion is proved: AC-01 (running it with fakes), AC-02 (reading the file). "
+                          "Only a test of a criterion proved by reading the file reads the text of a source file", text)
+        finally:
+            p.remove()
+
     def test_the_prompt_names_the_removed_files_and_no_check_reads_the_test(self):
         p = Project()
         try:

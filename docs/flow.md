@@ -57,7 +57,11 @@ and commit.
   `- New decision record: <title>`; each source is `[confirmed]` or `[unconfirmed]`; each deferred question has
   `Needed by: [build|review|merge|after merge]`. A criterion that checks a value gives
   `  - Example: <input> -> <expected value> (source: <file, rule or ticket>)`, and the acceptance tests use those
-  values. A line with no tag or another tag fails the check. An outside contract with no source is
+  values. Each criterion says how it is proved: `  - Proved by: running it`, `running it with fakes`,
+  `reading the file` or `by hand` (a `[by hand]` criterion only). A run that starts with 0.2.0 FB needs this line;
+  the intent of an earlier run stays valid without it, and an unknown value always fails. The acceptance agent gets
+  the value of each criterion: only a test of `reading the file` reads the text of a source file.
+  A line with no tag or another tag fails the check. An outside contract with no source is
   a blocking question. An open question is blocking or deferred. The blocking
   questions (at most four) come together, as tabs of one question `intent-question`, each with only its question
   line (the notes of the agent go to a nested `Context:` line); a deferred one stays in the document, with when

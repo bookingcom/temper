@@ -37,6 +37,7 @@ Nothing.
 
 ## Acceptance criteria
 - AC-01 [required] [unit test]: it says hello. Why: a test.
+  - Proved by: running it
 
 ## Scope
 - In scope: the greeting.
@@ -233,6 +234,20 @@ class IntentRun(unittest.TestCase):
         prompt = self.p.next()["agent"]["prompt"]
         self.assertIn("intent.md does not exist", prompt)
         self.assertNotIn(flow.WAIT_TEXT, prompt)
+
+    def test_a_new_run_refuses_a_criterion_with_no_proved_by_line(self):
+        """0.2.0 FB: a run that starts now needs the value; a run of an earlier version keeps its intent valid."""
+        self.p.next()
+        self.p.write(".temper/specs/hello/intent.md", INTENT.replace("  - Proved by: running it\n", ""))
+        self.assertEqual(self.p.run("agent-done", "intent").returncode, 0)
+        self.assertIn("AC-01 has no line `  - Proved by: ", self.p.next()["agent"]["prompt"])
+        with open(self.p.file(".temper/state.json"), encoding="utf-8") as f:
+            state = json.load(f)
+        self.assertTrue(state["proof_required"])
+        del state["proof_required"]  # a run that started before 0.2.0 FB
+        self.p.write(".temper/state.json", json.dumps(state))
+        self.assertEqual(self.p.run("agent-done", "intent").returncode, 0)
+        self.assertTrue(self.p.next()["show"].startswith("━━ Temper · Intent · done ━━"))
 
     def test_the_second_start_gets_the_reason(self):
         self.p.next()

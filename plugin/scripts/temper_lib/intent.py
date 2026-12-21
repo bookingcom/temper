@@ -37,6 +37,13 @@ RECORD_FORM = ("- `<path>` [obeys|changes|supersedes]: <how>, - New decision rec
 LEVELS = ("unit test", "integration test", "end-to-end test", "by hand")
 VALIDATION = re.compile(r"\[(unit test|integration test|end-to-end test|by hand)\]", re.I)
 NO_TEST = re.compile(r"No test because:\s*(.*)$", re.I)
+# How a criterion is proved (0.2.0 FB): a closed value on the nested line `  - Proved by: <value>`. Only a test of
+# "reading the file" may read the text of a source file (a real run: tests read a workflow file with a regex, and a
+# correct build failed them). A run that starts with 0.2.0 FB needs the value (state proof_required); an intent of an
+# earlier run stays valid without it. An unknown value always fails.
+PROOFS = ("running it", "running it with fakes", "reading the file", "by hand")
+PROVED_BY = re.compile(r"^Proved by:\s*(.*?)\.?\s*$", re.I)
+PROOF_FORM = "`  - Proved by: <%s>`" % " | ".join(PROOFS)
 # The form of an example of a criterion: an input, an arrow, the expected value, and its source. Temper checks the
 # form only; the intent agent decides which criterion needs one (a real run, 2026-12-15: an acceptance test guessed
 # an amount of 100.00 where the rule of the code gives 80.00).
@@ -114,6 +121,18 @@ def criteria(text):
         match = CRITERION.match("- " + head)
         level, reason = _validation([head] + nested)
         out.append((match.group(1) if match else None, level, reason))
+    return out
+
+
+def proofs(text):
+    """{id: the value of its line Proved by (lower case), or None}, for each criterion with an id."""
+    out = {}
+    for head, nested in _items(section(text, "Acceptance criteria")):
+        match = CRITERION.match("- " + head)
+        if not match:
+            continue
+        values = [PROVED_BY.match(line[2:].strip() if line.startswith("- ") else line) for line in nested]
+        out[match.group(1)] = next((m.group(1).strip().lower() for m in values if m), None)
     return out
 
 
@@ -201,7 +220,7 @@ def project_rules(text):
     return rules, reasons
 
 
-def problems(text):
+def problems(text, proof_required=False):
     """The failed rows that send the document back to its agent: [(row, reason)]."""
     out = [(ROW_RULES, reason) for reason in project_rules(text)[1]]
     missing = missing_sections(text)
@@ -238,6 +257,20 @@ def problems(text):
                                       "[integration test], [end-to-end test] or [by hand]" % ident))
         elif validation == "by hand" and not reason:
             out.append((ROW_CRITERIA, "%s is [by hand], with no line \"No test because: <the reason>\"" % ident))
+    for ident, validation, _ in found:
+        value = proofs(text).get(ident) if ident else None
+        if ident is None:
+            continue
+        if value is None:
+            if proof_required:
+                out.append((ROW_CRITERIA, "%s has no line %s" % (ident, PROOF_FORM)))
+        elif value not in PROOFS:
+            out.append((ROW_CRITERIA, "%s has the value \"%s\" after Proved by; the values are %s"
+                        % (ident, value, ", ".join(PROOFS))))
+        elif (validation == "by hand") != (value == "by hand") and validation:
+            out.append((ROW_CRITERIA, "%s is [by hand], so its line is `  - Proved by: by hand`" % ident
+                        if validation == "by hand" else "%s is [%s], so it is proved by a test, not by hand"
+                        % (ident, validation)))
     for (ident, _, _), (head, nested) in zip(found, _items(section(text, "Acceptance criteria"))):
         if ident and "[required]" in head and re.search(r"\((?:source:\s*)?proposed\)", head):
             out.append((ROW_CRITERIA, "%s is (proposed), so it is [optional], not [required]" % ident))
@@ -356,9 +389,9 @@ def record_problems(text, records):
                                   "project" % p) for p in named_records(text) if p not in records]
 
 
-def rows(text):
+def rows(text, proof_required=False):
     """The five check rows of Intent: [(result, row)]."""
-    failed = {row for row, _ in problems(text)}
+    failed = {row for row, _ in problems(text, proof_required)}
     if open_questions(text):
         failed.add(ROW_QUESTIONS)
     return [("fail" if row in failed else "pass", row) for row in ROWS]

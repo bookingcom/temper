@@ -255,7 +255,7 @@ def _rules_lines(root):
 
 def intent_problems(root, state, text):
     """The one list of the intent checks: [(row, reason)], for the self-check and for the checks after the agent."""
-    found = intent.problems(text) + intent.record_problems(text, repo.decision_records(root, state.get("base"))) \
+    found = intent.problems(text, state.get("proof_required")) + intent.record_problems(text, repo.decision_records(root, state.get("base"))) \
         + rules.problems(root, text)
     if not found and intent.open_questions(text) and state.get("updating"):
         found = [(intent.ROW_QUESTIONS, "the update after the answers wrote a new blocking question; Open questions "
@@ -513,7 +513,7 @@ def _run_checks(root, state):
         return
     state["updating"] = False
     state["project_rules"] = rules.declared(text)  # each declared rule wins over the config for the run
-    rows = intent.rows(text)
+    rows = intent.rows(text, state.get("proof_required"))
     if state.get("confirm"):  # a blocking question with the answer "Not known yet" is a guess, not a pass
         rows = [("fail" if r == intent.ROW_QUESTIONS else result, r) for result, r in rows]
     gates.record(root, "intent", rows, state)

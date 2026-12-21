@@ -169,7 +169,8 @@ def begin_run(root, request, slug, facts, route="full"):
     _clear_last_run(root)
     first = "rca" if route == "bug" else "intent"
     state = {"slug": slug, "request": request, "route": route, "stage": first, "step": first + "-agent",
-             "waiting": None, "hold": True, "attempts": 0, "times": [], "answers": [], "run_id": new_run_id()}
+             "waiting": None, "hold": True, "attempts": 0, "times": [], "answers": [], "run_id": new_run_id(),
+             "proof_required": True}  # 0.2.0 FB: each criterion of this run has a line Proved by
     state.update(facts)
     from temper_lib import repo  # repo reads this module
     state.update({"groups": [], "tasks": [], "allowed": [], "findings": [], "key": repo.key_of(request)})

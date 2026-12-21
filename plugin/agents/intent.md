@@ -76,7 +76,10 @@ writes Created, Author, Ticket and Status.
   change: a function with its parameters, a class with its constructor (`ReadApiOrderReader(V8OrdersApi,
   OrderReadMetrics)`). Put it where the code of the project shows (an existing class, a module next to it).
 - **Acceptance criteria:** `AC-01`, `AC-02` ..., one result each that a test or a person can see:
-  `- AC-01 [required] [unit test]: <the result> (source: the request)`.
+  `- AC-01 [required] [unit test]: <the result> (source: the request)`. A criterion is an observable result: what a
+  user or a caller sees when the code runs (an output, an error, a file that a command writes, a call to an outside
+  tool). It is not a layout of the code or of a file. A placement or an order rule (a step before another step, a
+  key in a given file) is a criterion only when it matters to a user or a tool, and then the criterion says why.
   - The first tag: `[required]` or `[optional]`.
   - The second tag: the lowest level that proves it. `[unit test]` (one part of the code, alone),
     `[integration test]` (parts together, with a real file, database or service of the project),
@@ -85,6 +88,10 @@ writes Created, Author, Ticket and Status.
   - The source: `(source: the request)`, a ticket, a document, a decision; or `(proposed)` for your idea.
   - Below it, `  - Why: <the outcome, risk or workflow that it serves>`. A `[by hand]` criterion also has
     `  - No test because: <the reason>`.
+  - Below it, `  - Proved by: <value>`, one of: `running it` (the test runs the code and checks the result),
+    `running it with fakes` (the same, with a fake for each outside tool: the network, a cloud service, a CI
+    runner), `reading the file` (only when the criterion is about the text of a file, for example a line that a
+    person reads), or `by hand` (a `[by hand]` criterion, and only such a criterion). Another value fails the check.
   - A criterion that checks a value (an amount, a count, a status, a text) has at least one line
     `  - Example: <the input> -> <the expected value> (source: <the file, the rule or the ticket that gives it>)`.
     Read the code of the rule that gives the value (for example the policy that computes an amount), and write
