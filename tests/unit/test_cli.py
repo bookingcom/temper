@@ -2,9 +2,14 @@
 import isolate  # noqa: F401  (first: no test reads the user file)
 import json
 import os
+import sys
 import unittest
 
 from clihelp import Project
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
+                                "plugin", "scripts"))
+from temper_lib import flow  # noqa: E402
 
 INTENT = """# Intent: hello
 
@@ -217,6 +222,17 @@ class IntentRun(unittest.TestCase):
         self.assertEqual(ask["id"], "agent-failed")
         self.assertEqual([o["label"] for o in ask["options"]], ["Try again", "Check my changed files", "Stop"])
         self.assertIn("intent.md does not exist", ask["question"])
+
+    def test_a_missing_output_says_to_wait_for_the_report(self):
+        """agent-done before a background agent wrote its file: the line says that the agent may still run. It
+        counts as an attempt, and the reason in the next prompt has no such line."""
+        self.p.next()
+        result = self.p.run("agent-done", "intent")
+        self.assertEqual(result.stdout.strip(), "Temper: intent.md does not exist. " + flow.WAIT_TEXT)
+        self.assertIn("wait for its report", flow.WAIT_TEXT)
+        prompt = self.p.next()["agent"]["prompt"]
+        self.assertIn("intent.md does not exist", prompt)
+        self.assertNotIn(flow.WAIT_TEXT, prompt)
 
     def test_the_second_start_gets_the_reason(self):
         self.p.next()
@@ -674,7 +690,7 @@ class PlanRun(unittest.TestCase):
         self.assertEqual(self.p.next()["agent"]["name"], "plan")
         result = self.p.run("agent-done", "plan")
         self.assertEqual(result.returncode, 1)
-        self.assertEqual(result.stdout.strip(), "Temper: plan.md does not exist.")
+        self.assertEqual(result.stdout.strip(), "Temper: plan.md does not exist. " + flow.WAIT_TEXT)
         self.p.write(".temper/specs/hello/plan.md", PLAN)
         self.assertEqual(self.p.next()["action"], "agent")
         self.assertEqual(self.p.run("agent-done", "plan").returncode, 0)

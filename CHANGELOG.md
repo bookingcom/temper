@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- 0.2.0 FM: when the output file of an agent does not exist at `agent-done`, the line says that the agent may
+  still run and that the caller must wait for its report. The commands say to run `agent-done` only after the
+  report of a background agent. A missing file still counts as an attempt.
 - 0.2.0 FL: `acceptance record` refuses a new acceptance file that the test command of the project does not run:
   the reports of the project test run after the record name tests, and none of the file. CI would never run it.
   When the reports name no test, or the tests failed in the baseline, the record says that Temper cannot tell,

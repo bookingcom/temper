@@ -317,6 +317,19 @@ def _agent_run(state, name):
                                            "seconds": round(max(time.time() - began["epoch"], 0), 1)})
 
 
+WAIT_TEXT = ("The agent may still run (the host can run it in the background): wait for its report, then run "
+             "agent-done again.")
+
+
+def _refuse(reasons):
+    """Stop agent-done with its reasons. A missing output can mean that the agent still runs: the line says so.
+    The reasons in the state and in the next prompt stay as they are."""
+    text = "Temper: %s." % "; ".join(reasons)
+    if any(" does not exist" in r for r in reasons):  # the reasons of a missing output of an agent
+        text += " " + WAIT_TEXT
+    raise store.Stop(text)
+
+
 def agent_done(root, state, name):
     state.pop("shown", None)
     _agent_run(state, name)
@@ -330,14 +343,14 @@ def agent_done(root, state, name):
         if reasons:
             _failed(state, reasons, "acceptance", "the acceptance tests and the manifest")
             store.save_state(root, state)
-            raise store.Stop("Temper: %s." % "; ".join(reasons))
+            _refuse(reasons)
         store.save_state(root, state)
         return text
     if state["step"] == "verify-agent" and name == "verify":
         reasons = verify.done(root, state)
         store.save_state(root, state)
         if reasons:
-            raise store.Stop("Temper: %s." % "; ".join(reasons))
+            _refuse(reasons)
         return "Temper: the CLI judged the proof of each finding."
     if stage == "review":
         reasons, text = review.agent_done(root, state, name)
@@ -349,7 +362,7 @@ def agent_done(root, state, name):
             _failed(state, reasons, "review", "review.json")
         if reasons:
             store.save_state(root, state)
-            raise store.Stop("Temper: %s." % "; ".join(reasons))
+            _refuse(reasons)
         store.save_state(root, state)
         return text
     if state["step"] == "plan-review-agent" and name == "review":
@@ -359,7 +372,7 @@ def agent_done(root, state, name):
         if reasons:
             _failed(state, reasons, "request", "merge-request.md")
             store.save_state(root, state)
-            raise store.Stop("Temper: %s." % "; ".join(reasons))
+            _refuse(reasons)
         store.save_state(root, state)
         return "Temper: merge-request.md has the form of the template; the CLI added its footer."
     if state["step"] != stage + "-agent" or name != stage:
@@ -380,7 +393,7 @@ def agent_done(root, state, name):
     if reasons:
         _failed(state, reasons)
         store.save_state(root, state)
-        raise store.Stop("Temper: %s." % "; ".join(reasons))
+        _refuse(reasons)
     store.stamp(state, "%s-done" % stage)
     state["step"] = stage + "-checks"
     store.save_state(root, state)
@@ -394,7 +407,7 @@ def _plan_review_done(root, state):
     if reasons:
         _failed(state, reasons, "plan-review", planreview.FILE)
         store.save_state(root, state)
-        raise store.Stop("Temper: %s." % "; ".join(reasons))
+        _refuse(reasons)
     store.stamp(state, "plan-done")  # the time of the review is a part of the time of Plan
     state["agent_started"] = False
     if planreview.done(root, state, data):
