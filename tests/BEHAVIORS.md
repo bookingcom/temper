@@ -630,3 +630,4 @@ is `built`.
 | B665 | Review: `task wrong R<n>` with a criterion finding that has no file does not crash the run | e2e/test_review_run.py::Review.test_a_wrong_test_with_a_finding_that_has_no_file | built |
 | B666 | FI: the acceptance agent gets the plan Choices and task test commands; a case that a task command names must be in the cases list of the file | e2e/test_build_run.py::Build.test_acceptance_follows_the_plan | built |
 | B667 | FI: a case of the cases list must be a word of its test file; a whole file command needs no list | unit/test_acceptance.py::Cases.test_a_listed_case_must_be_in_the_file | built |
+| B668 | FI repair: a build goal or flag after the file in a Maven or Gradle task test command is no case name | unit/test_acceptance.py::Cases.test_a_build_goal_after_the_file_is_no_case | built |

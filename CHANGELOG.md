@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- 0.2.0 FI repair: the case check took the build goal `test` after `-Dtest=FooIT` or `--tests FooIT` as a case
+  name, and blocked a valid Maven or Gradle run. Now only a word attached to the file counts.
 - 0.2.0 FI: the acceptance agent gets the Choices of the plan and the test command of each task of its group. At
   `acceptance record` and agent-done, a task test command that names an acceptance file and words after it must
   name one case of the new optional list `cases` of that file in the manifest, and each listed case must be a

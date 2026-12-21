@@ -266,6 +266,23 @@ class Cases(unittest.TestCase):
                          (True, ["ac01"]))
         self.assertEqual(acceptance.named_cases("grep -q 10 cart/limit.txt", path), (False, []))
 
+    def test_a_build_goal_after_the_file_is_no_case(self):
+        """0.2.0 FI repair: the goal test after -Dtest=FooIT or --tests FooIT is no case name, so a valid run is not
+        blocked. Only a word attached to the file counts, or the next word after a script harness."""
+        java, kt = "src/FooIT.java", "src/FooIT.kt"
+        self.assertEqual(acceptance.named_cases("./mvnw -Dtest=FooIT test", java), (True, []))
+        self.assertEqual(acceptance.named_cases("mvn -q -Dtest=FooIT test", java), (True, []))
+        self.assertEqual(acceptance.named_cases("gradle test --tests FooIT", kt), (True, []))
+        self.assertEqual(acceptance.named_cases("./gradlew --tests FooIT test --info", kt), (True, []))
+        self.assertEqual(acceptance.named_cases("mvn -Dtest=FooIT#one+two verify", java), (True, ["one", "two"]))
+        self.assertEqual(acceptance.named_cases("pytest tests/x/test_a.py -k one", "tests/x/test_a.py"),
+                         (True, ["one"]))
+        self.assertEqual(acceptance.named_cases("pytest -q tests/x/test_a.py", "tests/x/test_a.py"), (True, []))
+        test = {"path": java, "criteria": ["AC-01"], "command": "./mvnw -Dtest=FooIT test"}
+        self.p.write(java, "class FooIT {}\n")
+        self.assertEqual(acceptance.case_problems(self.p.path, [test], [("T1", "./mvnw -Dtest=FooIT test"),
+                                                                        ("T2", "gradle test --tests FooIT")]), [])
+
     def test_a_case_that_no_file_has(self):
         """A real run (2026-12-20): the task test command named the case record, and the harness had none."""
         commands = [("T12", "sh tests/acceptance/harness.sh record")]

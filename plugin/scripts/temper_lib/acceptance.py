@@ -77,28 +77,38 @@ CASE = re.compile(r"^[A-Za-z_][\w]*$")
 CASES_FORM = '"cases": ["<each case name of the file>"]'
 
 
-def _parts(command):
-    """The parts of a shell command: its words, cut at = # , + and ::. Temper reads tokens, not meaning."""
+def _words(command):
     try:
-        words = shlex.split(command)
+        return shlex.split(command)
     except ValueError:
-        words = command.split()
-    return [p for w in words for p in re.split(r"::|[=#,+]", w) if p]
+        return command.split()
 
 
 def named_cases(command, path):
-    """(names the file, the words after the file that may be case names) of a task test command. A part names the
-    file when it is its path, ends with /<file name>, or its first dotted part is the file stem (FooIT.case_one)."""
-    parts, name, found, after = _parts(command), os.path.basename(path), False, []
-    for p in parts:
-        if not found:
-            if p == path or p == name or p.endswith("/" + name):
-                found = True
-            elif p.split(".")[0] == stem(path):
-                found, after = True, p.split(".")[1:]
+    """(names the file, the case names attached to it) of a task test command. Temper reads tokens, not meaning. A
+    case counts only when it is attached to the file: File#case, File::case, File.case (+ or , between cases), the
+    word after -k or --case right after the file, or the next word after a script harness (sh tests/ac01.sh case).
+    A build goal or a flag after the file (-Dtest=FooIT test, --tests FooIT) is never a case."""
+    words, name, found, out = _words(command), os.path.basename(path), False, []
+
+    def names_file(head):
+        return head == path or head == name or head.endswith("/" + name)
+
+    for i, w in enumerate(words):
+        if names_file(w):  # the file is a whole word: a script harness or a test file argument
+            found, nxt = True, words[i + 1:i + 3]
+            if len(nxt) == 2 and nxt[0] in ("-k", "--case"):
+                out += [c for c in re.split(r"[+,]", nxt[1]) if CASE.match(c)]
+            elif nxt and CASE.match(nxt[0]) and not w.endswith((".java", ".kt", ".py")):
+                out.append(nxt[0])
             continue
-        after.append(p)
-    return found, [w for w in after if CASE.match(w)]
+        for piece in re.split(r"[=,]", w):
+            head, tail = (re.split(r"::|#", piece, maxsplit=1) + [""])[:2]
+            if names_file(head) or head == stem(path) or (tail == "" and head.split(".")[0] == stem(path)):
+                found = True
+                rest = tail if tail else ".".join(head.split(".")[1:]) if not names_file(head) else ""
+                out += [c for c in re.split(r"[+.]|::", rest) if CASE.match(c)]
+    return found, out
 
 
 def _text(path):
