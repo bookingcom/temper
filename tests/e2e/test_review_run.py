@@ -567,6 +567,25 @@ class Review(object):
         self.assertIn("write again tests/acceptance/ac01.sh", rewrites[0])
         self.assertIn(why, rewrites[0])
 
+    def test_a_wrong_test_with_a_finding_that_has_no_file(self):
+        """A real run (2026-12-21): a finding with no file (checked by hand) and `task wrong R1` crashed the findings
+        question: sorted() got None and a path."""
+        base = builder()
+
+        def build(path, prompt):
+            if "Your repair: repair 1 " not in prompt:
+                return base(path, prompt)
+            out = cli(path, "task", "wrong", "R1", "tests/acceptance/ac01.sh", stdin="the test requires this event")
+            self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
+        def by_hand(prompt):  # a criterion that is not implemented: Temper adds its finding with no file
+            data = clean_review(prompt, findings=[LIMIT, LOCKED])
+            data["criteria"][0].update(implemented=False, reason="the build uses the draft schema")
+            return data
+        t = self.play(reviewer(by_hand), [("findings", "Repair these findings"), ("findings", "Stop")],
+                      build=build)
+        self.assertIn(WRITE, self.asks(t)[3][1], self.asks(t))
+        self.assertEqual(t[-1], ("done",))
+
     def test_a_long_reason_ends_with_a_mark_and_a_file(self):
         """A real run (2026-12-15): the line "The agent:" stopped in the middle of a path, with no mark."""
         words = ("#1 needs a change to the acceptance test src/test/java/com/example/cart/discount/"

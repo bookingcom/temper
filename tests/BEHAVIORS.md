@@ -626,3 +626,5 @@ is `built`.
 | B661 | FE: code written first, cut out for task red and written again, is refused at task green and fails the task | e2e/test_build_run.py::Build.test_code_cut_out_for_the_red_run_and_put_back_is_refused | built |
 | B662 | FE: code moved aside for task red and moved back (its time of change is before the red run) is refused | e2e/test_build_run.py::Build.test_code_moved_aside_for_the_red_run_and_back_is_refused | built |
 | B663 | FE: a stub that the test fails on, written before task red, is allowed | e2e/test_build_run.py::Build.test_a_stub_before_the_red_run_is_allowed | built |
+| B664 | Review: Write the test again after `task wrong R<n>` names the test file, also with a finding that has no file | unit/test_review.py::ReviewChecks.test_write_the_test_again_with_a_finding_that_has_no_file | built |
+| B665 | Review: `task wrong R<n>` with a criterion finding that has no file does not crash the run | e2e/test_review_run.py::Review.test_a_wrong_test_with_a_finding_that_has_no_file | built |

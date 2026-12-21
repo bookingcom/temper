@@ -1020,12 +1020,9 @@ def _findings_ask(root, state):
     rewrite = [f for f in locked if f["status"] == "open"]
     options = [(WRITE, "The acceptance agent writes %s again, from the intent and %s. Then Temper commits it, runs "
                        "the checks, and Review reads it again: what the finding asks of the code can then be "
-                       "repaired." % (", ".join(sorted(set(f["file"] for f in rewrite))),
+                       "repaired." % (", ".join(sorted(set(test_file(f) for f in rewrite))),
                                                     "the finding" if len(rewrite) == 1 else "the findings"))] \
         if rewrite else []
-    if rewrite:
-        options[0] = (WRITE, options[0][1].replace(", ".join(sorted(set(f["file"] for f in rewrite))),
-                                                   ", ".join(sorted(set(test_file(f) for f in rewrite)))))
     options += [(REPAIR, "One start of the build agent with %s, whole. Then Temper commits the repair and runs the "
                         "checks again." % ("each finding above" if len(can) == len(listed)
                                            else ", ".join("#%d" % f["number"] for f in can)))] if can else []

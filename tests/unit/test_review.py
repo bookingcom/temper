@@ -181,6 +181,26 @@ class ReviewChecks(unittest.TestCase):
         self.assertEqual(review.rule_lines(state), ["#1 is still open after repair 1 by rule: the fault can be in the "
                                                     "approach of its task, not only in its code."])
 
+    def test_write_the_test_again_with_a_finding_that_has_no_file(self):
+        """A real run (2026-12-21): after `task wrong R1`, open findings with no file (a criterion not implemented)
+        and with a code file were all locked on the test, and the findings question crashed in sorted()."""
+        import shutil
+        import tempfile
+        root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, root)
+        test = "tests/AcceptanceTest.java"
+        found = [dict(finding(1), file=None, line=None, test_file=test, wrong_reason="the test requires it"),
+                 dict(finding(2), file="src/Code.java", test_file=test)]
+        state = {"slug": "run", "route": "full", "stage": "review", "step": "findings",
+                 "acceptance": [{"path": test, "criteria": ["AC-01"], "command": "true"}], "findings": found,
+                 "review_repairs": [{"n": 1, "for": [1, 2], "commit": None, "files": 0, "stage": "review",
+                                     "wrong": [test], "empty": True}], "last_fix": "repair"}
+        ask = review._findings_ask(root, state)
+        write = [o for o in ask["options"] if o["label"] == review.WRITE]
+        self.assertTrue(write)
+        self.assertIn(test, write[0]["description"])
+        self.assertNotIn("None", write[0]["description"])
+
     def test_change_the_plan_after_a_repair_by_rule_closes_the_findings_and_starts_the_plan_agent(self):
         """A finding still open after a repair by rule: the person can go back to the plan. Each open finding closes
         as replanned, so that the next Review starts clean; the plan agent gets the findings."""
