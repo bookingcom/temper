@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- 0.2.0 FL: `acceptance record` refuses a new acceptance file that the test command of the project does not run:
+  the reports of the project test run after the record name tests, and none of the file. CI would never run it.
+  When the reports name no test, or the tests failed in the baseline, the record says that Temper cannot tell,
+  and goes on.
 - 0.2.0 FG repair: `task wrong R<n> <path> #3 #5` names the findings of the repair that the wrong test is
   about. Only those go to Write the test again, and Repair stays possible for the others. An unknown number is
   refused (exit 2). With no number, each finding of the repair goes to the test, as before.

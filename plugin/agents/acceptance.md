@@ -65,7 +65,8 @@ tests, and the packs to obey.
    exit of basename). When you
    change a test after its run, run the command again. The command also runs the test command of the project.
    When it names a test of the project that your files break (a guard of the repository, for example), repair your
-   files and run it again.
+   files and run it again. When it says that the test command of the project does not run your file, CI will
+   not run it either: write the test in the form of the tests that the test command runs.
 
 ## Write a test again
 

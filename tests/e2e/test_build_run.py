@@ -512,6 +512,36 @@ class Build(object):
         kinds = [r["kind"] for r in ledger(self.path)]
         self.assertIn("project-test", kinds)
 
+    def test_an_acceptance_test_that_the_test_command_does_not_run(self):
+        """The reports of the test command of the project name no test of a new acceptance file: CI will not run
+        it, so acceptance record refuses it. A file that the command runs passes."""
+        config = os.path.join(self.path, ".claude", "temper.config.yaml")
+        with open(config, encoding="utf-8") as f:
+            command = f.read().split("test: ", 1)[1].strip()
+        if ".acceptance.sh" not in command:  # the Maven and Gradle samples run it already
+            with open(config, "w", encoding="utf-8") as f:
+                f.write("check.commands:\n  test: %s && sh .acceptance.sh --outputFile=.temper/acc.xml\n" % command)
+        calls = []
+        bad = acceptance_fixture(tests=(("tests/other/ac01.sh", ["AC-01"], AC01[2]),),
+                                 support={"tests/other/ac01.sh": {"tests/acceptance/extra.sh": "true\n"}})
+        good = acceptance_fixture()
+
+        def accept(path, prompt):
+            calls.append(prompt)
+            if len(calls) == 1:
+                return bad(path, prompt)
+            for rel in ("tests/other/ac01.sh", "tests/acceptance/extra.sh"):
+                if os.path.exists(os.path.join(path, rel)):
+                    os.remove(os.path.join(path, rel))
+            good(path, prompt)
+        t = play(self.path, fixtures(accept=accept), TO_BUILD, request=REQUEST)
+        self.assertIn(("agent-done", "acceptance", 1), t)
+        self.assertEqual(t[-1], ("done",))
+        wanted = "the test command of the project does not run tests/other/ac01.sh; CI will not run it"
+        self.assertIn(wanted, bad.outputs[0])
+        self.assertIn(wanted, calls[1])
+        self.assertNotIn("does not run", good.outputs[0])
+
     def test_project_test_at_group_end(self):
         """A group whose code breaks another test of the project fails at its end."""
         self.guard()

@@ -636,3 +636,4 @@ is `built`.
 | B671 | FE: a red run that Temper asked for after the code is named recovered with stash in the summary of Build | e2e/test_build_run.py::Build.test_a_red_run_recovered_with_stash_is_named | built |
 | B672 | FE: report.md names a red run that came after the code, recovered with stash, from the task flag | unit/test_build.py::RedPassedFirst.test_a_red_run_recovered_with_stash | built |
 | B673 | FG repair: task wrong R1 <path> #1 ties only #1 to the test; Repair stays possible for #2; an unknown number is refused | e2e/test_review_run.py::Review.test_a_wrong_test_names_its_findings | built |
+| B674 | FL: acceptance record refuses a new acceptance file that the reports of the project test command do not name: CI will not run it | e2e/test_build_run.py::Build.test_an_acceptance_test_that_the_test_command_does_not_run | built |

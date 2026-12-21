@@ -853,15 +853,17 @@ def _of_tests(name, entries, root):
     return name in own or any(acceptance.stem(p) in parts for p in paths)
 
 
-def project_test(root, state, ident, waiting, show, at_end=False):
+def project_test(root, state, ident, waiting, show, at_end=False, out=None):
     """Run the test command of the run, and say whether it fails outside the tests that may still be red.
     waiting: the acceptance entries that are red on purpose now. Returns None when it passes or when Temper cannot
     tell (no test command, no baseline, or a failure that the reports do not name while a waiting test writes no
-    report, or at the end of a group in a project whose tests write no report); else the lines of the failure. Temper reads the failed tests of the reports and the exit code only."""
+    report, or at the end of a group in a project whose tests write no report); else the lines of the failure. Temper reads the failed tests of the reports and the exit code only. out gets the record of the run."""
     command, record = state.get("test_command"), baseline.load(root)
     if not command or baseline.counts_as_none(record):
         return None
     run, _ = ledger.run(root, "project-test", ident, command, show=show)
+    if out is not None:
+        out["run"] = run
     if run["exit"] == 0:
         return None
     old = set(record.get("failed_tests") or [])
@@ -876,6 +878,19 @@ def project_test(root, state, ident, waiting, show, at_end=False):
         return None  # each failure is a red of now or of the baseline, or Temper cannot tell: Check judges it
     return ["the test command of the project (%s) failed, exit %s, and its reports name no failed test: another "
             "step of it failed (a guard or a lint, for example)" % (command, run["exit"])] + ledger.failed_text(run)
+
+
+def not_reached(root, run, entries):
+    """The acceptance files of entries that the run of the test command of the project does not reach: its reports
+    name tests, and no test of a file (a name with the file name as one part, or the file itself). None when the
+    reports name no test, or when the tests failed in the baseline (a build that does not resolve runs no test):
+    Temper cannot tell."""
+    names = (run.get("ran") or []) + (run.get("skipped") or []) + [n for n, _ in run.get("failed") or []]
+    if not run.get("tests") or not names or (baseline.load(root) or {}).get("status") == "failed":
+        return None
+    parts = set(p for n in names for p in re.split(r"[./\\:#\s]+", n))
+    files = set(run.get("files") or [])
+    return [e["path"] for e in entries if e["path"] not in files and acceptance.stem(e["path"]) not in parts]
 
 
 def _waiting(root, state, at_end=False):
@@ -910,11 +925,21 @@ def cmd_record(root, state):
     form = acceptance.problems(root, tests, entries, [], state["acceptance_before"])
     key, suite = _suite_key(entries), state.get("acceptance_suite") or {}
     if not form and entries and suite.get("key") != key:  # the files changed: run the test command of the project
+        got = {}
         lines_ = project_test(root, state, state.get("group") or "acceptance", _waiting(root, state),
-                              "Build · %s · project test" % (state.get("group") or "acceptance"))
+                              "Build · %s · project test" % (state.get("group") or "acceptance"), out=got)
+        problem = (lines_[0] + ". Repair your files so that it passes, then run acceptance record again") \
+            if lines_ else None
+        missed = not_reached(root, got["run"], entries) if got else []
+        if missed:  # CI runs the test command of the project: a file that it does not reach never runs in CI
+            problem = "; ".join(([problem] if problem else []) + [
+                "the test command of the project does not run %s; CI will not run it. Write the test in a form "
+                "that the test command runs, then run acceptance record again" % ", ".join(missed)])
+        elif missed is None:
+            lines.append("Temper cannot tell whether the test command of the project runs the new acceptance "
+                         "tests: its reports name no test, or the tests failed in the baseline.")
         state = store.load_state(root)
-        state["acceptance_suite"] = {"key": key, "problem": (lines_[0] + ". Repair your files so that it passes, "
-                                                             "then run acceptance record again") if lines_ else None}
+        state["acceptance_suite"] = {"key": key, "problem": problem}
         store.save_state(root, state)
         lines += ["  " + line for line in lines_[1:]] if lines_ else []
     form = acceptance_problems(root, state, tests, entries)
