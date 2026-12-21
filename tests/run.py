@@ -102,8 +102,7 @@ def run_one(job):
     folder, name = job
     begin = time.time()
     out = subprocess.run([sys.executable, "-m", "unittest", "-q", name], cwd=folder, capture_output=True,
-                         text=True, env=dict(os.environ, PYTHONDONTWRITEBYTECODE="1",  # HERE: tests/isolate.py
-                                  PYTHONPATH=os.pathsep.join(p for p in (HERE, os.environ.get("PYTHONPATH")) if p)))
+                         text=True, env=dict(os.environ, PYTHONDONTWRITEBYTECODE="1"))
     return name, out.returncode, out.stderr + out.stdout, time.time() - begin
 
 
