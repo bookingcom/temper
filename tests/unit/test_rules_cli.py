@@ -1,4 +1,5 @@
 """Rules of the CLI as a whole: no network call; git fetch and git push only after an approval."""
+import isolate  # noqa: F401  (first: no test reads the user file)
 import ast
 import os
 import unittest

@@ -1,4 +1,5 @@
 """Four cases of a run, each as a scenario, in each of the three samples."""
+import isolate  # noqa: F401  (first: no test reads the user file)
 import os
 import subprocess
 import unittest

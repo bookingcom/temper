@@ -1,4 +1,5 @@
 """stack.py: each repair goes into the part of the group that owns its file, and each part builds alone."""
+import isolate  # noqa: F401  (first: no test reads the user file)
 import os
 import subprocess
 import sys

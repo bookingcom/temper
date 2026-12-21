@@ -1,4 +1,5 @@
 """The Review stage: the form of review.json, its checks, and the findings in the state."""
+import isolate  # noqa: F401  (first: no test reads the user file)
 import json
 import os
 import sys

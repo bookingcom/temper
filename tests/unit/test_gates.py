@@ -1,4 +1,5 @@
 """gates.json: the rows of each check that ran."""
+import isolate  # noqa: F401  (first: no test reads the user file)
 import json
 import os
 import sys

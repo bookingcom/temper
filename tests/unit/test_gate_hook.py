@@ -1,4 +1,5 @@
 """The commit gate: a git pre-commit hook."""
+import isolate  # noqa: F401  (first: no test reads the user file)
 import json
 import os
 import subprocess

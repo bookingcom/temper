@@ -4,6 +4,7 @@ Temper never reads meaning from the text of a file. Three places decide from the
 Gradle do: lite.is_test, the deleted test file of testguard, and the *IT.java files of baseline.not_run. Each test
 pins one pattern, and shows that the text of the file does not change the decision.
 """
+import isolate  # noqa: F401  (first: no test reads the user file)
 import os
 import sys
 import unittest

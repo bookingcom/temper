@@ -1,5 +1,6 @@
 """events.py: the events command (A1 of 0.1.2). One JSON line on stdin for each event; no shell; a 5 s limit;
 a failure never stops a run."""
+import isolate  # noqa: F401  (first: no test reads the user file)
 import json
 import os
 import shutil
@@ -170,6 +171,19 @@ class Events(unittest.TestCase):
         store.stamp(s, "start")
         store.save_state(self.p.path, s)
         self.assertEqual([l["event"] for l in self.lines()], ["run_start"])
+
+
+class PlanRepair(unittest.TestCase):
+    """A repair of the plan after its review sends the event repair with the stage plan, as the other repairs do
+    (a real bridge, 2026-12-21: no event came, so a reader could not count the repairs of the plan)."""
+
+    def test_a_plan_repair_stamps_repair_with_the_stage_plan(self):
+        from temper_lib import planreview
+        state = {"stage": "plan"}
+        planreview.repair(state, [{"level": "high", "claim": "a task has no test", "title": "no test"}])
+        planreview.repair(state, [{"level": "high", "claim": "a choice", "title": "choice"}], chosen=True)
+        rows = [(t["event"], t["stage"], t["why"], t["agent"]) for t in state["times"]]
+        self.assertEqual(rows, [("repair", "plan", "findings", "plan"), ("repair", "plan", "answer", "plan")])
 
 
 if __name__ == "__main__":

@@ -375,6 +375,9 @@ def report_step(root, state):
     store.write_file(text_path(root, state), merge_text(root, state))
     state["templated"] = False
     step = "request-agent" if template(root) else "approval-3"
+    # Finish starts here, before the request agent and approval 3: a reader of the events sees the question of
+    # approval 3 inside Finish (a real bridge, 2026-12-21: stage_start of finish came after the answer).
+    store.stamp(state, "finish-start")
     state.update({"stage": "finish", "step": step, "summary_pending": True, "show_next": [], "attempts": 0,
                   "agent_started": False, "agent_note": None})
 
@@ -583,7 +586,6 @@ def choose(root, state, label):
             state["push_result"] = "not pushed: you chose Finish with no push"
             _end(root, state)
     elif state["step"] == "approval-3-push":
-        store.stamp(state, "finish-start")
         state["step"], state["push"], state["stacked"] = "finish", True, label == STACKED
     elif label == MORE:
         state["step"] = "approval-3-more"
@@ -592,7 +594,6 @@ def choose(root, state, label):
     elif label == PUSH and len(parts(root, state)) > 1:  # stacked merge requests can be asked
         state["step"] = "approval-3-push"
     elif label in (FINISH, PUSH):
-        store.stamp(state, "finish-start")
         state["step"], state["push"] = "finish", label == PUSH
 
 

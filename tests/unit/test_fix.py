@@ -1,4 +1,5 @@
 """fix.py: rca.md, its form and its checks."""
+import isolate  # noqa: F401  (first: no test reads the user file)
 import os
 import sys
 import unittest

@@ -1,4 +1,5 @@
 """Abandon and second-start."""
+import isolate  # noqa: F401  (first: no test reads the user file)
 import json
 import os
 import time

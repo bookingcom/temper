@@ -1,4 +1,5 @@
 """host.py: the draft request gets its text as its description, with gh or glab when the person has them."""
+import isolate  # noqa: F401  (first: no test reads the user file)
 import os
 import stat
 import subprocess

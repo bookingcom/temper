@@ -1,4 +1,5 @@
 """The write hold: it only denies, or says nothing."""
+import isolate  # noqa: F401  (first: no test reads the user file)
 import json
 import os
 import subprocess

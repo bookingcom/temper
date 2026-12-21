@@ -1,4 +1,5 @@
 """pipeline.py: one start reads the request, gives the list of "ready", writes the state file and stops."""
+import isolate  # noqa: F401  (first: no test reads the user file)
 import json
 import os
 import re

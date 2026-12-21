@@ -1,4 +1,5 @@
 """The CLI: start, next, agent-done, answer, with the Intent stage and approval 1."""
+import isolate  # noqa: F401  (first: no test reads the user file)
 import json
 import os
 import unittest

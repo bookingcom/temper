@@ -1,4 +1,5 @@
 """The limits of size."""
+import isolate  # noqa: F401  (first: no test reads the user file)
 import json
 import os
 import re

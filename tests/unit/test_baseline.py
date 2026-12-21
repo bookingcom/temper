@@ -1,4 +1,5 @@
 """The baseline: the project's own test suite, one time, in the background."""
+import isolate  # noqa: F401  (first: no test reads the user file)
 import json
 import os
 import sys

@@ -1,6 +1,7 @@
 """The extension points of docs/extension-points.md (B4 of 0.1.2): one test for each point. A break of a point
 is a release with a new y and a line in CHANGELOG.md: when a test here fails, change the page, the SPEC and the
 CHANGELOG with the code."""
+import isolate  # noqa: F401  (first: no test reads the user file)
 import json
 import os
 import re

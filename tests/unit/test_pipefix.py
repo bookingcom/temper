@@ -1,5 +1,6 @@
 """pipefix.py: item 10 and the one repair of each start of the Pipeline stage (SPEC 20.5), in a real git repository
 with an origin. The host is a fake: hostread.facts gives the facts of the request."""
+import isolate  # noqa: F401  (first: no test reads the user file)
 import json
 import os
 import subprocess

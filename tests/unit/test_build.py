@@ -1,4 +1,5 @@
 """The checks of Build: a red run then a green run for each task, and the acceptance tests."""
+import isolate  # noqa: F401  (first: no test reads the user file)
 import os
 import sys
 import unittest

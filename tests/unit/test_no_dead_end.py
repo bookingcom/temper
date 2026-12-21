@@ -2,6 +2,7 @@
 
 The table lists each question id of catalog.QUESTION_IDS and each question step of build.py, review.py,
 planreview.py, lite.py, fix.py and finish.py, with a state that asks it. tests/unit/forward.py holds the rule."""
+import isolate  # noqa: F401  (first: no test reads the user file)
 import copy
 import json
 import os

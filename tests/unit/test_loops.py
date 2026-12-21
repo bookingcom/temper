@@ -9,6 +9,7 @@
   finding (one more with no report), no test on a protected path, and each finding as before when it fails.
 - A move back to an earlier stage (Change the plan, Change at approval 3) comes only from an answer of the person.
 """
+import isolate  # noqa: F401  (first: no test reads the user file)
 import json
 import os
 import sys

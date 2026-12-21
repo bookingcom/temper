@@ -1,4 +1,5 @@
 """The stops before a run, the slug and the default branch."""
+import isolate  # noqa: F401  (first: no test reads the user file)
 import json
 import os
 import subprocess

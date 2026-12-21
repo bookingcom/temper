@@ -1,4 +1,5 @@
 """ledger.jsonl: one line for each test run that counts; only the CLI writes it."""
+import isolate  # noqa: F401  (first: no test reads the user file)
 import os
 import subprocess
 import sys

@@ -1,4 +1,5 @@
 """plan.md: its groups, tasks and scenarios, and the four checks of Plan."""
+import isolate  # noqa: F401  (first: no test reads the user file)
 import os
 import subprocess
 import sys

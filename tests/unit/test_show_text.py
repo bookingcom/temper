@@ -1,4 +1,5 @@
 """The hook that shows the show text of the CLI in place of the line [temper show]."""
+import isolate  # noqa: F401  (first: no test reads the user file)
 import json
 import os
 import shutil

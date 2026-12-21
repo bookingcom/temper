@@ -1,4 +1,5 @@
 """The runner of the tests, tests/run.py: its progress line."""
+import isolate  # noqa: F401  (first: no test reads the user file)
 import os
 import sys
 import unittest
@@ -85,3 +86,17 @@ class NoUserFile(unittest.TestCase):
         path = os.environ["TEMPER_USER_FILE"]
         self.assertEqual(config.user_path(), path)
         self.assertFalse(os.path.exists(path))
+
+    def test_each_test_module_imports_isolate_first(self):
+        """A run of one folder (python3 -m unittest discover) does not pass through the runner: each test module
+        imports isolate before any other module, so it never reads the user file and its events command."""
+        tests = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        late = []
+        for folder in ("unit", "plugin", "e2e"):
+            for name in sorted(os.listdir(os.path.join(tests, folder))):
+                if name.startswith("test_") and name.endswith(".py"):
+                    with open(os.path.join(tests, folder, name)) as f:
+                        first = next(l for l in f if l.startswith(("import ", "from ")))
+                    if not first.startswith("import isolate"):
+                        late.append(folder + "/" + name)
+        self.assertEqual(late, [])

@@ -1,4 +1,5 @@
 """The files at the root of the repository."""
+import isolate  # noqa: F401  (first: no test reads the user file)
 import json
 import os
 import unittest

@@ -1,4 +1,5 @@
 """The documents for a user: the two READMEs and docs/."""
+import isolate  # noqa: F401  (first: no test reads the user file)
 import os
 import re
 import sys

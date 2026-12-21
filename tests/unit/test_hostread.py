@@ -1,4 +1,5 @@
 """hostread.py: the facts of a request come from the JSON of gh or glab, in one form for each host."""
+import isolate  # noqa: F401  (first: no test reads the user file)
 import json
 import os
 import stat

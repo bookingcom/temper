@@ -3,6 +3,7 @@
 They cover the start, the state, the words, approval 1 and its second menu. Each later step adds the
 scenarios of its stage here or in a file of its own.
 """
+import isolate  # noqa: F401  (first: no test reads the user file)
 import json
 import os
 import unittest

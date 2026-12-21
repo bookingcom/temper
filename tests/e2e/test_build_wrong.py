@@ -1,4 +1,5 @@
 """Scenarios of Build when things go wrong, in each of the three samples."""
+import isolate  # noqa: F401  (first: no test reads the user file)
 import json
 import os
 import re

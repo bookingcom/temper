@@ -1,4 +1,5 @@
 """announce.py: the line before a step that runs commands of the project, with the time from the ledger."""
+import isolate  # noqa: F401  (first: no test reads the user file)
 import json
 import os
 import sys

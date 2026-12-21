@@ -169,6 +169,7 @@ def repair(state, blocks, chosen=False):
         state["agent_note"] += ("\nThe person lets you choose for the findings that needed a decision. Write each "
                                 "choice and its reason in the section Choices of plan.md.")
     state["step"], state["agent_started"], state["plan_repair"] = "plan-agent", False, len(blocks)
+    store.stamp(state, "repair", stage="plan", why="answer" if chosen else "findings", agent="plan")  # an event
 
 
 def _count(n, word):

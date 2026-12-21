@@ -1,4 +1,5 @@
 """The config, .claude/temper.config.yaml, with twelve keys, and the user file ~/.config/temper/config.yaml."""
+import isolate  # noqa: F401  (first: no test reads the user file)
 import os
 import shutil
 import sys

@@ -1,4 +1,5 @@
 """The acceptance tests: the manifest, the form that agent-done needs, the digests and Write the test again."""
+import isolate  # noqa: F401  (first: no test reads the user file)
 import json
 import os
 import subprocess

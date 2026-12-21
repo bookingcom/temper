@@ -1,4 +1,5 @@
 """intent.md: its sections, its checks and its open questions."""
+import isolate  # noqa: F401  (first: no test reads the user file)
 import os
 import re
 import sys

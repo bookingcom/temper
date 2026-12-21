@@ -1,4 +1,5 @@
 """Each stamp of state.json is an event of the events command, or a note of NOT_EVENTS: no stamp is lost in silence."""
+import isolate  # noqa: F401  (first: no test reads the user file)
 import glob
 import os
 import re

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Events, from a real run of an events command: a repair of the plan after its review sends `repair` with the
+  stage `plan`. Finish starts when Check ends, so `stage_start` of `finish` comes before approval 3 and the
+  request agent. The tests never read the user file (`tests/isolate.py`), also in a run of one folder: a user
+  file with `events.command` sent test events to the real command.
 - Events: each stamp of a run is an event. New events `unit_start` and `unit_end` (a task, a group, the acceptance
   agent, the request agent). `repair` comes also when an agent starts again after failed checks, and has the
   optional fields `why`, `unit`, `group` and `agent`. A repair of a group has the stage `build`, not

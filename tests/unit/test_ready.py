@@ -1,4 +1,5 @@
 """ready.py: the items of "ready" that the facts of the host decide."""
+import isolate  # noqa: F401  (first: no test reads the user file)
 import os
 import sys
 import unittest

@@ -1,4 +1,5 @@
 """The project rules: the section Project rules of intent.md, its sources, the branch form and the config."""
+import isolate  # noqa: F401  (first: no test reads the user file)
 import json
 import os
 import shutil

@@ -1,5 +1,6 @@
 """The four workflows of the repository. They run for the first time at the
 release, so this test reads their text: Python has no YAML reader in its standard library."""
+import isolate  # noqa: F401  (first: no test reads the user file)
 import json
 import os
 import re
