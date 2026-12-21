@@ -60,6 +60,10 @@ Claude Code again, so that it loads the hooks of the plugin.
    for you to copy. When the server opens the draft a moment after the push, Temper asks for it again, up to 5
    times. The text ends with "Made with Temper" and a hidden line of counts and times, and each
    commit has the trailers `Made-with` and `Temper-Run`. They hold no name, no text of yours and no code.
+8. After the push, type `/temper:temper pipeline` in the checkout of the branch. Each start reads the request
+   with `gh` or `glab`, shows the list of 11 items, and does at most one thing: it says when to run it again,
+   says what you do next, repairs one thing and asks you to push it, or asks you to mark the draft ready. It
+   never waits, and it never merges. It works also on a request that no run of Temper made.
 
 A small change: `/temper:temper lite "<what you want>"` (no plan; at most 10 files that are not tests and 8
 criteria, and no new decision record). A bug: `/temper:fix "<the bug>"`.
@@ -81,6 +85,7 @@ change the files yourself), Check my changed files (after an agent failed two ti
 | `/temper:temper abandon` | Ends the run. Its commits, its branch and its files stay |
 | `/temper:temper lite "<feature>"` | A run with no plan |
 | `/temper:fix "<bug>"` | A bug run. With no text, it continues the saved run |
+| `/temper:temper pipeline` | Reads the request of the branch: the list of "ready", at most one repair, then the mark ready. No run is active |
 
 ## The config
 

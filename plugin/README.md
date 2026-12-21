@@ -30,15 +30,14 @@ only in git and in the request. Delete the lines if you do not want them.
 **Programs that the CLI starts:**
 
 - `python3` (the CLI and the hooks, standard library only).
-- `git`: to find the root and the branch, to make the branch and the commits. Only `git fetch origin` (after your
-  approval with a new branch) and `git push -u origin <branch>` (after "Finish and push") use the network. The
+- `git`: to find the root and the branch, to make the branch and the commits. Only `git fetch origin` (after your approval with a new branch, or for a merge of the base by the Pipeline stage) and `git push -u origin <branch>` (after "Finish and push", or "Push the repair" of the Pipeline stage) use the network. The
   push asks the server to open the request as a draft (`-o merge_request.create -o merge_request.draft ...`); if
   that push fails, the same push runs with no options. With stacked parts, the CLI first builds each part alone
   in a temporary `git worktree`, and puts each repair into the part of its group.
 - `gh` (a GitHub origin) or `glab` (any other origin with `glab` logged in), only when installed and logged in:
   after the push, to open the draft or to write its description from `merge-request.md` (it asks for the request
   up to 5 times, as the server can open it a moment after the push), then to add the labels of `request.labels`
-  (a missing label is a warning). Else Temper prints the text to copy, and the report says the labels were not set.
+  (a missing label is a warning); for `/temper:temper pipeline`, to read the request, close the thread of a bot after your push, and mark the draft ready after your answer. Else Temper prints the text to copy.
 - The test command of your project: `check.commands.test`, else the first that fits the root (`npm test`,
   `mvn -q test`, `./gradlew test` or `gradle test`, `python3 -m pytest -q`, `make test`); the first run in a
   repository asks before it runs one (`commands`). It runs at the baseline, for each test of a task, and at Check. With it, the other commands
@@ -66,7 +65,7 @@ only in git and in the request. Delete the lines if you do not want them.
 - Each agent reads `AGENTS.md`, `CLAUDE.md`, `CONTRIBUTING.md` and each `.md` file of `.claude/rules/` whole; build obeys their rules, and
   review checks them. They can read other repositories with a code search tool; they write only in this one.
 
-**The commits** (none is pushed without your click): one for each group (`feat(<slug>): <title>`, "Part 1 of 3" in the body), one for each repair or change (`fix(<slug>): repair of: ...`).
+**The commits** (none is pushed without your click): one for each group (`feat(<slug>): <title>`, "Part 1 of 3" in the body), one for each repair or change (`fix(<slug>): repair of: ...`), one for each repair of the Pipeline stage (`fix(<slug>): pipeline <check>`).
 A ticket key of the request is the scope in the place of the slug, and the branch keeps it. No file of `.temper/` is committed: git ignores the whole folder. Your own git hooks run on each one.
 
 **The skills and the packs.** `skills/grill-me` and `skills/teach-me` are talks with you behind "More"; they

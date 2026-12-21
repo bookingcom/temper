@@ -32,6 +32,9 @@
   lines. With it, the Pipeline stage measures item 7 (no open blocking finding) and item 9 (the description that
   the host reads back holds the run id and the summary). The section Pipeline is the last section of
   `report.md`, or `.temper/pipeline/<branch>.md` with no run: the list, each attempt and each answer.
+- Documents of the Pipeline stage: the README, the page, `docs/flow.md` (a section, four questions, the files),
+  `docs/getting-started.md` (step 8, the word `pipeline`), `plugin/README.md`, the diagrams (a row Pipeline),
+  the explainer video (a scene "To ready for review", 143 s) and the one-run video (the last lines).
 
 ## 0.1.2 (2026-12-19)
 

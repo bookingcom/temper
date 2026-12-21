@@ -238,6 +238,48 @@ proposed fix), approval 1 with the branch (from here, Temper may change your fil
 of the bug, then the fix), Review, Check, Finish. A red baseline is recorded and not asked: a failing test can
 be the bug.
 
+## The Pipeline stage
+
+`/temper:temper pipeline`, after Finish opened the request (or on any request of the branch that is checked out).
+It works with no active run. One start reads the request with `gh` or `glab`, gives a list of 11 items, does
+at most one thing, and stops. It never waits and never starts a timer: run it again when the checks of the host
+end.
+
+| # | Item | From |
+|---|---|---|
+| 1, 2 | The request is open, and not a draft | the host |
+| 3, 4 | Each required check is green; none waits, is cancelled, skipped or missing | the checks of the head (GitHub), the pipeline of the head (another host, `glab`) |
+| 5, 6 | No conflict with the base; no update from the base is necessary | the host |
+| 7 | No blocking finding of the run is open | `run.json` of the run |
+| 8 | No comment thread is open | the host |
+| 9 | The description holds the summary and the run id | the description that the host reads back |
+| 10 | The check commands pass on the head | the CLI runs `check.commands` (test, lint, security) in the checkout |
+| 11 | The newest overview of each review bot is for the head | the host |
+
+Items 7 and 9 are "not applicable" for a request that no run of Temper made. Each item is pass, fail, not
+measured or not applicable, and only pass and not applicable count as ready. The start ends in one state:
+
+- **waiting**: a check runs, or an overview is older than the head. The line says when to run it again.
+- **needs-human**: one line for each cause and what you do: an open thread of a person (Temper never answers or
+  closes it), a conflict, a check that fails on the host and passes here, a manual job, a repair that needs a
+  file outside the scope.
+- **bound-reached**: the repairs reached a bound. Temper lists each attempt with its evidence.
+- **ready**: each item passes. Temper never merges.
+
+**One repair for each start**, in this order: a merge of the base with no conflict (never a rebase); the
+command `check.commands.format`; the fix agent for a check that fails here too (the same command must pass after);
+the fix agent for an open thread of a review bot on a file of the scope (`task red` and `task green` with one
+test prove the concern). The scope is the files of the plan or `rca.md`, or the files of the request with no run;
+one new test file may be outside it. A change outside the scope, on a path of `autonomy.park-on-touch`, to a
+decision record, or that deletes or loses a test is not committed. After a repair, each check command runs again,
+then one commit `fix(<scope>): pipeline <check>`, then the question `pipeline-push`: nothing is pushed without
+you. The thread of a bot closes after the push. The bounds: 2 attempts for one failure, 5 for one request.
+
+**The overview of a review bot.** When each item except the draft passes, the review agent reads each new
+overview of a bot and writes one concern for each line. A concern that names a file and a change gets one repair.
+A draft then asks `pipeline-ready` with each concern: you decide on the quality, and Temper marks the request
+ready with `gh pr ready` or `glab mr update --ready` and reads the draft field back.
+
 ## The questions
 
 Each question has two to four options. The first option repairs the cause. An option that cannot work is not
@@ -267,6 +309,10 @@ word Back returns to the question before, and nothing changes.
 | `agent-failed` | An agent left work of the wrong form two times | Try again / Check my changed files (you correct the file; the same checks run, no agent starts) / Stop; for the review of the plan also Go on with no review; for Write the test again also Back to the findings (the files go back as before the agent); for a repair with no declaration of its design also I decide the design (the question `repair-design`); for the request agent also Use the text of Temper |
 | `second-start` | A start while a run is active | Continue the run / Abandon it and start the new one / Stop |
 | `abandon` | `/temper:temper abandon` | Yes / No |
+| `pipeline-head` | Pipeline: the head of the request changed with no commit of Temper | Continue with the new head / Stop |
+| `pipeline-push` | Pipeline: a repair is committed and each check command passes on it | Push the repair / Keep it on this computer / Stop |
+| `pipeline-reset` | Pipeline: the repairs reached a bound | Reset the counters / Stop |
+| `pipeline-ready` | Pipeline: each item except the draft passes | Mark the request ready for review / Keep the draft / Stop |
 
 ## When something goes wrong
 
@@ -301,7 +347,9 @@ word Back returns to the question before, and nothing changes.
 | `.temper/specs/<slug>/intent.md` | agent intent | No |
 | `.temper/specs/<slug>/plan.md` | agent plan | No |
 | `.temper/specs/<slug>/rca.md` | agent rca | No |
-| `.temper/specs/<slug>/report.md` | the CLI | No |
+| `.temper/specs/<slug>/report.md` | the CLI; the Pipeline stage adds its section at the end | No |
+| `.temper/specs/<slug>/run.json` | the CLI, at the end of the run: the run id, the open blocking findings, the summary | No |
+| `.temper/pipeline/<branch>.json`, `<branch>.md`, `<branch>.overview.json` | the CLI (the state of the Pipeline stage, its report with no run), agent review (the concerns of an overview) | No |
 | `.temper/specs/<slug>/review.json`, `plan-review.json` | agent review | No |
 | `.temper/specs/<slug>/verify.json` | agent verify | No |
 | `.temper/logs/`, `.temper/reports/` | the CLI: the full output of each failed run, the reports of pytest | No |
