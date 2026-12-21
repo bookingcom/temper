@@ -235,5 +235,58 @@ class Places(unittest.TestCase):
         self.assertTrue(acceptance.unchanged(self.p.path, self.entry))
 
 
+class Cases(unittest.TestCase):
+    """0.2.0 FI: each case that a task test command names is in the list cases of the file, and in the file."""
+
+    def setUp(self):
+        self.p = Project()
+        self.p.write("tests/acceptance/harness.sh", "case \"$1\" in\n  check) true ;;\nesac\n")
+        self.test = {"path": "tests/acceptance/harness.sh", "criteria": ["AC-01"],
+                     "command": "sh tests/acceptance/harness.sh"}
+
+    def tearDown(self):
+        self.p.remove()
+
+    def test_the_manifest_reads_cases_and_an_old_one_stays_valid(self):
+        self.p.write(acceptance.MANIFEST, json.dumps({"tests": [dict(self.test, cases=["check"]), TESTS[0]]}))
+        tests, reasons = acceptance.read_manifest(self.p.path)
+        self.assertEqual(reasons, [])
+        self.assertEqual(tests, [dict(self.test, cases=["check"]), TESTS[0]])
+        self.p.write(acceptance.MANIFEST, json.dumps({"tests": [dict(self.test, cases="check")]}))
+        self.assertIn("cases of test 1", acceptance.read_manifest(self.p.path)[1][0])
+
+    def test_named_cases_of_the_forms(self):
+        path = "tests/acceptance/harness.sh"
+        self.assertEqual(acceptance.named_cases("sh tests/acceptance/harness.sh record -v", path), (True, ["record"]))
+        self.assertEqual(acceptance.named_cases("pytest tests/x/test_a.py::test_one", "tests/x/test_a.py"),
+                         (True, ["test_one"]))
+        self.assertEqual(acceptance.named_cases("./mvnw test -Dtest=LimitIT#ac01_limit -q", "src/LimitIT.java"),
+                         (True, ["ac01_limit"]))
+        self.assertEqual(acceptance.named_cases("gradle test --tests LimitTest.ac01", "src/LimitTest.kt"),
+                         (True, ["ac01"]))
+        self.assertEqual(acceptance.named_cases("grep -q 10 cart/limit.txt", path), (False, []))
+
+    def test_a_case_that_no_file_has(self):
+        """A real run (2026-12-20): the task test command named the case record, and the harness had none."""
+        commands = [("T12", "sh tests/acceptance/harness.sh record")]
+        out = acceptance.case_problems(self.p.path, [self.test], commands)
+        self.assertEqual(len(out), 1)
+        self.assertIn("T12", out[0])
+        self.assertIn("record", out[0])
+        out = acceptance.case_problems(self.p.path, [dict(self.test, cases=["check"])], commands)
+        self.assertEqual(len(out), 1)
+        self.assertEqual(acceptance.case_problems(self.p.path, [dict(self.test, cases=["check"])],
+                                                  [("T12", "sh tests/acceptance/harness.sh check")]), [])
+
+    def test_a_listed_case_must_be_in_the_file(self):
+        out = acceptance.case_problems(self.p.path, [dict(self.test, cases=["check", "record"])], [])
+        self.assertEqual(len(out), 1)
+        self.assertIn("the case record", out[0])
+
+    def test_a_whole_file_command_needs_no_cases(self):
+        self.assertEqual(acceptance.case_problems(self.p.path, [self.test],
+                                                  [("T1", "sh tests/acceptance/harness.sh")]), [])
+
+
 if __name__ == "__main__":
     unittest.main()

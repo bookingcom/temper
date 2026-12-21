@@ -6,6 +6,8 @@ changes a test. A wrong test has one exit: Write the test again, with the reason
 """
 import json
 import os
+import re
+import shlex
 
 from temper_lib import baseline, ledger, repo, store
 
@@ -60,9 +62,73 @@ def read_manifest(root):
                 support.append(one)
         if bad:
             continue
+        cases = item.get("cases", [])  # optional: a manifest of a run that started before 0.2.0 FI has none
+        if not isinstance(cases, list) or not all(isinstance(c, str) and CASE.match(c.strip()) for c in cases):
+            reasons.append("cases of test %d of the manifest must be a list of case names (letters, digits, _)" % n)
+            continue
         test = {"path": rel, "criteria": [c.strip() for c in item["criteria"]], "command": item["command"].strip()}
-        tests.append(dict(test, support=support) if support else test)
+        test = dict(test, support=support) if support else test
+        cases = [c.strip() for c in cases]
+        tests.append(dict(test, cases=cases) if cases else test)
     return tests, reasons
+
+
+CASE = re.compile(r"^[A-Za-z_][\w]*$")
+CASES_FORM = '"cases": ["<each case name of the file>"]'
+
+
+def _parts(command):
+    """The parts of a shell command: its words, cut at = # , + and ::. Temper reads tokens, not meaning."""
+    try:
+        words = shlex.split(command)
+    except ValueError:
+        words = command.split()
+    return [p for w in words for p in re.split(r"::|[=#,+]", w) if p]
+
+
+def named_cases(command, path):
+    """(names the file, the words after the file that may be case names) of a task test command. A part names the
+    file when it is its path, ends with /<file name>, or its first dotted part is the file stem (FooIT.case_one)."""
+    parts, name, found, after = _parts(command), os.path.basename(path), False, []
+    for p in parts:
+        if not found:
+            if p == path or p == name or p.endswith("/" + name):
+                found = True
+            elif p.split(".")[0] == stem(path):
+                found, after = True, p.split(".")[1:]
+            continue
+        after.append(p)
+    return found, [w for w in after if CASE.match(w)]
+
+
+def _text(path):
+    try:
+        with open(path, encoding="utf-8", errors="replace") as f:
+            return f.read()
+    except OSError:
+        return None
+
+
+def case_problems(root, tests, commands):
+    """The case names of the task test commands of the group that the acceptance files do not have. commands:
+    [(task id, test command)] of the plan. A command that names an acceptance file and words after it must name one
+    case of the list cases of that file; each case of a list is a word of its file. A test with no list and no task
+    that names a case needs none, so an old manifest stays valid."""
+    out = []
+    for t in tests:
+        text = _text(os.path.join(root, t["path"]))
+        for case in t.get("cases") or []:
+            if text is not None and not re.search(r"(?<!\w)%s(?!\w)" % re.escape(case), text):
+                out.append("the case %s of the list cases of %s is not in the file: write it, or take it out of the "
+                           "list" % (case, t["path"]))
+        for task, command in commands:
+            found, words = named_cases(command or "", t["path"])
+            if not found or not words or set(words) & set(t.get("cases") or []):
+                continue
+            out.append("the test command of the task %s (%s) names %s and %s, and the list cases of %s in the "
+                       "manifest has none of them: write that case in the file, and list each case name of the file "
+                       "in the manifest, %s" % (task, command, t["path"], ", ".join(words), t["path"], CASES_FORM))
+    return out
 
 
 def support_of(entries):

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- 0.2.0 FI: the acceptance agent gets the Choices of the plan and the test command of each task of its group. At
+  `acceptance record` and agent-done, a task test command that names an acceptance file and words after it must
+  name one case of the new optional list `cases` of that file in the manifest, and each listed case must be a
+  word of the file. Temper matches tokens only; a manifest with no `cases` stays valid when no task names a case.
 - 0.2.0 FG repair: a real run crashed in the question `findings` after `task wrong R<n>`: a finding with no
   file (a criterion not implemented) and a finding on a code file were sorted together. Write the test again now
   names the test files only.

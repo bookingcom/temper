@@ -135,6 +135,11 @@ and commit.
   an acceptance test that may still be red, and that did not fail in the baseline, goes back to the acceptance agent:
   its files break another test or a guard of the project. When the reports name no failed test, the failure counts
   only when each acceptance test that may still be red writes a report; else Temper cannot tell, and the run goes on.
+  The acceptance agent also gets the Choices of the plan and the test command of each task of the group. A task
+  test command that names an acceptance file and words after it (`sh harness.sh record`, `file.py::test_one`,
+  `-Dtest=LimitIT#ac01`) must name one case of the list `cases` of that file in the manifest, and each listed case
+  is a word of its file. Temper matches tokens only. A file that no task names with a case needs no list, so an old
+  manifest stays valid. A command that ignores its case argument still passes this check.
   Then the build agent starts one time for each task: it writes the test (`task red`: it must fail), then the code
   (`task green`: it must pass). At the start of the task the CLI records the sha256 of each code file of the task
   (its files that are not test files by name, "absent" for a new file; the content, not git, so a new untracked file

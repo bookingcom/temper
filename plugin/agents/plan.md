@@ -49,7 +49,9 @@ make a task of one value, one record or one signature alone. Put it into the tas
 - `- Files:` only files of its group.
 - `- Test:` one command that runs the test of this task only. Its test fails when the tasks before it are
   done, and passes after it. Do not plan a task that an earlier task can make pass: put its cases in that
-  earlier task.
+  earlier task. When it runs one case of an acceptance file, put the case name right after the file
+  (`sh tests/x.sh ac01_limit`, `tests/test_x.py::test_ac01`, `-Dtest=LimitIT#ac01`): the acceptance agent writes
+  that case, and Temper checks that it exists.
 - `- Does:` what to write: the names, the inputs and the outputs, the error cases, and a value for each case.
 - `- Guard:` only for a task whose test passes on the code before the change (a test that keeps a behavior, or
   test data that moves), with the reason: `- Guard: the routes do not change; these tests keep them as they

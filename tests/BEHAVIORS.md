@@ -628,3 +628,5 @@ is `built`.
 | B663 | FE: a stub that the test fails on, written before task red, is allowed | e2e/test_build_run.py::Build.test_a_stub_before_the_red_run_is_allowed | built |
 | B664 | Review: Write the test again after `task wrong R<n>` names the test file, also with a finding that has no file | unit/test_review.py::ReviewChecks.test_write_the_test_again_with_a_finding_that_has_no_file | built |
 | B665 | Review: `task wrong R<n>` with a criterion finding that has no file does not crash the run | e2e/test_review_run.py::Review.test_a_wrong_test_with_a_finding_that_has_no_file | built |
+| B666 | FI: the acceptance agent gets the plan Choices and task test commands; a case that a task command names must be in the cases list of the file | e2e/test_build_run.py::Build.test_acceptance_follows_the_plan | built |
+| B667 | FI: a case of the cases list must be a word of its test file; a whole file command needs no list | unit/test_acceptance.py::Cases.test_a_listed_case_must_be_in_the_file | built |

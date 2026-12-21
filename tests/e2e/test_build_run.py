@@ -75,7 +75,7 @@ def write(path, rel, text):
         f.write(text)
 
 
-def acceptance_fixture(tests=(AC01, AC02), record=True, also=None, again=None, support=None):
+def acceptance_fixture(tests=(AC01, AC02), record=True, also=None, again=None, support=None, cases=None):
     """The acceptance agent: when a group starts, the tests of the criteria of its prompt; for Write the test again,
     the text of again (path: text) for each test that the prompt names."""
     prompts, outputs = [], []
@@ -101,7 +101,8 @@ def acceptance_fixture(tests=(AC01, AC02), record=True, also=None, again=None, s
             for helper, text in ((support or {}).get(rel) or {}).items():
                 write(path, helper, text)
         manifest = {"tests": [dict({"path": rel, "criteria": crit, "command": "sh " + rel},
-                                   **({"support": sorted((support or {})[rel])} if (support or {}).get(rel) else {}))
+                                   **dict({"support": sorted((support or {})[rel])} if (support or {}).get(rel) else {},
+                                          **({"cases": (cases or {})[rel]} if (cases or {}).get(rel) else {})))
                               for rel, crit, _ in chosen]}
         write(path, ".temper/acceptance/manifest.json", json.dumps(manifest))
         if record:
@@ -136,8 +137,8 @@ def build_fixture(work=WORK):
     return fixture
 
 
-def fixtures(accept=None, builder=None):
-    plan = lambda path, prompt: plan_fixture(path, prompt, PLAN)  # noqa: E731
+def fixtures(accept=None, builder=None, text=PLAN):
+    plan = lambda path, prompt: plan_fixture(path, prompt, text)  # noqa: E731
     return dict(FIXTURES, plan=plan, acceptance=accept or acceptance_fixture(), build=builder or build_fixture())
 
 
@@ -500,6 +501,28 @@ class Build(object):
         self.assertIn(("ask", "build-failed", ["Repair again", "Change the plan", "Check again", "Stop"]), t)
         self.assertTrue(any("guard.no_printf" in s for s in self.shows(t)))
         self.assertEqual(git_log(self.path), ["The sample project"])
+
+    def test_acceptance_follows_the_plan(self):
+        """The acceptance agent gets the Choices and the task test commands of the plan; a case that a task test
+        command names must be in the list cases of the file, and in the file."""
+        text = PLAN.replace("## Groups", "## Choices\n- [note]: the limit is one line of cart/limit.txt.\n\n## Groups")
+        text = text.replace("- Test: `grep -q 10 cart/limit.txt`\n- Does", "- Test: `sh tests/acceptance/ac01.sh "
+                            "ac01_limit`\n- Does")
+        ac01 = (AC01[0], AC01[1], "case=${1:-ac01_limit}\n" + AC01[2])
+        calls = []
+        bad = acceptance_fixture(tests=(ac01, AC02))
+        good = acceptance_fixture(tests=(ac01, AC02), cases={AC01[0]: ["ac01_limit"]})
+
+        def accept(path, prompt):
+            calls.append(prompt)
+            (bad if len(calls) == 1 else good)(path, prompt)
+        t = play(self.path, fixtures(accept=accept, text=text), TO_BUILD, request=REQUEST)
+        self.assertIn("the limit is one line of cart/limit.txt", calls[0])
+        self.assertIn("T1: sh tests/acceptance/ac01.sh ac01_limit", calls[0])
+        self.assertIn(("agent-done", "acceptance", 1), t)
+        self.assertIn("ac01_limit", bad.outputs[0])
+        self.assertIn("ac01_limit", calls[1])
+        self.assertEqual(t[-1], ("done",))
 
 
 for _kind in SAMPLES:

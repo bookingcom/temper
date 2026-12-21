@@ -165,6 +165,16 @@ def acceptance_prompt(root, state, head, tail):
         if done:
             lines.append("These acceptance tests exist already: %s. Do not change them, and do not name them in the "
                          "manifest." % ", ".join(done))
+        chosen = plan.choices(_read(_plan(root, state)[0]) or "", plan.CHOICE_KINDS)
+        if chosen:  # a real run (2026-12-20): the tests broke the Choices of the approved plan
+            lines.append("The choices of the approved plan: %s. Your tests follow them."
+                         % " | ".join(chosen))
+        commands = _group_tests(root, state)
+        if commands:  # a real run: a task test command named a case that no test had, so its red could not fail
+            lines.append("The test command of each task of %s: %s. Each case name that such a command gives after "
+                         "the name of your test file must be a case of that file, and the file runs only that case. "
+                         "For each such file, list its case names in its manifest entry: %s."
+                         % (g["id"], "; ".join("%s: %s" % c for c in commands), acceptance.CASES_FORM))
     if by_hand and mine is None:
         lines.append("The criteria by hand, with no test: %s." % ", ".join(by_hand))
     records = intent.named_records(_read(path) or "")
@@ -807,10 +817,21 @@ def acceptance_problems(root, state, tests, entries):
     mine = state.get("acceptance_for")
     needed = [(i, v) for i, v, _ in _intent(root, state)[1] if i and v and (mine is None or i in mine)]
     out = acceptance.problems(root, tests, entries, needed, state["acceptance_before"])
+    if mine is not None and state.get("group"):  # the full route: each case that a task test command names exists
+        out += acceptance.case_problems(root, tests, _group_tests(root, state))
     suite = state.get("acceptance_suite") or {}
     if not out and suite.get("key") == _suite_key(entries) and suite.get("problem"):
         out.append(suite["problem"])
     return out
+
+
+def _group_tests(root, state):
+    """[(task id, test command)] of the group of now, from the plan (a task by hand has no command)."""
+    try:
+        g = _group_of(_plan(root, state)[1], state["group"])
+    except store.Stop:
+        return []
+    return [(t["id"], t["test"]) for t in g["tasks"] if t.get("test") and t["test"] != plan.BY_HAND]
 
 
 def _suite_key(entries):
