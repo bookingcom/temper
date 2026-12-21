@@ -187,16 +187,16 @@ and commit.
   and writes the signature of the code first. No task changes an acceptance test or its helper files, and the
   plan does not name them. A build agent that finds a wrong test runs `task wrong <id> <path>` with what is
   wrong, and stops: `build-failed` comes at once and shows its reason. When you agree, choose Write the test
-  again and type `ok`: Temper gives the reason of the agent to the acceptance agent. A wrong test has one exit: Write the test
+  again: the acceptance agent starts at once with the reason of the agent. There is no typed step. A wrong test has one exit: Write the test
   again. A repair of Review does the same with `task wrong R<n> <path> #<n> ...`: the question `findings` then
   offers Write the test again for that test, and the acceptance agent gets the reason. Each `#<n>` names a
   finding of the repair that the test is about. Only those findings go to the test. An unknown number is refused
   (exit 2). With no number, each finding of the repair goes to the test, as before. A repair that stops and
   changes no file leaves its findings with no Repair option, except a finding that `task wrong` did not name:
   the agent stopped before it, so Repair stays possible for it. When an acceptance test fails or
-  changed after the one repair, `build-failed` offers it and says what to do: you type what is wrong, the
-  acceptance agent writes the test again (no plan agent, no approval of the plan), and the end of the group runs
-  again. The report and the text of the merge request list each test written again, with your reason.
+  changed after the one repair, `build-failed` offers it and says what to do: choose it, and the
+  acceptance agent starts at once with the facts of Temper (the failed test, its command, the failure) and writes the test again (no plan agent, no approval of the plan), and the end of the group runs
+  again. The report and the text of the merge request list each test written again, with its reason.
 - **Review.** A different agent reads each changed file whole, its callers, and the decision records that the
   intent names, against the intent, the plan and defects. Its findings have a level: `critical`, `high`,
   `medium` or `low`. A finding against defects at a level of `review.block-on` names its file and its line, else

@@ -217,8 +217,8 @@ class RepairNote(unittest.TestCase):
         self.assertEqual([o["label"] for o in ask["options"]], ["Repair again", "Write the test again", "Check again",
                                                                 "Stop"])
         question = " ".join(ask["question"].split())
-        self.assertIn("What to do: when the acceptance test is wrong, choose Write the test again and type what is "
-                      "wrong: the acceptance agent writes it again.", question)
+        self.assertIn("What to do: when the acceptance test is wrong, choose Write the test again: the acceptance agent "
+                      "writes it again at once.", question)
         self.assertIn("When the code is wrong, choose Repair again: the agent puts the test back", question)
 
     def test_an_agent_that_stopped_gets_its_reason_not_the_note_for_no_red_run(self):

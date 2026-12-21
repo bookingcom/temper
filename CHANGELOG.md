@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- 0.2.0: Write the test again starts the acceptance agent at once, with no typed step and no ok. The agent gets
+  the reason of the build agent from task wrong, or else the facts of Temper: the failed test, its command and
+  the failure.
 - 0.2.0 FF: a plan task line `- Checks: <case>` names the test cases that its test checks. At the end of the
   group, a named case that no test of the group ran and passed stops the group. With no reports, the summary of
   the group says that Temper cannot tell. The plan agent writes the line; the review of a plan finds a claim with
