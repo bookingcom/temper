@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- 0.2.0 FK repair: after acceptance record, a failed project test command whose reports name no test counts
+  only when the baseline of that command wrote reports. A command that writes no report cannot show that the
+  failure is not a red acceptance test of now; Check judges it.
 - 0.2.0 FM: when the output file of an agent does not exist at `agent-done`, the line says that the agent may
   still run and that the caller must wait for its report. The commands say to run `agent-done` only after the
   report of a background agent. A missing file still counts as an attempt.

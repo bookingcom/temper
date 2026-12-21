@@ -638,3 +638,4 @@ is `built`.
 | B673 | FG repair: task wrong R1 <path> #1 ties only #1 to the test; Repair stays possible for #2; an unknown number is refused | e2e/test_review_run.py::Review.test_a_wrong_test_names_its_findings | built |
 | B674 | FL: acceptance record refuses a new acceptance file that the reports of the project test command do not name: CI will not run it | e2e/test_build_run.py::Build.test_an_acceptance_test_that_the_test_command_does_not_run | built |
 | B675 | FM: agent-done with a missing output says that the agent may still run and to wait for its report; it counts as an attempt | unit/test_cli.py::IntentRun.test_a_missing_output_says_to_wait_for_the_report | built |
+| B676 | FK repair: after acceptance record, a failed project test command that writes no report goes on to Check, also when the acceptance tests write reports | e2e/test_check_run.py::Check.test_a_red_suite_is_named_at_approval_3 | built |

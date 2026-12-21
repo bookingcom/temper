@@ -857,7 +857,7 @@ def project_test(root, state, ident, waiting, show, at_end=False, out=None):
     """Run the test command of the run, and say whether it fails outside the tests that may still be red.
     waiting: the acceptance entries that are red on purpose now. Returns None when it passes or when Temper cannot
     tell (no test command, no baseline, or a failure that the reports do not name while a waiting test writes no
-    report, or at the end of a group in a project whose tests write no report); else the lines of the failure. Temper reads the failed tests of the reports and the exit code only. out gets the record of the run."""
+    report, or in a project whose test command writes no report); else the lines of the failure. Temper reads the failed tests of the reports and the exit code only. out gets the record of the run."""
     command, record = state.get("test_command"), baseline.load(root)
     if not command or baseline.counts_as_none(record):
         return None
@@ -874,7 +874,8 @@ def project_test(root, state, ident, waiting, show, at_end=False, out=None):
                 "not fail in the baseline: %s" % (command, _plural(len(new), "test"), "is" if len(new) == 1 else
                                                      "are", ", ".join(new[:5]))] + ledger.failed_text(run)
     if names or record.get("status") == "failed" or run.get("no_test") or \
-            any(not e.get("built") for e in waiting) or at_end and not record.get("reports"):
+            any(not e.get("built") for e in waiting) or not record.get("reports"):
+        # a run that writes no report names no test: a red acceptance test of now may be the failure (FK repair)
         return None  # each failure is a red of now or of the baseline, or Temper cannot tell: Check judges it
     return ["the test command of the project (%s) failed, exit %s, and its reports name no failed test: another "
             "step of it failed (a guard or a lint, for example)" % (command, run["exit"])] + ledger.failed_text(run)

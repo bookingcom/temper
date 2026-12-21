@@ -139,7 +139,8 @@ and commit.
   of the project one time (again only when the acceptance files change). A failed test of its reports that is not
   an acceptance test that may still be red, and that did not fail in the baseline, goes back to the acceptance agent:
   its files break another test or a guard of the project. When the reports name no failed test, the failure counts
-  only when each acceptance test that may still be red writes a report; else Temper cannot tell, and the run goes on.
+  only when the test command of the project writes reports (the baseline wrote reports) and each acceptance test
+  that may still be red writes a report; else Temper cannot tell, and the run goes on.
   When the reports of that run name tests, and none of them is a test of a new acceptance file (a name with the
   file name as one part), the test command does not run that file, so CI will not run it: the record is refused.
   When the reports name no test, or the tests failed in the baseline, Temper cannot tell; the record says so and
