@@ -619,3 +619,4 @@ is `built`.
 | B654 | Review: a repair that runs `task wrong R<n> <path>` gets Write the test again (not Repair) in `findings`, and the rewrite prompt holds its reason | e2e/test_review_run.py::Review.test_a_repair_that_names_a_wrong_acceptance_test_offers_write_the_test_again | built |
 | B655 | `acceptance record` runs the test command of the project; a new failed test outside the acceptance tests of now goes back to the acceptance agent | e2e/test_build_run.py::Build.test_project_test_after_acceptance_record | built |
 | B656 | The end of a group runs the test command of the project; a new failed test outside the acceptance tests of later groups fails the group | e2e/test_build_run.py::Build.test_project_test_at_group_end | built |
+| B657 | EP3: a pack with `stages: [pipeline]` reaches each agent of the Pipeline stage | plugin/test_extension_points.py::ExtensionPoints.test_ep3_the_packs | built |

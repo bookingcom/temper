@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- EP3: the pack stage `pipeline`. A pack with `stages: [pipeline]` reaches the agents of the Pipeline stage (the
+  fix agent that repairs a failed check or a bot thread, and the review agent that reads a thread or an overview).
 - 0.2.0 FK: Build runs the test command of the project after `acceptance record` and at the end of each group. A new failed test that is not an acceptance test of now, and that did not fail in the baseline, goes back to the acceptance agent, or fails the group.
 - 0.2.0 FG: a repair of Review can declare `task wrong R<n> <path>` when the fault is in an acceptance test.
   The question `findings` then offers Write the test again, and the acceptance agent gets the reason. Before, a

@@ -8,7 +8,7 @@ import json
 import os
 import time
 
-from temper_lib import (config, events, fix, host, hostread, pipefix, pipepropose, pipeready, plan, ready, repo, store,
+from temper_lib import (config, events, packs, fix, host, hostread, pipefix, pipepropose, pipeready, plan, ready, repo, store,
                         terminal)
 
 READY, WAITING, NEEDS_HUMAN, BOUND = "ready", "waiting", "needs-human", "bound-reached"
@@ -27,6 +27,15 @@ WATCH_ID = "pipeline-watch"
 WATCH_POLL, WATCH_CALL, WATCH_TOTAL, WATCH_SETTLE = 30, 480, 3600, 120  # s: one read of CI, one call (under the 10 min
 # timeout of a command), the whole wait, and the time that a host can take to show the checks of a new head
 
+
+
+def with_packs(root, agent):
+    """The agent of the Pipeline stage with the packs whose stages hold `pipeline` (EP3), as the agents of a run."""
+    found = packs.for_stage("pipeline", config.load(root)["packs"], config.pack_files(root))
+    if not found:
+        return agent
+    return dict(agent, prompt=agent["prompt"] + "\nRead these packs, and obey their rules for the Pipeline stage: "
+                "%s. %s" % (", ".join(found), packs.ORDER))
 
 def path(root, branch):
     return os.path.join(store.temper_dir(root), "pipeline", branch + ".json")
@@ -477,7 +486,7 @@ def _close(root, branch, facts, data, act, found, slug, ids, sent):
     if act.get("ask"):
         return {"show": show, "action": "ask", "ask": act["ask"]}
     if act.get("agent"):
-        return {"show": show, "action": "agent", "agent": act["agent"]}
+        return {"show": show, "action": "agent", "agent": with_packs(root, act["agent"])}
     return {"show": show, "action": "done"}
 
 

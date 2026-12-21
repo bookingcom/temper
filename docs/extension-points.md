@@ -31,7 +31,7 @@ stages: [build, review]
 ```
 
 The agents of these stages read it. A pack file with no line `stages:` is read by the agents of each stage. The
-stages are `intent`, `plan`, `build`, `review`, `rca`, `fix` and `finish` (the request agent). A path that does not exist stops the start.
+stages are `intent`, `plan`, `build`, `review`, `rca`, `fix`, `finish` (the request agent) and `pipeline` (the agents of the Pipeline stage). A path that does not exist stops the start.
 
 ## EP4. The rule files
 

@@ -88,13 +88,20 @@ class ExtensionPoints(Folder, unittest.TestCase):
         names = [n for n in ticks(section("EP3").split("A pack names")[0]) if re.match(r"^[a-z-]+$", n) and n != "packs"]
         self.assertEqual(names, list(config.PACKS))
         stages = ticks(re.search(r"The\s+stages\s+are(.*?)\.", section("EP3"), re.S).group(1))
-        self.assertEqual(sorted(stages), sorted(set(sum((packs.stages(n) for n in config.PACKS), [])) | {"finish"}))
+        self.assertEqual(sorted(stages), sorted(set(sum((packs.stages(n) for n in config.PACKS), [])) | {"finish", "pipeline"}))
         for name in config.PACKS:
             self.assertTrue(set(packs.stages(name)) <= set(stages), name)
         with_line = self.write("rules/a.md", "---\nstages: [build, review]\n---\n# A\n")
         no_line = self.write("rules/b.md", "# B\n")
         self.assertEqual(packs.for_stage("review", [], [with_line, no_line]), [with_line, no_line])
         self.assertEqual(packs.for_stage("intent", [], [with_line, no_line]), [no_line])
+        pipe = self.write("rules/p.md", "---\nstages: [pipeline]\n---\n# P\n")
+        self.assertEqual(packs.for_stage("pipeline", [], [with_line, pipe]), [pipe])
+        from temper_lib import pipeline
+        with mock.patch.object(config, "load", return_value={"packs": [], "packs.files": []}), \
+                mock.patch.object(config, "pack_files", return_value=[pipe]):
+            agent = pipeline.with_packs(self.root, {"name": "fix", "prompt": "Your repair: P1."})
+        self.assertIn(pipe, agent["prompt"])
         self.assertTrue(config.is_pack_path("./team.md") and config.is_pack_path("rules/x"))
         self.assertFalse(config.is_pack_path("tdd"))
 
