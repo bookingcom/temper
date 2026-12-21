@@ -372,11 +372,15 @@ def start(root, accept_head=False):
             act = dict(act, ask=pipepropose.thread_ask(rest[0], ready.is_bot(rest[0], bot_names(root))))
         return _close(root, branch, facts, data, act, None, slug, ids, [])
     proposal = (data.get("proposal") or {}).get("step")
-    if proposal in ("start", "after", "commit", "post", "drop"):  # a proposal for a thread (pipepropose)
+    if proposal in pipepropose.STEPS:  # a proposal for a thread (pipepropose)
         names = bot_names(root)
+        data.update(host=facts["tool"], id=facts["id"])
         act = pipepropose.begin(root, branch, data, facts.get("url")) if proposal == "start" else \
             pipepropose.after(root, branch, data) if proposal == "after" else \
-            pipepropose.act(root, branch, data, facts, ids[0] if ids else None, label(branch, slug), names)
+            pipepropose.do(root, branch, data, facts.get("url")) if proposal == "do" else \
+            pipepropose.changed(root, branch, data, ids[0] if ids else None, label(branch, slug), names) \
+            if proposal == "changed" else pipepropose.send(root, branch, data) if proposal == "reply" else \
+            pipepropose.drop(data)
         return _close(root, branch, facts, data, act, None, slug, ids, [])
     note = None
     if data.get("overview_step") == "after":  # the review agent wrote overview.json
@@ -497,7 +501,8 @@ def answer(root, qid, number):
     data = load(root, branch) if branch else {}
     if qid not in QUESTIONS or data.get("asked") != qid:
         raise store.Stop("No question %s of the pipeline waits." % qid, 2)
-    count = 3 if qid in (pipefix.PUSH_ID, pipeready.READY_ID, pipepropose.THREAD_ID) else 2
+    count = 3 if qid in (pipefix.PUSH_ID, pipeready.READY_ID) else \
+        len((data.get("proposal") or {}).get("options") or [1, 2]) if qid == pipepropose.DECIDE_ID else 2
     if number not in range(1, count + 1):
         raise store.Stop("Give an option from 1 to %d." % count, 2)
     data.pop("asked", None)
@@ -509,18 +514,15 @@ def answer(root, qid, number):
             data.pop("new_head", None)
     elif qid == pipepropose.THREAD_ID:
         t = data.pop("asked_thread", None) or {}
-        data.setdefault("log", []).append({"at": store.now(), "question": qid,
-                                           "answer": ("change", "reply", "self")[number - 1]})
-        if number == 3:
+        data.setdefault("log", []).append({"at": store.now(), "question": qid, "answer": ("propose", "self")[number - 1]})
+        if number == 2:
             data.setdefault("self_threads", []).append(t.get("id"))
             lines.append("The thread on %s is yours to answer." % pipepropose.where(t))
         else:
-            data["proposal"] = {"step": "start", "kind": ("change", "reply")[number - 1], "thread": t}
-            data["continue"] = True
+            data["proposal"], data["continue"] = {"step": "start", "thread": t}, True
     elif qid == pipepropose.DECIDE_ID:
-        p = data.get("proposal") or {}
-        data.setdefault("log", []).append({"at": store.now(), "question": qid, "answer": ("yes", "drop")[number - 1]})
-        p["step"] = ("commit" if p.get("kind") == "change" else "post") if number == 1 else "drop"
+        chosen = pipepropose.choose(data, number)
+        data.setdefault("log", []).append({"at": store.now(), "question": qid, "answer": chosen})
         data["continue"] = True
     elif qid == AUTHOR_ID:
         who, known = data.pop("author", None), authors(root)
@@ -561,6 +563,8 @@ def answer(root, qid, number):
         sha = (data.get("repair") or {}).get("commit") or ""
         if number == 1:
             data["state"], line = pipefix.push(root, data)
+            if data.get("after_push") and data["state"] == WAITING:  # the push succeeded
+                lines += pipepropose.after_push(root, branch, data)
         else:
             data["state"], line = NEEDS_HUMAN, ("The repair %s stays on this computer. Push it yourself, then run "
                                                 "/temper:temper pipeline again." % sha[:12])
@@ -593,8 +597,9 @@ def agent_done(root, name):
     line to print."""
     branch = repo.current_branch(root)
     data = load(root, branch) if branch else {}
-    if (data.get("proposal") or {}).get("step") == "agent" and name in ("fix", "review"):
-        data["proposal"]["step"] = "after"
+    step = (data.get("proposal") or {}).get("step")
+    if (step, name) in (("agent", "review"), ("change-agent", "fix")):
+        data["proposal"]["step"] = "after" if step == "agent" else "changed"
         save(root, branch, data)
         return "Temper: the CLI shows the proposal now."
     if name == "review" and data.get("overview_step") == "agent":
@@ -624,7 +629,7 @@ def repairing(root):
     branch = repo.current_branch(root)
     data = load(root, branch) if branch else {}
     return bool(branch and ((data.get("repair") or {}).get("step") == "agent" or data.get("overview_step") == "agent"
-                            or (data.get("proposal") or {}).get("step") == "agent"))
+                            or (data.get("proposal") or {}).get("step") in pipepropose.AGENT_STEPS))
 
 
 def pending(root):
@@ -634,7 +639,7 @@ def pending(root):
     return bool(data.get("continue") or (data.get("repair") or {}).get("step") == "after"
                 or data.get("overview_step") == "after"
                 or data.get("watch_offer") or data.get("watch")
-                or (data.get("proposal") or {}).get("step") in ("start", "after", "commit", "post", "drop"))
+                or (data.get("proposal") or {}).get("step") in pipepropose.STEPS)
 
 
 # The wait for CI after Finish and push: an option of the person, never a default (the owner, 2026-12-21)

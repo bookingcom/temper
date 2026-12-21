@@ -116,10 +116,30 @@ def choose(root, found, rows, facts=None, names=()):
     return out
 
 
-def message(text, run_id):
-    """The message of a commit of a repair, with the trailers. Temper-Run only when a run of Temper made the
-    request: with no run, the trailer would make the request a request of Temper."""
-    return "%s\n\nMade-with: Temper %s%s" % (text, store.version(), "\nTemper-Run: %s" % run_id if run_id else "")
+def message(text, run_id, body=""):
+    """The message of a commit of a repair: a subject that says what changed, a body that says why, then the
+    trailers. Temper-Run only when a run of Temper made the request: with no run, the trailer would make the
+    request a request of Temper."""
+    return "%s\n\n%sMade-with: Temper %s%s" % (text, body.strip() + "\n\n" if body.strip() else "", store.version(),
+                                              "\nTemper-Run: %s" % run_id if run_id else "")
+
+
+def subject(label, entry, thread=None):
+    """(the subject, the body) of the commit of a repair, from its kind: never only the word "pipeline"."""
+    check = entry["check"]
+    if entry.get("kind") == FORMAT:
+        return ("style(%s): the format command of the project" % label,
+                "The lint check of the pipeline failed. The format command changed only the layout of the code.")
+    if thread:
+        place = ("%s:%s" % (thread["path"], thread["line"]) if thread.get("line") else thread["path"]) \
+            if thread.get("path") else "the request"
+        text = " ".join((thread.get("body") or "").split())
+        return ("fix(%s): answer the review thread on %s" % (label, place),
+                "The thread of %s: %s\nA test failed because of it before the repair, and passes after it." %
+                (thread.get("author") or "a reviewer", text[:300] + (" ..." if len(text) > 300 else "")))
+    return ("fix(%s): repair of the failed %s check" % (label, check),
+            "The %s check of the pipeline failed (%s). Each check command passes after the repair." %
+            (check, entry["signature"]))
 
 
 def problems(root, allowed, paths, before_rows, after_rows):
@@ -281,7 +301,8 @@ def begin(root, data, facts, found, rows, allowed, run_id, label, names=()):
 def _base(root, data, facts, sig, rows, allowed, run_id, label):
     base, before = facts.get("base"), local_head(root)
     entry = _count(data, BASE, sig, None)
-    if not repo.update_from(root, base, message("fix(%s): pipeline update from %s" % (label, base), run_id)):
+    if not repo.update_from(root, base, message("chore(%s): merge %s into the branch" % (label, base), run_id,
+                                                "The request was behind %s. Temper merged it; it never rebases." % base)):
         entry["result"] = "the update from %s has a conflict, or git failed" % base
         return {"state": "needs-human", "entry": entry, "lines": [
             "Temper tried to merge %s with no conflict, and git stopped. Merge or rebase it yourself, end the "
@@ -290,7 +311,7 @@ def _base(root, data, facts, sig, rows, allowed, run_id, label):
     return finish(root, data, entry, paths, rows, None, run_id, label, merged=before)
 
 
-def finish(root, data, entry, paths, before_rows, allowed, run_id, label, merged=None, thread=None):
+def finish(root, data, entry, paths, before_rows, allowed, run_id, label, merged=None, thread=None, row=None):
     """After the change of a repair: the guards, each check command again, one commit, the question pipeline-push.
     merged: the head before a merge of the base (the merge is the commit; its files come from the base, so the
     scope does not apply)."""
@@ -314,7 +335,7 @@ def finish(root, data, entry, paths, before_rows, allowed, run_id, label, merged
     if merged:
         sha = local_head(root)
     else:
-        short, output = repo.commit(root, paths, message("fix(%s): pipeline %s" % (label, entry["check"]), run_id))
+        short, output = repo.commit(root, paths, message(subject(label, entry, row)[0], run_id, subject(label, entry, row)[1]))
         if short is None:
             entry["result"] = "the commit failed"
             last = ([x.strip() for x in output.splitlines() if x.strip()] or ["no output"])[-1]
@@ -357,7 +378,8 @@ def after_agent(root, data, allowed, run_id, label):
                     rep["row"].get("author"), rep["row"]["path"]), KEEP]}
         before = (data.get("checks") or {}).get("rows") or []
         entry["proof"] = red["command"]
-        return finish(root, data, entry, paths, before, allowed, run_id, label, thread=rep["row"]["id"])
+        return finish(root, data, entry, paths, before, allowed, run_id, label, thread=rep["row"]["id"],
+                      row=rep["row"])
     again = run(root, rep["row"]["name"], rep["row"]["command"])
     if again["exit"] != 0:
         entry.update(result="the command %s still fails" % again["name"], files=paths)

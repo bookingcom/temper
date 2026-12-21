@@ -65,7 +65,7 @@ only in git and in the request. Delete the lines if you do not want them.
 - Each agent reads `AGENTS.md`, `CLAUDE.md`, `CONTRIBUTING.md` and each `.md` file of `.claude/rules/` whole; build obeys their rules, and
   review checks them. They can read other repositories with a code search tool; they write only in this one.
 
-**The commits** (none is pushed without your click): one for each group (`feat(<slug>): <title>`, "Part 1 of 3" in the body), one for each repair or change (`fix(<slug>): repair of: ...`), one for each repair of the Pipeline stage (`fix(<slug>): pipeline <check>`).
+**The commits** (none is pushed without your click): one for each group (`feat(<slug>): <title>`, "Part 1 of 3" in the body), one for each repair or change (`fix(<slug>): repair of: ...`), one for each repair of the Pipeline stage (`fix(<slug>): repair of the failed <check> check`, with the reason in the body).
 A ticket key of the request is the scope in the place of the slug, and the branch keeps it. No file of `.temper/` is committed: git ignores the whole folder. Your own git hooks run on each one.
 
 **The skills and the packs.** `skills/grill-me` and `skills/teach-me` are talks with you behind "More"; they

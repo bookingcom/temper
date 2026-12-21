@@ -150,7 +150,7 @@ class AgentRepair(Repo):
         self.assertEqual((action["action"], action["ask"]["id"]), ("ask", "pipeline-push"))
         self.assertEqual([o["label"] for o in action["ask"]["options"]],
                          ["Push the repair", "Keep it on this computer", "Stop"])
-        self.assertEqual(git(self.root, "log", "-1", "--format=%s"), "fix(ABC-7): pipeline test")
+        self.assertEqual(git(self.root, "log", "-1", "--format=%s"), "fix(ABC-7): repair of the failed test check")
         self.assertNotIn("Temper-Run", git(self.root, "log", "-1", "--format=%B"))
         data = self.data()
         self.assertEqual(data["own_heads"], [self.head()])
@@ -266,7 +266,7 @@ class Thread(Repo):
         self.agent_done()
         action = self.start(threads=self.thread())
         self.assertEqual(action["ask"]["id"], "pipeline-push")
-        self.assertEqual(git(self.root, "log", "-1", "--format=%s"), "fix(ABC-7): pipeline thread")
+        self.assertEqual(git(self.root, "log", "-1", "--format=%s"), "fix(ABC-7): answer the review thread on src/a.py")
         self.resolve.assert_not_called()  # not before the push
         line = self.answer("pipeline-push", 1)
         self.assertIn("Temper closed the thread of the bot.", line)
@@ -565,7 +565,7 @@ class Format(Repo):
         self.config(test="true", format="printf 'A = 2  # formatted\\n' > src/a.py")
         action = self.start(checks=self.failed())
         self.assertEqual((action["action"], action["ask"]["id"]), ("ask", "pipeline-push"))
-        self.assertEqual(git(self.root, "log", "-1", "--format=%s"), "fix(ABC-7): pipeline format")
+        self.assertEqual(git(self.root, "log", "-1", "--format=%s"), "style(ABC-7): the format command of the project")
 
     def test_a_format_command_that_fails_and_changes_files_is_not_committed(self):
         self.config(test="true", format="echo x >> src/a.py; false")
@@ -595,7 +595,7 @@ class Base(Repo):
         self.advance_main("src/b.py", "B = 1\n")
         action = self.start(update=True)
         self.assertEqual((action["action"], action["ask"]["id"]), ("ask", "pipeline-push"))
-        self.assertEqual(git(self.root, "log", "-1", "--format=%s"), "fix(ABC-7): pipeline update from main")
+        self.assertEqual(git(self.root, "log", "-1", "--format=%s"), "chore(ABC-7): merge main into the branch")
         self.assertEqual(len(git(self.root, "log", "-1", "--format=%P").split()), 2)
 
     def test_a_conflict_undoes_the_merge_and_needs_the_person(self):
@@ -727,8 +727,9 @@ class Authors(Repo):
 
 
 class Propose(Repo):
-    """A thread that Temper cannot repair by rule: the person chooses a proposal, reads it, then Temper commits or
-    posts it only after a second yes. Temper never closes the thread of a person."""
+    """A thread that Temper cannot repair by rule: Temper reads first, says what is needed and why, and acts only
+    after the yes of the person (the owner, 2026-12-21: "I don't know if a code needs to change or just a comment").
+    Temper never closes the thread of a person."""
 
     thread = Thread.thread
 
@@ -747,54 +748,86 @@ class Propose(Repo):
         with mock.patch("temper_lib.repo.current_branch", return_value=BRANCH):
             return pipeline.agent_done(self.root, name)
 
-    def test_a_change_is_committed_only_after_the_second_yes(self):
-        self.assertEqual(self.start(threads=self.threads)["ask"]["id"], "pipeline-thread")
+    def propose(self, **fields):
+        from temper_lib import pipepropose, store
+        body = dict({"asks": "amend the decision record", "files": [], "change": "", "description": "",
+                     "reply": "Done: the record says it now.", "why": "the code is the new decision"}, **fields)
+        store.write_file(pipepropose.proposal_path(self.root, BRANCH), json.dumps(body))
+
+    def to_proposal(self, **fields):
+        """The thread question, Let Temper propose, the review agent, its file: the action of pipeline-proposal."""
+        action = self.start(threads=self.threads)
+        self.assertEqual([o["label"] for o in action["ask"]["options"]],
+                         ["Let Temper propose an answer", "I answer it myself"])
         self.answer("pipeline-thread", 1)
+        with mock.patch("temper_lib.host.read_back", return_value="The old description."):
+            action = self.start(threads=self.threads)
+        self.assertEqual(action["agent"]["name"], "review")
+        self.assertIn("Change no file", action["agent"]["prompt"])
+        self.assertIn("The old description.", action["agent"]["prompt"])
+        self.propose(**fields)
+        self.done("review")
+        return self.start(threads=self.threads)
+
+    def test_a_record_change_is_shown_then_done_then_described_and_replied_after_the_push(self):
+        action = self.to_proposal(files=["docs/adr/0009.md"], change="add an amendment to decision 5",
+                                  description="The new description.")
+        self.assertEqual(action["ask"]["id"], "pipeline-proposal")
+        self.assertEqual([o["label"] for o in action["ask"]["options"]], ["Do it", "Reply only", "I answer it myself"])
+        self.assertIn("docs/adr/0009.md", action["ask"]["question"])
+        self.assertIn("the code is the new decision", action["ask"]["question"])
+        self.answer("pipeline-proposal", 1)
         action = self.start(threads=self.threads)
         self.assertEqual(action["agent"]["name"], "fix")
-        self.assertIn("A must be 3 here, not 2.", action["agent"]["prompt"])
-        self.assertIn("Make no commit", action["agent"]["prompt"])
-        self.write("src/a.py", "A = 3\n")
+        self.assertIn("docs/adr/0009.md", action["agent"]["prompt"])
+        self.write("docs/adr/0009.md", "Amendment.\n")
         self.done("fix")
         before = self.head()
-        action = self.start(threads=self.threads)
-        self.assertEqual(action["ask"]["id"], "pipeline-proposal")
-        self.assertIn("src/a.py", action["ask"]["question"])
-        self.assertEqual(self.head(), before)  # nothing is committed before the answer
-        self.answer("pipeline-proposal", 1)
         action = self.start(threads=self.threads)
         self.assertEqual(action["ask"]["id"], "pipeline-push")
         self.assertNotEqual(self.head(), before)
         self.assertIsNone(self.data()["repair"]["thread"])  # a push never closes the thread of a person
+        log = git(self.root, "log", "-1", "--format=%B")
+        self.assertTrue(log.startswith("docs(ABC-7): amend the decision record\n\nthe code is the new decision"), log)
+        with mock.patch.object(pipefix, "push", return_value=("waiting", "pushed")), \
+                mock.patch("temper_lib.host.describe", return_value=("description set", {})) as described, \
+                mock.patch("temper_lib.host.reply_thread", return_value=(True, "ok")) as replied:
+            line = self.answer("pipeline-push", 1)
+        self.assertEqual(described.call_args[0][4], "The new description.")
+        replied.assert_called_once_with(self.root, "gh", 7, "TH1", "Done: the record says it now.")
+        self.assertIn("posted the reply", line)
 
-    def test_a_dropped_change_is_undone(self):
+    def test_a_reply_only_proposal_posts_after_the_yes(self):
+        action = self.to_proposal()
+        self.assertEqual([o["label"] for o in action["ask"]["options"]], ["Post the reply", "I answer it myself"])
+        self.assertIn("a reply only", action["ask"]["question"])
+        self.answer("pipeline-proposal", 1)
+        with mock.patch("temper_lib.host.reply_thread", return_value=(True, "ok")) as replied:
+            action = self.start(threads=self.threads)
+        replied.assert_called_once()
+        self.assertIn("posted the reply", action["show"])
+
+    def test_a_file_that_the_proposal_does_not_list_is_not_committed(self):
+        self.to_proposal(files=["docs/adr/0009.md"], change="x")
+        self.answer("pipeline-proposal", 1)
         self.start(threads=self.threads)
-        self.answer("pipeline-thread", 1)
-        self.start(threads=self.threads)
-        self.write("src/a.py", "A = 3\n")
-        self.write("src/new.py", "B = 1\n")
+        self.write("src/a.py", "A = 9\n")
         self.done("fix")
-        self.start(threads=self.threads)
-        self.answer("pipeline-proposal", 2)
+        before = self.head()
         action = self.start(threads=self.threads)
-        self.assertIn("dropped the proposal", action["show"])
-        self.assertEqual(git(self.root, "status", "--porcelain", "--", "src"), "")
+        self.assertIn("does not list: src/a.py", action["show"])
+        self.assertEqual(self.head(), before)
 
-    def test_a_reply_is_posted_only_after_the_second_yes(self):
+    def test_a_bad_proposal_file_says_why(self):
+        action = self.to_proposal(reply="")
+        self.assertIn("the proposal has no reply", action["show"])
+
+    def test_i_answer_it_myself_asks_no_more(self):
         self.start(threads=self.threads)
         self.answer("pipeline-thread", 2)
         action = self.start(threads=self.threads)
-        self.assertEqual(action["agent"]["name"], "review")
-        from temper_lib import host, pipepropose, store
-        store.write_file(pipepropose.reply_path(self.root, BRANCH), "A stays 2: the plan says so.\n")
-        self.done("review")
-        action = self.start(threads=self.threads)
-        self.assertIn("A stays 2: the plan says so.", action["ask"]["question"])
-        self.answer("pipeline-proposal", 1)
-        with mock.patch.object(host, "reply_thread", return_value=(True, "ok")) as post:
-            action = self.start(threads=self.threads)
-        post.assert_called_once_with(self.root, "gh", 7, "TH1", "A stays 2: the plan says so.")
-        self.assertIn("posted the reply", action["show"])
+        self.assertEqual(action["action"], "done")
+        self.assertIn("Answer the 1 open threads of a person", action["show"])
 
     def test_a_bot_thread_that_the_repair_cannot_answer_gets_the_proposal(self):
         """A real request (2026-12-21): the thread of a bot asked to amend a decision record; the fix agent changed
@@ -805,15 +838,31 @@ class Propose(Repo):
         action = self.start(threads=bot)
         self.assertEqual((action["action"], action["ask"]["id"]), ("ask", "pipeline-thread"))
         self.assertIn("a repair by rule cannot answer it", action["show"])
-        self.assertEqual([o["label"] for o in action["ask"]["options"]],
-                         ["Propose a change", "Propose a reply", "I answer it myself"])
 
-    def test_i_answer_it_myself_asks_no_more(self):
-        self.start(threads=self.threads)
-        self.answer("pipeline-thread", 3)
-        action = self.start(threads=self.threads)
-        self.assertEqual(action["action"], "done")
-        self.assertIn("Answer the 1 open threads of a person", action["show"])
+
+class Messages(unittest.TestCase):
+    """A real request (2026-12-21): the commit "fix(ABC-7): answer the review thread on src/a.py" said nothing. Each commit of a repair
+    says what changed in its subject and why in its body."""
+
+    def test_a_failed_check(self):
+        title, body = pipefix.subject("ABC-7", {"kind": "check", "check": "test", "signature": "test:exit 1"})
+        self.assertEqual(title, "fix(ABC-7): repair of the failed test check")
+        self.assertIn("test:exit 1", body)
+
+    def test_the_format_command(self):
+        title, _ = pipefix.subject("ABC-7", {"kind": "format", "check": "lint", "signature": "lint:exit 1"})
+        self.assertEqual(title, "style(ABC-7): the format command of the project")
+
+    def test_a_thread_of_a_bot(self):
+        title, body = pipefix.subject("ABC-7", {"kind": "thread", "check": "thread", "signature": "x"},
+                                      {"author": "scan", "path": "src/a.py", "line": 4, "body": "A must be 3."})
+        self.assertEqual(title, "fix(ABC-7): answer the review thread on src/a.py:4")
+        self.assertIn("The thread of scan: A must be 3.", body)
+
+    def test_the_trailers_come_after_the_body(self):
+        text = pipefix.message("fix(ABC-7): x", "t-1", "Why.")
+        self.assertTrue(text.startswith("fix(ABC-7): x\n\nWhy.\n\nMade-with: Temper "))
+        self.assertTrue(text.endswith("\nTemper-Run: t-1"))
 
 
 if __name__ == "__main__":

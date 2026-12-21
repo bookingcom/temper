@@ -609,7 +609,7 @@ is `built`.
 | B644 | Tests: each test module imports isolate first, so no test reads the user file | plugin/test_runner.py::NoUserFile.test_each_test_module_imports_isolate_first | built |
 | B645 | Pipeline: an unknown author of an open thread gets pipeline-author (bot or person) | unit/test_pipefix.py::Authors.test_an_unknown_author_asks_bot_or_person | built |
 | B646 | Pipeline: a bot answer makes the next start repair its thread | unit/test_pipefix.py::Authors.test_a_bot_answer_makes_the_next_start_repair_it | built |
-| B647 | Pipeline: a proposed change is committed only after pipeline-proposal, and a push never closes the thread of a person | unit/test_pipefix.py::Propose.test_a_change_is_committed_only_after_the_second_yes | built |
-| B648 | Pipeline: a dropped proposal is undone | unit/test_pipefix.py::Propose.test_a_dropped_change_is_undone | built |
-| B649 | Pipeline: a proposed reply is posted only after pipeline-proposal | unit/test_pipefix.py::Propose.test_a_reply_is_posted_only_after_the_second_yes | built |
+| B647 | Pipeline: a proposal for a thread shows the files, the description, the reply and why; Do it commits only the listed files, and the description and the reply go out after the push | unit/test_pipefix.py::Propose.test_a_record_change_is_shown_then_done_then_described_and_replied_after_the_push | built |
+| B648 | Pipeline: a file that the proposal does not list is not committed | unit/test_pipefix.py::Propose.test_a_file_that_the_proposal_does_not_list_is_not_committed | built |
+| B649 | Pipeline: a reply-only proposal posts the reply only after the yes | unit/test_pipefix.py::Propose.test_a_reply_only_proposal_posts_after_the_yes | built |
 | B650 | Pipeline: a bot thread that the repair cannot answer (no file changed) gets pipeline-thread at once | unit/test_pipefix.py::Propose.test_a_bot_thread_that_the_repair_cannot_answer_gets_the_proposal | built |

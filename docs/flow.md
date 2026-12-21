@@ -251,9 +251,10 @@ End here stops, and you type the command yourself. Temper waits only when you ch
 The output starts with the state, then each open thread with its author, its place and its text, then what to do.
 The 11 items are in the section Pipeline of the report. An author that `pipeline.bot-authors` does not name gets
 `pipeline-author` one time: Temper keeps the answer in `.temper/pipeline/authors.json`. For a thread that Temper
-cannot repair by rule, `pipeline-thread` offers a proposal: the fix agent writes a change with no commit, or the
-review agent writes a reply. You read it, and Temper commits or posts it only after `pipeline-proposal`. Temper
-never closes the thread of a person.
+cannot repair by rule, `pipeline-thread` offers to read first: the review agent reads the thread, the code and the
+documents, and says what is needed (files to change, a new description, a reply) and why. With Do it, the fix
+agent changes only the listed files, Temper runs the checks and commits, and the description and the reply go out
+after your push. Temper never closes the thread of a person.
 
 | # | Item | From |
 |---|---|---|
@@ -282,7 +283,7 @@ the fix agent for an open thread of a review bot on a file of the scope (`task r
 test prove the concern). The scope is the files of the plan or `rca.md`, or the files of the request with no run;
 one new test file may be outside it. A change outside the scope, on a path of `autonomy.park-on-touch`, to a
 decision record, or that deletes or loses a test is not committed. After a repair, each check command runs again,
-then one commit `fix(<scope>): pipeline <check>`, then the question `pipeline-push`: nothing is pushed without
+then one commit (`fix(<scope>): repair of the failed <check> check`, the reason in its body), then the question `pipeline-push`: nothing is pushed without
 you. The thread of a bot closes after the push. The bounds: 2 attempts for one failure, 5 for one request.
 
 **The overview of a review bot.** When each item except the draft passes, the review agent reads each new
@@ -325,8 +326,8 @@ word Back returns to the question before, and nothing changes.
 | `pipeline-ready` | Pipeline: each item except the draft passes | Mark the request ready for review / Keep the draft / Stop |
 | `pipeline-watch` | After Finish and push, with `gh` or `glab` | Wait for CI, then run Pipeline / End here |
 | `pipeline-author` | Pipeline: an open thread has an author that is not a known bot or person | A review bot / A person |
-| `pipeline-thread` | Pipeline: an open thread that Temper cannot repair by rule (a person, or a bot whose repair stopped) | Propose a change / Propose a reply / I answer it myself |
-| `pipeline-proposal` | Pipeline: the agent wrote the proposal | Commit the change / Drop the change, or Post the reply / Drop the reply |
+| `pipeline-thread` | Pipeline: an open thread that Temper cannot repair by rule (a person, or a bot whose repair stopped) | Let Temper propose an answer / I answer it myself |
+| `pipeline-proposal` | Pipeline: the review agent wrote what the thread needs and why | Do it / Reply only / I answer it myself (Post the reply / I answer it myself when nothing changes) |
 
 ## When something goes wrong
 

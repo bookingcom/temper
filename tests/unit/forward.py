@@ -18,8 +18,7 @@ FORWARD = {
     build.REMOVE, review.ACCEPT, review.GO_ON, review.BACK, planreview.TO_APPROVAL, finish.FINISH, finish.PUSH,
     finish.ONE, finish.STACKED, finish.NO_PUSH, finish.BACK, flow.NOT_KNOWN, review.KEEP, review.UNDO,
     review.DECIDE, finish.OWN, "Wait for CI, then run Pipeline", "End here",
-    "A review bot", "A person", "Propose a change", "Propose a reply", "Commit the change", "Drop the change",
-    "Post the reply", "Drop the reply",
+    "A review bot", "A person", "Let Temper propose an answer", "Do it", "Reply only", "Post the reply",
 }
 # The rest: an agent starts, the run stops, or the same question comes again.
 OTHER = {
