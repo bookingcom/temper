@@ -381,3 +381,15 @@ def push(root, branch, options=()):
     except OSError:
         raise Stop("Temper needs git, and git is not installed.")
     return out.returncode == 0, out.stdout.strip()
+
+
+def update_from(root, base, message):
+    """`git fetch origin <base>`, then `git merge --no-edit` of origin/<base> with message: the repair of kind base
+    of the Pipeline stage (SPEC 20.5), only after a start of the person. A conflict ends with `git merge --abort`.
+    Returns True when git merged with no conflict."""
+    if git(root, "fetch", "origin", base).returncode != 0:
+        return False
+    if git(root, "merge", "--no-edit", "-m", message, "origin/%s" % base).returncode != 0:
+        git(root, "merge", "--abort")
+        return False
+    return True

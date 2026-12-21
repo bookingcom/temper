@@ -131,6 +131,9 @@ def cmd_agent_done(args):
     if len(args) != 1:
         raise store.Stop(USAGE, 2)
     root = repo.find_root()
+    if store.load_state(root) is None and pipeline.repairing(root):  # the fix agent of a repair of the pipeline
+        print(pipeline.agent_done(root, args[0]))
+        return 0
     print(flow.agent_done(root, _active(root), args[0]))
     return 0
 

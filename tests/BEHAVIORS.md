@@ -551,3 +551,25 @@ is `built`.
 | B586 | Pipeline: with a run of a bug, the scope is the files of rca.md | unit/test_pipeline.py::Scope.test_with_a_run_the_scope_is_the_files_of_rca_md | built |
 | B587 | Pipeline: with a run, the files of the approved plan.md are the scope | unit/test_pipeline.py::Scope.test_with_a_run_the_plan_comes_first | built |
 | B588 | Pipeline: a scope that Temper cannot read permits no repair: each path is outside | unit/test_pipeline.py::Scope.test_no_scope_that_temper_can_read_permits_no_repair | built |
+| B589 | Pipeline: item 10 runs the check commands on the head one time for each head | unit/test_pipefix.py::Item10.test_the_check_commands_run_on_the_head_one_time_for_each_head | built |
+| B590 | Pipeline: item 10 is not measured when the checkout is not at the head of the request | unit/test_pipefix.py::Item10.test_a_checkout_that_is_not_at_the_head_is_not_measured | built |
+| B591 | Pipeline: item 10 is not measured with changes in the work tree | unit/test_pipefix.py::Item10.test_a_change_in_the_work_tree_is_not_measured | built |
+| B592 | Pipeline: item 10 is not measured with no check command | unit/test_pipefix.py::Item10.test_no_command_is_not_measured | built |
+| B593 | Pipeline: a check that fails on the host and passes here needs the person, with no repair | unit/test_pipefix.py::Item10.test_a_failed_check_that_passes_here_needs_the_person | built |
+| B594 | Pipeline: a check that fails here too starts the fix agent with the command, the log and the scope; the event repair has attempt and check | unit/test_pipefix.py::AgentRepair.test_a_check_that_fails_here_too_starts_the_fix_agent_with_the_command_and_the_log | built |
+| B595 | Pipeline: a proved repair is one commit fix(<scope>): pipeline <check>, with no Temper-Run trailer when no run made the request, and the question pipeline-push; Push pushes and gives waiting | unit/test_pipefix.py::AgentRepair.test_a_proved_repair_is_one_commit_and_asks_to_push | built |
+| B596 | Pipeline: the head of a repair of Temper does not ask pipeline-head | unit/test_pipefix.py::AgentRepair.test_the_new_head_of_a_repair_does_not_ask_pipeline_head | built |
+| B597 | Pipeline: Keep it on this computer leaves the commit unpushed and records the answer | unit/test_pipefix.py::AgentRepair.test_keep_it_leaves_the_commit_here | built |
+| B598 | Pipeline: a repair that changes a file outside the scope is not committed | unit/test_pipefix.py::AgentRepair.test_a_file_outside_the_scope_is_not_committed | built |
+| B599 | Pipeline: a fix agent that changed no file needs the person | unit/test_pipefix.py::AgentRepair.test_an_agent_that_changed_no_file_needs_the_person | built |
+| B600 | Pipeline: a repair after which the command still fails is not committed | unit/test_pipefix.py::AgentRepair.test_a_command_that_still_fails_is_not_committed | built |
+| B601 | Pipeline: agent-done with no run goes to the repair of the pipeline | unit/test_pipefix.py::AgentRepair.test_the_cli_routes_agent_done_with_no_run_to_the_repair | built |
+| B602 | Pipeline: two attempts of one signature reach bound-reached with the attempts and the question pipeline-reset; Reset sets the counters to 0 | unit/test_pipefix.py::Bound.test_two_attempts_of_one_signature_reach_the_bound_and_ask_to_reset | built |
+| B603 | Pipeline: a new start does not reset the counters | unit/test_pipefix.py::Bound.test_a_new_start_does_not_reset_the_counters | built |
+| B604 | Pipeline: check.commands.format repairs a failed check with no agent | unit/test_pipefix.py::Format.test_the_format_command_repairs_with_no_agent | built |
+| B605 | Pipeline: a format command that changes nothing is no repair and no attempt | unit/test_pipefix.py::Format.test_a_format_command_that_changes_nothing_is_no_repair | built |
+| B606 | Pipeline: an update from the base with no conflict is a merge commit and the question pipeline-push | unit/test_pipefix.py::Base.test_an_update_from_the_base_with_no_conflict_is_a_merge | built |
+| B607 | Pipeline: a conflict with the base undoes the merge and needs the person | unit/test_pipefix.py::Base.test_a_conflict_undoes_the_merge_and_needs_the_person | built |
+| B608 | Pipeline: a request that is ready is ready after many attempts: the bound comes only with a repair | unit/test_pipefix.py::Bound.test_a_ready_request_is_ready_after_many_attempts | built |
+| B609 | Pipeline: a format command that fails and changes files is not committed and starts no agent | unit/test_pipefix.py::Format.test_a_format_command_that_fails_and_changes_files_is_not_committed | built |
+| B610 | Pipeline: a commit of the fix agent needs the person: only Temper commits a repair | unit/test_pipefix.py::AgentRepair.test_a_commit_of_the_fix_agent_needs_the_person | built |

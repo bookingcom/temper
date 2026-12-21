@@ -13,6 +13,12 @@
   `stage_start`/`stage_end` of `build` with `rework` for a repair of review findings. `repair` has the number of
   the request when one is open. The end of the pipeline stage has `source_sha` (the commit that Temper delivered)
   and `pipeline_id` (`glab`); `status` is `unknown` when the head is not that commit.
+- Pipeline repairs (in work): item 10 runs the check commands on the head. One start makes at most one repair:
+  a merge of the base with no conflict, the new `check.commands.format`, or the fix agent for a check that fails
+  here too. Each check command runs again, one commit, then the question `pipeline-push`; nothing is pushed
+  without the person. A file outside the scope, a path of `autonomy.park-on-touch`, a decision record or a lost
+  test stops the repair with no commit. The bounds: 2 attempts for one signature, 5 for one request, then the
+  question `pipeline-reset`. The event `repair` has `attempt` and `check`.
 
 ## 0.1.2 (2026-12-19)
 

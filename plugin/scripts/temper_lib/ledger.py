@@ -11,7 +11,7 @@ from xml.etree import ElementTree
 from temper_lib import config, store
 
 
-SUITE_KINDS = ("baseline", "check", "repair-test")  # the runs of the test command of the run, whole
+SUITE_KINDS = ("baseline", "check", "repair-test", "pipeline-test")  # the runs of the test command of the run, whole
 PASS_KINDS = ("group-check", "task-green", "task-guard")  # runs that must pass: they must run a test
 
 

@@ -33,7 +33,7 @@ plan.review: auto
 # events.command: python3 tools/temper-events.py
 # Skills that cannot start while a Temper run is active (exact names). The skills temper:* always start.
 # guard.skills: [brainstorming, writing-plans]
-# The commands of your project, one indented "name: command" line each (test, coverage, lint, security).
+# The commands of your project, one indented "name: command" line each (test, coverage, lint, security, format).
 # `/temper:temper init` writes the commands that it finds in the project. With no test command, Temper finds
 # one from the root of the project. A command that is not set is "not measured": the report says how to set it.
 # Coverage: Temper reads the last "NN%" of the output, or a report file (jacoco.xml, coverage.xml, lcov.info).
@@ -53,6 +53,8 @@ check.commands:
 #  coverage: mvn -q verify
 #  lint: <the lint command of the project>
 #  security: <the security scan of the project>
+#  format: <a command that changes only the layout of the code, for example black . or prettier --write .
+#          Only /temper:temper pipeline runs it, to repair a failed format job of the pipeline.>
 # The variables that Temper sets for each test run, for example the JDK of the project.
 check.env:
 #  JAVA_HOME: /path/to/the/jdk

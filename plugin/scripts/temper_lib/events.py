@@ -31,7 +31,7 @@ STAGES = ("intent", "plan", "build", "review", "check", "finish", "rca", "fix", 
 NAMES = ("run_start", "stage_start", "stage_end", "unit_start", "unit_end", "question", "answer", "repair", "check",
          "milestone", "wait_start", "wait_end", "run_end")
 UNIT = re.compile(r"^(T\d+|G\d+|acceptance|request)-(start|done)$")  # a part of a stage: a task, a group, an agent
-REPAIR_FIELDS = ("why", "unit", "group", "agent", "request")  # the optional fields of repair; each one is a word or an id
+REPAIR_FIELDS = ("why", "unit", "group", "agent", "request", "attempt", "check")  # the optional fields of repair; each one is a word or an id
 NOT_EVENTS = ("plan approved again", "hold lifted", "make a plan", "review-passed")  # notes of the report only
 
 

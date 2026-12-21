@@ -11,7 +11,7 @@ from unittest import mock
 from clihelp import ROOT
 
 sys.path.insert(0, os.path.join(ROOT, "plugin", "scripts"))
-from temper_lib import hostread, pipeline, ready, store  # noqa: E402
+from temper_lib import hostread, pipefix, pipeline, ready, store  # noqa: E402
 
 
 def facts(**more):
@@ -206,18 +206,17 @@ class Decide(unittest.TestCase):
         return {n: (ready.PASS, "ok") for n in range(1, 12)}
 
     def test_each_item_pass_is_ready(self):
-        self.assertEqual(pipeline.decide(facts(), self.all_pass(), {})[0], pipeline.READY)
+        self.assertEqual(pipeline.decide(facts(), self.all_pass())[0], pipeline.READY)
 
     def test_an_item_not_measured_is_never_ready(self):
         found = self.all_pass()
         found[10] = (ready.NOT_MEASURED, "x")
-        self.assertEqual(pipeline.decide(facts(), found, {})[0], pipeline.NEEDS_HUMAN)
+        self.assertEqual(pipeline.decide(facts(), found)[0], pipeline.NEEDS_HUMAN)
 
     def test_two_attempts_for_one_signature_or_five_in_all_reach_the_bound(self):
-        self.assertEqual(pipeline.decide(facts(), self.all_pass(), {"a": 2})[0], pipeline.BOUND)
-        self.assertEqual(pipeline.decide(facts(), self.all_pass(), {"a": 1, "b": 1, "c": 1, "d": 1, "e": 1})[0],
-                         pipeline.BOUND)
-        self.assertEqual(pipeline.decide(facts(), self.all_pass(), {"a": 1, "b": 1})[0], pipeline.READY)
+        self.assertTrue(pipefix.at_bound({"a": 2}, "a"))
+        self.assertTrue(pipefix.at_bound({"a": 1, "b": 1, "c": 1, "d": 1, "e": 1}, "f"))
+        self.assertFalse(pipefix.at_bound({"a": 1, "b": 1}, "a"))
 
 
 if __name__ == "__main__":

@@ -6,11 +6,11 @@ The state file .temper/pipeline/<branch>.json stays after a run ends: it is not 
 import json
 import os
 
-from temper_lib import config, events, fix, hostread, plan, ready, repo, store, terminal
+from temper_lib import config, events, fix, hostread, pipefix, plan, ready, repo, store, terminal
 
 READY, WAITING, NEEDS_HUMAN, BOUND = "ready", "waiting", "needs-human", "bound-reached"
 STATES = (READY, WAITING, NEEDS_HUMAN, BOUND)
-BOUND_SIGNATURE, BOUND_REQUEST = 2, 5
+BOUND_SIGNATURE, BOUND_REQUEST = pipefix.BOUND_SIGNATURE, pipefix.BOUND_REQUEST
 HEAD_ID = "pipeline-head"
 LATER = "Temper does not compute this item yet"
 
@@ -112,20 +112,24 @@ def bot_names(root):
         return ()
 
 
-def items(root, facts, slug, ids=()):
-    """{number: (state, why)} for the eleven items. ids: the run ids of the trailers of the branch."""
+def items(root, facts, slug, ids=(), ten=None):
+    """{number: (state, why)} for the eleven items. ids: the run ids of the trailers of the branch. ten: item 10,
+    from pipefix.item10."""
     out = ready.host_items(facts, hostread.head_time(root, (facts or {}).get("head")), bot_names(root))
     for n in (7, 9):
         out[n] = (ready.NOT_APPLICABLE, "no run of Temper made this request") if not ids else \
             (ready.NOT_MEASURED, "the files of the run %s are not on this computer" % ids[0]) if slug is None \
             else (ready.NOT_MEASURED, LATER)
-    out[10] = (ready.NOT_MEASURED, LATER)
+    out[10] = ten or (ready.NOT_MEASURED, "Temper did not run the check commands")
     return out
 
 
 def causes(facts, found, names=()):
     """What the person does next, one line for each cause of needs-human."""
     lines = []
+    if found[3][0] == ready.FAIL and found[10][0] == ready.PASS:
+        lines.append("A check fails on the host and each check command passes on this computer. Read the log of the "
+                     "check on the host.")
     if found[5][0] == ready.FAIL:
         lines.append("Merge or rebase %s into the branch and end the conflict, then push." % facts.get("base"))
     people = [t for t in facts.get("threads") or [] if not t["resolved"] and not ready.is_bot(t, names)]
@@ -148,11 +152,9 @@ def causes(facts, found, names=()):
     return lines
 
 
-def decide(facts, found, attempts, names=()):
-    """(state, lines): the state of this start and what to do next."""
-    counts = (attempts or {}).values()
-    if sum(counts) >= BOUND_REQUEST or any(c >= BOUND_SIGNATURE for c in counts):
-        return BOUND, ["Temper tried %d repairs. Read the attempts above, then repair it yourself." % sum(counts)]
+def decide(facts, found, names=()):
+    """(state, lines): the state of this start and what to do next, before a repair. The bound comes only with a
+    repair (pipefix.begin): a request that is ready is ready, also after many attempts."""
     condition = ready.waits(facts, found)
     if condition:
         return WAITING, ["Waits until %s." % condition,
@@ -180,6 +182,11 @@ def head_ask(old, new):
          ("Stop", "Temper stops here. Run /temper:temper pipeline again to read it")])
 
 
+def label(branch, slug):
+    """The scope of the message of a repair commit: the slug of the run, else the ticket key, else the branch."""
+    return slug or repo.ticket_key(branch) or branch.split("/")[-1]
+
+
 def start(root, accept_head=False):
     """One start of the pipeline step: the action for the command."""
     state = store.load_state(root)
@@ -198,6 +205,11 @@ def start(root, accept_head=False):
         return {"show": "The request of %s is %s. Temper has nothing to do." % (branch, facts["state"]),
                 "action": "done"}
     data = load(root, branch)
+    slug, ids = run_slug(root, facts.get("base")), run_ids(root, facts.get("base"))
+    if (data.get("repair") or {}).get("step") == "after":  # the fix agent is done
+        act = pipefix.after_agent(root, data, scope(root, facts.get("base"), slug)[0], ids[0] if ids else None,
+                                  label(branch, slug))
+        return _close(root, branch, facts, data, act, None, slug, ids, [])
     old, new = data.get("head"), facts.get("head")
     if old and new and old != new and new not in (data.get("own_heads") or []) and not accept_head:
         data["asked"] = HEAD_ID
@@ -206,25 +218,57 @@ def start(root, accept_head=False):
         warn = _events(root, branch, facts, [("stage_start", "pipeline", {}),
                                              ("question", "pipeline", {"question": HEAD_ID})])
         return {"show": warn or "", "action": "ask", "ask": head_ask(old, new)}
-    slug, ids = run_slug(root, facts.get("base")), run_ids(root, facts.get("base"))
     names = bot_names(root)
-    found = items(root, facts, slug, ids)
-    attempts = data.get("attempts") or {}
-    resumed = bool(data.get("continue"))  # the stage started at the question pipeline-head
-    pstate, lines = decide(facts, found, attempts, names)
+    ten, rows = pipefix.item10(root, data, new)
+    found = items(root, facts, slug, ids, ten)
+    resumed = bool(data.get("continue"))  # the stage started at a question of the pipeline
+    pstate, lines = decide(facts, found, names)
     data.update({"host": facts["tool"], "id": facts["id"], "url": facts.get("url"), "head": new,
-                 "base": facts.get("base"), "slug": slug, "state": pstate, "attempts": attempts, "at": store.now(),
-                 "items": {str(n): [s, why] for n, (s, why) in sorted(found.items())}})
+                 "base": facts.get("base"), "slug": slug, "state": pstate, "attempts": data.get("attempts") or {},
+                 "at": store.now(), "items": {str(n): [s, why] for n, (s, why) in sorted(found.items())}})
     for key in ("asked", "new_head", "continue"):
         data.pop(key, None)
+    act = None
+    if pstate == NEEDS_HUMAN and pipefix.at_head(root, new) is None:
+        act = pipefix.begin(root, data, facts, found, rows, scope(root, facts.get("base"), slug)[0],
+                            ids[0] if ids else None, label(branch, slug))
+    if act is None:
+        act = {"state": pstate, "lines": lines, "entry": None}
+    elif not act["lines"] and not act.get("ask") and not act.get("agent"):
+        act["lines"] = lines
+    return _close(root, branch, facts, data, act, found, slug, ids,
+                  [] if resumed else [("stage_start", "pipeline", {})])
+
+
+def _close(root, branch, facts, data, act, found, slug, ids, sent):
+    """Save the state file, send the events of this start, and give the action: a question, the fix agent, or
+    the end of the start with stage_end."""
+    pstate, entry = act["state"], act.get("entry")
+    data["state"] = pstate
     save(root, branch, data)
-    source = source_sha(root, facts.get("base"))
-    end = {"pipeline_state": pstate, "request": facts["id"], "head_sha": new, "source_sha": source,
-           "pipeline_id": facts.get("pipeline"), "status": status(pstate, found, new, source)}
-    warn = _events(root, branch, facts, ([] if resumed else [("stage_start", "pipeline", {})])
-                   + [("stage_end", "pipeline", end)])
-    return {"show": "\n".join([summary(facts, found, pstate, lines, slug, ids)] + ([warn] if warn else [])),
-            "action": "done"}
+    if entry is not None:
+        sent.append(("repair", "pipeline", {"why": entry["kind"], "attempt": entry["attempt"],
+                                            "check": entry["check"], "request": facts["id"]}))
+    if found is None:  # after the fix agent: the list of the last start
+        found = {int(n): tuple(v) for n, v in (data.get("items") or {}).items()} or items(root, facts, slug, ids)
+    lines = act["lines"] or (["Answer the question below."] if act.get("ask") else
+                             ["The fix agent repairs %s now (P%d)." % (entry["check"], entry["attempt"])]
+                             if act.get("agent") else ["Run /temper:temper pipeline again."])
+    if act.get("ask"):
+        sent.append(("question", "pipeline", {"question": act["ask"]["id"]}))
+    elif not act.get("agent"):
+        source = source_sha(root, facts.get("base"))
+        head = facts.get("head")
+        sent.append(("stage_end", "pipeline", {
+            "pipeline_state": pstate, "request": facts["id"], "head_sha": head, "source_sha": source,
+            "pipeline_id": facts.get("pipeline"), "status": status(pstate, found, head, source)}))
+    warn = _events(root, branch, facts, sent)
+    show = "\n".join([summary(facts, found, pstate, lines, slug, ids)] + ([warn] if warn else []))
+    if act.get("ask"):
+        return {"show": show, "action": "ask", "ask": act["ask"]}
+    if act.get("agent"):
+        return {"show": show, "action": "agent", "agent": act["agent"]}
+    return {"show": show, "action": "done"}
 
 
 def _events(root, branch, facts, items):
@@ -237,26 +281,68 @@ def _events(root, branch, facts, items):
                                         "events of this start are lost. Check events.command." % reason)
 
 
+QUESTIONS = (HEAD_ID, pipefix.PUSH_ID, pipefix.RESET_ID)
+
+
 def answer(root, qid, number):
     """The answer to a question of the pipeline step, with no run active. Returns the line to print."""
     branch = repo.current_branch(root)
     data = load(root, branch) if branch else {}
-    if qid != HEAD_ID or data.get("asked") != HEAD_ID:
+    if qid not in QUESTIONS or data.get("asked") != qid:
         raise store.Stop("No question %s of the pipeline waits." % qid, 2)
-    if number not in (1, 2):
-        raise store.Stop("Give option 1 or 2.", 2)
+    count = 3 if qid == pipefix.PUSH_ID else 2
+    if number not in range(1, count + 1):
+        raise store.Stop("Give an option from 1 to %d." % count, 2)
     data.pop("asked", None)
-    warn = _events(root, branch, {"base": data.get("base")},
-                   [("answer", "pipeline", {"question": qid, "option": str(number)})])
-    if number == 1:
-        data["head"], data["continue"] = data.pop("new_head", data.get("head")), True
+    sent, lines = [("answer", "pipeline", {"question": qid, "option": str(number)})], []
+    if qid == HEAD_ID:
+        if number == 1:
+            data["head"], data["continue"] = data.pop("new_head", data.get("head")), True
+        else:
+            data.pop("new_head", None)
+    elif qid == pipefix.RESET_ID:
+        data.setdefault("log", []).append({"at": store.now(), "question": qid,
+                                           "answer": "reset" if number == 1 else "stop"})
+        if number == 1:
+            data["attempts"], data["continue"] = {}, True
+            lines.append("The counters of the repairs are 0 now.")
     else:
-        data.pop("new_head", None)
+        data.setdefault("log", []).append({"at": store.now(), "question": qid,
+                                           "answer": ("push", "keep", "stop")[number - 1]})
+        sha = (data.get("repair") or {}).get("commit") or ""
+        if number == 1:
+            data["state"], line = pipefix.push(root, data)
+        else:
+            data["state"], line = NEEDS_HUMAN, ("The repair %s stays on this computer. Push it yourself, then run "
+                                                "/temper:temper pipeline again." % sha[:12])
+        data.pop("repair", None)
+        lines.append(line)
+        sent.append(("stage_end", "pipeline", {"pipeline_state": data["state"], "request": data.get("id"),
+                                               "head_sha": sha or data.get("head")}))
+    warn = _events(root, branch, {"base": data.get("base")}, sent)
     save(root, branch, data)
-    return "\n".join(["Temper: the answer to %s is recorded." % qid] + ([warn] if warn else []))
+    return "\n".join(["Temper: the answer to %s is recorded." % qid] + lines + ([warn] if warn else []))
+
+
+def agent_done(root, name):
+    """agent-done with no run: the fix agent of a repair of the pipeline is done. Returns the line to print."""
+    branch = repo.current_branch(root)
+    data = load(root, branch) if branch else {}
+    if name != "fix" or (data.get("repair") or {}).get("step") != "agent":
+        raise store.Stop("No agent %s is running now." % name, 2)
+    data["repair"]["step"] = "after"
+    save(root, branch, data)
+    return "Temper: the CLI checks the repair now."
+
+
+def repairing(root):
+    """True when the fix agent of a repair of the pipeline runs: agent-done goes to agent_done."""
+    branch = repo.current_branch(root)
+    return bool(branch and (load(root, branch).get("repair") or {}).get("step") == "agent")
 
 
 def pending(root):
-    """True when an answer Continue waits for the next start: next goes on with it."""
+    """True when the next start goes on by itself: after the answer Continue or Reset, or after the fix agent."""
     branch = repo.current_branch(root)
-    return bool(branch and load(root, branch).get("continue"))
+    data = load(root, branch) if branch else {}
+    return bool(data.get("continue") or (data.get("repair") or {}).get("step") == "after")

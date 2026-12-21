@@ -66,7 +66,9 @@ for each event, and waits up to 5 s. stdin holds one JSON line, `format: 1`:
 | `reason` | `wait_start` and `wait_end` only: `baseline` (Temper waits for the tests of the project) |
 | `unit` | `unit_start` and `unit_end`: `T<n>` (a task), `G<n>` (a group), `acceptance` or `request` (an agent); `repair`, when known: the task or group that failed |
 | `request` | `repair` and `milestone` `review-ready`, optional: the number of the request on the host |
-| `why` | `repair` only, optional: `by rule`, `answer`, `checks` (an agent starts again after failed checks) or `findings` (a repair of review findings) |
+| `why` | `repair` only, optional: `by rule`, `answer`, `checks` (an agent starts again after failed checks) or `findings` (a repair of review findings); in the stage `pipeline`: `check` (the fix agent repairs a failed check), `format` (the format command) or `base` (a merge of the base) |
+| `attempt` | `repair` of the stage `pipeline` only: the number of the attempt for the request (at most 5) |
+| `check` | `repair` of the stage `pipeline`: the name of the check command (`test`, `lint`, `security`, `format`), or `base`; the event `check`: the name of its row |
 | `group` | `repair` and `check`, optional: the group of the failed task or of the group check |
 | `agent` | `repair` only, optional: the agent that starts again after failed checks |
 | `pipeline_state` | `stage_end` of `pipeline` only: `ready`, `waiting`, `needs-human` or `bound-reached` |

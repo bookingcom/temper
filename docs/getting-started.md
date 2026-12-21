@@ -98,6 +98,7 @@ check.commands:
   coverage: mvn -q verify
   lint: <the lint command of the project>
   security: <the security scan of the project>
+  format: <the format command, for example black . (only the Pipeline stage runs it)>
 check.env:
   JAVA_HOME: /opt/jdk-21
   PATH: /opt/jdk-21/bin:$PATH

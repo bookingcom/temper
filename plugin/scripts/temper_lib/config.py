@@ -21,7 +21,7 @@ from temper_lib.store import Stop
 REL = os.path.join(".claude", "temper.config.yaml")
 PACKS = ("tdd", "security", "quality", "git", "api-design", "performance", "architecture")
 LISTS = ("packs", "review.block-on", "autonomy.park-on-touch", "review.guidelines", "request.labels", "guard.skills")
-COMMANDS = ("test", "coverage", "lint", "security")
+COMMANDS = ("test", "coverage", "lint", "security", "format")  # format: only the Pipeline stage runs it
 MAPS = ("check.commands", "check.env")
 WORDS = {"plan.review": ("auto", "always", "never")}  # a key with one word of a fixed set
 SCALARS = ("branch.name", "events.command")  # a key with one value of a checked form
