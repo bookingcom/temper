@@ -136,7 +136,12 @@ and commit.
   its files break another test or a guard of the project. When the reports name no failed test, the failure counts
   only when each acceptance test that may still be red writes a report; else Temper cannot tell, and the run goes on.
   Then the build agent starts one time for each task: it writes the test (`task red`: it must fail), then the code
-  (`task green`: it must pass). At the end of each group, the CLI runs the check of the group, the test command of the
+  (`task green`: it must pass). At the start of the task the CLI records the sha256 of each code file of the task
+  (its files that are not test files by name, "absent" for a new file; the content, not git, so a new untracked file
+  counts), and again at each `task red` and `task green`. A red run does not count when a code file that the task
+  changed was not in its final content at that red run and was in it before: at an earlier run of the task, or by
+  its time of change (a file moved aside and back keeps it). `task green` then fails, and the task fails with the
+  steps for a new red run; a stub that the test fails on is fine. At the end of each group, the CLI runs the check of the group, the test command of the
   project (with the same split: the acceptance tests of later groups may still be red; a failure that no report
   names counts here only when the tests of the project write reports, else Check judges it), and the due
   acceptance tests of the group, then makes one commit. Its subject has the title of the group, with no group id; its body says

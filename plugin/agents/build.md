@@ -39,6 +39,11 @@ Each check that fails gives a message that says what to do. Do not try to go aro
   project write reports) is not a red. When no test ran, read the full output to find why, for example a compile
   or import error, and write the signature of the code first.
 - `task green`: the test passes, after a red run.
+- The order: at the start of the task Temper records the content (sha256) of each code file of the task (its
+  files that are not test files), and again at each `task red` and `task green`. A red run does not count when
+  a code file was in its final content before it and not at it: code written first, moved aside or cut out for
+  the red run, then put back. A new file counts as well, tracked by git or not. A signature or stub that you
+  write before the red run is fine. Never move your code aside to get a red run.
 - The files: only the files of your group changed, or a file in no group (Temper asks the person about it).
 - No acceptance test and no support file of one changed.
 - No test file was deleted, and no test that ran in the baseline stopped to run or got a skip (the test reports

@@ -327,15 +327,57 @@ class Build(object):
 
         def builder(path, prompt):
             if re.search(r"^Your task: T1 ", prompt, re.M):
-                for rel, text in WORK["T1"]:
-                    write(path, rel, text)
+                write(path, "cart/limit.txt", "a first try: 10\n")  # not the final code: no order problem
                 cli(path, "task", "red", "T1")  # it passes: the test does not check the new behavior yet
-                for rel, _ in WORK["T1"]:
-                    os.remove(os.path.join(path, rel))
+                os.remove(os.path.join(path, "cart/limit.txt"))
             return base(path, prompt)
         t = play(self.path, fixtures(builder=builder), TO_BUILD, request=REQUEST)
         box = self.box(t, "━━ Temper · Build · done ━━")
         self.assertIn(" Red runs  T1: red passed first, then failed: the test changed between\n", box)
+
+    def _moved_aside(self, how):
+        """The builder writes the code first, moves it aside for task red, and puts it back."""
+        base, outputs = build_fixture(), []
+
+        def builder(path, prompt):
+            if not re.search(r"^Your task: T1 ", prompt, re.M):
+                return base(path, prompt)
+            for rel, text in WORK["T1"]:
+                write(path, rel, text)
+            code, aside = os.path.join(path, "cart/limit.txt"), os.path.join(path, "..", "limit.aside")
+            if how == "cut":
+                cli(path, "task", "red", "T1")  # it passes: the code is there
+                os.remove(code)
+            else:
+                os.rename(code, aside)  # a move keeps the time of change of the file
+            cli(path, "task", "red", "T1")
+            if how == "cut":
+                write(path, "cart/limit.txt", "10\n")
+            else:
+                os.rename(aside, code)
+            outputs.append(cli(path, "task", "green", "T1"))
+        t = play(self.path, fixtures(builder=builder), TO_BUILD + [("build-failed", "Stop")], request=REQUEST)
+        self.assertIn(("ask", "build-failed", ["Repair again", "Change the plan", "Check again", "Stop"]), t)
+        self.assertEqual(outputs[0].returncode, 1)
+        self.assertIn("the red run of T1 does not prove that the test came first: cart/limit.txt had its final "
+                      "content before the task red run and not at it", outputs[0].stdout)
+        self.assertEqual(git_log(self.path), ["The sample project"])
+
+    def test_code_cut_out_for_the_red_run_and_put_back_is_refused(self):
+        self._moved_aside("cut")
+
+    def test_code_moved_aside_for_the_red_run_and_back_is_refused(self):
+        self._moved_aside("move")
+
+    def test_a_stub_before_the_red_run_is_allowed(self):
+        base = build_fixture()
+
+        def builder(path, prompt):
+            if re.search(r"^Your task: T1 ", prompt, re.M):
+                write(path, "cart/limit.txt", "no limit yet\n")  # a stub: the test fails on it
+            return base(path, prompt)
+        play(self.path, fixtures(builder=builder), TO_BUILD, request=REQUEST)
+        self.assertEqual(git_log(self.path), TITLES)
 
     def test_summaries(self):
         t = play(self.path, fixtures(), TO_BUILD, request=REQUEST)

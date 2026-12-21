@@ -12,8 +12,10 @@ import json
 import os
 import re
 import shutil
+import time
 
 from temper_lib import acceptance, baseline, config, failure, filerule, gates, intent, ledger, plan, repo, store, terminal
+from temper_lib import testguard
 
 ROW_RED_GREEN = "each task has a red run then a green run"
 ROW_GROUP_CHECK = "the check command of the group passes"
@@ -376,6 +378,72 @@ def _valid_red(records, ident):
     return any(r["id"] == ident and r["kind"] == "task-red" and ledger.not_red(r) is None for r in records)
 
 
+def _code_files(t):
+    """The code files of a task: its Files that are not a test file of the project by name (testguard.is_test)."""
+    return [p for p in t.get("files") or [] if not testguard.is_test(p)]
+
+
+def code_state(root, t):
+    """{path: [sha256 or "absent", mtime or None]} of each code file of the task. The content, not git: a new
+    untracked file counts as well."""
+    out = {}
+    for p in _code_files(t):
+        full = os.path.join(root, p)
+        out[p] = [store.digest(full) or "absent", os.path.getmtime(full) if os.path.isfile(full) else None]
+    return out
+
+
+def _look(root, t, judge=None):
+    """A judge for ledger.run that records the code files of the task after the run, and when the run began."""
+    began = time.time()
+
+    def look(code, tests):
+        fields = dict(judge(code, tests)) if judge else {}
+        fields.update({"began": began, "code": code_state(root, t)})
+        return fields
+    return look
+
+
+ORDER_STEPS = ("Put each code file of the task back as it was at the start of the task (a file that is new in the task: "
+               "delete it; a stub only when the test cannot compile without it), run task red: the test must fail on "
+               "its assertion. Then write the code, and run task green. Do not move the code aside for the red run.")
+
+
+def order_problem(t, records, ident):
+    """Why the red run of the task does not prove that the test came before the code, or None. Temper compares the
+    content of each code file of the task at its last passed task green with its content at the start of the task,
+    at each earlier run of the task and at each valid red run. A red run does not count when a code file that the
+    task changed was not in its final content at that red run and was in it before: at an earlier run of the task,
+    or by its time of change (a file moved aside and back keeps its time). A file in its final content at the red
+    run (a stub that did not make the test pass) is no problem. Records from before this check have no "code"."""
+    start = t.get("code")
+    runs = [r for r in records[t.get("order_from", 0):] if r["id"] == ident and r["kind"] in ("task-red", "task-green")]
+    greens = [n for n, r in enumerate(runs) if r["kind"] == "task-green" and r["exit"] == 0 and "code" in r]
+    if start is None or not greens:
+        return None
+    final = runs[greens[-1]]["code"]
+    changed = [p for p, (h, _) in sorted(final.items()) if h != start.get(p, "absent")]
+    reds = [n for n, r in enumerate(runs[:greens[-1]]) if r["kind"] == "task-red" and ledger.not_red(r) is None]
+    if not changed:
+        return None
+    if not reds:
+        return "%s has no valid task red run since Temper refused its earlier red run" % ident
+    seen = []
+    for n in reds:
+        red = runs[n]
+        if "code" not in red:
+            return None
+        early = [p for p in changed if red["code"].get(p, ["absent"])[0] != final[p][0] and (
+            any((r.get("code") or {}).get(p, ["absent"])[0] == final[p][0] for r in runs[:n])
+            or final[p][1] is not None and final[p][1] < red["began"])]
+        if not early:
+            return None
+        seen += [p for p in early if p not in seen]
+    return ("the red run of %s does not prove that the test came first: %s had %s final content before the task "
+            "red run and not at it (code written first, moved aside for the red run, put back)" % (
+                ident, ", ".join(seen), "its" if len(seen) == 1 else "their"))
+
+
 def task_start(root, state):
     """A first start of a task records the work tree (the file rule) and the place of its runs in the ledger.
     A later start of a task that has a recorded red run begins with a run of its test."""
@@ -384,14 +452,16 @@ def task_start(root, state):
     if t.get("mark") is None:
         t["mark"] = len(ledger.records(root))
         filerule.snapshot(root)
+        t["code"] = dict((p, h) for p, (h, _) in code_state(root, t).items())  # the order of test and code
         state["named"] = []
         store.stamp(state, "%s-start" % t["id"])
     state["start_kind"] = "first"
     if _valid_red(ledger.records(root)[t["mark"]:], t["id"]):
-        record, _ = ledger.run(root, "task-green", t["id"], t["test"],
+        record, _ = ledger.run(root, "task-green", t["id"], t["test"], judge=_look(root, t),
                                show="Build · %s · %s · task green" % (state["group"], t["id"]))
         planned = [x for x in plan.tasks(_plan(root, state)[1]) if x["id"] == t["id"]]
-        if record["exit"] == 0 and not (planned and _left(root, planned[0])):
+        if record["exit"] == 0 and not (planned and _left(root, planned[0])) and \
+                not order_problem(t, ledger.records(root)[t["mark"]:], t["id"]):
             _task_done(state, t, "earlier")
             _advance(state, _plan(root, state)[1])
             return
@@ -447,9 +517,12 @@ def unit_after(root, state):
     guard = bool(planned and planned[0].get("guard"))
     if state.pop("run_green", False) or state.get("start_kind") == "later":
         ledger.run(root, "task-guard" if guard else "task-green", unit, t["test"],
-                   show="Build · %s · %s · %s" % (gid, unit, "guard run" if guard else "task green"))
+                   judge=None if guard else _look(root, t), show="Build · %s · %s · %s" % (gid, unit, "guard run" if guard else "task green"))
     records = ledger.records(root)[t["mark"]:]
     reason, kind = task_evidence(records, unit, guard), evidence_kind(records, unit, guard)
+    order = None if reason or guard else order_problem(t, records, unit)
+    if order:  # the next attempt needs a new red run: the runs until now do not count for the order
+        reason, kind, t["order_from"] = "%s. %s" % (order, ORDER_STEPS), "other", len(records)
     if reason and state.get("lite_paths") and kind == "red-passed":
         _task_done(state, t, "before-plan")  # the code of the lite route was there before the plan
         _advance(state, found)
@@ -852,6 +925,9 @@ def cmd_task(root, state, phase, ident):
               "code. %s" % (ident, failure.NO_RED_STEPS))
         return 1
     judge = baseline.judge(root) if phase == "red" else None
+    own = _task(state, ident) if state["step"] == "task-agent" else None
+    if own is not None and phase != "guard":
+        judge = _look(root, own, judge)
     record, _ = ledger.run(root, "task-" + phase, ident, t["test"], judge=judge)
     code = record["exit"]
     kind = ledger.not_red(record) if phase == "red" else None
@@ -872,7 +948,10 @@ def cmd_task(root, state, phase, ident):
     else:
         good, left = code == 0, _left(root, t)
         text = "The test passes." if good else "The test fails. Repair the code, then run task green again."
-        if good and left:
+        order = order_problem(own, ledger.records(root)[mark:], ident) if good and own is not None else None
+        if order:
+            good, text = False, ("The test passes, but %s. Temper does not count that red run. %s" % (order, ORDER_STEPS))
+        elif good and left:
             good, text = False, ("The test passes, but the task removes %s, and it is still there. Delete it, as "
                                  "the plan says, then run task green again." % ", ".join(left))
     tail = ledger.failed_text(record) if record["exit"] not in (0, None) else []

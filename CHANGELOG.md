@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- 0.2.0 FE: the red run of a task must come before its code. Temper records the sha256 of each code file of the task at task start, at each task red and at each task green (the content, so new untracked files count). A red run does not count when a code file had its final content before it and not at it (code written first, moved aside for the red run, put back); a stub before the red run is fine.
 - 0.2.0 FD: a blocking finding of the plan review that is still open after the second review goes to the
   question plan-decide, which names each one, before approval 2. The plan agent does not start a third time. The
   code review gets each finding of the last plan review as an item to check.
