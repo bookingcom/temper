@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- 0.2.0 FG: a repair of Review can declare `task wrong R<n> <path>` when the fault is in an acceptance test.
+  The question `findings` then offers Write the test again, and the acceptance agent gets the reason. Before, a
+  build check that failed because of a line in an acceptance test had no route in Review: two repairs stopped,
+  and only Accept and Stop were left.
 - 0.2.0 FH: a new end state, `/temper:temper handoff`. It writes `report.md` with the open findings and the
   failed checks as handed to a person, ends the run, and opens the lock and the commit gate. Before, after Stop
   the commit gate refused each commit, and only abandon was left, which kept no record. The commit gate and the

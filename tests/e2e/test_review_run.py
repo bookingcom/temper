@@ -538,6 +538,35 @@ class Review(object):
         self.assertIn("Repair 1 changed no file: the build agent could not repair #1.\n"
                       "The agent: #1 needs a change to an acceptance test.\nThe agent: I changed nothing.", question)
 
+    def test_a_repair_that_names_a_wrong_acceptance_test_offers_write_the_test_again(self):
+        """A real run (2026-12-21): a build check failed because of lines in an acceptance test. Two repairs stopped
+        with "this is in an acceptance test", and the menu had no Write the test again. Now the repair declares the
+        test with `task wrong R<n> <path>`, and the menu routes the reason to the acceptance agent."""
+        base, rewrites, why = builder(), [], "the guard of the repository forbids printf | grep -q in this test"
+
+        def build(path, prompt):
+            if "Your repair: repair 1 " not in prompt:
+                return base(path, prompt)
+            self.assertIn("task wrong R1", prompt)
+            out = cli(path, "task", "wrong", "R1", "tests/acceptance/ac01.sh", stdin=why)
+            self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
+        accept = acceptance_fixture()
+
+        def acceptance(path, prompt):
+            if "Your work: write again " not in prompt:
+                return accept(path, prompt)
+            rewrites.append(prompt)
+            with open(os.path.join(path, "tests", "acceptance", "ac01.sh"), encoding="utf-8") as f:
+                text = f.read()
+            write(path, "tests/acceptance/ac01.sh", text + "# written again without the forbidden form\n")
+        t = self.play(reviewer([LIMIT]), [("findings", WRITE)], build=build,
+                      acceptance=acceptance)
+        self.assertIn(WRITE, self.asks(t)[2][1], self.asks(t))
+        self.assertNotIn("Repair these findings", self.asks(t)[2][1])
+        self.assertTrue(rewrites)
+        self.assertIn("write again tests/acceptance/ac01.sh", rewrites[0])
+        self.assertIn(why, rewrites[0])
+
     def test_a_long_reason_ends_with_a_mark_and_a_file(self):
         """A real run (2026-12-15): the line "The agent:" stopped in the middle of a path, with no mark."""
         words = ("#1 needs a change to the acceptance test src/test/java/com/example/cart/discount/"

@@ -616,3 +616,4 @@ is `built`.
 | B651 | `handoff` asks Yes / No while a run is active | unit/test_abandon.py::HandOff.test_handoff_asks | built |
 | B652 | `handoff` writes report.md with the open findings and failed checks, removes the state, the lock and gates.json, and records the end handoff | unit/test_abandon.py::HandOff.test_handoff_ends_the_run_and_keeps_the_record | built |
 | B653 | The commit gate names `handoff` | unit/test_abandon.py::HandOff.test_the_commit_gate_names_handoff | built |
+| B654 | Review: a repair that runs `task wrong R<n> <path>` gets Write the test again (not Repair) in `findings`, and the rewrite prompt holds its reason | e2e/test_review_run.py::Review.test_a_repair_that_names_a_wrong_acceptance_test_offers_write_the_test_again | built |

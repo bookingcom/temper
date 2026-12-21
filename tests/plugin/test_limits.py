@@ -11,7 +11,7 @@ MAX_FILES = 100
 MAX_CLI_LINES = 14000
 # the review guidelines, the way back to the plan from Review, and the question plan-decide with the rows of where
 MAX_AGENTS = 9  # 0.1.1: verify proves a blocking finding; request writes the text in the form of the template
-MAX_PROMPT_BYTES = 80000
+MAX_PROMPT_BYTES = 86000  # 0.2.0: the agents learn the faults of real runs (task wrong in Review, the proof of each criterion)
 MAX_CONFIG_KEYS = 8  # 0.1.1: branch.name; 0.1.1: plan.review limits the cost of the review of the plan; review.guidelines adds the
 # review rules of the project to the packs
 MAX_FILE_BYTES = 100 * 1024

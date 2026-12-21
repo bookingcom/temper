@@ -94,9 +94,11 @@ test must pass on the code as it is.
   `repair <n>: stopped: <why>`. Change only what each finding names. Keep the style of the code that is there:
   its names, its form and its comments. Do not rename or change the form of a line that no finding names. A
   repair of a low finding must not make a new finding of the same kind. Do not leave out a part of a criterion
-  or of the example of the intent as out of scope. When you cannot repair a finding (for
-  example its repair needs a change to an acceptance test), change nothing for it: run `task stop R<n>` with the
-  reason on standard input. A change that does not do what a finding asks is not a repair. When the repair
+  or of the example of the intent as out of scope. When the fault of a finding is in an
+  acceptance test (for example a line of the test breaks a check of the project), change nothing for it: run
+  `task wrong R<n> <path of the test>` with the reason on standard input. The findings question then offers
+  Write the test again with your reason. When you cannot repair a finding for another reason, change nothing for
+  it: run `task stop R<n>` with the reason on standard input. A change that does not do what a finding asks is not a repair. When the repair
   would undo an earlier repair, or the finding conflicts with an acceptance test, do not change the code back:
   run `task stop R<n>` and say why, so that the person decides. A line "Review after
   repair <n>: still open" says what the last repair did not do. Before you end, declare the design of the

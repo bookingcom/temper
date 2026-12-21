@@ -144,7 +144,9 @@ and commit.
   plan does not name them. A build agent that finds a wrong test runs `task wrong <id> <path>` with what is
   wrong, and stops: `build-failed` comes at once and shows its reason. When you agree, choose Write the test
   again and type `ok`: Temper gives the reason of the agent to the acceptance agent. A wrong test has one exit: Write the test
-  again. When an acceptance test fails or
+  again. A repair of Review does the same with `task wrong R<n> <path>`: the question `findings` then offers
+  Write the test again for that test, and the acceptance agent gets the reason. A repair that stops and changes
+  no file leaves its findings with no Repair option. When an acceptance test fails or
   changed after the one repair, `build-failed` offers it and says what to do: you type what is wrong, the
   acceptance agent writes the test again (no plan agent, no approval of the plan), and the end of the group runs
   again. The report and the text of the merge request list each test written again, with your reason.

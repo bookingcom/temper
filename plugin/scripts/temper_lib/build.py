@@ -854,7 +854,8 @@ def cmd_need(root, state, unit, path, why):
 def cmd_wrong(root, state, unit, path, why):
     """`temper task wrong <unit> <path>`: the agent declares that an acceptance test is wrong, as a field (the
     path), with its reason. build-failed then offers Write the test again for that test, with the reason."""
-    if not _unit_now(state, unit) or state["step"] not in ("task-agent", "group-repair-agent"):
+    if not _unit_now(state, unit) or state["step"] not in ("task-agent", "group-repair-agent",
+                                                           "review-repair-agent"):
         raise store.Stop("No task or repair %s runs now." % unit, 2)
     rel = os.path.normpath(path.strip())
     if os.path.isabs(rel):
