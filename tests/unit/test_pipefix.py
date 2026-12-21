@@ -796,6 +796,18 @@ class Propose(Repo):
         post.assert_called_once_with(self.root, "gh", 7, "TH1", "A stays 2: the plan says so.")
         self.assertIn("posted the reply", action["show"])
 
+    def test_a_bot_thread_that_the_repair_cannot_answer_gets_the_proposal(self):
+        """A real request (2026-12-21): the thread of a bot asked to amend a decision record; the fix agent changed
+        no file, and Temper stopped with no way forward. It now asks pipeline-thread at once."""
+        bot = self.thread()
+        self.assertEqual(self.start(threads=bot)["agent"]["name"], "fix")
+        self.done("fix")
+        action = self.start(threads=bot)
+        self.assertEqual((action["action"], action["ask"]["id"]), ("ask", "pipeline-thread"))
+        self.assertIn("a repair by rule cannot answer it", action["show"])
+        self.assertEqual([o["label"] for o in action["ask"]["options"]],
+                         ["Propose a change", "Propose a reply", "I answer it myself"])
+
     def test_i_answer_it_myself_asks_no_more(self):
         self.start(threads=self.threads)
         self.answer("pipeline-thread", 3)

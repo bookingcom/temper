@@ -612,3 +612,4 @@ is `built`.
 | B647 | Pipeline: a proposed change is committed only after pipeline-proposal, and a push never closes the thread of a person | unit/test_pipefix.py::Propose.test_a_change_is_committed_only_after_the_second_yes | built |
 | B648 | Pipeline: a dropped proposal is undone | unit/test_pipefix.py::Propose.test_a_dropped_change_is_undone | built |
 | B649 | Pipeline: a proposed reply is posted only after pipeline-proposal | unit/test_pipefix.py::Propose.test_a_reply_is_posted_only_after_the_second_yes | built |
+| B650 | Pipeline: a bot thread that the repair cannot answer (no file changed) gets pipeline-thread at once | unit/test_pipefix.py::Propose.test_a_bot_thread_that_the_repair_cannot_answer_gets_the_proposal | built |

@@ -366,6 +366,10 @@ def start(root, accept_head=False):
     if (data.get("repair") or {}).get("step") == "after":  # the fix agent is done
         act = pipefix.after_agent(root, data, scope(root, facts.get("base"), slug)[0], ids[0] if ids else None,
                                   label(branch, slug))
+        rest = pipepropose.left(data, facts, bot_names(root)) if not act.get("ask") else []
+        if act["state"] == NEEDS_HUMAN and rest:  # a thread that the repair could not answer: offer a proposal
+            data["asked"], data["asked_thread"] = pipepropose.THREAD_ID, rest[0]
+            act = dict(act, ask=pipepropose.thread_ask(rest[0], ready.is_bot(rest[0], bot_names(root))))
         return _close(root, branch, facts, data, act, None, slug, ids, [])
     proposal = (data.get("proposal") or {}).get("step")
     if proposal in ("start", "after", "commit", "post", "drop"):  # a proposal for a thread (pipepropose)

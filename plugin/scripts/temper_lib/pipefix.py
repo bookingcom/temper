@@ -339,9 +339,10 @@ def after_agent(root, data, allowed, run_id, label):
             "yourself or undo it."]}
     if not paths and rep.get("kind") == THREAD:
         entry["result"] = "the fix agent changed no file"
+        data.setdefault("stopped_threads", []).append(rep["row"].get("id"))  # the person gets a proposal
         return {"state": "needs-human", "entry": entry, "lines": [
-            "The fix agent changed no file for the thread of %s on %s: read its reply above. The thread stays open: "
-            "answer it on the host." % (rep["row"].get("author"), rep["row"]["path"])]}
+            "The fix agent changed no file for the thread of %s on %s: a repair by rule cannot answer it."
+            % (rep["row"].get("author"), rep["row"].get("path") or "the request")]}
     if not paths:
         entry["result"] = "the fix agent changed no file"
         return {"state": "needs-human", "entry": entry, "lines": [
