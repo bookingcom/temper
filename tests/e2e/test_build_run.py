@@ -518,7 +518,8 @@ class Build(object):
             (bad if len(calls) == 1 else good)(path, prompt)
         t = play(self.path, fixtures(accept=accept, text=text), TO_BUILD, request=REQUEST)
         self.assertIn("the limit is one line of cart/limit.txt", calls[0])
-        self.assertIn("T1: sh tests/acceptance/ac01.sh ac01_limit", calls[0])
+        # the plan command as written: the Maven and Gradle samples wrap it so that it writes its report
+        self.assertIn("T1: " + reported(self.path, "- Test: `sh tests/acceptance/ac01.sh ac01_limit`")[9:-1], calls[0])
         self.assertIn(("agent-done", "acceptance", 1), t)
         self.assertIn("ac01_limit", bad.outputs[0])
         self.assertIn("ac01_limit", calls[1])
