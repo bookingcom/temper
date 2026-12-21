@@ -7,7 +7,10 @@ check command, its acceptance tests, then one commit. No task changes an accepta
 Write the test again, with the reason of the person. A summary after each group, and the summary of Build after the
 last one.
 """
+import hashlib
+import json
 import os
+import re
 import shutil
 
 from temper_lib import acceptance, baseline, config, failure, filerule, gates, intent, ledger, plan, repo, store, terminal
@@ -730,7 +733,66 @@ def acceptance_problems(root, state, tests, entries):
     the tests of its criteria only."""
     mine = state.get("acceptance_for")
     needed = [(i, v) for i, v, _ in _intent(root, state)[1] if i and v and (mine is None or i in mine)]
-    return acceptance.problems(root, tests, entries, needed, state["acceptance_before"])
+    out = acceptance.problems(root, tests, entries, needed, state["acceptance_before"])
+    suite = state.get("acceptance_suite") or {}
+    if not out and suite.get("key") == _suite_key(entries) and suite.get("problem"):
+        out.append(suite["problem"])
+    return out
+
+
+def _suite_key(entries):
+    """One digest of the acceptance files of the agent of now, as recorded: the run of the project test command
+    after acceptance record stands while they do not change."""
+    return hashlib.sha256(json.dumps(sorted([e["path"], e.get("digest"), e.get("support_digests")]
+                                               for e in entries)).encode("utf-8")).hexdigest() if entries else None
+
+
+def _of_tests(name, entries, root):
+    """The failed test name comes from an acceptance test of entries: a failed test of its own recorded run, or a
+    name that has the file name of the test as one part (the reports name the class or the file)."""
+    paths = set(e["path"] for e in entries)
+    own = set(n for r in ledger.records(root) if r["kind"] == "acceptance" and r["id"] in paths
+              for n, _ in r.get("failed") or [])
+    parts = set(re.split(r"[./\\:#\s]+", name))
+    return name in own or any(acceptance.stem(p) in parts for p in paths)
+
+
+def project_test(root, state, ident, waiting, show, at_end=False):
+    """Run the test command of the run, and say whether it fails outside the tests that may still be red.
+    waiting: the acceptance entries that are red on purpose now. Returns None when it passes or when Temper cannot
+    tell (no test command, no baseline, or a failure that the reports do not name while a waiting test writes no
+    report, or at the end of a group in a project whose tests write no report); else the lines of the failure. Temper reads the failed tests of the reports and the exit code only."""
+    command, record = state.get("test_command"), baseline.load(root)
+    if not command or baseline.counts_as_none(record):
+        return None
+    run, _ = ledger.run(root, "project-test", ident, command, show=show)
+    if run["exit"] == 0:
+        return None
+    old = set(record.get("failed_tests") or [])
+    names = [n for n, _ in run.get("failed") or []]
+    new = [n for n in names if n not in old and not _of_tests(n, waiting, root)]
+    if new:
+        return ["the test command of the project (%s) fails in %s that %s not an acceptance test of now and did "
+                "not fail in the baseline: %s" % (command, _plural(len(new), "test"), "is" if len(new) == 1 else
+                                                     "are", ", ".join(new[:5]))] + ledger.failed_text(run)
+    if names or record.get("status") == "failed" or run.get("no_test") or \
+            any(not e.get("built") for e in waiting) or at_end and not record.get("reports"):
+        return None  # each failure is a red of now or of the baseline, or Temper cannot tell: Check judges it
+    return ["the test command of the project (%s) failed, exit %s, and its reports name no failed test: another "
+            "step of it failed (a guard or a lint, for example)" % (command, run["exit"])] + ledger.failed_text(run)
+
+
+def _waiting(root, state, at_end=False):
+    """The acceptance entries that are red on purpose now: each one whose group is not done (at the end of a
+    group, the tests of that group must pass)."""
+    entries = state.get("acceptance") or []
+    if state.get("route") != "full":
+        return [] if at_end else entries
+    _, found = _plan(root, state)
+    done = set(g["id"] for g in state.get("groups") or [] if g.get("status") == "done")
+    if at_end:
+        done.add(state.get("group"))
+    return [e for e in entries if acceptance.due_group(e, found) not in done]
 
 
 
@@ -747,6 +809,16 @@ def cmd_record(root, state):
     state = store.load_state(root)  # the runs took time: keep each change of the state since then
     state["acceptance"] = [e for e in state.get("acceptance") or [] if e.get("group") != state.get("group")] + entries
     store.save_state(root, state)
+    form = acceptance.problems(root, tests, entries, [], state["acceptance_before"])
+    key, suite = _suite_key(entries), state.get("acceptance_suite") or {}
+    if not form and entries and suite.get("key") != key:  # the files changed: run the test command of the project
+        lines_ = project_test(root, state, state.get("group") or "acceptance", _waiting(root, state),
+                              "Build · %s · project test" % (state.get("group") or "acceptance"))
+        state = store.load_state(root)
+        state["acceptance_suite"] = {"key": key, "problem": (lines_[0] + ". Repair your files so that it passes, "
+                                                             "then run acceptance record again") if lines_ else None}
+        store.save_state(root, state)
+        lines += ["  " + line for line in lines_[1:]] if lines_ else []
     form = acceptance_problems(root, state, tests, entries)
     lines += (["The checks of agent-done acceptance fail now. Repair each one, then run this command again:"]
               + ["- " + r for r in form]) if form else ["The checks of agent-done acceptance pass."]
@@ -1007,6 +1079,10 @@ def group_end(root, state):
     if check["exit"] != 0:
         problems += ["the check command of %s failed (%s, exit %s)" % (g["id"], g["check"], check["exit"])] + \
             ledger.failed_text(check)
+    suite = project_test(root, state, g["id"], _waiting(root, state, at_end=True),
+                         "Build · %s · project test" % g["id"], at_end=True) if check["exit"] == 0 else None
+    if suite:
+        problems += suite
     changed, changed_tests_now = changed_acceptance(root, state)
     failed_tests = []  # the acceptance tests that failed: the row of the acceptance tests
     if changed:
@@ -1020,7 +1096,7 @@ def group_end(root, state):
             failed_tests.append(entry["path"])
             problems += ["the acceptance test %s (%s) failed (%s, exit %s)" % (entry["path"], terminal.id_list(
                 entry["criteria"]), entry["command"], run["exit"])] + ledger.failed_text(run)
-    rows = [("pass", ROW_RED_GREEN), ("fail" if check["exit"] != 0 else "pass", ROW_GROUP_CHECK),
+    rows = [("pass", ROW_RED_GREEN), ("fail" if check["exit"] != 0 or suite else "pass", ROW_GROUP_CHECK),
             ("fail" if changed or failed_tests else "pass", ROW_ACCEPTANCE), ("pass", ROW_FILES)]
     gates.record(root, "build " + g["id"], rows, state)
     if problems:

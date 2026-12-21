@@ -55,7 +55,9 @@ tests, and the packs to obey.
 8. Run the command of the prompt that records the tests. Each test must fail now, because the change is not
    built; a test that fails because it cannot load (a missing class, a missing import) is red too. A test that
    passes now proves nothing new: make it check the new behavior, unless the code does it already. When you
-   change a test after its run, run the command again.
+   change a test after its run, run the command again. The command also runs the test command of the project.
+   When it names a test of the project that your files break (a guard of the repository, for example), repair your
+   files and run it again.
 
 ## Write a test again
 

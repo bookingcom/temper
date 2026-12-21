@@ -416,6 +416,50 @@ class Build(object):
         self.assertEqual(git_log(self.path), ["The sample project"])
 
 
+    def guard(self):
+        """The project test command with a repo guard first: no file of cart/ or tests/ has the word printf. The
+        guard writes a JUnit report with the failed test guard.no_printf when it fails."""
+        with open(os.path.join(self.path, ".git", "info", "exclude"), "a", encoding="utf-8") as f:
+            f.write(".guard.sh\n")
+        write(self.path, ".guard.sh", "rm -f .temper/guard.xml\ngrep -rqs printf cart tests || exit 0\nmkdir -p "
+              ".temper\necho \"<testsuite><testcase classname='guard' name='no_printf'><failure message='printf'/>"
+              "</testcase></testsuite>\" > .temper/guard.xml\nexit 1\n")
+        config = os.path.join(self.path, ".claude", "temper.config.yaml")
+        with open(config, encoding="utf-8") as f:
+            command = f.read().split("test: ", 1)[1].strip()
+        with open(config, "w", encoding="utf-8") as f:
+            f.write("check.commands:\n  test: sh .guard.sh --outputFile=.temper/guard.xml && %s\n" % command)
+
+    def test_project_test_after_acceptance_record(self):
+        """A new acceptance file that breaks another test of the project goes back to the acceptance agent."""
+        self.guard()
+        calls = []
+        bad = acceptance_fixture(tests=(("tests/acceptance/ac01.sh", ["AC-01"],
+                                         "printf x >/dev/null; grep -q 10 cart/limit.txt\n"),))
+        good = acceptance_fixture()
+
+        def accept(path, prompt):
+            calls.append(prompt)
+            (bad if len(calls) == 1 else good)(path, prompt)
+        t = play(self.path, fixtures(accept=accept), TO_BUILD, request=REQUEST)
+        self.assertIn(("agent-done", "acceptance", 1), t)
+        self.assertEqual(t[-1], ("done",))
+        self.assertIn("guard.no_printf", bad.outputs[0])
+        self.assertIn("guard.no_printf", calls[1])
+        kinds = [r["kind"] for r in ledger(self.path)]
+        self.assertIn("project-test", kinds)
+
+    def test_project_test_at_group_end(self):
+        """A group whose code breaks another test of the project fails at its end."""
+        self.guard()
+        careless = build_fixture(work=dict(WORK, T1=[("cart/limit.txt", "10 printf\n"),
+                                                     ("tests/limit_test.txt", "the limit is 10\n")]))
+        t = play(self.path, fixtures(builder=careless), TO_BUILD + [("build-failed", "Stop")], request=REQUEST)
+        self.assertIn(("ask", "build-failed", ["Repair again", "Change the plan", "Check again", "Stop"]), t)
+        self.assertTrue(any("guard.no_printf" in s for s in self.shows(t)))
+        self.assertEqual(git_log(self.path), ["The sample project"])
+
+
 for _kind in SAMPLES:
     _name = "Build" + _kind.capitalize()
     globals()[_name] = type(_name, (Build, unittest.TestCase), {"kind": _kind})

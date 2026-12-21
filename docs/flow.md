@@ -127,8 +127,15 @@ and commit.
 - **Build.** When a group starts, the acceptance agent writes the acceptance tests of the criteria that the group
   completes, in new files, from the intent and the code of the earlier groups: a test calls the real names. It
   reads each decision record that the intent tags, and uses the values of the `Example:` lines. Each test stays
-  in the project and fails before the code of its group. Then the build agent starts one time for each task: it writes the test (`task red`: it must fail), then the code
-  (`task green`: it must pass). At the end of each group, the CLI runs the check of the group and the due
+  in the project and fails before the code of its group. After `acceptance record`, the CLI runs the test command
+  of the project one time (again only when the acceptance files change). A failed test of its reports that is not
+  an acceptance test that may still be red, and that did not fail in the baseline, goes back to the acceptance agent:
+  its files break another test or a guard of the project. When the reports name no failed test, the failure counts
+  only when each acceptance test that may still be red writes a report; else Temper cannot tell, and the run goes on.
+  Then the build agent starts one time for each task: it writes the test (`task red`: it must fail), then the code
+  (`task green`: it must pass). At the end of each group, the CLI runs the check of the group, the test command of the
+  project (with the same split: the acceptance tests of later groups may still be red; a failure that no report
+  names counts here only when the tests of the project write reports, else Check judges it), and the due
   acceptance tests of the group, then makes one commit. Its subject has the title of the group, with no group id; its body says
   "Part 1 of 3 of the plan.". Each new helper file of the acceptance tests is in the manifest, and
   goes into the commit with its test. A helper file has the protection of its test: the build agent may not
