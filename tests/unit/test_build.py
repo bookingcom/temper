@@ -119,6 +119,13 @@ class RedPassedFirst(unittest.TestCase):
         self.assertEqual(finish._tasks(state, runs), ["- T1: red, then green; red passed first, then failed",
                                                       "- T2: red, then green"])
 
+    def test_a_red_run_recovered_with_stash(self):
+        """0.2.0 FE: Temper asked for the red run after the code: the report says so, from the task flag."""
+        from temper_lib import finish
+        state = {"tasks": [{"id": "T1", "how": "red-green", "red_recovered": True}, {"id": "T2", "how": "red-green"}]}
+        self.assertEqual(finish._tasks(state, []), [
+            "- T1: red, then green; the red run came after the code (recovered with stash)", "- T2: red, then green"])
+
 class Stray(unittest.TestCase):
     """A real run (2026-12-08): a file that the run made was in no group, so no commit held it."""
 

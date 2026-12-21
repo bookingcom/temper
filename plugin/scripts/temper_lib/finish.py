@@ -136,7 +136,9 @@ def _tasks(state, records=()):
     from temper_lib import build  # build reads the rows of review
     return ["- %s: %s%s" % (t["id"], "guard: %s" % t.get("guard") if t.get("how") == "guard" and t.get("guard")
                             else how.get(t.get("how") or "red-green", t.get("how")),
-                            "; red passed first, then failed" if build.red_passed_first(records, t["id"]) else "")
+                            ("; red passed first, then failed" if build.red_passed_first(records, t["id"]) else "")
+                            + ("; " + build.RECOVERED[4:] if t.get("red_recovered")
+                               and (t.get("how") or "red-green") == "red-green" else ""))
             for t in state["tasks"]]
 
 

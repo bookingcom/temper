@@ -544,6 +544,8 @@ def unit_after(root, state):
     if not reason and left:
         reason = "%s removes %s, and %s still there: delete %s, as the plan says" % (
             unit, ", ".join(left), "it is" if len(left) == 1 else "they are", "it" if len(left) == 1 else "them")
+    if reason and kind == "no-red":  # the repair note asks for the red run after the code
+        t["red_recovered"] = True
     if reason:
         fail(root, state, "\n".join([reason] + ([] if kind == "no-red" else run_text(root, t["mark"], unit))),
              kind or "other")
@@ -944,6 +946,9 @@ def cmd_task(root, state, phase, ident):
             _command("task", "guard", ident) if t.get("guard") else "task red, then task green"), 2)
     mark = (t if state["step"] != "task-agent" else _task(state, ident)).get("mark") or 0
     if phase == "green" and state["step"] != "lite-agent" and not _valid_red(ledger.records(root)[mark:], ident):
+        if state["step"] == "task-agent":  # the red run that follows is a recovery: the summary says so
+            _task(state, ident)["red_recovered"] = True
+            store.save_state(root, state)
         print("Temper: task green %s: the task has no red run, so there is no proof that the test failed before the "
               "code. %s" % (ident, failure.NO_RED_STEPS))
         return 1
@@ -1058,6 +1063,9 @@ def cmd_stop(root, state, unit, why):
     state["stopped"] = store.reason_text(root, "\n".join(lines), "stop-" + unit)  # whole words, or "…" and a file
     store.save_state(root, state)
     return "Temper: your reason is recorded. Stop now."
+
+
+RECOVERED = "%s: the red run came after the code (recovered with stash)"  # task flag red_recovered, set by the CLI
 
 
 def red_passed_first(records, ident):
@@ -1339,6 +1347,8 @@ def build_summary(root, state):
     records = ledger.records(root)
     changed = ["%s: red passed first, then failed: the test changed between the runs" % t["id"]
                for t in state["tasks"] if red_passed_first(records, t["id"])]
+    changed += [RECOVERED % t["id"] for t in state["tasks"] if t.get("red_recovered") and t["status"] == "done"
+                and (t.get("how") or "red-green") == "red-green"]
     if changed:
         details.append(("Red runs", _wrap(changed)))
     made = "%s on the branch %s" % (_plural(len(commits), "commit"), state["branch"])

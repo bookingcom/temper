@@ -633,3 +633,5 @@ is `built`.
 | B668 | FI repair: a build goal or flag after the file in a Maven or Gradle task test command is no case name | unit/test_acceptance.py::Cases.test_a_build_goal_after_the_file_is_no_case | built |
 | B669 | FJ: at acceptance record a listed case that passes alone with its task test command before the code is refused | e2e/test_build_run.py::Build.test_a_check_that_cannot_go_red_is_refused | built |
 | B670 | FJ: a test of the reports that passes in the red run, or a listed case that no failed test names, is refused | unit/test_acceptance.py::EachCaseRed.test_a_reported_check_that_passes_before_the_code_is_refused | built |
+| B671 | FE: a red run that Temper asked for after the code is named recovered with stash in the summary of Build | e2e/test_build_run.py::Build.test_a_red_run_recovered_with_stash_is_named | built |
+| B672 | FE: report.md names a red run that came after the code, recovered with stash, from the task flag | unit/test_build.py::RedPassedFirst.test_a_red_run_recovered_with_stash | built |

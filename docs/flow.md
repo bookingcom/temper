@@ -366,7 +366,9 @@ in the text of `[temper show]`. The hook of the question compares the short ques
 
 - **A failed step** (a test, a group check, a commit) gets one repair by the build agent, with the failed tests
   from the reports and the path of the full output. A second failure asks `build-failed`. A test that passes at `task red`, before the code, asks
-  `build-failed` at once: a repair cannot help. `task green` with no red run says so at once, in the same start.
+  `build-failed` at once: a repair cannot help. `task green` with no red run says so at once, in the same start. Its note asks to move the code aside with git
+  stash for the red run. The CLI then marks the task (`red_recovered`), and the summary of Build and report.md say
+  "<T>: the red run came after the code (recovered with stash)".
 - **The file rule.** A builder changes only the files of its group. A file of a different group is put back,
   and the task runs one more time. A file that is in no group asks `file-no-group`.
 - **The findings of Review.** When each open finding of the stage can be repaired and none is on a path of

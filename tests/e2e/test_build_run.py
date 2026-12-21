@@ -336,6 +336,26 @@ class Build(object):
         box = self.box(t, "━━ Temper · Build · done ━━")
         self.assertIn(" Red runs  T1: red passed first, then failed: the test changed between\n", box)
 
+    def test_a_red_run_recovered_with_stash_is_named(self):
+        """0.2.0 FE: the builder wrote the code first; task green asked for a red run, and it moved the code aside
+        for it. The summary of Build says so."""
+        base = build_fixture()
+
+        def builder(path, prompt):
+            if not re.search(r"^Your task: T1 ", prompt, re.M):
+                return base(path, prompt)
+            for rel, text in WORK["T1"]:
+                write(path, rel, text)
+            cli(path, "task", "green", "T1")  # refused: no red run
+            os.remove(os.path.join(path, "cart/limit.txt"))
+            cli(path, "task", "red", "T1")
+            write(path, "cart/limit.txt", "10\n")
+            cli(path, "task", "green", "T1")
+        t = play(self.path, fixtures(builder=builder), TO_BUILD, request=REQUEST)
+        box = " ".join(self.box(t, "━━ Temper · Build · done ━━").split())
+        self.assertIn("T1: the red run came after the code (recovered with stash)", box)
+        self.assertNotIn("T2: the red run came after", box)
+
     def _moved_aside(self, how):
         """The builder writes the code first, moves it aside for task red, and puts it back."""
         base, outputs = build_fixture(), []

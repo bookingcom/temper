@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- 0.2.0 FE: when Temper asked for the red run of a task after its code (task green with no red run, or
+  a repair for a missing red run), the summary of Build and report.md say that the red run came after the code
+  (recovered with stash). The CLI sets the flag `red_recovered` on the task.
 - 0.2.0 FJ: `acceptance record` proves that each check can go red, not only the whole file. With reports, a
   test that passes before the code, or a listed case that no failed test names, is refused. With no report, each
   listed case runs alone with its task test command and must fail. A harness with neither is named as a gap.
