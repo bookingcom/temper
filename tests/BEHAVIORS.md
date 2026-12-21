@@ -631,3 +631,5 @@ is `built`.
 | B666 | FI: the acceptance agent gets the plan Choices and task test commands; a case that a task command names must be in the cases list of the file | e2e/test_build_run.py::Build.test_acceptance_follows_the_plan | built |
 | B667 | FI: a case of the cases list must be a word of its test file; a whole file command needs no list | unit/test_acceptance.py::Cases.test_a_listed_case_must_be_in_the_file | built |
 | B668 | FI repair: a build goal or flag after the file in a Maven or Gradle task test command is no case name | unit/test_acceptance.py::Cases.test_a_build_goal_after_the_file_is_no_case | built |
+| B669 | FJ: at acceptance record a listed case that passes alone with its task test command before the code is refused | e2e/test_build_run.py::Build.test_a_check_that_cannot_go_red_is_refused | built |
+| B670 | FJ: a test of the reports that passes in the red run, or a listed case that no failed test names, is refused | unit/test_acceptance.py::EachCaseRed.test_a_reported_check_that_passes_before_the_code_is_refused | built |

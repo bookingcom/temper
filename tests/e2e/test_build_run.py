@@ -524,6 +524,28 @@ class Build(object):
         self.assertIn("ac01_limit", calls[1])
         self.assertEqual(t[-1], ("done",))
 
+    def test_a_check_that_cannot_go_red_is_refused(self):
+        """0.2.0 FJ: a real run (2026-12-20), `check "name_$(basename "$rel")" "$?"` always got 0 while the file
+        failed for its other checks. At acceptance record each listed case runs alone with its task test command
+        (or the reports name it) and must be red before the code exists."""
+        text = PLAN.replace("- Test: `grep -q 10 cart/limit.txt`\n- Does", "- Test: `sh tests/acceptance/ac01.sh "
+                            "ac01_limit`\n- Does")
+        always = (AC01[0], AC01[1], '[ "$1" = ac01_limit ] && exit 0\n' + AC01[2])
+        ac01 = (AC01[0], AC01[1], "case=${1:-ac01_limit}\n" + AC01[2])
+        calls = []
+        bad = acceptance_fixture(tests=(always, AC02), cases={AC01[0]: ["ac01_limit"]})
+        good = acceptance_fixture(tests=(ac01, AC02), cases={AC01[0]: ["ac01_limit"]})
+
+        def accept(path, prompt):
+            calls.append(prompt)
+            (bad if len(calls) == 1 else good)(path, prompt)
+        t = play(self.path, fixtures(accept=accept, text=text), TO_BUILD, request=REQUEST)
+        self.assertIn("the case ac01_limit passed alone before the code exists", bad.outputs[0])
+        self.assertIn("cannot go red", bad.outputs[0])
+        self.assertIn(("agent-done", "acceptance", 1), t)
+        self.assertNotIn("cannot go red", good.outputs[0])
+        self.assertEqual(t[-1], ("done",))
+
 
 for _kind in SAMPLES:
     _name = "Build" + _kind.capitalize()

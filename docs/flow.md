@@ -130,7 +130,12 @@ and commit.
 - **Build.** When a group starts, the acceptance agent writes the acceptance tests of the criteria that the group
   completes, in new files, from the intent and the code of the earlier groups: a test calls the real names. It
   reads each decision record that the intent tags, and uses the values of the `Example:` lines. Each test stays
-  in the project and fails before the code of its group. After `acceptance record`, the CLI runs the test command
+  in the project and fails before the code of its group. Each check of it must fail too, not only the whole file.
+  When the reports of the red run name the tests of the file, a test that passed is refused, and so is a case of
+  the list `cases` that no failed test name has. With no such report, each listed case runs alone with the task
+  test command that names it, and a pass is refused. A file that is already true as a whole keeps its path. A
+  shell harness with no report and no task test command for a case is a gap: the record says so, and Temper proves
+  only that the whole file is red. After `acceptance record`, the CLI runs the test command
   of the project one time (again only when the acceptance files change). A failed test of its reports that is not
   an acceptance test that may still be red, and that did not fail in the baseline, goes back to the acceptance agent:
   its files break another test or a guard of the project. When the reports name no failed test, the failure counts

@@ -898,7 +898,9 @@ def cmd_record(root, state):
     tests, reasons = acceptance.read_manifest(root)
     if reasons:
         raise store.Stop("Temper: %s." % "; ".join(reasons))
-    entries, lines = acceptance.record(root, tests, _new_entries(state))
+    full = state.get("acceptance_for") is not None and state.get("group")  # the full route: the plan has tasks
+    entries, lines = acceptance.record(root, tests, _new_entries(state),
+                                       commands=_group_tests(root, state) if full else ())
     entries = [dict(e, group=state.get("group")) for e in entries]
     state = store.load_state(root)  # the runs took time: keep each change of the state since then
     state["acceptance"] = [e for e in state.get("acceptance") or [] if e.get("group") != state.get("group")] + entries

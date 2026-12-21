@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- 0.2.0 FJ: `acceptance record` proves that each check can go red, not only the whole file. With reports, a
+  test that passes before the code, or a listed case that no failed test names, is refused. With no report, each
+  listed case runs alone with its task test command and must fail. A harness with neither is named as a gap.
 - 0.2.0 FI repair: the case check took the build goal `test` after `-Dtest=FooIT` or `--tests FooIT` as a case
   name, and blocked a valid Maven or Gradle run. Now only a word attached to the file counts.
 - 0.2.0 FI: the acceptance agent gets the Choices of the plan and the test command of each task of its group. At

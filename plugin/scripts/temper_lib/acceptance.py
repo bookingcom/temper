@@ -149,10 +149,41 @@ def support_of(entries):
     return out
 
 
-def record(root, tests, earlier=()):
+def _parts_of(name):
+    return set(re.split(r"[./\\:#\s\[\]()]+", name))
+
+
+def weak_checks(root, t, result, tests, commands):
+    """(reasons, gaps) of a red run of the acceptance test t: each check of it that does not go red before the code
+    exists (0.2.0 FJ; a real run, 2026-12-20: `check "name_$(basename "$rel")" "$?"` always got 0, and the file failed
+    for its other checks). tests: [(name, result, message)] of the reports of the run. With reports, each test that
+    passed is a reason, and so is each listed case that no failed test name has as a part (unless no test name has
+    the file stem as a part: the reports do not name the cases of this file). With no such report, each listed case
+    runs alone with a task test command that names it, and a pass is a reason. A listed case with neither is a gap:
+    Temper proves only that the whole file is red."""
+    reasons, gaps, cases = [], [], t.get("cases") or []
+    named = [n for n, _, _ in tests if stem(t["path"]) in _parts_of(n) or set(cases) & _parts_of(n)]
+    if tests:
+        reasons += ["the check %s passed before the code exists" % n for n, r, _ in tests if r == "passed"]
+    if named:
+        failed = set(p for n, r, _ in tests if r in ("failed", "error") for p in _parts_of(n))
+        return reasons + ["the case %s is in no failed test of the reports" % c for c in cases if c not in failed], []
+    for case in cases:
+        own = [c for _, c in commands if case in named_cases(c or "", t["path"])[1]]
+        if not own:
+            gaps.append(case)
+            continue
+        run, _ = ledger.run(root, "acceptance-case", "%s#%s" % (t["path"], case), own[0])
+        if run["exit"] == 0:
+            reasons.append("the case %s passed alone before the code exists (%s)" % (case, own[0]))
+    return reasons, gaps
+
+
+def record(root, tests, earlier=(), commands=()):
     """Run each test, as `temper acceptance record` does. Returns the entries and a text for the agent. A test
     whose file, support files and command did not change since its entry in earlier is not run again (a real
-    run, 2026-12-15: the agent ran the record two times with no change, 2 minutes)."""
+    run, 2026-12-15: the agent ran the record two times with no change, 2 minutes). commands: [(task id, test
+    command)] of the group, for weak_checks."""
     entries, lines = [], []
     old = dict((e["path"], e) for e in earlier)
     for t in tests:
@@ -166,13 +197,22 @@ def record(root, tests, earlier=()):
             entries.append(dict(e, criteria=t["criteria"]))
             lines.append("%s: unchanged since its last record, so it did not run again: %s." % (t["path"], e["result"]))
             continue
-        result, _ = ledger.run(root, "acceptance", t["path"], t["command"], judge=baseline.judge(root))
+        judge, seen = baseline.judge(root), []
+
+        def keep(code, found, judge=judge, seen=seen):  # the tests of the reports, for weak_checks
+            seen.extend(found)
+            return judge(code, found)
+        result, _ = ledger.run(root, "acceptance", t["path"], t["command"], judge=keep)
         state = {None: RED, "no-test": NO_TEST, "same": SAME, "passed": ALREADY}[
             ledger.not_red(result, compile_error_is_red=True)]
-        entries.append(dict(t, result=state, digest=digest(os.path.join(root, t["path"])),
-                            built=bool(result["tests"]),
-                            support_digests=dict((p, digest(os.path.join(root, p))) for p in t.get("support") or [])))
+        weak, gaps = weak_checks(root, t, result, seen, commands) if state == RED else ([], [])
+        entry = dict(t, result=state, digest=digest(os.path.join(root, t["path"])), built=bool(result["tests"]),
+                     support_digests=dict((p, digest(os.path.join(root, p))) for p in t.get("support") or []))
+        entries.append(dict(entry, weak=weak) if weak else entry)
         lines.append("%s: exit %s, %s (%s)." % (t["path"], result["exit"], state, t["command"]))
+        lines += ["  It cannot go red: %s. Make each check fail while the code is not there." % w for w in weak]
+        lines += ["  The case %s has no report and no task test command that runs it alone: Temper proves only that "
+                  "the whole file is red." % g for g in gaps]
         if state == SAME:
             lines.append("  It is not a red: %s. Repair the cause, then run it again." % ledger.WHY_NOT_RED["same"])
         if state != ALREADY:
@@ -196,6 +236,9 @@ def problems(root, tests, recorded, needed, before):
         elif runs[t["path"]]["result"] in (SAME, NO_TEST):
             out.append("%s is not a red: %s. Make it run here, then run acceptance record" % (
                 t["path"], ledger.WHY_NOT_RED["same" if runs[t["path"]]["result"] == SAME else "no-test"]))
+        elif runs[t["path"]].get("weak"):
+            out.append("%s has a check that cannot go red: %s. Make each check fail while the code is not there, "
+                       "then run acceptance record" % (t["path"], "; ".join(runs[t["path"]]["weak"])))
         if t["path"] in before or repo.tracked(root, t["path"]):
             out.append("%s is a file that was there before you started: write new files only" % t["path"])
     named = set(c for t in tests for c in t["criteria"])

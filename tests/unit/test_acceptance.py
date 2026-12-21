@@ -163,6 +163,54 @@ class Form(unittest.TestCase):
                       "were", self.problems())
 
 
+class EachCaseRed(unittest.TestCase):
+    """0.2.0 FJ: at acceptance record each new check must go red before the code exists, not only the whole file."""
+    setUp, tearDown, recorded, problems = Form.setUp, Form.tearDown, Form.recorded, Form.problems
+
+    def report(self, cases):
+        xml = "<testsuite>%s</testsuite>" % "".join(
+            '<testcase classname="ac01" name="%s">%s</testcase>' % (n, "<failure/>" if bad else "") for n, bad in cases)
+        return "echo '%s' > r.xml; exit 1 # --outputFile=r.xml" % xml
+
+    def test_a_reported_check_that_passes_before_the_code_is_refused(self):
+        tests = [dict(TESTS[0], command=self.report([("ac01_limit", True), ("ac01_always", False)]))]
+        entries, lines = acceptance.record(self.p.path, tests)
+        self.assertEqual(entries[0]["result"], acceptance.RED)
+        self.assertIn("ac01.ac01_always", "\n".join(lines))
+        self.assertTrue(any("ac01.ac01_always passed before the code exists" in r and "cannot go red" in r
+                            for r in self.problems(tests, entries)))
+
+    def test_a_listed_case_that_the_reports_do_not_show_failed_is_refused(self):
+        tests = [dict(TESTS[0], command=self.report([("ac01_limit", True)]), cases=["ac01_limit", "ac01_text"])]
+        self.p.write(TESTS[0]["path"], "exit 1 # ac01_limit ac01_text\n")
+        entries, _ = acceptance.record(self.p.path, tests)
+        self.assertTrue(any("the case ac01_text is in no failed test" in r for r in self.problems(tests, entries)))
+        tests = [dict(tests[0], cases=["ac01_limit"])]
+        entries, _ = acceptance.record(self.p.path, tests)
+        self.assertFalse(any("cannot go red" in r for r in self.problems(tests, entries)))
+
+    def test_a_case_with_no_report_runs_alone_with_its_task_command(self):
+        """A real run (2026-12-20): `check "name_$(basename "$rel")" "$?"` always got 0; the file still failed."""
+        harness = 'case "${1:-all}" in\n  ac01_always) exit 0 ;;\n  *) exit 1 ;;\nesac\n'
+        self.p.write(TESTS[0]["path"], harness + "# ac01_limit ac01_always\n")
+        tests = [dict(TESTS[0], cases=["ac01_limit", "ac01_always"])]
+        commands = [("T1", "sh tests/acceptance/ac01.sh ac01_limit"), ("T2", "sh tests/acceptance/ac01.sh ac01_always")]
+        entries, lines = acceptance.record(self.p.path, tests, commands=commands)
+        self.assertEqual(entries[0]["result"], acceptance.RED)
+        out = self.problems(tests, entries)
+        self.assertTrue(any("ac01_always passed alone" in r for r in out), out)
+        self.assertFalse(any("ac01_limit passed" in r for r in out))
+        entries, lines = acceptance.record(self.p.path, tests, commands=commands[:1])
+        self.assertFalse(any("cannot go red" in r for r in self.problems(tests, entries)))
+        self.assertIn("ac01_always has no report and no task test command that runs it alone", "\n".join(lines))
+
+    def test_a_whole_file_that_is_already_true_keeps_its_path(self):
+        tests = [dict(TESTS[0], command=self.report([("ac01_limit", False)]).replace("exit 1", "exit 0"))]
+        entries, _ = acceptance.record(self.p.path, tests)
+        self.assertEqual(entries[0]["result"], acceptance.ALREADY)
+        self.assertNotIn("weak", entries[0])
+
+
 class Places(unittest.TestCase):
     """The digest, the criteria that a group needs, the group that completes a file, and Write the test again."""
 

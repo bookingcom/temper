@@ -58,7 +58,11 @@ tests, and the packs to obey.
    entry, as it is written in the file; the record checks it.
 8. Run the command of the prompt that records the tests. Each test must fail now, because the change is not
    built; a test that fails because it cannot load (a missing class, a missing import) is red too. A test that
-   passes now proves nothing new: make it check the new behavior, unless the code does it already. When you
+   passes now proves nothing new: make it check the new behavior, unless the code does it already. Each check
+   and each case must fail now too, not only the whole file: the record refuses a test of the reports that
+   passes, a listed case that no failed test names, and a listed case that passes alone with its task test
+   command. Pass the real exit code to each check (not `check "name_$(basename "$f")" "$?"`, where `$?` is the
+   exit of basename). When you
    change a test after its run, run the command again. The command also runs the test command of the project.
    When it names a test of the project that your files break (a guard of the repository, for example), repair your
    files and run it again.
