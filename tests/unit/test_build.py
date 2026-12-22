@@ -416,3 +416,29 @@ class OfTests(unittest.TestCase):
         self.assertTrue(build._of_tests("tests.acceptance.test_api::test_one", py, self.p.path))
         self.assertTrue(build._of_tests("com.x.acceptance.OrderServiceTest.caseA", java, self.p.path))
         self.assertTrue(build._of_tests("test_api::test_one", py, self.p.path))
+
+
+class Recovery(unittest.TestCase):
+    """0.2.0 FE repair: the stash recovery that Temper advises after a missing red run counts, and the summary says
+    "recovered" only when the code was there."""
+
+    def setUp(self):
+        self.p = Project()
+        self.addCleanup(self.p.remove)
+
+    def run_of(self, kind, code, began=0.0):
+        return {"id": "T1", "kind": kind, "exit": 1 if kind == "task-red" else 0, "code": {"src/a.py": [code, None]},
+                "began": began, "tests": 1, "failed": [["t", "boom"]] if kind == "task-red" else []}
+
+    def test_the_order_check_starts_again_after_a_missing_red_run(self):
+        t = {"code": {"src/a.py": "absent"}, "files": ["src/a.py"]}
+        records = [self.run_of("task-green", "H"), self.run_of("task-red", "absent"), self.run_of("task-green", "H")]
+        self.assertIsNotNone(build.order_problem(t, records, "T1"))
+        self.assertIsNone(build.order_problem(dict(t, order_from=1), records, "T1"))
+
+    def test_code_written(self):
+        t = {"files": ["src/a.py"], "code": {"src/a.py": "absent"}}
+        self.assertFalse(build.code_written(self.p.path, t))
+        self.p.write("src/a.py", "x = 1\n")
+        self.assertTrue(build.code_written(self.p.path, t))
+        self.assertTrue(build.code_written(self.p.path, {"files": ["src/a.py"]}))  # a state of an earlier version

@@ -152,8 +152,8 @@ and commit.
   test command that names it, and a pass is refused. A file that is already true as a whole keeps its path. A
   shell harness with no report and no task test command for a case is a gap: the record says so, and Temper proves
   only that the whole file is red. After `acceptance record`, the CLI runs the test command
-  of the project (again when the acceptance files change, or when its last run failed). A failed test of its reports that is not
-  an acceptance test that may still be red, and that did not fail in the baseline, goes back to the acceptance agent:
+  of the project (again when the acceptance files change, or when its last run failed). A failed test of its
+  reports that is not an acceptance test that may still be red, and that did not fail in the baseline, goes back to the acceptance agent:
   its files break another test or a guard of the project. When the reports name no failed test, the failure counts
   only when the test command of the project writes reports (the baseline wrote reports) and each acceptance test
   that may still be red writes a report; else Temper cannot tell, and the run goes on.

@@ -411,6 +411,15 @@ def code_state(root, t):
     return out
 
 
+def code_written(root, t):
+    """A code file of the task is not as it was at the start of the task. A task of an earlier version has no start
+    content: True, as before."""
+    start = t.get("code")
+    if start is None:
+        return True
+    return any(h != start.get(p, "absent") for p, (h, _) in code_state(root, t).items())
+
+
 def _look(root, t, judge=None):
     """A judge for ledger.run that records the code files of the task after the run, and when the run began."""
     began = time.time()
@@ -552,8 +561,10 @@ def unit_after(root, state):
     if not reason and left:
         reason = "%s removes %s, and %s still there: delete %s, as the plan says" % (
             unit, ", ".join(left), "it is" if len(left) == 1 else "they are", "it" if len(left) == 1 else "them")
-    if reason and kind == "no-red":  # the repair note asks for the red run after the code
-        t["red_recovered"] = True
+    if reason and kind == "no-red":  # the repair note asks for the red run after the code (stash, red, pop, green)
+        t["order_from"] = len(records)  # the green run of now does not refuse that recovery
+        if code_written(root, t):  # the summary says "recovered" only when the code was there
+            t["red_recovered"] = True
     if reason:
         fail(root, state, "\n".join([reason] + ([] if kind == "no-red" else run_text(root, t["mark"], unit))),
              kind or "other")
@@ -1009,8 +1020,9 @@ def cmd_task(root, state, phase, ident):
             _command("task", "guard", ident) if t.get("guard") else "task red, then task green"), 2)
     mark = (t if state["step"] != "task-agent" else _task(state, ident)).get("mark") or 0
     if phase == "green" and state["step"] != "lite-agent" and not _valid_red(ledger.records(root)[mark:], ident):
-        if state["step"] == "task-agent":  # the red run that follows is a recovery: the summary says so
-            _task(state, ident)["red_recovered"] = True
+        own = _task(state, ident) if state["step"] == "task-agent" else None
+        if own is not None and code_written(root, dict(own, files=t.get("files") or own.get("files"))):
+            own["red_recovered"] = True  # the red run that follows is a recovery: the summary says so
             store.save_state(root, state)
         print("Temper: task green %s: the task has no red run, so there is no proof that the test failed before the "
               "code. %s" % (ident, failure.NO_RED_STEPS))

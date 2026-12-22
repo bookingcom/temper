@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- 0.2.0 FE repair: after a missing red run, the order check starts again, so the recovery that Temper advises
+  (move the code aside, red, put it back, green) counts. The summary says "recovered with stash" only when the code
+  of the task was there at the refused green run.
 - 0.2.0 FK repair: after a failed project test, acceptance record runs the test command again, also when the
   acceptance files did not change: the cause can be outside them. Only a pass is kept.
 - 0.2.0 FI repair: a task test command that names an acceptance class with its package (com.x.FooIT.case,
