@@ -475,6 +475,10 @@ def start(root, accept_head=False):
         data["asked"], data["asked_thread"] = pipepropose.THREAD_ID, rest[0]
         act = {"state": pstate, "lines": lines, "entry": None,
                "ask": pipepropose.thread_ask(rest[0], ready.is_bot(rest[0], names))}
+    done = pipepropose.answered(data, facts, names) if act is None and pstate == NEEDS_HUMAN else []
+    if done:  # Temper posted its reply and the thread is still open: the person says what comes next
+        data["asked"], data["asked_thread"] = pipepropose.ANSWERED_ID, done[0]
+        act = {"state": pstate, "lines": lines, "entry": None, "ask": pipepropose.answered_ask(done[0])}
     if act is None and pstate == NEEDS_HUMAN and pipeready.near(found) and facts.get("draft"):
         data["asked"] = pipeready.READY_ID
         act = {"state": pstate, "lines": [], "entry": None, "ask": pipeready.ask(data)}
@@ -545,7 +549,7 @@ def _events(root, branch, facts, items):
 
 
 QUESTIONS = (HEAD_ID, pipefix.PUSH_ID, pipefix.RESET_ID, pipeready.READY_ID, WATCH_ID, AUTHOR_ID,
-             pipepropose.THREAD_ID, pipepropose.DECIDE_ID)
+             pipepropose.THREAD_ID, pipepropose.DECIDE_ID, pipepropose.ANSWERED_ID)
 
 
 def answer(root, qid, number):
@@ -554,7 +558,7 @@ def answer(root, qid, number):
     data = load(root, branch) if branch else {}
     if qid not in QUESTIONS or data.get("asked") != qid:
         raise store.Stop("No question %s of the pipeline waits." % qid, 2)
-    count = 3 if qid in (pipefix.PUSH_ID, pipeready.READY_ID) else \
+    count = 3 if qid in (pipefix.PUSH_ID, pipeready.READY_ID, pipepropose.ANSWERED_ID) else \
         len((data.get("proposal") or {}).get("options") or [1, 2]) if qid == pipepropose.DECIDE_ID else 2
     if number not in range(1, count + 1):
         raise store.Stop("Give an option from 1 to %d." % count, 2)
@@ -573,6 +577,20 @@ def answer(root, qid, number):
             lines.append("The thread on %s is yours to answer." % pipepropose.where(t))
         else:
             data["proposal"], data["continue"] = {"step": "start", "thread": t}, True
+    elif qid == pipepropose.ANSWERED_ID:
+        t = data.pop("asked_thread", None) or {}
+        data.setdefault("log", []).append({"at": store.now(), "question": qid,
+                                           "answer": ("resolve", "change", "leave")[number - 1]})
+        if number == 1:
+            ok, last = host.resolve_thread(root, data.get("host"), data.get("id"), t.get("id"))
+            lines.append("Temper resolved the thread on %s." % pipepropose.where(t) if ok else
+                         "The host refused to resolve the thread (%s). Resolve it on the host." % last)
+            data["continue"] = True
+        elif number == 2:
+            data["proposal"], data["continue"] = {"step": "start", "thread": t, "want": "change"}, True
+        else:
+            data.setdefault("left_open", []).append(t.get("id"))
+            lines.append("The thread on %s stays open. Temper does not ask about it again." % pipepropose.where(t))
     elif qid == pipepropose.DECIDE_ID:
         chosen = pipepropose.choose(data, number)
         data.setdefault("log", []).append({"at": store.now(), "question": qid, "answer": chosen})

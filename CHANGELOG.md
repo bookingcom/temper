@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- 0.2.0 Pipeline thread: when Temper posted its reply on a thread of a bot and the thread is still open, Temper
+  asks pipeline-answered: Resolve the thread (with gh or glab), Change the code (the review agent proposes a change
+  of files), or Leave it open. In a real request the thread stayed open after the reply, and item 8 failed with no
+  way forward.
 - 0.2.0 Pipeline repair: no repair of the Pipeline stage changes an acceptance test after Build: each fix prompt
   says so, a change to one is not committed, and an issue of the quality gate in an acceptance test is named as
   yours. A wait for a review bot that has not read the head polls each 30 s, and the 60 min of the wait count

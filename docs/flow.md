@@ -400,6 +400,7 @@ in the text of `[temper show]`. The hook of the question compares the short ques
 | `pipeline-reset` | Pipeline: the repairs reached a bound | Reset the counters / Stop |
 | `pipeline-ready` | Pipeline: each item except the draft passes | Mark the request ready for review / Keep the draft / Stop |
 | `pipeline-author` | Pipeline: an open thread has an author that is not a known bot or person | A review bot / A person |
+| `pipeline-answered` | Pipeline: Temper posted its reply on a thread of a bot, and the thread is still open | Resolve the thread / Change the code / Leave it open |
 | `pipeline-thread` | Pipeline: an open thread that Temper cannot repair by rule (a person, or a bot whose repair stopped) | Let Temper propose an answer / I answer it myself |
 | `pipeline-proposal` | Pipeline: the review agent wrote what the thread needs and why | Do it / Reply only / I answer it myself (Post the reply / I answer it myself when nothing changes) |
 

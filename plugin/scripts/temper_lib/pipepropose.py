@@ -8,6 +8,8 @@ owner, 2026-12-21: "I don't know if a code needs to change or just a comment in 
 3. pipeline-proposal: Do it / Reply only / I answer it myself (Post the reply / I answer it myself when nothing
    changes). Do it: the fix agent changes only the listed files; Temper runs each check command, commits, and asks
    pipeline-push. The description and the reply go out after the push. Temper never closes the thread of a person.
+4. pipeline-answered: a thread of a bot that is still open after the reply of Temper: Resolve the thread / Change
+   the code (a proposal that must change files) / Leave it open.
 
 The steps of data["proposal"]: start, agent, after, asked, do, change-agent, changed, reply, drop.
 """
@@ -16,7 +18,8 @@ import os
 
 from temper_lib import host, pipefix, ready, repo, store, terminal
 
-THREAD_ID, DECIDE_ID = "pipeline-thread", "pipeline-proposal"
+THREAD_ID, DECIDE_ID, ANSWERED_ID = "pipeline-thread", "pipeline-proposal", "pipeline-answered"
+RESOLVE, CHANGE, LEAVE = "Resolve the thread", "Change the code", "Leave it open"
 QUOTE = 300
 PROPOSE, SELF = "Let Temper propose an answer", "I answer it myself"
 DO, REPLY_ONLY, POST = "Do it", "Reply only", "Post the reply"
@@ -51,6 +54,24 @@ def thread_ask(t, bot):
          (SELF, "Temper leaves this thread to you")])
 
 
+def answered(data, facts, names):
+    """The open threads of a bot where Temper posted its reply and the person did not choose Leave it open: the
+    person says what comes next (pipeline-answered). Never a thread of a person: its author closes it."""
+    replied, left = set(data.get("replied") or []), set(data.get("left_open") or [])
+    return [t for t in (facts or {}).get("threads") or [] if not t["resolved"] and ready.is_bot(t, names)
+            and t.get("id") in replied and t.get("id") not in left]
+
+
+def answered_ask(t):
+    return terminal.ask(ANSWERED_ID, terminal.question_text(
+        "Temper posted its reply on the thread of %s on %s, and the thread is still open: \"%s\"\nWhat to do: "
+        "choose Resolve when you accept the reply. Choose Change the code when the thread is right and the code must "
+        "change." % (t.get("author") or "a bot", where(t), quote(t, 160))),
+        [(RESOLVE, "Temper resolves the thread on the host with gh or glab"),
+         (CHANGE, "The review agent proposes a change of files; nothing changes before your yes"),
+         (LEAVE, "The thread stays open, and Temper does not ask about it again")])
+
+
 def _file(root, branch, name):
     return os.path.join(store.temper_dir(root), "pipeline", "%s.%s" % (branch, name))
 
@@ -59,8 +80,9 @@ def proposal_path(root, branch):
     return _file(root, branch, "proposal.json")
 
 
-def prompt(root, branch, url, t, description):
-    return ("A thread on the request %s, by %s, on %s, says:\n\n%s\n\nThe description of the request now:\n\n%s\n\n"
+def prompt(root, branch, url, t, description, want=None):
+    return (("The person read the reply on this thread. The person wants a change of files: propose the change of the "
+             "code that the thread asks for, with its tests.\n\n" if want == "change" else "") +"A thread on the request %s, by %s, on %s, says:\n\n%s\n\nThe description of the request now:\n\n%s\n\n"
             "Read the thread, the code and the documents of the branch (git diff against the base). Decide what the "
             "thread needs: a change of files of the branch (code, tests, a document such as a decision record), a new "
             "description of the request, a reply on the thread, or a mix. Change no file. Write the file %s, one JSON "
@@ -135,7 +157,7 @@ def begin(root, branch, data, url):
     back = host.read_back(root, data.get("host"), branch) if data.get("host") else None
     return {"state": "needs-human", "entry": None, "lines": ["The review agent reads the thread and proposes an "
                                                              "answer now."],
-            "agent": {"name": "review", "prompt": prompt(root, branch, url, p["thread"], back)}}
+            "agent": {"name": "review", "prompt": prompt(root, branch, url, p["thread"], back, p.get("want"))}}
 
 
 def _stop(lines):
@@ -235,6 +257,8 @@ def _post(root, branch, data, thread, reply, description):
         line, _ = host.describe(root, branch, None, "", description, True)
         lines.append("The description: %s." % line)
     ok, last = host.reply_thread(root, data.get("host"), data.get("id"), thread, reply)
+    if ok:  # the thread can stay open: then pipeline-answered asks what comes next
+        data.setdefault("replied", []).append(thread)
     lines.append("Temper posted the reply. The thread stays open: its author closes it." if ok else
                  "The host refused the reply (%s). It is in the proposal file: post it yourself." % last)
     return lines

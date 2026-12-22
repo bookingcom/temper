@@ -1154,3 +1154,60 @@ class Label(unittest.TestCase):
         self.assertEqual(pipeline.label("me/ABC-1_flex-usage", "flex-usage-2"), "ABC-1")
         self.assertEqual(pipeline.label("feature/flex", "flex-usage-2"), "flex-usage-2")
         self.assertEqual(pipeline.label("feature/flex", None), "flex")
+
+
+class Answered(Repo):
+    """A real request (2026-12-22): Temper posted its reply on a thread of a bot, and the thread stayed open. Temper
+    said nothing more, so item 8 failed with no way forward. Now it asks pipeline-answered."""
+
+    thread = Thread.thread
+
+    def setUp(self):
+        super().setUp()
+        self.config(test="true")
+        data = self.data()
+        data.update(self_threads=["TH1"], replied=["TH1"])
+        pipeline.save(self.root, BRANCH, data)
+
+    def test_an_open_thread_with_the_reply_of_temper_asks_what_to_do(self):
+        action = self.start(threads=self.thread())
+        self.assertEqual((action["action"], action["ask"]["id"]), ("ask", "pipeline-answered"))
+        self.assertEqual([o["label"] for o in action["ask"]["options"]],
+                         ["Resolve the thread", "Change the code", "Leave it open"])
+        self.assertIn("src/a.py", action["ask"]["question"])
+
+    def test_resolve_closes_the_thread_on_the_host(self):
+        self.start(threads=self.thread())
+        with mock.patch("temper_lib.host.resolve_thread", return_value=(True, "ok")) as resolve:
+            line = self.answer("pipeline-answered", 1)
+        resolve.assert_called_once_with(self.root, "gh", 7, "TH1")
+        self.assertIn("Temper resolved the thread", line)
+        self.assertEqual(self.data()["log"][-1]["answer"], "resolve")
+
+    def test_change_the_code_starts_a_proposal_that_must_change_files(self):
+        self.start(threads=self.thread())
+        self.answer("pipeline-answered", 2)
+        self.assertEqual(self.data()["proposal"]["want"], "change")
+        with mock.patch("temper_lib.host.read_back", return_value="The description."):
+            action = self.start(threads=self.thread())
+        self.assertEqual(action["agent"]["name"], "review")
+        self.assertIn("The person wants a change of files", action["agent"]["prompt"])
+
+    def test_leave_it_open_does_not_ask_again(self):
+        self.start(threads=self.thread())
+        self.answer("pipeline-answered", 3)
+        action = self.start(threads=self.thread())
+        self.assertNotEqual((action.get("ask") or {}).get("id"), "pipeline-answered")
+
+    def test_a_thread_of_a_person_is_never_asked(self):
+        from test_pipeline import known
+        known(self.root, people=["ann"])
+        action = self.start(threads=self.thread(author="ann", bot=False))
+        self.assertNotEqual((action.get("ask") or {}).get("id"), "pipeline-answered")
+
+    def test_a_posted_reply_is_recorded(self):
+        from temper_lib import pipepropose
+        data = {"host": "gh", "id": 7}
+        with mock.patch("temper_lib.host.reply_thread", return_value=(True, "ok")):
+            pipepropose._post(self.root, BRANCH, data, "TH9", "Done.", "")
+        self.assertEqual(data["replied"], ["TH9"])
