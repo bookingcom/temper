@@ -64,8 +64,8 @@ class ExtensionPoints(Folder, unittest.TestCase):
     def test_ep1_the_config_keys(self):
         named = [k for k in ticks(section("EP1").split("A key that")[0]) if k != ".claude/temper.config.yaml"]
         self.assertEqual(sorted(named), sorted(config.defaults()))
-        self.assertIn("twelve keys", section("EP1"))
-        self.assertEqual(len(config.defaults()), 12)
+        self.assertIn("thirteen keys", section("EP1"))
+        self.assertEqual(len(config.defaults()), 13)
         with self.assertRaises(store.Stop):
             config.parse("no.such.key: 1\n")
 

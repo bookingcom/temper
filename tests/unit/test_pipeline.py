@@ -55,6 +55,34 @@ class Start(unittest.TestCase):
         self.assertNotIn("CI green", action["show"])
         self.assertEqual(pipeline.load(self.root, "feature/x")["items"]["3"][0], ready.NOT_MEASURED)
 
+    def test_a_quality_gate_in_the_config_starts_the_review_agent_then_item_12_reads_its_file(self):
+        from temper_lib import pipequality
+        os.makedirs(os.path.join(self.root, ".claude"))
+        with open(os.path.join(self.root, ".claude", "temper.config.yaml"), "w") as f:
+            f.write("pipeline.quality-gate: sonarqube:team:repo\n")
+        action = self.start(facts())
+        self.assertEqual((action["action"], action["agent"]["name"]), ("agent", "review"))
+        self.assertIn("SonarQube", action["agent"]["prompt"])
+        with mock.patch("temper_lib.repo.current_branch", return_value="feature/x"):
+            self.assertTrue(pipeline.repairing(self.root))
+        store.write_file(pipequality.path(self.root, "feature/x"), json.dumps(
+            {"head": "a" * 40, "gate": "failed", "issues": [],
+             "conditions": [{"metric": "new_coverage", "actual": "78.0", "threshold": "80"}]}))
+        with mock.patch("temper_lib.repo.current_branch", return_value="feature/x"):
+            pipeline.agent_done(self.root, "review")
+            self.assertTrue(pipeline.pending(self.root))
+        action = self.start(facts())
+        data = pipeline.load(self.root, "feature/x")
+        self.assertEqual(data["items"]["12"][0], ready.FAIL)
+        self.assertEqual(data["state"], pipeline.NEEDS_HUMAN)
+        self.assertIn("The quality gate of SonarQube fails: new_coverage 78.0 (needs 80).", action["show"])
+        action = self.start(facts())  # the same head: the agent does not start again
+        self.assertNotEqual(action["action"], "agent")
+
+    def test_no_quality_gate_in_the_config_is_item_12_not_applicable(self):
+        self.start(facts())
+        self.assertEqual(pipeline.load(self.root, "feature/x")["items"]["12"][0], ready.NOT_APPLICABLE)
+
     def test_the_thread_text_has_no_markup(self):
         t = {"id": "1", "author": "someone", "resolved": False, "path": "a.py", "line": 3,
              "body": "<!-- ccr:reply:review -->\n<b>Use</b> a constant here."}

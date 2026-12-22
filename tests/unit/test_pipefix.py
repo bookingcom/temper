@@ -689,6 +689,14 @@ class Watch(Repo):
         with mock.patch("temper_lib.repo.current_branch", return_value=BRANCH):
             self.assertTrue(pipeline.pending(self.root))
 
+    def test_the_ask_sends_its_question_event_so_the_answer_has_one(self):
+        with mock.patch("temper_lib.events.direct", return_value=None) as direct:
+            act = self.start()
+        self.assertEqual(act["ask"]["id"], pipeline.WATCH_ID)
+        sent = [(e, s, f) for call in direct.call_args_list for e, s, f in call[0][2]]
+        self.assertIn(("question", "pipeline", {"question": pipeline.WATCH_ID}), sent)
+        self.assertEqual([e for e, _, _ in sent][0], "stage_start")
+
     def test_end_here_waits_for_nothing(self):
         self.start()
         self.assertIn("/temper:temper pipeline", self.answer(2))

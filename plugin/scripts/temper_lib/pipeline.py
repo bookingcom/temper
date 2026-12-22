@@ -9,7 +9,8 @@ import os
 import re
 import time
 
-from temper_lib import (config, events, packs, fix, host, hostread, pipefix, pipepropose, pipeready, plan, ready, repo, store,
+from temper_lib import (config, events, packs, fix, host, hostread, pipefix, pipepropose, pipequality, pipeready, plan,
+                         ready, repo, store,
                         terminal)
 
 READY, WAITING, NEEDS_HUMAN, BOUND = "ready", "waiting", "needs-human", "bound-reached"
@@ -22,7 +23,7 @@ OLD_RUN = ("the run %s was made by Temper before 0.2.0, which writes no run.json
 AUTHOR_ID = "pipeline-author"
 SHORT = {1: "open", 3: "CI green", 4: "no check waits", 5: "no conflict", 6: "base up to date",
          7: "no blocking finding", 8: "no open thread", 9: "description", 10: "check commands on the head",
-         11: "overviews read"}
+         11: "overviews read", 12: "quality gate"}
 QUOTE = 300  # the most characters of a thread in the output
 WATCH_ID = "pipeline-watch"
 WATCH_POLL, WATCH_CALL, WATCH_TOTAL, WATCH_SETTLE = 30, 480, 3600, 120  # s: one read of CI, one call (under the 10 min
@@ -181,7 +182,7 @@ def open_threads(facts):
     return [t for t in (facts or {}).get("threads") or [] if not t["resolved"]]
 
 
-def items(root, facts, slug, ids=(), ten=None):
+def items(root, facts, slug, ids=(), ten=None, twelve=None):
     """{number: (state, why)} for the eleven items. ids: the run ids of the trailers of the branch. ten: item 10,
     from pipefix.item10."""
     out = ready.host_items(facts, hostread.head_time(root, (facts or {}).get("head")), bot_names(root))
@@ -191,6 +192,7 @@ def items(root, facts, slug, ids=(), ten=None):
     if slug is not None and facts:
         out.update(run_items(root, facts, slug))
     out[10] = ten or (ready.NOT_MEASURED, "Temper did not run the check commands")
+    out[12] = twelve or pipequality.item({}, config.load(root)["pipeline.quality-gate"], (facts or {}).get("head"))
     return out
 
 
@@ -327,7 +329,7 @@ def summary(facts, found, state, lines, slug, ids=(), names=(), details=None):
                                        for p in terminal.wrap("item %d, %s: %s" % (n, ready.NAMES[n], why), 2)])
     rows.append(" State     %s" % state)
     if details:
-        rows.append(" Details   the 11 items: %s" % details)
+        rows.append(" Details   the items: %s" % details)
     return "\n".join(rows)
 
 
@@ -363,7 +365,10 @@ def start(root, accept_head=False):
     if first.get("watch_offer"):
         first["asked"] = WATCH_ID
         save(root, branch, first)
-        return {"show": "", "action": "ask", "ask": watch_ask()}
+        start = [] if first.get("continue") else [("stage_start", "pipeline", {})]  # each answer has its question
+        warn = _events(root, branch, {"base": first.get("base")}, start + [("question", "pipeline",
+                                                                            {"question": WATCH_ID})])
+        return {"show": warn or "", "action": "ask", "ask": watch_ask()}
     if first.get("watch"):
         act = watch(root, branch, first)
         if act is not None:
@@ -402,6 +407,10 @@ def start(root, accept_head=False):
         found_overviews, note = pipeready.read(root, branch, data.pop("overview_wait", {}))
         data.setdefault("overviews", {}).update(found_overviews)
         data.pop("overview_step")
+    if data.get("quality_step") == "after":  # the review agent wrote quality.json
+        data["quality"], qnote = pipequality.read(root, branch, data.pop("quality_head", None) or facts.get("head"))
+        data.pop("quality_step")
+        note = "; ".join(x for x in (note, qnote) if x) or None
     data["base"] = facts.get("base")  # before each question: its answer sends its event with the run of the base
     old, new = data.get("head"), facts.get("head")
     if old and new and old != new and new not in (data.get("own_heads") or []) and not accept_head:
@@ -420,9 +429,12 @@ def start(root, accept_head=False):
         warn = _events(root, branch, facts, start + [("question", "pipeline", {"question": AUTHOR_ID})])
         return {"show": warn or "", "action": "ask", "ask": author_ask(unknown[0], facts)}
     ten, rows = pipefix.item10(root, data, new)
-    found = items(root, facts, slug, ids, ten)
+    gate = config.load(root)["pipeline.quality-gate"]
+    found = items(root, facts, slug, ids, ten, pipequality.item(data, gate, new))
     resumed = bool(data.get("continue"))  # the stage started at a question of the pipeline
     pstate, lines = decide(facts, found, names)
+    if found[12][0] == ready.FAIL:  # what fails, and the first issues, in place of the line of the item
+        lines = pipequality.lines(data) + [l for l in lines if not l.startswith("Item 12,")]
     data.update({"host": facts["tool"], "id": facts["id"], "url": facts.get("url"), "head": new,
                  "base": facts.get("base"), "pipeline": facts.get("pipeline"), "slug": slug, "state": pstate,
                  "attempts": data.get("attempts") or {},
@@ -430,6 +442,12 @@ def start(root, accept_head=False):
     for key in ("asked", "new_head", "continue"):
         data.pop(key, None)
     act, sent = None, [] if resumed else [("stage_start", "pipeline", {})]
+    if pstate != WAITING and pipequality.needed(data, gate, new):  # CI ended: the review agent reads the gate
+        data["quality_step"], data["quality_head"] = "agent", new
+        return _close(root, branch, facts, data, {
+            "state": pstate, "entry": None, "lines": ["The review agent reads the quality gate of SonarQube now."],
+            "agent": {"name": "review", "prompt": pipequality.prompt(root, branch, facts.get("url"), facts.get("id"),
+                                                                     gate, new)}}, found, slug, ids, sent)
     fresh = pipeready.unread(data, facts, names) if pipeready.near(found) else {}
     if fresh:  # SPEC 20.6: the review agent reads each new overview of a bot first
         data["overview_step"] = "agent"
@@ -440,11 +458,12 @@ def start(root, accept_head=False):
             "agent": {"name": "review", "prompt": pipeready.prompt(root, branch, facts.get("url"), fresh)}},
             found, slug, ids, sent)
     if pstate == NEEDS_HUMAN and pipefix.at_head(root, new) is None:
-        act = pipefix.begin(root, data, dict(facts, threads=(facts.get("threads") or []) + pipeready.threads(data)),
+        act = pipefix.begin(root, data, dict(facts, threads=(facts.get("threads") or []) + pipeready.threads(data) +
+                                             pipequality.threads(data)),
                             found, rows, scope(root, facts.get("base"), slug)[0], ids[0] if ids else None,
                             label(branch, slug), names)
         row = (data.get("repair") or {}).get("row") or {}
-        if act and act.get("agent") and str(row.get("id") or "").startswith(pipeready.OVERVIEW):
+        if act and act.get("agent") and str(row.get("id") or "").startswith((pipeready.OVERVIEW, pipequality.ISSUE)):
             data.setdefault("tried", []).append(row["id"])
     rest = pipepropose.left(data, facts, names) if act is None and pstate == NEEDS_HUMAN else []
     if rest:  # a thread that Temper cannot repair by rule: the person chooses a proposal
@@ -638,6 +657,10 @@ def agent_done(root, name):
         data["proposal"]["step"] = "after" if step == "agent" else "changed"
         save(root, branch, data)
         return "Temper: the CLI shows the proposal now."
+    if name == "review" and data.get("quality_step") == "agent":
+        data["quality_step"] = "after"
+        save(root, branch, data)
+        return "Temper: the CLI reads the quality gate now."
     if name == "review" and data.get("overview_step") == "agent":
         data["overview_step"] = "after"
         save(root, branch, data)
@@ -665,6 +688,7 @@ def repairing(root):
     branch = repo.current_branch(root)
     data = load(root, branch) if branch else {}
     return bool(branch and ((data.get("repair") or {}).get("step") == "agent" or data.get("overview_step") == "agent"
+                            or data.get("quality_step") == "agent"
                             or (data.get("proposal") or {}).get("step") in pipepropose.AGENT_STEPS))
 
 
@@ -673,16 +697,19 @@ def pending(root):
     branch = repo.current_branch(root)
     data = load(root, branch) if branch else {}
     return bool(data.get("continue") or (data.get("repair") or {}).get("step") == "after"
-                or data.get("overview_step") == "after"
+                or data.get("overview_step") == "after" or data.get("quality_step") == "after"
                 or data.get("watch_offer") or data.get("watch")
                 or (data.get("proposal") or {}).get("step") in pipepropose.STEPS)
 
 
 # The wait for CI after Finish and push: an option of the person, never a default (the owner, 2026-12-21)
-def offer(root, branch):
-    """After Finish and push with gh or glab: the next start asks pipeline-watch."""
+def offer(root, branch, base=None):
+    """After Finish and push with gh or glab: the next start asks pipeline-watch. base: the base branch of the run,
+    so the question event has the run id of the trailers."""
     data = load(root, branch)
     data["watch_offer"] = True
+    if base and not data.get("base"):
+        data["base"] = base
     save(root, branch, data)
 
 

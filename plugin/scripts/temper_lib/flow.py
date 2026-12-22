@@ -1133,7 +1133,7 @@ def _next_action(root, state):
     if step == "end":
         store.end_run(root)
         if state.get("watch_offer"):  # after Finish and push: the next start asks pipeline-watch
-            pipeline.offer(root, state["branch"])
+            pipeline.offer(root, state["branch"], state.get("default_branch"))
             return {"show": state["end_text"], "action": "show"}
         return {"show": state["end_text"], "action": "done"}
     raise store.Stop("The run is at an unknown step: %s." % step)

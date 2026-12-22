@@ -25,7 +25,7 @@ LISTS = ("packs", "review.block-on", "autonomy.park-on-touch", "review.guideline
 COMMANDS = ("test", "coverage", "lint", "security", "format")  # format: only the Pipeline stage runs it
 MAPS = ("check.commands", "check.env")
 WORDS = {"plan.review": ("auto", "always", "never")}  # a key with one word of a fixed set
-SCALARS = ("branch.name", "events.command")  # a key with one value of a checked form
+SCALARS = ("branch.name", "events.command", "pipeline.quality-gate")  # a key with one value of a checked form
 USER_REL = os.path.join(".config", "temper", "config.yaml")  # in the home folder of the person
 USER_KEYS = ("events.command", "guard.skills", "packs")  # the keys that the user file may hold
 FIELDS = ("user", "key", "slug")  # the fields of a branch form
@@ -40,7 +40,8 @@ def defaults():
             "review.guidelines": None,  # None: no key, so the first run may ask
             "branch.name": None,  # None: feature/{key}-{slug}, or fix/{key}-{slug} for a bug run
             "events.command": None, "request.labels": [], "guard.skills": [],
-            "pipeline.bot-authors": []}  # the names of review bots that the host does not mark as a bot
+            "pipeline.bot-authors": [],  # the names of review bots that the host does not mark as a bot
+            "pipeline.quality-gate": None}  # sonarqube:<project key>: item 12 of Pipeline
 
 
 def user_path():
@@ -52,6 +53,11 @@ def user_path():
 def is_pack_path(entry):
     """A pack entry with a / or the end .md is a file path; else it is the name of a built-in pack."""
     return "/" in entry or entry.endswith(".md")
+
+
+def _gate_problem(value):
+    from temper_lib import pipequality  # here: pipequality reads no config
+    return pipequality.form_problem(value)
 
 
 def command_problem(value):
@@ -163,7 +169,8 @@ def _parse(text, label, user):
         seen.add(key)
         if key in SCALARS:
             block, value = None, _scalar(value)
-            problem = (form_problem if key == "branch.name" else command_problem)(value) if value else \
+            check = {"branch.name": form_problem, "pipeline.quality-gate": _gate_problem}.get(key, command_problem)
+            problem = check(value) if value else \
                 "the value of %s is empty" % key
             if problem:
                 raise bad(number, problem + ".")

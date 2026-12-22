@@ -296,7 +296,7 @@ be the bug.
 ## The Pipeline stage
 
 `/temper:temper pipeline`, after Finish opened the request (or on any request of the branch that is checked out).
-It works with no active run. One start reads the request with `gh` or `glab`, gives a list of 11 items, does
+It works with no active run. One start reads the request with `gh` or `glab`, gives a list of 12 items, does
 at most one thing, and stops. Run it again when the checks of the host end.
 
 After Finish and push, with `gh` or `glab`, Temper asks `pipeline-watch`. Wait keeps the session open: Temper
@@ -308,7 +308,7 @@ decide. Item 3 passes only when no check runs and none failed. The text of a thr
 no HTML tag.
 
 The output starts with the state, then each open thread with its author, its place and its text, then what to do.
-The 11 items are in the section Pipeline of the report. An author that `pipeline.bot-authors` does not name gets
+The 12 items are in the section Pipeline of the report. An author that `pipeline.bot-authors` does not name gets
 `pipeline-author` one time: Temper keeps the answer in `.temper/pipeline/authors.json`. For a thread that Temper
 cannot repair by rule, `pipeline-thread` offers to read first: the review agent reads the thread, the code and the
 documents, and says what is needed (files to change, a new description, a reply) and why. With Do it, the fix
@@ -326,6 +326,7 @@ Temper does not close a thread that a proposal answers, of a person or of a bot:
 | 9 | The description holds the summary and the run id | the description that the host reads back |
 | 10 | The check commands pass on the head | the CLI runs `check.commands` (test, lint, security) in the checkout |
 | 11 | The newest overview of each review bot is for the head | the host |
+| 12 | The quality gate passes (only with `pipeline.quality-gate`) | `quality.json`, from the review agent with the SonarQube tools |
 
 Items 7 and 9 are "not applicable" for a request that no run of Temper made. Each item is pass, fail, not
 measured or not applicable, and only pass and not applicable count as ready. The start ends in one state:

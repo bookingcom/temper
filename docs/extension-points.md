@@ -6,9 +6,9 @@ test in `tests/plugin/test_extension_points.py`. A change that breaks a point co
 
 ## EP1. The config keys
 
-The file `.claude/temper.config.yaml` of the repository has twelve keys: `packs`, `review.block-on`,
+The file `.claude/temper.config.yaml` of the repository has thirteen keys: `packs`, `review.block-on`,
 `autonomy.park-on-touch`, `plan.review`, `check.commands`, `check.env`, `review.guidelines`, `branch.name`,
-`events.command`, `request.labels`, `guard.skills`, `pipeline.bot-authors`. A key that is not there has its default. An unknown key stops
+`events.command`, `request.labels`, `guard.skills`, `pipeline.bot-authors`, `pipeline.quality-gate`. A key that is not there has its default. An unknown key stops
 the run with one line.
 
 ## EP2. The user file

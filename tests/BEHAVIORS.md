@@ -680,3 +680,7 @@ is `built`.
 | B715 | Pipeline: the start after the push of a repair asks pipeline-watch, so Wait goes on in a loop | unit/test_pipefix.py::AgentRepair.test_the_new_head_of_a_repair_does_not_ask_pipeline_head | built |
 | B716 | Pipeline: item 3 passes only when no check runs | unit/test_pipeline.py::Start.test_ci_green_only_when_no_check_runs | built |
 | B717 | Pipeline: the text of a thread shows no HTML comment and no HTML tag | unit/test_pipeline.py::Start.test_the_thread_text_has_no_markup | built |
+| B718 | Pipeline: with pipeline.quality-gate, the review agent reads the gate of a head into quality.json one time, and item 12 reads only that file | unit/test_pipeline.py::Start.test_a_quality_gate_in_the_config_starts_the_review_agent_then_item_12_reads_its_file | built |
+| B719 | Pipeline: an issue of the quality gate with a file is a thread of a bot for the fix agent, one attempt each | unit/test_pipequality.py::Gate.test_each_issue_with_a_file_is_a_thread_of_a_bot_for_the_fix_agent | built |
+| B720 | Pipeline: quality.json of another head or of a bad form gives the gate unknown and a problem | unit/test_pipequality.py::Gate.test_a_file_of_another_head_or_a_bad_form_is_a_problem | built |
+| B721 | Pipeline: the ask of pipeline-watch after Finish and push sends stage_start and its question event | unit/test_pipefix.py::Watch.test_the_ask_sends_its_question_event_so_the_answer_has_one | built |

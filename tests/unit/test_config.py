@@ -14,7 +14,8 @@ from temper_lib import config, store  # noqa: E402
 
 DEFAULTS = {"packs": ["tdd", "security", "architecture"], "review.block-on": ["critical", "high"],
             "autonomy.park-on-touch": [], "plan.review": "auto", "check.commands": {}, "check.env": {}, "review.guidelines": None,
-            "branch.name": None, "events.command": None, "request.labels": [], "guard.skills": [], "pipeline.bot-authors": []}
+            "branch.name": None, "events.command": None, "request.labels": [], "guard.skills": [], "pipeline.bot-authors": [],
+            "pipeline.quality-gate": None}
 
 FULL = """# Temper
 packs: [tdd, security, quality]

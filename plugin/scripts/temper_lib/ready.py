@@ -11,7 +11,8 @@ NAMES = {1: "The request is open", 2: "The request is not a draft", 3: "Each req
          4: "No required check waits, is cancelled, is skipped or is missing", 5: "No conflict with the base",
          6: "No update from the base is necessary", 7: "No blocking finding of Temper is open",
          8: "No comment thread is open", 9: "The description holds the report summary and the run id",
-         10: "The check commands pass on the head commit", 11: "The newest overview of each review bot is for the head"}
+         10: "The check commands pass on the head commit", 11: "The newest overview of each review bot is for the head",
+         12: "The quality gate passes"}
 NO_FACT = "the host did not give this fact"
 STOPPED = {hostread.PENDING: "waits", hostread.CANCEL: "was cancelled", hostread.SKIP: "was skipped",
            hostread.MANUAL: "waits for a person to start it"}

@@ -95,7 +95,7 @@ change the files yourself), Check my changed files (after an agent failed two ti
 
 ## The config
 
-The file `.claude/temper.config.yaml` has twelve keys. Each key that is not there has its default.
+The file `.claude/temper.config.yaml` has thirteen keys. Each key that is not there has its default.
 
 ```yaml
 packs: [tdd, security, architecture]
@@ -164,6 +164,10 @@ pipeline.bot-authors: [review-bot]
   skills `temper:*` always start.
 - `pipeline.bot-authors`: the names of review bots that the host does not mark as a bot. `/temper:temper
   pipeline` treats their threads and comments as the threads of a bot. The default is empty.
+- `pipeline.quality-gate`: `sonarqube:<project key>`. When CI of a head ends, the review agent reads the quality
+  gate of the request with the SonarQube tools of its session (an MCP server) and writes `quality.json`; item 12
+  of Pipeline reads that file. An issue with a file goes to the fix agent like a thread of a bot. The default is
+  no gate.
 
 Your own file `~/.config/temper/config.yaml` can hold `events.command`, `guard.skills` and `packs` for each
 repository on your computer. The file of the repository wins for `events.command`; the two lists add up, and a pack

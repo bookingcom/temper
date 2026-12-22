@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- 0.2.0 Pipeline repair: the question pipeline-watch after Finish and push sends its question event (and the
+  start of the stage first), with the run of the base, so its answer event has a question. In a real run the answer
+  came with no question, and the metrics lost the reply time.
+- 0.2.0 Pipeline quality gate: with pipeline.quality-gate: sonarqube:<project key>, the review agent reads the
+  quality gate of the request with the SonarQube tools of its session when CI of a head ends, and writes
+  quality.json. Item 12 reads only that file. A failed gate shows each failed condition and the first issues; an
+  issue with a file goes to the fix agent like a thread of a bot. A real request failed its gate (8 new issues,
+  78% coverage on new code), and Temper did not see it.
 - 0.2.0 Pipeline loop: a start that finds checks that still run, and the start after the push of a repair, ask
   pipeline-watch, so Wait each time goes on until the request is ready or a person must decide. Item 3 (CI green)
   passes only when no check runs. The waiting state has one Next line. The text of a thread shows no HTML comment
