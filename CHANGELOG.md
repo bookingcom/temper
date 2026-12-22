@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- 0.2.0 FK repair: the checks of the acceptance agent skip build output that the project does not ignore. The
+  project test run after acceptance record writes target/ in such a Maven project, so the step could never pass.
 - 0.2.0 FE repair: after a missing red run, the order check starts again, so the recovery that Temper advises
   (move the code aside, red, put it back, green) counts. The summary says "recovered with stash" only when the code
   of the task was there at the refused green run.

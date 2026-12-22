@@ -663,3 +663,4 @@ is `built`.
 | B698 | FK: after a failed project test, acceptance record runs the test command again with the same acceptance files | e2e/test_build_run.py::Build.test_a_project_test_failure_outside_the_acceptance_files_runs_again | built |
 | B699 | FE: the summary says recovered only when the code of the task was there at the refused green run; the order check starts again after a missing red run | unit/test_build.py::Recovery.test_code_written | built |
 | B700 | FI and FK: an escaped quote, a package word equal to the stem, an absolute path and a shell harness name are read right | unit/test_acceptance.py::FullNames.test_an_escaped_quote_and_a_package_word | built |
+| B701 | FK: build output that the project does not ignore (target/ of the project test run) is no changed or new file of the acceptance agent | unit/test_acceptance.py::Form.test_build_output_that_git_does_not_ignore_is_no_file_of_the_agent | built |

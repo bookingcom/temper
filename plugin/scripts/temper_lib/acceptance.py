@@ -294,11 +294,13 @@ def problems(root, tests, recorded, needed, before):
                 out.append("the support file %s changed after the recorded run of %s: run acceptance record"
                            % (p, t["path"]))
     mine = set(t["path"] for t in tests) | set(support)
-    changed = [p for p in repo.changed_since(root, before) if p not in mine]
+    # build output that the project does not ignore (target/ of the project test run) is no file of the agent
+    changed = [p for p in repo.changed_since(root, before) if p not in mine and not repo.is_output(p)]
     if changed:
         out.append("you changed files that were there before you started: %s. Put them back as they were"
                    % ", ".join(changed))
-    new = sorted(p for p in repo.dirty(root) if p not in before and p not in mine and not repo.tracked(root, p))
+    new = sorted(p for p in repo.dirty(root) if p not in before and p not in mine and not repo.tracked(root, p)
+                 and not repo.is_output(p))
     if new:
         out.append("you made files that are in no test of the manifest: %s. Name each helper file in the list "
                    "support of the test that needs it, or remove it: a file that no list names goes into no commit, "

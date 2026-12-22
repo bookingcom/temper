@@ -180,6 +180,17 @@ class Form(unittest.TestCase):
         self.assertIn("you changed files that were there before you started: README.md. Put them back as they "
                       "were", self.problems())
 
+    def test_build_output_that_git_does_not_ignore_is_no_file_of_the_agent(self):
+        """0.2.0 FK repair: the project test run after acceptance record writes target/ in a Maven project that does
+        not ignore it. These files are not files of the agent: the acceptance step could never pass."""
+        self.p.write("target/surefire-reports/old.txt", "a\n")
+        self.before = dict(self.before, **{"target/surefire-reports/old.txt": acceptance.digest(
+            self.p.file("target/surefire-reports/old.txt"))})
+        self.p.write("target/surefire-reports/old.txt", "b\n")
+        self.p.write("target/surefire-reports/TEST-acceptance.xml", "<testsuite/>\n")
+        self.p.write("build/test-results/x.xml", "<testsuite/>\n")
+        self.assertEqual(self.problems(), [])
+
 
 class EachCaseRed(unittest.TestCase):
     """0.2.0 FJ: at acceptance record each new check must go red before the code exists, not only the whole file."""
