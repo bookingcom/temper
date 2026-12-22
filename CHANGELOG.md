@@ -7,7 +7,8 @@
   came with no question, and the metrics lost the reply time.
 - 0.2.0 Pipeline quality gate: with pipeline.quality-gate: sonarqube:<project key>, the review agent reads the
   quality gate of the request with the SonarQube tools of its session when CI of a head ends, and writes
-  quality.json. Item 12 reads only that file. A failed gate shows each failed condition and the first issues; an
+  quality.json (with no direct tool, it finds the tools in the tool catalog of the session). Item 12 reads only
+  that file. A failed gate shows each failed condition and the first issues; an
   issue with a file goes to the fix agent like a thread of a bot. A real request failed its gate (8 new issues,
   78% coverage on new code), and Temper did not see it.
 - 0.2.0 Pipeline loop: a start that finds checks that still run, and the start after the push of a repair, ask

@@ -54,7 +54,8 @@ class Gate(unittest.TestCase):
         text = pipequality.prompt(self.root, BRANCH, "https://host/r/-/merge_requests/9", 9,
                                   "sonarqube:team:repo", HEAD)
         for part in ("SonarQube", "team:repo", "9", HEAD, os.path.relpath(pipequality.path(self.root, BRANCH),
-                                                                           self.root), '"gate"'):
+                                                                           self.root), '"gate"',
+                     "tool catalog", "pullRequest"):
             self.assertIn(part, text)
 
     def test_a_failed_gate_fails_item_12_with_its_conditions(self):
