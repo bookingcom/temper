@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- 0.2.0 Build repair: when Build starts on a newer commit than the plan, a new numbered file of the plan that main
+  took in between gets the next free number in plan.md and in the tasks, and the build agent gets the new name. In a
+  real run the plan made a new decision record 0023 after main added another 0023, and two repairs did not rename it.
 - 0.2.0 Acceptance repair: a new acceptance test whose own run ran no test (it does not compile yet) is not called
   "not run by the test command" when the run of the project fails: its module stops, so the reports cannot name it.
   In a real run Temper told the acceptance agent to write a Java test again for this reason.

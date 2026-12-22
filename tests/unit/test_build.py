@@ -466,6 +466,64 @@ class NotReached(unittest.TestCase):
         self.assertEqual(build.not_reached(self.p.path, self.run, [{"path": self.path}]), [self.path])
 
 
+class MovedBase(unittest.TestCase):
+    """A real run (2026-12-22): the plan was written on one commit of main and Build started on a newer one, which
+    added docs/decisions/0023-*.md. The plan still made a new 0023 file, and two repairs did not rename it."""
+
+    def setUp(self):
+        import subprocess
+        self.p = Project()
+        self.addCleanup(self.p.remove)
+        self.git = lambda *a: subprocess.run(["git", "-C", self.p.path] + list(a), check=True, capture_output=True,
+                                             text=True).stdout.strip()
+        self.git("config", "user.email", "t@t")
+        self.git("config", "user.name", "t")
+        self.p.write("docs/decisions/0022-old.md", "x")
+        self.p.write("src/a.py", "x")
+        self.git("add", "-A")
+        self.git("commit", "-qm", "one")
+        self.old = self.git("rev-parse", "HEAD")
+        self.p.write("docs/decisions/0023-adopt-the-wallet.md", "x")
+        self.p.write("src/b.py", "x")
+        self.git("add", "-A")
+        self.git("commit", "-qm", "two")
+        self.head = self.git("rev-parse", "HEAD")
+
+    def test_a_new_numbered_file_that_main_took_gets_the_next_free_number(self):
+        files = ["docs/decisions/0023-one-usage-event.md", "src/a.py", "src/c.py"]
+        self.assertEqual(build.base_clashes(self.p.path, self.old, self.head, files),
+                         [{"path": "docs/decisions/0023-one-usage-event.md",
+                           "new": "docs/decisions/0024-one-usage-event.md",
+                           "added": "docs/decisions/0023-adopt-the-wallet.md"}])
+
+    def test_the_same_new_path_is_a_clash_with_no_new_name(self):
+        self.assertEqual(build.base_clashes(self.p.path, self.old, self.head, ["src/b.py"]),
+                         [{"path": "src/b.py", "new": None, "added": "src/b.py"}])
+
+    def test_no_move_no_clash(self):
+        self.assertEqual(build.base_clashes(self.p.path, self.head, self.head, ["docs/decisions/0023-x.md"]), [])
+        self.assertEqual(build.base_clashes(self.p.path, None, self.head, ["docs/decisions/0023-x.md"]), [])
+
+    def test_the_rename_changes_the_plan_and_the_tasks_and_tells_the_build_agent(self):
+        old, new = "docs/decisions/0023-one-usage-event.md", "docs/decisions/0024-one-usage-event.md"
+        state = {"slug": "run", "tasks": [{"id": "T1", "files": [old, "src/c.py"]}], "show_next": []}
+        spec = os.path.join(self.p.path, ".temper", "specs", "run")
+        os.makedirs(spec)
+        with open(os.path.join(spec, "plan.md"), "w") as f:
+            f.write("- Files: `%s`, `src/c.py`\nADR-0023 in %s\n" % (old, old))
+        build.rename_clashes(self.p.path, state, [{"path": old, "new": new,
+                                                   "added": "docs/decisions/0023-adopt-the-wallet.md"}])
+        with open(os.path.join(spec, "plan.md")) as f:
+            text = f.read()
+        self.assertNotIn(old, text)
+        self.assertEqual(text.count(new), 2)
+        self.assertEqual(state["tasks"][0]["files"], [new, "src/c.py"])
+        self.assertIn(new, state["show_next"][-1])
+        self.assertEqual(state["base_renamed"], [{"path": old, "new": new,
+                                                  "added": "docs/decisions/0023-adopt-the-wallet.md"}])
+        self.assertTrue(any(new in line and "number" in line for line in build.renamed_lines(state)))
+
+
 class Recovery(unittest.TestCase):
     """0.2.0 FE repair: the stash recovery that Temper advises after a missing red run counts, and the summary says
     "recovered" only when the code was there."""

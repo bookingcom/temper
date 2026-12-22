@@ -48,6 +48,9 @@ and commit.
   that does not exist. A declared rule wins over `.claude/temper.config.yaml` for the run. The box of approval 1
   has the row Project rules, and says when a rule differs from the config. A declared test command that is not
   the command of the baseline runs the baseline again before Build, with its screen line.
+  When Build starts on a newer commit than the plan, a new file of the plan that main added in between (the same
+  path, or the same number in the same folder, such as `docs/decisions/0023-*.md`) is told on the screen; a
+  numbered one gets the next free number in plan.md and in the tasks, and the build agent gets the new name.
 - **Intent.** The intent agent reads the code and writes `intent.md`: a summary for a reader who is not in the
   run (what, who, why, how, done when), the problem, the users, the entry points (the functions or commands
   that a caller uses; the plan and the acceptance tests use them), the acceptance criteria (`AC-01` ...), the

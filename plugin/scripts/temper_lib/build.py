@@ -102,11 +102,84 @@ def begin(root, state, lines):
 
 
 def start_step(root, state):
+    before = (baseline.load(root) or {}).get("commit")  # the commit that the plan was written on
+    head = repo.head_commit(root)
+    if before and head and before != head and not state.get("base_renamed"):
+        _, found = _plan(root, state)
+        clashes = base_clashes(root, before, head, plan.files(found))
+        if clashes:
+            rename_clashes(root, state, clashes)
     baseline_again(root, state)
     if not state.get("build_started"):
         store.stamp(state, "build-start")
         state["build_started"] = True
     state["step"] = "acceptance-agent" if state.get("route") == "lite" else "group-start"
+
+
+NUMBERED = re.compile(r"^(\d+)([-_].*)$")
+
+
+def base_clashes(root, old, head, files):
+    """The new files of the plan that clash with a file that main added between old (the commit of the plan) and
+    head (the start of the branch): the same path, or the same number in the same folder (0023-*.md). Each one has
+    the path of the next free number in its folder, or None for the same path. Temper reads only paths."""
+    if not old or not head or old == head:
+        return []
+    out = repo.git(root, "diff", "--name-only", "--diff-filter=A", old, head)
+    added = [a for a in out.stdout.splitlines() if a] if out.returncode == 0 else []
+    found = []
+    for f in files:
+        if repo.git(root, "cat-file", "-e", "%s:%s" % (old, f)).returncode == 0:
+            continue  # the plan changes this file: it is not new
+        folder, name = os.path.split(f)
+        m = NUMBERED.match(name)
+        for a in added:
+            same = a == f
+            am = NUMBERED.match(os.path.basename(a)) if os.path.dirname(a) == folder else None
+            if same or (m and am and int(am.group(1)) == int(m.group(1))):
+                found.append({"path": f, "new": None if same or not m else _next_free(root, head, folder, m),
+                              "added": a})
+                break
+    return found
+
+
+def _next_free(root, head, folder, m):
+    out = repo.git(root, "ls-tree", "--name-only", head, folder + "/" if folder else ".")
+    taken = [int(x.group(1)) for x in (NUMBERED.match(os.path.basename(n)) for n in out.stdout.splitlines()) if x]
+    number = max(taken + [int(m.group(1))]) + 1
+    return os.path.join(folder, str(number).zfill(len(m.group(1))) + m.group(2))
+
+
+def rename_clashes(root, state, clashes):
+    """Each clash with a new name: the path changes in plan.md and in the tasks. The build agent gets the lines of
+    renamed_lines; a clash with no new name is told the same way, with no change."""
+    path = os.path.join(store.spec_dir(root, state["slug"]), "plan.md")
+    text = _read(path) or ""
+    for c in clashes:
+        if c["new"]:
+            text = text.replace(c["path"], c["new"])
+            for t in state.get("tasks") or []:
+                t["files"] = [c["new"] if f == c["path"] else f for f in t["files"]]
+            state["show_next"].append("Temper · Build · main added %s after the plan: the plan now makes %s, not %s"
+                                      % (c["added"], c["new"], c["path"]))
+        else:
+            state["show_next"].append("Temper · Build · main added %s after the plan, a new file of the plan too"
+                                      % c["added"])
+    store.write_file(path, text)
+    state["base_renamed"] = clashes
+
+
+def renamed_lines(state):
+    """For the prompts of the build agent: what main added after the plan, and the new names of the plan."""
+    out = []
+    for c in state.get("base_renamed") or []:
+        if c["new"]:
+            out.append("Main added %s after the plan, so Temper renamed the new file %s of the plan to %s. Use the new "
+                       "number in each text that names this file." % (c["added"], c["path"], c["new"]))
+        else:
+            out.append("Main added %s after the plan, and the plan makes it as a new file. Read it first: it exists "
+                       "now. Change it only for your task." % c["added"])
+    return out
 
 
 def baseline_again(root, state):
@@ -261,6 +334,7 @@ def task_prompt(root, state, head, tail):
         % (g["id"], ", ".join(g["files"]), _command("task", "need", t["id"], "<path>"))]
     if keep:
         lines.append("Do not change these files: %s." % "; ".join(keep))
+    lines += renamed_lines(state)
     lines.append("The test command of your task: %s" % t["test"])
     if t.get("removes"):
         lines.append("Your task removes these files: %s. Delete each one: task green fails while one is still there."
