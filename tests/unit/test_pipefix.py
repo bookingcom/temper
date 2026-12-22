@@ -167,7 +167,8 @@ class AgentRepair(Repo):
         self.agent_done()
         self.start(checks=self.failed())
         self.answer("pipeline-push", 1)
-        self.assertEqual(self.start()["action"], "done")
+        act = self.start()  # the loop: no pipeline-head, and the wait for CI of the new head is offered
+        self.assertEqual((act["action"], act["ask"]["id"]), ("ask", "pipeline-watch"))
 
     def test_keep_it_leaves_the_commit_here(self):
         self.start(checks=self.failed())

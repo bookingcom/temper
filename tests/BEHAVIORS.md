@@ -518,7 +518,7 @@ is `built`.
 | B553 | Pipeline: an open comment thread keeps the request unready, with the count of threads of a person and of a bot; a bot is the mark of the host or a name of pipeline.bot-authors | unit/test_ready.py::HostItems.test_an_open_thread_fails_and_names_who | built |
 | B554 | Pipeline: the newest overview of each bot must be newer than the head commit; with no overview the item is not applicable | unit/test_ready.py::HostItems.test_the_overview_of_a_bot_must_be_newer_than_the_head | built |
 | B555 | Pipeline: the condition to wait for is a check that waits or an overview that is older than the head; a failed check is no wait | unit/test_ready.py::Waits.test_a_check_that_waits_is_the_condition | built |
-| B556 | Pipeline: a check that runs gives the state waiting, with the condition and the line to run /temper:temper pipeline again | unit/test_pipeline.py::Start.test_a_check_that_runs_gives_waiting_with_the_condition_and_the_command | built |
+| B556 | Pipeline: a check that runs gives the state waiting, with the condition and the question pipeline-watch (B714) | unit/test_pipeline.py::Start.test_a_check_that_runs_gives_waiting_and_offers_the_wait | built |
 | B557 | Pipeline: the state file .temper/pipeline/<branch>.json stays after a run ends: it is not a run file | unit/test_pipeline.py::Start.test_the_state_file_is_not_a_run_file | built |
 | B558 | Pipeline: with no run of Temper, items 7 and 9 are not applicable | unit/test_pipeline.py::Start.test_with_no_run_items_7_and_9_are_not_applicable | built |
 | B559 | Pipeline: a conflict or a thread of a person gives needs-human, with what the person does next | unit/test_pipeline.py::Start.test_a_conflict_and_a_thread_of_a_person_give_needs_human_with_what_to_do | built |
@@ -676,3 +676,7 @@ is `built`.
 | B711 | Plan review: the choices of a finding of the person are options of plan-decide; a plan choice starts the plan agent and an intent choice starts the intent agent with its text | unit/test_planreview.py::Choices.test_the_question_offers_each_choice_and_says_what_to_do | built |
 | B712 | Acceptance: a red whose own run ran no test (it does not compile yet) is not reported as not reached by the test command of the project | unit/test_build.py::NotReached.test_a_red_that_ran_no_test_is_not_called_not_reached | built |
 | B713 | Build: a new numbered file of the plan that main took after the plan gets the next free number in plan.md, the tasks and the build prompt | unit/test_build.py::MovedBase.test_a_new_numbered_file_that_main_took_gets_the_next_free_number | built |
+| B714 | Pipeline: a start that finds checks that still run asks pipeline-watch, with one Next line | unit/test_pipeline.py::Start.test_a_check_that_runs_gives_waiting_and_offers_the_wait | built |
+| B715 | Pipeline: the start after the push of a repair asks pipeline-watch, so Wait goes on in a loop | unit/test_pipefix.py::AgentRepair.test_the_new_head_of_a_repair_does_not_ask_pipeline_head | built |
+| B716 | Pipeline: item 3 passes only when no check runs | unit/test_pipeline.py::Start.test_ci_green_only_when_no_check_runs | built |
+| B717 | Pipeline: the text of a thread shows no HTML comment and no HTML tag | unit/test_pipeline.py::Start.test_the_thread_text_has_no_markup | built |

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- 0.2.0 Pipeline loop: a start that finds checks that still run, and the start after the push of a repair, ask
+  pipeline-watch, so Wait each time goes on until the request is ready or a person must decide. Item 3 (CI green)
+  passes only when no check runs. The waiting state has one Next line. The text of a thread shows no HTML comment
+  or tag. End here sends the end of the stage with its state.
 - 0.2.0 Build repair: when Build starts on a newer commit than the plan, a new numbered file of the plan that main
   took in between gets the next free number in plan.md and in the tasks, and the build agent gets the new name. In a
   real run the plan made a new decision record 0023 after main added another 0023, and two repairs did not rename it.

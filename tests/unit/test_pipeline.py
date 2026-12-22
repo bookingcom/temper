@@ -39,13 +39,29 @@ class Start(unittest.TestCase):
                 mock.patch.object(hostread, "head_time", return_value=100):
             return pipeline.start(self.root, accept)
 
-    def test_a_check_that_runs_gives_waiting_with_the_condition_and_the_command(self):
+    def test_a_check_that_runs_gives_waiting_and_offers_the_wait(self):
         action = self.start(facts(checks=[{"name": "tests", "state": hostread.PENDING}]))
-        self.assertEqual(action["action"], "done")
+        self.assertEqual((action["action"], action["ask"]["id"]), ("ask", pipeline.WATCH_ID))  # no dead end
+        self.assertEqual(action["ask"]["options"][0]["label"], "Wait for CI, then run Pipeline")
         self.assertIn("State     waiting", action["show"])
-        self.assertIn("Run /temper:temper pipeline again when the checks end: tests.", action["show"])
+        self.assertEqual(action["show"].count("the checks end: tests"), 1)  # one Next line, not two
         data = pipeline.load(self.root, "feature/x")
         self.assertEqual((data["state"], data["head"], data["id"], data["slug"]), ("waiting", "a" * 40, 7, None))
+        self.assertEqual(data["asked"], pipeline.WATCH_ID)
+
+    def test_ci_green_only_when_no_check_runs(self):
+        action = self.start(facts(checks=[{"name": "tests", "state": hostread.PENDING},
+                                          {"name": "lint", "state": hostread.PASS}]))
+        self.assertNotIn("CI green", action["show"])
+        self.assertEqual(pipeline.load(self.root, "feature/x")["items"]["3"][0], ready.NOT_MEASURED)
+
+    def test_the_thread_text_has_no_markup(self):
+        t = {"id": "1", "author": "someone", "resolved": False, "path": "a.py", "line": 3,
+             "body": "<!-- ccr:reply:review -->\n<b>Use</b> a constant here."}
+        known(self.root, people=["someone"])
+        action = self.start(facts(threads=[t]))
+        self.assertIn('"Use a constant here."', action["show"])
+        self.assertNotIn("ccr:reply", action["show"])
 
     def test_the_state_file_is_not_a_run_file(self):
         self.start(facts())
@@ -138,7 +154,12 @@ class Events(unittest.TestCase):
             pipeline.start(self.root)
         run, sent = direct.call_args[0][1], direct.call_args[0][2]
         self.assertIsNone(run)
-        self.assertEqual([(e, s) for e, s, _ in sent], [("stage_start", "pipeline"), ("stage_end", "pipeline")])
+        self.assertEqual([(e, s) for e, s, _ in sent], [("stage_start", "pipeline"), ("question", "pipeline")])
+        with mock.patch("temper_lib.events.direct") as direct, \
+                mock.patch("temper_lib.repo.current_branch", return_value="feature/x"):
+            pipeline.answer(self.root, pipeline.WATCH_ID, 2)  # End here: the stage ends with its state
+        sent = direct.call_args[0][2]
+        self.assertEqual([(e, s) for e, s, _ in sent], [("answer", "pipeline"), ("stage_end", "pipeline")])
         self.assertEqual(sent[1][2], {"pipeline_state": "waiting", "request": 7, "head_sha": "a" * 40,
                                       "source_sha": None, "pipeline_id": None, "status": "unknown"})
 

@@ -52,7 +52,9 @@ def host_items(facts, head_at, names=()):
         out[3] = out[4] = (NOT_MEASURED, NO_FACT)
     else:
         failed = [c["name"] for c in checks if c["state"] == hostread.FAIL]
+        running = [c["name"] for c in checks if c["state"] == hostread.PENDING]
         out[3] = (FAIL, "failed: %s" % ", ".join(map(str, failed))) if failed else \
+            (NOT_MEASURED, "still runs: %s" % ", ".join(map(str, running))) if running else \
             (PASS, "%d of %d" % (len([c for c in checks if c["state"] == hostread.PASS]), len(checks)))
         stopped = ["%s %s" % (c["name"], STOPPED[c["state"]]) for c in checks if c["state"] in STOPPED]
         out[4] = (FAIL, "; ".join(stopped)) if stopped else (PASS, "none")

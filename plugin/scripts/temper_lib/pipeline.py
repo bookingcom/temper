@@ -6,6 +6,7 @@ The state file .temper/pipeline/<branch>.json stays after a run ends: it is not 
 """
 import json
 import os
+import re
 import time
 
 from temper_lib import (config, events, packs, fix, host, hostread, pipefix, pipepropose, pipeready, plan, ready, repo, store,
@@ -299,8 +300,7 @@ def decide(facts, found, names=()):
     repair (pipefix.begin): a request that is ready is ready, also after many attempts."""
     condition = ready.waits(facts, found)
     if condition:
-        return WAITING, ["Waits until %s." % condition,
-                         "Run /temper:temper pipeline again when %s." % condition]
+        return WAITING, ["Waits until %s." % condition]
     if all(s in (ready.PASS, ready.NOT_APPLICABLE) for n, (s, _) in found.items()):
         return READY, ["The request is ready for review. Temper does not merge it."]
     return NEEDS_HUMAN, causes(facts, found, names)
@@ -314,7 +314,7 @@ def summary(facts, found, state, lines, slug, ids=(), names=(), details=None):
             " Request   %s" % ((facts or {}).get("url") or "no request"), " Run       %s" % run]
     for t in open_threads(facts):
         who = "%s (%s)" % (t.get("author") or "someone", "a bot" if ready.is_bot(t, names) else "a person")
-        text = " ".join((t.get("body") or "").split())
+        text = " ".join(plain(t.get("body")).split())
         text = text if len(text) <= QUOTE else text[:QUOTE].rsplit(" ", 1)[0] + " ..."
         rows += terminal.row("Thread", terminal.wrap("%s%s: \"%s\"" % (who, place(t) and " on " + place(t), text), 2))
     rows += terminal.row("Next", lines)
@@ -329,6 +329,12 @@ def summary(facts, found, state, lines, slug, ids=(), names=(), details=None):
     if details:
         rows.append(" Details   the 11 items: %s" % details)
     return "\n".join(rows)
+
+
+def plain(text):
+    """The text of a thread with no markup: no HTML comment (the hidden tags of a review bot) and no HTML tag."""
+    text = re.sub(r"<!--.*?-->", " ", text or "", flags=re.S)
+    return re.sub(r"</?[A-Za-z][^>]*>", "", text)
 
 
 def head_ask(old, new):
@@ -448,6 +454,9 @@ def start(root, accept_head=False):
     if act is None and pstate == NEEDS_HUMAN and pipeready.near(found) and facts.get("draft"):
         data["asked"] = pipeready.READY_ID
         act = {"state": pstate, "lines": [], "entry": None, "ask": pipeready.ask(data)}
+    if act is None and pstate == WAITING:  # only time changes the list: the person chooses to wait (no dead end)
+        data["asked"] = WATCH_ID
+        act = {"state": pstate, "lines": lines, "entry": None, "ask": watch_ask(waiting=lines[0])}
     if act is None:
         act = {"state": pstate, "lines": lines + (pipeready.concern_lines(data) if pstate == READY else []),
                "entry": None}
@@ -555,6 +564,8 @@ def answer(root, qid, number):
             lines.append("Temper waits for CI of the request, then runs the Pipeline stage once.")
         else:
             lines.append("Run /temper:temper pipeline when CI of the request ends.")
+            if data.get("state"):  # the stage ends here, with the state of the last start
+                sent.append(_answer_end(root, data, data.get("head")))
     elif qid == pipefix.RESET_ID:
         data.setdefault("log", []).append({"at": store.now(), "question": qid,
                                            "answer": "reset" if number == 1 else "stop"})
@@ -576,6 +587,8 @@ def answer(root, qid, number):
             data["state"], line = pipefix.push(root, data)
             if data.get("after_push") and data["state"] == WAITING:  # the push succeeded
                 lines += pipepropose.after_push(root, branch, data)
+            if data["state"] == WAITING:  # the loop: the next start offers the wait for CI of the new head
+                data["watch_offer"] = True
         if data.pop("after_push", None):  # Keep, Stop or a failed push: no later push posts this reply
             lines.append("Temper posted no reply and no description of the proposal. Post them yourself after the "
                          "push: they are in %s." % os.path.relpath(pipepropose.proposal_path(root, branch), root))
@@ -673,9 +686,11 @@ def offer(root, branch):
     save(root, branch, data)
 
 
-def watch_ask():
+def watch_ask(waiting=None):
+    first = ("Pipeline %s" % waiting[0].lower() + waiting[1:]) if waiting else \
+        "The push is done. CI of the request starts now and can take many minutes."
     return terminal.ask(WATCH_ID, terminal.question_text(
-        "The push is done. CI of the request starts now and can take many minutes.\nWhat to do: choose Wait when "
+        first + "\nWhat to do: choose Wait when "
         "this session can stay open: Temper reads CI each %d s, then runs the Pipeline stage once. It pushes and "
         "marks nothing without your yes." % WATCH_POLL),
         [("Wait for CI, then run Pipeline", "Temper waits up to %d min for CI, then gives the list of ready"
