@@ -664,3 +664,5 @@ is `built`.
 | B699 | FE: the summary says recovered only when the code of the task was there at the refused green run; the order check starts again after a missing red run | unit/test_build.py::Recovery.test_code_written | built |
 | B700 | FI and FK: an escaped quote, a package word equal to the stem, an absolute path and a shell harness name are read right | unit/test_acceptance.py::FullNames.test_an_escaped_quote_and_a_package_word | built |
 | B701 | FK: build output that the project does not ignore (target/ of the project test run) is no changed or new file of the acceptance agent | unit/test_acceptance.py::Form.test_build_output_that_git_does_not_ignore_is_no_file_of_the_agent | built |
+| B702 | FK: a class word of the harness before the file name, which is no folder of the path, still names the acceptance file | unit/test_build.py::OfTests.test_the_folder_before_the_name_counts | built |
+| B703 | FF: a JUnit 5 parametrized case with two trailing groups, name(String, int)[1], matches its line - Checks: case | unit/test_build.py::NamedChecks.test_a_junit5_parametrized_case_with_two_trailing_groups | built |

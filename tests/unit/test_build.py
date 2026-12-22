@@ -316,6 +316,13 @@ class NamedChecks(unittest.TestCase):
         runs = [{"kind": "task-green", "tests": 2, "ran": ["t.py::test_x[a]", "C#testFoo()"]}]
         self.assertEqual(build.missing_checks([("T3", "test_x[a]"), ("T3", "testFoo()")], runs), ([], None))
 
+    def test_a_junit5_parametrized_case_with_two_trailing_groups(self):
+        """A real run (2026-12-22): JUnit 5 names a parametrized case with its types and its index."""
+        runs = [{"kind": "task-green", "tests": 1, "ran": [
+            "CreditedAmountTest.convertsEveryInsuranceAmountExactly(String, String, long, int)[1]"]}]
+        for case in ("convertsEveryInsuranceAmountExactly", "convertsEveryInsuranceAmountExactly(String, String, long, int)"):
+            self.assertEqual(build.missing_checks([("T3", case)], runs), ([], None), case)
+
     def test_runs_with_no_report_are_a_gap(self):
         lines, gap = build.missing_checks([("T3", "test_body_sha_unchanged")], [{"kind": "task-green", "tests": 0}])
         self.assertEqual(lines, [])
@@ -422,6 +429,9 @@ class OfTests(unittest.TestCase):
                                          self.p.path))
         self.assertTrue(build._of_tests("/home/u/repo/ac01.py::test_a", [{"path": "ac01.py"}], self.p.path))
         self.assertTrue(build._of_tests("C:\\repo\\tests\\ac01.py::t", [{"path": "tests/ac01.py"}], self.p.path))
+        # a class word of the harness that is no folder of the path (the report of the Gradle sample): it counts
+        self.assertTrue(build._of_tests("acceptance.acceptance_limit", [{"path": "tests/acceptance_limit.sh"}],
+                                        self.p.path))
 
 
 class Recovery(unittest.TestCase):

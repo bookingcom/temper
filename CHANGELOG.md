@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- 0.2.0 FF repair: a JUnit 5 parametrized case with its types and its index, name(String, int)[1], matches its
+  case of a line - Checks: (a real run, 2026-12-22). Before, only one trailing group came off.
+- 0.2.0 FK repair: a failed test whose name has a class word of the harness before the file name (acceptance.
+  acceptance_limit) counts as the acceptance test again. Only words of another folder of the path block it.
 - 0.2.0 FK repair: the checks of the acceptance agent skip build output that the project does not ignore. The
   project test run after acceptance record writes target/ in such a Maven project, so the step could never pass.
 - 0.2.0 FE repair: after a missing red run, the order check starts again, so the recovery that Temper advises

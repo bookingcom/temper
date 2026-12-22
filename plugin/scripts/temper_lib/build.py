@@ -901,7 +901,10 @@ def _of_tests(name, entries, root):
             return True
         if path in name.replace("\\", "/").split():  # a word is the path: sh tests/ac01.sh case
             return True
-        return any(x == stem and (i == 0 or folders[len(folders) - i:] == parts[:i]) for i, x in enumerate(parts))
+        # before the stem: nothing, the last folders of the file, or words that are no folder of the path (a class
+        # word of the harness); a word of the path in another order is another folder (tests.unit.test_api)
+        return any(x == stem and (i == 0 or folders[len(folders) - i:] == parts[:i] or not set(parts[:i]) & set(folders))
+                   for i, x in enumerate(parts))
     return name in own or any(of_file(p) for p in paths)
 
 
@@ -1287,10 +1290,13 @@ def run_text(root, mark, unit):
 
 def same_case(name, case):
     """A test name of a report is the case of a plan line - Checks: when it is that name, or ends with it after a
-    dot, a colon, a hash or a space (a report names the class or the file too). A trailing [..] or (..) of the
-    name (a parametrized pytest test, a JUnit 5 test) does not count, as in acceptance._parts_of."""
-    bare = re.sub(r"(\[[^\]]*\]|\([^)]*\))$", "", name)
-    return any(n == case or any(n.endswith(sep + case) for sep in (".", "::", "#", " ", "/")) for n in (name, bare))
+    dot, a colon, a hash or a space (a report names the class or the file too). Trailing [..] and (..) groups of the
+    name (a parametrized pytest test, a JUnit 5 test: name(String, int)[1]) do not count, as in
+    acceptance._parts_of: the name counts with each number of them taken off."""
+    names = [name]
+    while re.search(r"(\[[^\]]*\]|\([^)]*\))$", names[-1]):
+        names.append(re.sub(r"(\[[^\]]*\]|\([^)]*\))$", "", names[-1]))
+    return any(n == case or any(n.endswith(sep + case) for sep in (".", "::", "#", " ", "/")) for n in names)
 
 
 def missing_checks(named, runs):
