@@ -351,8 +351,9 @@ def head_ask(old, new):
 
 
 def label(branch, slug):
-    """The scope of the message of a repair commit: the slug of the run, else the ticket key, else the branch."""
-    return slug or repo.ticket_key(branch) or branch.split("/")[-1]
+    """The scope of the message of a repair commit: the ticket key, like each commit of the run, else the slug of
+    the run, else the branch."""
+    return repo.ticket_key(branch) or slug or branch.split("/")[-1]
 
 
 def start(root, accept_head=False):
@@ -477,8 +478,13 @@ def start(root, accept_head=False):
     if act is None and pstate == NEEDS_HUMAN and pipeready.near(found) and facts.get("draft"):
         data["asked"] = pipeready.READY_ID
         act = {"state": pstate, "lines": [], "entry": None, "ask": pipeready.ask(data)}
+    if pstate == WAITING:  # the total of the wait counts from the first wait, so the loop always ends
+        data.setdefault("waiting_since", time.time())
+    else:
+        data.pop("waiting_since", None)
     if act is None and pstate == WAITING:  # only time changes the list: Temper waits (no dead end, no question)
-        data["watch"], data["continue"] = {"since": time.time()}, True
+        cause = "ci" if any(c.get("state") == hostread.PENDING for c in facts.get("checks") or []) else "bot"
+        data["watch"], data["continue"] = {"since": data["waiting_since"], "cause": cause}, True
         act = {"state": pstate, "lines": lines + [WAIT_LINE % WATCH_POLL], "entry": None, "again": True}
     if act is None:
         act = {"state": pstate, "lines": lines + (pipeready.concern_lines(data) if pstate == READY else []),
@@ -736,6 +742,18 @@ def watch(root, branch, data, clock=time.time, sleep=time.sleep):
     goes on and gives the list of ready. Else the action: show (the loop calls next again), or done after
     WATCH_TOTAL s."""
     since, stop = data["watch"]["since"], clock() + WATCH_CALL
+    if data["watch"].get("cause") == "bot":  # CI ended, a review bot has not read the head: one poll, then a start
+        if clock() - since < WATCH_TOTAL:
+            sleep(WATCH_POLL)
+            data.pop("watch", None)
+            save(root, branch, data)
+            return None
+        data.pop("watch", None)
+        data.pop("waiting_since", None)
+        save(root, branch, data)
+        return {"show": "Temper · Pipeline · the review bot did not read the head after %d min.\nRun "
+                        "/temper:temper pipeline when it wrote its review." % int((clock() - since) // 60),
+                "action": "done"}
     while True:
         left = _running(hostread.facts(root, branch), clock() - since)
         if not left:

@@ -303,7 +303,9 @@ After Finish and push, with `gh` or `glab`, Temper goes straight into Pipeline, 
 each 30 s and says that it waits, then runs the Pipeline stage when CI ends (at most 60 min). A start that finds
 checks that still run waits the same way, and so does the start after the push of a repair. So Finish and
 `/temper:temper pipeline` reach the same result: Pipeline goes on (wait, read, repair, push, wait) until the
-request is ready or a person must decide. Press Esc to stop the wait, and run the command later to go on. Item 3 passes only when no check runs and none failed. The text of a thread shows no HTML comment and
+request is ready or a person must decide. Press Esc to stop the wait, and run the command later to go on. When CI
+is green and a review bot has not read the head yet, Temper reads again each 30 s; the 60 min count from the first
+wait. Item 3 passes only when no check runs and none failed. The text of a thread shows no HTML comment and
 no HTML tag.
 
 The output starts with the state, then each open thread with its author, its place and its text, then what to do.
@@ -343,11 +345,12 @@ While an agent of the stage works, the screen says **working**: you wait for not
 **One repair for each start**, in this order: a merge of the base with no conflict (never a rebase); the
 command `check.commands.format`; the fix agent for a check that fails here too (the same command must pass after);
 the fix agent for the issues of
-a failed quality gate, all in one repair, on each file of the request (each check command must pass after it); the fix agent for an open thread
+a failed quality gate, all in one repair, on each file of the request except an acceptance test (each check
+command must pass after it); the fix agent for an open thread
 of a review bot on a file of the scope (`task red` and `task green` with one
 test prove the concern). The scope is the files of the plan or `rca.md`, or the files of the request with no run;
 one new test file may be outside it. A change outside the scope, on a path of `autonomy.park-on-touch`, to a
-decision record, or that deletes or loses a test is not committed. After a repair, each check command runs again,
+decision record or to an acceptance test, or that deletes or loses a test is not committed. After a repair, each check command runs again,
 then one commit (`fix(<scope>): repair of the failed <check> check`, the reason in its body), then the question `pipeline-push`: nothing is pushed without
 you. The thread of a bot closes after the push. The bounds: 2 attempts for one failure, 5 for one request. A thread at its bound, or a thread that went to
 you (Temper posted its reply, or you took it), does not come again and does not stop the next repair.

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- 0.2.0 Pipeline repair: no repair of the Pipeline stage changes an acceptance test after Build: each fix prompt
+  says so, a change to one is not committed, and an issue of the quality gate in an acceptance test is named as
+  yours. A wait for a review bot that has not read the head polls each 30 s, and the 60 min of the wait count
+  from the first wait: in a real request CI was green, the wait ended at once, and the question came back each
+  minute. The scope of a repair commit is the ticket key, like each commit of the run.
 - 0.2.0 Pipeline after Finish: after Finish and push, Temper goes straight into the Pipeline loop with no
   question, and so does a start that finds checks that still run and the start after the push of a repair. Finish
   and /temper:temper pipeline reach the same result; Esc stops the wait. The question pipeline-watch is gone; an
@@ -9,7 +14,7 @@
 - 0.2.0 Pipeline repair: a thread of a bot that went to the person (Temper posted its reply, the person took it,
   or its repair stopped) does not go to the fix agent again, and a thread at its bound does not stop the other
   repairs. The issues of a failed quality gate are one repair of the fix agent, before the threads, with no test
-  that must fail first, on each file of the request (an acceptance test too); each check command must pass after
+  that must fail first, on each file of the request except an acceptance test; each check command must pass after
   it. The screen says working while an agent works, and
   the bound shows one line: each attempt is in the report. In a real request one thread that needed a decision
   came back after each reset and blocked the repair of 19 issues of SonarQube.

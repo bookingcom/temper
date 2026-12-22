@@ -8,7 +8,7 @@ issues with a file are one repair of the fix agent (kind quality of pipefix), wi
 import json
 import os
 
-from temper_lib import ready, store
+from temper_lib import acceptance, ready, store
 
 PREFIX = "sonarqube:"
 GATES = ("passed", "failed", "none", "unknown")  # none: no analysis of this head yet; unknown: no tool or no answer
@@ -121,9 +121,13 @@ def lines(data):
                                                          "no condition named")]
     for i in q["issues"][:SHOWN]:
         where = "%s:%s" % (i["file"], i["line"]) if i.get("file") and i.get("line") else i.get("file") or "no file"
-        out.append("  %s %s: %s" % (where, i["rule"], i["message"]))
+        out.append("  %s %s: %s%s" % (where, i["rule"], i["message"], " (an acceptance test: yours)"
+                                       if acceptance.is_acceptance_name(i.get("file") or "") else ""))
     if len(q["issues"]) > SHOWN:
         out.append("  and %d more issues: read them in SonarQube" % (len(q["issues"]) - SHOWN))
+    if any(acceptance.is_acceptance_name(i.get("file") or "") for i in q["issues"]):
+        out.append("Temper does not change an acceptance test after Build: change it yourself, or accept the issue "
+                   "in SonarQube.")
     if any(not i.get("file") for i in q["issues"]) or not q["issues"]:
         out.append("A condition with no issue of a file (coverage, for example) is yours: add the tests, then push.")
     return out

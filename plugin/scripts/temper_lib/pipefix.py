@@ -17,7 +17,7 @@ person: the question pipeline-push. The bounds: 2 attempts for one signature, 5 
 question pipeline-reset. A new start does not reset the counters.
 """
 import os
-from temper_lib import baseline, config, failure, host, ledger, plan, ready, repo, store, terminal, testguard
+from temper_lib import acceptance, baseline, config, failure, host, ledger, plan, ready, repo, store, terminal, testguard
 
 PUSH_ID, RESET_ID = "pipeline-push", "pipeline-reset"
 BOUND_SIGNATURE, BOUND_REQUEST = 2, 5
@@ -173,6 +173,8 @@ def problems(root, allowed, paths, before_rows, after_rows):
         out += ["%s is outside the scope of a repair" % p for p in paths if p not in allowed and p not in new]
     out += ["%s is a path of autonomy.park-on-touch" % p for p in plan.protected(root, paths)]
     out += ["%s is a decision record" % p for p in paths if repo.is_record(p)]
+    out += ["%s is an acceptance test: it does not change after Build" % p for p in paths
+            if acceptance.is_acceptance_name(p) and p not in new]
     dirty = repo.dirty(root)
     out += ["%s: the repair deletes this test file" % p for p in paths if dirty.get(p, "") is None and
             testguard.is_test(p)]
@@ -212,6 +214,7 @@ def fix_prompt(root, n, url, row, allowed):
         "Do not change a test to make it pass. Do not delete or skip a test. Do not change a path of "
         "autonomy.park-on-touch (%s) or a decision record." % (", ".join(config.load(root)["autonomy.park-on-touch"])
                                                                or "none set"),
+        "Do not change an acceptance test (%s): it does not change after Build." % acceptance.NAME_RULE,
         "Run this command to see the failure and to check your repair: %s" % row["command"],
         "Reply in one line: P%d: done, or P%d: stopped: <what stopped you>." % (n, n)])
 
@@ -243,6 +246,7 @@ def quality_prompt(root, n, url, found, allowed):
         "Change only what each issue names, and keep the behavior. Do not change a test to make it pass. Do not "
         "delete or skip a test. Do not change a path of autonomy.park-on-touch (%s) or a decision record." % (
             ", ".join(config.load(root)["autonomy.park-on-touch"]) or "none set"),
+        "Do not change an acceptance test (%s): it does not change after Build." % acceptance.NAME_RULE,
         "When an issue is wrong or needs a decision of a person, leave it and name it in your reply.",
         "Temper runs each check command after you and makes the commit: make no commit.",
         "Reply in one line: P%d: done, or P%d: stopped: <what stopped you>." % (n, n)])
@@ -267,6 +271,7 @@ def thread_prompt(n, url, thread, allowed, forms=()):
         "When the concern is not true, or no test can show it, change no file and reply why: the thread stays "
         "open for the person.",
         "Do not change another test to make it pass. Do not delete or skip a test.",
+        "Do not change an acceptance test (%s): it does not change after Build." % acceptance.NAME_RULE,
         "Reply in one line: P%d: done, or P%d: stopped: <what stopped you>." % (n, n)])
 
 
@@ -339,7 +344,8 @@ def begin(root, data, facts, found, rows, allowed, run_id, label, names=()):
         if kind == QUALITY:
             # SonarQube reads the new code of the request: each file of the request, also one that the plan
             # does not list (an acceptance test of the run). The guards of finish stay: no test is lost.
-            wide = sorted(set(allowed or []) | set(facts.get("request_files") or [])) if allowed is not None else None
+            wide = sorted(p for p in set(allowed or []) | set(facts.get("request_files") or [])
+                          if not acceptance.is_acceptance_name(p)) if allowed is not None else None
             row = dict(row, issues=[i for i in row["issues"] if wide is not None and i["path"] in wide])
             if not row["issues"]:
                 continue  # no issue on a file of the scope: the person reads them in the lines of item 12

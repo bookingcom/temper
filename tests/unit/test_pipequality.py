@@ -102,3 +102,13 @@ class Gate(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class AcceptanceIssues(unittest.TestCase):
+    def test_an_issue_in_an_acceptance_test_is_named_as_yours(self):
+        data = {"quality": {"head": "h", "gate": "failed", "conditions": [], "issues": [
+            {"file": "tests/CreditAcceptanceTest.java", "line": 3, "rule": "java:S5785", "severity": "MINOR",
+             "message": "Use hasToString."}]}}
+        text = "\n".join(pipequality.lines(data))
+        self.assertIn("tests/CreditAcceptanceTest.java:3 java:S5785: Use hasToString. (an acceptance test: yours)", text)
+        self.assertIn("Temper does not change an acceptance test", text)

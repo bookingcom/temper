@@ -1070,14 +1070,87 @@ class Quality(Repo):
         self.assertEqual(self.data()["repair"]["kind"], "quality")
 
     def test_an_issue_on_a_file_of_the_request_outside_the_plan_is_in_the_repair(self):
-        """A real request: 9 of 19 issues were on acceptance tests of the run, which the plan does not list."""
+        """A real request: issues were on files of the request that the plan does not list. An acceptance test is
+        never one of them: it does not change after Build (a peer review, 2026-12-22)."""
         data = {"slug": None}
         issue = {"id": "quality:abc:1", "resolved": False, "author": "SonarQube", "bot": True, "line": 4,
-                 "path": "tests/AcceptanceTest.java", "body": "Remove this unused import. (java:S1128, MINOR)"}
-        facts = dict(self.facts(), threads=[issue], request_files=["src/a.py", "tests/AcceptanceTest.java"])
+                 "path": "src/b.py", "body": "Remove this unused import. (py:S1128, MINOR)"}
+        locked = dict(issue, id="quality:abc:2", path="tests/CreditAcceptanceTest.java")
+        facts = dict(self.facts(), threads=[issue, locked],
+                     request_files=["src/a.py", "src/b.py", "tests/CreditAcceptanceTest.java"])
         found = pipeline.items(self.root, facts, None)
         found[10] = (ready.PASS, "")
         act = pipefix.begin(self.root, data, facts, found, [], ["src/a.py"], None, "ABC-7")
-        self.assertIn("Remove this unused import. (java:S1128, MINOR) on tests/AcceptanceTest.java:4",
-                      act["agent"]["prompt"])
-        self.assertEqual(data["repair"]["allowed"], ["src/a.py", "tests/AcceptanceTest.java"])
+        prompt = act["agent"]["prompt"]
+        self.assertIn("Remove this unused import. (py:S1128, MINOR) on src/b.py:4", prompt)
+        self.assertNotIn("CreditAcceptanceTest", prompt.split("The files that you can change")[0])
+        self.assertIn("Do not change an acceptance test", prompt)
+        self.assertEqual(data["repair"]["allowed"], ["src/a.py", "src/b.py"])
+        self.assertNotIn("quality:abc:2", data["tried"])
+
+    def test_a_repair_that_changes_an_acceptance_test_is_not_committed(self):
+        self.write("tests/CreditAcceptanceTest.java", "class CreditAcceptanceTest {}\n")
+        git(self.root, "add", ".")
+        git(self.root, "commit", "-q", "-m", "acceptance")
+        self.write("tests/CreditAcceptanceTest.java", "final class CreditAcceptanceTest {}\n")
+        found = pipefix.problems(self.root, ["src/a.py", "tests/CreditAcceptanceTest.java"],
+                                 ["tests/CreditAcceptanceTest.java"], [], [])
+        self.assertIn("tests/CreditAcceptanceTest.java is an acceptance test: it does not change after Build", found)
+
+    def test_each_fix_prompt_protects_the_acceptance_tests(self):
+        row = {"name": "test", "command": "true", "exit": 1, "log": None}
+        self.assertIn("Do not change an acceptance test", pipefix.fix_prompt(self.root, 1, "u", row, ["src/a.py"]))
+        t = {"author": "bot", "path": "src/a.py", "body": "x"}
+        self.assertIn("Do not change an acceptance test", pipefix.thread_prompt(1, "u", t, ["src/a.py"]))
+
+
+class WaitForBot(Repo):
+    """A real request (2026-12-22): CI was green, and the review bot had not read the head yet (item 11). The wait
+    for CI ended at once, so the loop asked again after 20 s and never waited. With no question, it would spin."""
+
+    def setUp(self):
+        super().setUp()
+        self.config(test="true")
+
+    def test_a_wait_for_a_bot_reads_again_after_one_poll(self):
+        now = [1000.0]
+        data = {"watch": {"since": now[0], "cause": "bot"}}
+        pipeline.save(self.root, BRANCH, data)
+        slept = []
+        with mock.patch.object(hostread, "facts", return_value=self.facts()):
+            act = pipeline.watch(self.root, BRANCH, self.data(), clock=lambda: now[0],
+                                 sleep=lambda s: (slept.append(s), now.__setitem__(0, now[0] + s)))
+        self.assertIsNone(act)
+        self.assertEqual(slept, [pipeline.WATCH_POLL])
+        self.assertNotIn("watch", self.data())
+
+    def test_the_total_of_the_wait_counts_from_the_first_wait(self):
+        data = {"watch": {"since": 0.0, "cause": "bot"}, "waiting_since": 0.0}
+        pipeline.save(self.root, BRANCH, data)
+        with mock.patch.object(hostread, "facts", return_value=self.facts()):
+            act = pipeline.watch(self.root, BRANCH, self.data(), clock=lambda: pipeline.WATCH_TOTAL + 1.0,
+                                 sleep=lambda s: None)
+        self.assertEqual(act["action"], "done")
+        self.assertIn("/temper:temper pipeline", act["show"])
+
+    def test_a_waiting_start_keeps_the_first_time_and_names_the_cause(self):
+        data = self.data()
+        data["waiting_since"] = 5.0
+        pipeline.save(self.root, BRANCH, data)
+        self.start(checks=[{"name": "tests", "state": hostread.PENDING}])
+        self.assertEqual(self.data()["watch"], {"since": 5.0, "cause": "ci"})
+
+    def test_a_start_that_does_not_wait_forgets_the_first_time(self):
+        data = self.data()
+        data["waiting_since"] = 5.0
+        pipeline.save(self.root, BRANCH, data)
+        self.start()
+        self.assertNotIn("waiting_since", self.data())
+
+
+class Label(unittest.TestCase):
+    def test_the_scope_of_a_repair_is_the_ticket_key_like_the_commits_of_the_run(self):
+        """A real request: the run committed fix(ABC-1): ..., and the quality repair fix(<slug>): ..."""
+        self.assertEqual(pipeline.label("me/ABC-1_flex-usage", "flex-usage-2"), "ABC-1")
+        self.assertEqual(pipeline.label("feature/flex", "flex-usage-2"), "flex-usage-2")
+        self.assertEqual(pipeline.label("feature/flex", None), "flex")
