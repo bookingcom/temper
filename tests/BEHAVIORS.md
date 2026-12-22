@@ -656,3 +656,4 @@ is `built`.
 | B691 | FF: a case whose task test wrote no report is a gap, not a stop, when other runs of the group wrote reports | unit/test_build.py::NamedChecks.test_a_task_whose_runs_wrote_no_report_is_a_gap_when_other_runs_did | built |
 | B692 | FF: the end of the group reads the lines - Checks: after the acceptance runs, so an acceptance test counts | unit/test_build.py::NamedChecks.test_the_acceptance_runs_at_the_end_of_the_group_count | built |
 | B693 | FG: two task wrong calls in one repair of Review keep the test and the reason of each call | unit/test_review.py::WrongCalls.test_each_finding_gets_its_own_test_and_reason | built |
+| B694 | FG: a task wrong call that names a finding wins over a call with no number, which covers each other finding of the repair | unit/test_review.py::WrongCalls.test_a_call_with_numbers_wins_over_a_call_with_none | built |

@@ -813,3 +813,14 @@ class WrongCalls(unittest.TestCase):
         state = self.state()
         review._tie_wrong(state, {"for": [1, 2]}, ["tests/acceptance/a_test.py"])
         self.assertEqual(set(f["test_file"] for f in state["findings"]), {"tests/acceptance/a_test.py"})
+
+    def test_a_call_with_numbers_wins_over_a_call_with_none(self):
+        """task wrong A #1, then task wrong B with no number (each finding): #1 keeps A, #2 gets B."""
+        state = self.state([{"path": "tests/acceptance/a_test.py", "for": [1], "reason": "a is wrong"},
+                            {"path": "tests/acceptance/b_test.py", "for": None, "reason": "b is wrong"}])
+        state["wrong_findings"] = [1]
+        last = {"for": [1, 2]}
+        review._tie_wrong(state, last, ["tests/acceptance/a_test.py", "tests/acceptance/b_test.py"])
+        self.assertEqual([(f["test_file"], f["wrong_reason"]) for f in state["findings"]],
+                         [("tests/acceptance/a_test.py", "a is wrong"), ("tests/acceptance/b_test.py", "b is wrong")])
+        self.assertEqual(last["wrong_for"], [1, 2])

@@ -300,8 +300,11 @@ def _tie_wrong(state, last, wrong):
     named = state.pop("wrong_findings", None)  # task wrong #<n>: only those; none named: each finding
     last["wrong_for"] = named if named is not None else list(last["for"])
     calls = state.pop("wrong_calls", None) or [{"path": wrong[0], "for": named, "reason": reason}]
-    for call in calls:
-        for k in (call["for"] if call["for"] is not None else last["wrong_for"]):
+    if any(c["for"] is None for c in calls):  # a call with no number is about each finding of the repair
+        last["wrong_for"] = list(last["for"])
+    # the calls with no number first: a call that names a finding wins for that finding
+    for call in sorted(calls, key=lambda c: c["for"] is not None):
+        for k in (call["for"] if call["for"] is not None else last["for"]):
             f = _find(state, k)
             if f["file"] not in wrong:
                 f["test_file"], f["wrong_reason"] = call["path"], call["reason"]

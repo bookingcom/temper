@@ -4,7 +4,8 @@
 
 - 0.2.0 FG repair: two `task wrong` calls in one repair of Review keep the test and the reason of each call, so
   each finding goes to Write the test again with its own test. In Build, the acceptance agent gets the reason of
-  each test.
+  each test. A call that names a finding wins for it; a call with no number covers each other
+  finding.
 - 0.2.0 FD: the code review prompt calls the plan findings "the findings of the last review of the plan", as the
   code sends each one.
 - 0.2.0 FF repair: Temper reads the lines `- Checks:` after the acceptance tests ran at the end of the group,
