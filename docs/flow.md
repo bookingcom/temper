@@ -305,7 +305,7 @@ checks that still run waits the same way, and so does the start after the push o
 `/temper:temper pipeline` reach the same result: Pipeline goes on (wait, read, repair, push, wait) until the
 request is ready or a person must decide. Press Esc to stop the wait, and run the command later to go on. When CI
 is green and a review bot has not read the head yet, Temper reads again each 30 s; the 60 min count from the first
-wait. Item 3 passes only when no check runs and none failed. The text of a thread shows no HTML comment and
+wait. A bot that wrote no overview of the head 20 min after the head commit does not block item 11. Item 3 passes only when no check runs and none failed. The text of a thread shows no HTML comment and
 no HTML tag.
 
 The output starts with the state, then each open thread with its author, its place and its text, then what to do.

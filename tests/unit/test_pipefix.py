@@ -1140,6 +1140,12 @@ class WaitForBot(Repo):
         self.start(checks=[{"name": "tests", "state": hostread.PENDING}])
         self.assertEqual(self.data()["watch"], {"since": 5.0, "cause": "ci"})
 
+    def test_a_wait_for_a_bot_does_not_say_ci(self):
+        line = pipeline.wait_line("bot")
+        self.assertIn("Temper waits for the review bot to read the head", line)
+        self.assertNotIn("CI", line)
+        self.assertIn("Temper waits for CI of the request", pipeline.wait_line("ci"))
+
     def test_a_start_that_does_not_wait_forgets_the_first_time(self):
         data = self.data()
         data["waiting_since"] = 5.0

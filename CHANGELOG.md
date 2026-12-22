@@ -10,7 +10,9 @@
   says so, a change to one is not committed, and an issue of the quality gate in an acceptance test is named as
   yours. A wait for a review bot that has not read the head polls each 30 s, and the 60 min of the wait count
   from the first wait: in a real request CI was green, the wait ended at once, and the question came back each
-  minute. The scope of a repair commit is the ticket key, like each commit of the run.
+  minute. A review bot that writes no overview of the head within 20 min does not block item 11 (a bot that
+  only replies in threads never writes one). The line of a wait says what Temper waits for: CI, or the review bot. The scope of a repair commit is
+  the ticket key, like each commit of the run.
 - 0.2.0 Pipeline after Finish: after Finish and push, Temper goes straight into the Pipeline loop with no
   question, and so does a start that finds checks that still run and the start after the push of a repair. Finish
   and /temper:temper pipeline reach the same result; Esc stops the wait. The question pipeline-watch is gone; an

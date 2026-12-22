@@ -67,6 +67,16 @@ class HostItems(unittest.TestCase):
         self.assertEqual(ready.host_items(facts(comments=comments), 100)[11], ("pass", "1 of the head"))
         self.assertEqual(ready.host_items(facts(comments=comments), None)[11][0], "not measured")
 
+    def test_a_bot_that_does_not_review_the_head_in_time_does_not_block(self):
+        """A real request (2026-12-22): the review bot replied in threads but wrote no new overview for the head of a
+        repair, and Temper waited for it until the end of the wait."""
+        comments = [{"id": "1", "author": "review-bot", "bot": True, "at": 50}]
+        soon = ready.host_items(facts(comments=comments), 100, now=100 + ready.OVERVIEW_GRACE - 1)[11]
+        self.assertEqual(soon, ("fail", "older than the head: review-bot"))
+        late = ready.host_items(facts(comments=comments), 100, now=100 + ready.OVERVIEW_GRACE)[11]
+        self.assertEqual(late, ("not applicable", "review-bot wrote no overview of the head in %d min"
+                                % (ready.OVERVIEW_GRACE // 60)))
+
     def test_a_comment_of_a_person_is_no_overview(self):
         comments = [{"id": "2", "author": "ann", "bot": False, "at": 10}]
         self.assertEqual(ready.host_items(facts(comments=comments), 100)[11][0], "not applicable")

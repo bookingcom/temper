@@ -38,9 +38,13 @@ def _truth(value, bad, good):
     return (FAIL, bad) if value else (PASS, good)
 
 
-def host_items(facts, head_at, names=()):
+OVERVIEW_GRACE = 1200  # s after the head commit: a review bot that wrote no overview of the head by then does not block
+
+
+def host_items(facts, head_at, names=(), now=None):
     """{number: (state, why)} for the items of HOST_ITEMS. facts is None with no program, no login or no
-    request; head_at is None when this computer does not have the head commit."""
+    request; head_at is None when this computer does not have the head commit. now: the time, for the grace of
+    item 11 (a bot that reviews only some heads); None waits for the overview with no end."""
     if facts is None:
         return {n: (NOT_MEASURED, "no program of the host, no login, or no request of this branch") for n in HOST_ITEMS}
     out = {}
@@ -74,8 +78,11 @@ def host_items(facts, head_at, names=()):
     else:
         found = overviews(facts, names)
         old = sorted(a for a, c in found.items() if head_at is not None and (c.get("at") is None or c["at"] < head_at))
+        late = old and now is not None and now - head_at >= OVERVIEW_GRACE
         out[11] = (NOT_APPLICABLE, "no bot wrote an overview") if not found else \
             (NOT_MEASURED, "this computer does not have the head commit") if head_at is None else \
+            (NOT_APPLICABLE, "%s wrote no overview of the head in %d min" % (
+                ", ".join(map(str, old)), OVERVIEW_GRACE // 60)) if late else \
             (FAIL, "older than the head: %s" % ", ".join(map(str, old))) if old else \
             (PASS, "%d of the head" % len(found))
     return out

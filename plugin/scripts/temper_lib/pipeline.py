@@ -15,8 +15,13 @@ from temper_lib import (config, events, packs, fix, host, hostread, pipefix, pip
 
 READY, WAITING, NEEDS_HUMAN, BOUND = "ready", "waiting", "needs-human", "bound-reached"
 STATES = (READY, WAITING, NEEDS_HUMAN, BOUND)
-WAIT_LINE = ("Temper waits for CI of the request and reads it each %d s, then runs the Pipeline stage. Press Esc "
-             "to stop: run /temper:temper pipeline later to go on.")
+WAIT_LINE = ("Temper waits for %s and reads it each %d s, then runs the Pipeline stage. Press Esc to stop: run "
+             "/temper:temper pipeline later to go on.")
+
+
+def wait_line(cause="ci"):
+    """The line of a wait: what Temper waits for (cause ci or bot)."""
+    return WAIT_LINE % ("the review bot to read the head" if cause == "bot" else "CI of the request", WATCH_POLL)
 WORKING = "working"  # only on the screen, while an agent of the stage works: the state file keeps the last state
 BOUND_SIGNATURE, BOUND_REQUEST = pipefix.BOUND_SIGNATURE, pipefix.BOUND_REQUEST
 HEAD_ID = "pipeline-head"
@@ -188,7 +193,7 @@ def open_threads(facts):
 def items(root, facts, slug, ids=(), ten=None, twelve=None):
     """{number: (state, why)} for the eleven items. ids: the run ids of the trailers of the branch. ten: item 10,
     from pipefix.item10."""
-    out = ready.host_items(facts, hostread.head_time(root, (facts or {}).get("head")), bot_names(root))
+    out = ready.host_items(facts, hostread.head_time(root, (facts or {}).get("head")), bot_names(root), time.time())
     for n in (7, 9):
         out[n] = (ready.NOT_APPLICABLE, "no run of Temper made this request") if not ids else \
             (ready.NOT_APPLICABLE, OLD_RUN % ids[0]) if slug is None else (ready.NOT_MEASURED, LATER)
@@ -372,7 +377,7 @@ def start(root, accept_head=False):
         first["watch"], first["continue"] = {"since": time.time()}, True
         save(root, branch, first)
         warn = _events(root, branch, {"base": first.get("base")}, start)
-        return {"show": "\n".join([WAIT_LINE % WATCH_POLL] + ([warn] if warn else [])), "action": "show"}
+        return {"show": "\n".join([wait_line()] + ([warn] if warn else [])), "action": "show"}
     if first.get("watch"):
         act = watch(root, branch, first)
         if act is not None:
@@ -489,7 +494,7 @@ def start(root, accept_head=False):
     if act is None and pstate == WAITING:  # only time changes the list: Temper waits (no dead end, no question)
         cause = "ci" if any(c.get("state") == hostread.PENDING for c in facts.get("checks") or []) else "bot"
         data["watch"], data["continue"] = {"since": data["waiting_since"], "cause": cause}, True
-        act = {"state": pstate, "lines": lines + [WAIT_LINE % WATCH_POLL], "entry": None, "again": True}
+        act = {"state": pstate, "lines": lines + [wait_line(cause)], "entry": None, "again": True}
     if act is None:
         act = {"state": pstate, "lines": lines + (pipeready.concern_lines(data) if pstate == READY else []),
                "entry": None}
