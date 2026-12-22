@@ -318,6 +318,45 @@ class NamedChecks(unittest.TestCase):
         self.assertIn("no report", gap)
 
 
+    def test_a_task_whose_runs_wrote_no_report_is_a_gap_when_other_runs_did(self):
+        """The task test writes no report (jest with no reporter); the test command of the project writes one. The
+        case of the task is a gap, not a stop."""
+        runs = [{"kind": "task-green", "id": "T3", "tests": 0},
+                {"kind": "project-test", "id": "G1", "tests": 1, "ran": ["tests.test_other.test_y"]}]
+        lines, gap = build.missing_checks([("T3", "renders the cart")], runs)
+        self.assertEqual(lines, [])
+        self.assertIn("renders the cart", gap)
+        self.assertIn("no report", gap)
+
+    def test_a_task_with_a_report_that_lacks_the_case_still_stops(self):
+        runs = [{"kind": "task-green", "id": "T3", "tests": 1, "ran": ["tests.test_cart.test_x"]}]
+        lines, gap = build.missing_checks([("T3", "test_y")], runs)
+        self.assertEqual(lines, ["T3 says that its test checks test_y, and no test case test_y ran"])
+
+    def test_the_acceptance_runs_at_the_end_of_the_group_count(self):
+        """group_end reads the lines - Checks: after it ran the acceptance tests that are due, so a case that only an
+        acceptance test checks counts."""
+        from unittest import mock
+        calls = []
+        g = {"id": "G1", "check": "true", "tasks": [], "files": []}
+        state = {"group": "G1", "slug": "s", "acceptance": [{"path": "a.sh", "command": "sh a.sh", "criteria": []}],
+                 "show_next": []}
+        run = {"exit": 0}
+        with mock.patch.object(build, "_plan", return_value=(None, {"groups": [g]})), \
+                mock.patch.object(build, "_group_of", return_value=g), \
+                mock.patch.object(build, "project_test", return_value=None), \
+                mock.patch.object(build, "_waiting", return_value=None), \
+                mock.patch.object(build, "changed_acceptance", return_value=([], [])), \
+                mock.patch.object(build.acceptance, "due_group", return_value="G1"), \
+                mock.patch.object(build.ledger, "run", side_effect=lambda r, kind, *a, **k: calls.append(kind) or
+                                  (run, None)), \
+                mock.patch.object(build, "checks_problems", side_effect=lambda *a: calls.append("checks") or
+                                  (["stop"], None)), \
+                mock.patch.object(build.gates, "record"), mock.patch.object(build, "fail"):
+            build.group_end("/nowhere", state)
+        self.assertEqual(calls, ["group-check", "acceptance", "checks"])
+
+
 class OldTypedStep(unittest.TestCase):
     """A run saved before Write the test again lost its typed step waits at build-change with correct_tests. It asks
     about the test, and its typed text goes to the acceptance agent, not to the plan agent."""

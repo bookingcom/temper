@@ -222,6 +222,17 @@ class EachCaseRed(unittest.TestCase):
         self.assertFalse(any("cannot go red" in r for r in self.problems(tests, entries)))
         self.assertIn("ac01_always has no report and no task test command that runs it alone", "\n".join(lines))
 
+    def test_a_passed_test_of_another_file_in_the_same_run_is_no_reason(self):
+        """A command for a whole folder (or Maven and Gradle) also runs the acceptance tests of earlier groups. They
+        pass by now: they do not make the new file weak."""
+        xml = ('<testsuite><testcase classname="ac01" name="ac01_limit"><failure/></testcase>'
+               '<testcase classname="ac00" name="ac00_old"/></testsuite>')
+        tests = [dict(TESTS[0], command="echo '%s' > r.xml; exit 1 # --outputFile=r.xml" % xml)]
+        entries, _ = acceptance.record(self.p.path, tests)
+        self.assertEqual(entries[0]["result"], acceptance.RED)
+        self.assertFalse(any("cannot go red" in r for r in self.problems(tests, entries)),
+                         self.problems(tests, entries))
+
     def test_a_whole_file_that_is_already_true_keeps_its_path(self):
         tests = [dict(TESTS[0], command=self.report([("ac01_limit", False)]).replace("exit 1", "exit 0"))]
         entries, _ = acceptance.record(self.p.path, tests)

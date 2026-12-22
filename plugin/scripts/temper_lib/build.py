@@ -1268,7 +1268,8 @@ def same_case(name, case):
 def missing_checks(named, runs):
     """named: [(task id, case)] of the lines - Checks: of a group. runs: the ledger records of the group. Returns
     (the lines of each case that no run names as a test that ran and passed, the gap text when no run wrote a
-    report: Temper cannot tell, and does not block)."""
+    report, or when the runs of the task of a case that no run names wrote no report: Temper cannot tell, and does
+    not block)."""
     if not named:
         return [], None
     if not any(r.get("tests") for r in runs):
@@ -1277,8 +1278,18 @@ def missing_checks(named, runs):
     passed = set()
     for r in runs:
         passed |= set(r.get("ran") or []) - set(n for n, _ in r.get("failed") or [])
-    return ["%s says that its test checks %s, and no test case %s ran" % (t, c, c) for t, c in named
-            if not any(same_case(n, c) for n in passed)], None
+    lines, blind = [], []
+    for t, c in named:
+        if any(same_case(n, c) for n in passed):
+            continue
+        own = [r for r in runs if r.get("kind") in ("task-green", "task-guard") and r.get("id") == t]
+        if own and not any(r.get("tests") for r in own):  # the test of the task wrote no report: Temper cannot tell
+            blind.append(c)
+        else:
+            lines.append("%s says that its test checks %s, and no test case %s ran" % (t, c, c))
+    gap = ("the plan names the cases %s; the test runs of their tasks wrote no report, so Temper cannot tell whether "
+           "they ran" % ", ".join(dict.fromkeys(blind))) if blind else None
+    return lines, gap
 
 
 def checks_problems(root, state, found, g):
@@ -1315,8 +1326,6 @@ def group_end(root, state):
                          "Build · %s · project test" % g["id"], at_end=True) if check["exit"] == 0 else None
     if suite:
         problems += suite
-    named, gap = checks_problems(root, state, found, g) if not problems else ([], None)
-    problems += named
     changed, changed_tests_now = changed_acceptance(root, state)
     failed_tests = []  # the acceptance tests that failed: the row of the acceptance tests
     if changed:
@@ -1330,6 +1339,9 @@ def group_end(root, state):
             failed_tests.append(entry["path"])
             problems += ["the acceptance test %s (%s) failed (%s, exit %s)" % (entry["path"], terminal.id_list(
                 entry["criteria"]), entry["command"], run["exit"])] + ledger.failed_text(run)
+    # the lines - Checks: after the acceptance runs of the group end: a case that an acceptance test checks counts
+    named, gap = checks_problems(root, state, found, g) if not problems else ([], None)
+    problems += named
     rows = [("pass", ROW_RED_GREEN), ("fail" if check["exit"] != 0 or suite or named else "pass", ROW_GROUP_CHECK),
             ("fail" if changed or failed_tests else "pass", ROW_ACCEPTANCE), ("pass", ROW_FILES)]
     gates.record(root, "build " + g["id"], rows, state)

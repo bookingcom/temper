@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- 0.2.0 FF repair: Temper reads the lines `- Checks:` after the acceptance tests ran at the end of the group,
+  so a case that an acceptance test checks counts. When the test of a task wrote no report and no other run names
+  its case, the summary says that Temper cannot tell; it does not stop the group.
+- 0.2.0 FJ repair: when the reports name the acceptance file or its cases, a passed test of another file (an
+  earlier group, in a run of a whole folder) does not make the new file weak.
 - 0.2.0 Pipeline: the push of a proposal no longer closes the thread of a bot. The proposal and the reply say that
   Temper does not close the thread, and now it does not.
 - 0.2.0 Pipeline: the stage_end of an answer to pipeline-ready or pipeline-push carries source_sha, pipeline_id

@@ -174,13 +174,15 @@ def weak_checks(root, t, result, tests, commands):
     exists (0.2.0 FJ; a real run, 2026-12-20: `check "name_$(basename "$rel")" "$?"` always got 0, and the file failed
     for its other checks). tests: [(name, result, message)] of the reports of the run. With reports, each test that
     passed is a reason, and so is each listed case that no failed test name has as a part (unless no test name has
-    the file stem as a part: the reports do not name the cases of this file). With no such report, each listed case
+    the file stem as a part: the reports do not name the cases of this file). When a test name has the stem or a case
+    as a part, only those tests count: a run of a folder also runs the tests of earlier groups. With no such report, each listed case
     runs alone with a task test command that names it, and a pass is a reason. A listed case with neither is a gap:
     Temper proves only that the whole file is red."""
     reasons, gaps, cases = [], [], t.get("cases") or []
     named = [n for n, _, _ in tests if stem(t["path"]) in _parts_of(n) or set(cases) & _parts_of(n)]
-    if tests:
-        reasons += ["the check %s passed before the code exists" % n for n, r, _ in tests if r == "passed"]
+    if tests:  # with names of this file, a test of another file (an earlier group, in a run of a folder) is no reason
+        reasons += ["the check %s passed before the code exists" % n for n, r, _ in tests
+                    if r == "passed" and (not named or n in named)]
     if named:
         failed = set(p for n, r, _ in tests if r in ("failed", "error") for p in _parts_of(n))
         return reasons + ["the case %s is in no failed test of the reports" % c for c in cases if c not in failed], []

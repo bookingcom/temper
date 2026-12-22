@@ -86,7 +86,8 @@ and commit.
   group (task green, acceptance tests, check command, test command of the project), or the group stops: "T3 says
   that its test checks <case>, and no test case <case> ran". A trailing `[..]` or `(..)` of a report name
   (a parametrized pytest test, a JUnit 5 test) does not count in the match. When these runs wrote no report,
-  Temper cannot tell; the summary of the group says so, and it does not block. Temper does not read prose: the plan agent writes the
+  or when the test of the task of a case wrote no report and no other run names the case, Temper cannot tell;
+  the summary of the group says so, and it does not block. Temper does not read prose: the plan agent writes the
   line, and the review of the plan finds a claim with no line. A plan with no line `- Checks:` stays valid.
   An acceptance test has a name of its own: a folder named `acceptance`, or the word acceptance as one part of the
   file name (`test_<name>_acceptance.py`, `<name>_acceptance.sh`, `<Name>AcceptanceTest.java`). The plan check fails

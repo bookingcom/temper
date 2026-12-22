@@ -652,3 +652,6 @@ is `built`.
 | B687 | Temper reads each page of 100 review threads on GitHub; with more than 20 pages the threads are not measured | unit/test_hostread.py::ThreadPages.test_each_page_of_threads_is_read | built |
 | B688 | The stage_end of an answer to pipeline-ready or pipeline-push carries source_sha, pipeline_id and status, as a start does | unit/test_pipefix.py::AnswerStageEnd.test_the_stage_end_of_an_answer_has_each_field | built |
 | B689 | The push of a proposal does not close the thread, of a bot too; its author closes it | unit/test_pipefix.py::Propose.test_the_push_of_a_proposal_does_not_close_the_bot_thread | built |
+| B690 | FJ: a passed test of another file in the same acceptance run does not make the new file weak, when the reports name the file | unit/test_acceptance.py::EachCaseRed.test_a_passed_test_of_another_file_in_the_same_run_is_no_reason | built |
+| B691 | FF: a case whose task test wrote no report is a gap, not a stop, when other runs of the group wrote reports | unit/test_build.py::NamedChecks.test_a_task_whose_runs_wrote_no_report_is_a_gap_when_other_runs_did | built |
+| B692 | FF: the end of the group reads the lines - Checks: after the acceptance runs, so an acceptance test counts | unit/test_build.py::NamedChecks.test_the_acceptance_runs_at_the_end_of_the_group_count | built |
