@@ -190,7 +190,7 @@ def _lab(root, branch):
 
 
 def _lab_checks(root, pipeline, head):
-    """The jobs of the pipeline of the head. A job that is allowed to fail does not count. A pipeline that the
+    """The jobs and the trigger jobs of the pipeline of the head. A job that is allowed to fail does not count. A pipeline that the
     host skipped is one failed check. A pipeline of an older commit means that the check of the head is missing."""
     if not isinstance(pipeline, dict) or not isinstance(pipeline.get("id"), int):
         return []
@@ -200,8 +200,13 @@ def _lab_checks(root, pipeline, head):
         return [{"name": "pipeline", "state": SKIP}]
     rows = _pages(root, ["glab", "api", "projects/:id/pipelines/%d/jobs?per_page=100" % pipeline["id"],
                          "--paginate"])
-    if rows is None:
+    # the trigger jobs of child pipelines (bridges): the jobs call does not list them. The status of a bridge follows
+    # its child pipeline when the project asks for it (strategy: depend), as the host counts it for the merge
+    bridges = _pages(root, ["glab", "api", "projects/:id/pipelines/%d/bridges?per_page=100" % pipeline["id"],
+                            "--paginate"])
+    if rows is None or bridges is None:
         return None
+    rows = rows + bridges
     return [{"name": r.get("name"), "state": GLAB_JOBS.get(r.get("status"), PENDING)}
             for r in rows if not r.get("allow_failure")]
 

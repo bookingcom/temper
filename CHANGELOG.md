@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- 0.2.0 Pipeline repair: with glab, the trigger jobs of child pipelines are checks of the request. In a real run
+  the CI ran in child pipelines, so Temper saw 0 checks, item 3 passed, and the wait for CI ended at once.
 - 0.2.0 Pipeline repair: task red of a thread repair obeys the rule of Build: a run whose reports show no failed
   test, or that wrote no report, is not a red. In a real run, a build failure with no test counted as a red. The
   prompt of the fix agent also shows the task test commands of the plan of the run, as the form of one test.

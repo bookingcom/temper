@@ -99,11 +99,11 @@ class Reads(unittest.TestCase):
         return hostread.facts(self.p.path, "b")
 
     def lab(self, **change):
-        answers = {"view": (GL_VIEW, 0), "jobs": (GL_JOBS, 0), "notes": (GL_NOTES, 0)}
+        answers = {"view": (GL_VIEW, 0), "jobs": (GL_JOBS, 0), "notes": (GL_NOTES, 0), "bridges": ([], 0)}
         answers.update(change)
         self.tool("glab", "https://code.example.com/o/r.git",
                   [("mr view", ) + answers["view"], ("/jobs", ) + answers["jobs"],
-                   ("/discussions", ) + answers["notes"]])
+                   ("/bridges", ) + answers["bridges"], ("/discussions", ) + answers["notes"]])
         return hostread.facts(self.p.path, "b")
 
     def test_hub_gives_the_facts_in_the_one_form(self):
@@ -148,6 +148,18 @@ class Reads(unittest.TestCase):
             {"id": "d2", "resolved": True, "author": "ann", "bot": False, "path": "b.py", "line": None, "body": ""}])
         self.assertEqual(f["comments"], [{"id": 4, "author": "review", "bot": True, "at": 1797674400, "body": ""}])
         self.assertIn("api projects/:id/pipelines/55/jobs?per_page=100 --paginate", self.calls())
+
+    def test_lab_reads_the_trigger_jobs_of_child_pipelines(self):
+        """A real request (2026-12-22): the CI of the project ran in child pipelines (trigger jobs, which the host calls
+        bridges). The jobs call does not list them, so Temper saw 0 checks and the wait for CI ended at once."""
+        bridges = [{"name": "api_pipeline", "status": "running", "allow_failure": False},
+                   {"name": "review", "status": "success", "allow_failure": True}]
+        f = self.lab(jobs=([{"name": "sast", "status": "success", "allow_failure": True}], 0), bridges=(bridges, 0))
+        self.assertEqual(f["checks"], [{"name": "api_pipeline", "state": "pending"}])
+        self.assertIn("api projects/:id/pipelines/55/bridges?per_page=100 --paginate", self.calls())
+
+    def test_lab_trigger_jobs_that_do_not_read_are_none(self):
+        self.assertIsNone(self.lab(bridges=("404 not found", 1))["checks"])
 
     def test_lab_reads_each_page(self):
         pages = json.dumps(GL_JOBS[:2]) + "\n" + json.dumps(GL_JOBS[2:])

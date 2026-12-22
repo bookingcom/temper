@@ -672,3 +672,4 @@ is `built`.
 | B707 | Pipeline: a first start at the author question sends stage_start first, and its answer goes out with the run of the question | unit/test_pipeline.py::Events.test_a_first_start_at_the_author_question_starts_the_stage_and_its_answer_has_the_run | built |
 | B708 | Pipeline: task red of a thread repair obeys the one rule of a red run: a run with no failed test in its reports is not a red | unit/test_pipefix.py::Thread.test_a_red_whose_reports_show_no_failed_test_is_refused | built |
 | B709 | Pipeline: the thread repair prompt shows the task test commands of the plan of the run, as the form of the command of one test | unit/test_pipefix.py::Thread.test_the_prompt_shows_the_test_commands_of_the_plan | built |
+| B710 | Pipeline: with glab, the trigger jobs of child pipelines (bridges) are checks of the request | unit/test_hostread.py::Reads.test_lab_reads_the_trigger_jobs_of_child_pipelines | built |
