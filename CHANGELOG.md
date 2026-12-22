@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- 0.2.0 FK repair: after a failed project test, acceptance record runs the test command again, also when the
+  acceptance files did not change: the cause can be outside them. Only a pass is kept.
 - 0.2.0 FI repair: a task test command that names an acceptance class with its package (com.x.FooIT.case,
   com.x.FooIT#case), with a star or quotes, or a path with backslashes, names the file and its case.
 - 0.2.0 FK repair: a failed test counts as an acceptance test only when the name has the file name first or after

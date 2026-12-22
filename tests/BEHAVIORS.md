@@ -660,3 +660,4 @@ is `built`.
 | B695 | FF: a Checks case that names its own parameters (test_x[a], testFoo()) still matches its report name | unit/test_build.py::NamedChecks.test_a_case_that_names_its_parameters_still_matches | built |
 | B696 | FI: a task test command with a package, a star, quotes or backslashes still names the acceptance file and its case | unit/test_acceptance.py::FullNames.test_full_names | built |
 | B697 | FK: a failed test of another folder with the same file name is not taken as an acceptance test | unit/test_build.py::OfTests.test_the_folder_before_the_name_counts | built |
+| B698 | FK: after a failed project test, acceptance record runs the test command again with the same acceptance files | e2e/test_build_run.py::Build.test_a_project_test_failure_outside_the_acceptance_files_runs_again | built |

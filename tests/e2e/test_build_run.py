@@ -545,6 +545,27 @@ class Build(object):
         self.assertIn(wanted, calls[1])
         self.assertNotIn("does not run", good.outputs[0])
 
+    def test_a_project_test_failure_outside_the_acceptance_files_runs_again(self):
+        """0.2.0 FK repair: the project test failed for a file that is not an acceptance file. The agent removes it
+        and runs acceptance record again with the same acceptance files: the test command runs again; the old failure
+        does not come back."""
+        self.guard()
+        with open(os.path.join(self.path, ".git", "info", "exclude"), "a", encoding="utf-8") as f:
+            f.write("cart/extra.txt\n")  # a file outside the run: only the project test reads it
+        calls = []
+        good = acceptance_fixture()
+
+        def accept(path, prompt):
+            calls.append(prompt)
+            if len(calls) == 1:
+                write(path, "cart/extra.txt", "printf\n")
+            elif os.path.exists(os.path.join(path, "cart", "extra.txt")):
+                os.remove(os.path.join(path, "cart", "extra.txt"))
+            good(path, prompt)
+        t = play(self.path, fixtures(accept=accept), TO_BUILD, request=REQUEST)
+        self.assertEqual(t[-1], ("done",))
+        self.assertIn("guard.no_printf", calls[1])
+
     def test_project_test_at_group_end(self):
         """A group whose code breaks another test of the project fails at its end."""
         self.guard()

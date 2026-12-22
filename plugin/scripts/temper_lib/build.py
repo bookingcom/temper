@@ -961,7 +961,8 @@ def cmd_record(root, state):
     store.save_state(root, state)
     form = acceptance.problems(root, tests, entries, [], state["acceptance_before"])
     key, suite = _suite_key(entries), state.get("acceptance_suite") or {}
-    if not form and entries and suite.get("key") != key:  # the files changed: run the test command of the project
+    # the files changed, or the last run failed (a cause can be outside the acceptance files): run it again
+    if not form and entries and (suite.get("key") != key or suite.get("problem")):
         got = {}
         lines_ = project_test(root, state, state.get("group") or "acceptance", _waiting(root, state),
                               "Build · %s · project test" % (state.get("group") or "acceptance"), out=got)
