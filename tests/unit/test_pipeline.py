@@ -39,15 +39,17 @@ class Start(unittest.TestCase):
                 mock.patch.object(hostread, "head_time", return_value=100):
             return pipeline.start(self.root, accept)
 
-    def test_a_check_that_runs_gives_waiting_and_offers_the_wait(self):
+    def test_a_check_that_runs_gives_waiting_and_waits_for_it(self):
         action = self.start(facts(checks=[{"name": "tests", "state": hostread.PENDING}]))
-        self.assertEqual((action["action"], action["ask"]["id"]), ("ask", pipeline.WATCH_ID))  # no dead end
-        self.assertEqual(action["ask"]["options"][0]["label"], "Wait for CI, then run Pipeline")
+        self.assertEqual(action["action"], "show")  # no dead end and no question: the loop reads CI again
+        self.assertNotIn("ask", action)
+        self.assertIn("Temper waits for CI of the request", action["show"])
         self.assertIn("State     waiting", action["show"])
         self.assertEqual(action["show"].count("the checks end: tests"), 1)  # one Next line, not two
         data = pipeline.load(self.root, "feature/x")
         self.assertEqual((data["state"], data["head"], data["id"], data["slug"]), ("waiting", "a" * 40, 7, None))
-        self.assertEqual(data["asked"], pipeline.WATCH_ID)
+        self.assertNotIn("asked", data)
+        self.assertIn("since", data["watch"])
 
     def test_ci_green_only_when_no_check_runs(self):
         action = self.start(facts(checks=[{"name": "tests", "state": hostread.PENDING},
@@ -182,7 +184,10 @@ class Events(unittest.TestCase):
             pipeline.start(self.root)
         run, sent = direct.call_args[0][1], direct.call_args[0][2]
         self.assertIsNone(run)
-        self.assertEqual([(e, s) for e, s, _ in sent], [("stage_start", "pipeline"), ("question", "pipeline")])
+        self.assertEqual([(e, s) for e, s, _ in sent], [("stage_start", "pipeline")])  # the wait: no stage_end yet
+        data = pipeline.load(self.root, "feature/x")
+        data["asked"] = pipeline.WATCH_ID  # a state file of a version that asked
+        pipeline.save(self.root, "feature/x", data)
         with mock.patch("temper_lib.events.direct") as direct, \
                 mock.patch("temper_lib.repo.current_branch", return_value="feature/x"):
             pipeline.answer(self.root, pipeline.WATCH_ID, 2)  # End here: the stage ends with its state

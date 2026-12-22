@@ -167,8 +167,10 @@ class AgentRepair(Repo):
         self.agent_done()
         self.start(checks=self.failed())
         self.answer("pipeline-push", 1)
-        act = self.start()  # the loop: no pipeline-head, and the wait for CI of the new head is offered
-        self.assertEqual((act["action"], act["ask"]["id"]), ("ask", "pipeline-watch"))
+        act = self.start()  # the loop: no pipeline-head, and Temper waits for CI of the new head with no question
+        self.assertEqual(act["action"], "show")
+        self.assertNotIn("ask", act)
+        self.assertIn("since", self.data()["watch"])
 
     def test_keep_it_leaves_the_commit_here(self):
         self.start(checks=self.failed())
@@ -671,8 +673,8 @@ class Base(Repo):
 
 
 class Watch(Repo):
-    """The wait for CI after Finish and push (P12): an option of the person. The next start asks pipeline-watch;
-    Wait reads CI until it ends, then the start gives the list of ready."""
+    """The wait for CI after Finish and push (P12). The owner (2026-12-22): Finish and /temper:temper pipeline bring
+    the same outcome, so the next start waits for CI with no question; Esc stops it. Then the list of ready."""
 
     def setUp(self):
         super().setUp()
@@ -683,32 +685,35 @@ class Watch(Repo):
         with mock.patch("temper_lib.repo.current_branch", return_value=BRANCH):
             return pipeline.answer(self.root, pipeline.WATCH_ID, number)
 
-    def test_the_offer_asks_the_question_first(self):
+    def test_the_offer_waits_for_ci_with_no_question(self):
         act = self.start()
-        self.assertEqual((act["action"], act["ask"]["id"]), ("ask", pipeline.WATCH_ID))
-        self.assertEqual([o["label"] for o in act["ask"]["options"]],
-                         ["Wait for CI, then run Pipeline", "End here"])
-        self.assertIn("CI", act["ask"]["question"])
+        self.assertEqual(act["action"], "show")
+        self.assertNotIn("ask", act)
+        self.assertIn("Temper waits for CI of the request", act["show"])
+        self.assertIn("Esc", act["show"])
+        self.assertIn("since", self.data()["watch"])
+        self.assertNotIn("watch_offer", self.data())
         with mock.patch("temper_lib.repo.current_branch", return_value=BRANCH):
             self.assertTrue(pipeline.pending(self.root))
 
-    def test_the_ask_sends_its_question_event_so_the_answer_has_one(self):
+    def test_the_wait_sends_stage_start_once(self):
         with mock.patch("temper_lib.events.direct", return_value=None) as direct:
-            act = self.start()
-        self.assertEqual(act["ask"]["id"], pipeline.WATCH_ID)
-        sent = [(e, s, f) for call in direct.call_args_list for e, s, f in call[0][2]]
-        self.assertIn(("question", "pipeline", {"question": pipeline.WATCH_ID}), sent)
-        self.assertEqual([e for e, _, _ in sent][0], "stage_start")
+            self.start()
+        sent = [e for call in direct.call_args_list for e, _, _ in call[0][2]]
+        self.assertEqual(sent, ["stage_start"])
+        self.assertTrue(self.data()["continue"])  # the start after the wait sends no second stage_start
 
-    def test_end_here_waits_for_nothing(self):
-        self.start()
+    def test_end_here_of_an_old_question_waits_for_nothing(self):
+        data = self.data()
+        data.pop("watch_offer")
+        data["asked"] = pipeline.WATCH_ID  # a state file of a version that asked
+        pipeline.save(self.root, BRANCH, data)
         self.assertIn("/temper:temper pipeline", self.answer(2))
         self.assertNotIn("watch", self.data())
         self.assertNotIn("watch_offer", self.data())
 
     def test_wait_reads_ci_until_it_ends_then_gives_the_list(self):
         self.start()
-        self.answer(1)
         self.assertIn("since", self.data()["watch"])
         running = self.facts(checks=[{"name": "tests", "state": hostread.PENDING}])
         reads = iter([running, running, self.facts()])
@@ -722,7 +727,6 @@ class Watch(Repo):
 
     def test_one_call_ends_before_the_timeout_and_the_loop_reads_again(self):
         self.start()
-        self.answer(1)
         running = self.facts(checks=[{"name": "tests", "state": hostread.PENDING}])
         now = [self.data()["watch"]["since"]]
         with mock.patch.object(hostread, "facts", return_value=running):
@@ -735,7 +739,6 @@ class Watch(Repo):
 
     def test_the_wait_stops_after_the_total(self):
         self.start()
-        self.answer(1)
         data = self.data()
         data["watch"]["since"] -= pipeline.WATCH_TOTAL
         running = self.facts(checks=[{"name": "tests", "state": hostread.PENDING}])

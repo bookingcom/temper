@@ -299,12 +299,11 @@ be the bug.
 It works with no active run. One start reads the request with `gh` or `glab`, gives a list of 12 items, does
 at most one thing, and stops. Run it again when the checks of the host end.
 
-After Finish and push, with `gh` or `glab`, Temper asks `pipeline-watch`. Wait keeps the session open: Temper
-reads CI each 30 s and says that it waits, then runs the Pipeline stage one time when CI ends (at most 60 min).
-End here stops, and you type the command yourself. Temper waits only when you choose Wait. A start that
-finds checks that still run asks `pipeline-watch` too, and so does the start after the push of a repair: with
-Wait each time, Pipeline goes on (wait, read, repair, push, wait) until the request is ready or a person must
-decide. Item 3 passes only when no check runs and none failed. The text of a thread shows no HTML comment and
+After Finish and push, with `gh` or `glab`, Temper goes straight into Pipeline, with no question: it reads CI
+each 30 s and says that it waits, then runs the Pipeline stage when CI ends (at most 60 min). A start that finds
+checks that still run waits the same way, and so does the start after the push of a repair. So Finish and
+`/temper:temper pipeline` reach the same result: Pipeline goes on (wait, read, repair, push, wait) until the
+request is ready or a person must decide. Press Esc to stop the wait, and run the command later to go on. Item 3 passes only when no check runs and none failed. The text of a thread shows no HTML comment and
 no HTML tag.
 
 The output starts with the state, then each open thread with its author, its place and its text, then what to do.
@@ -397,7 +396,6 @@ in the text of `[temper show]`. The hook of the question compares the short ques
 | `pipeline-push` | Pipeline: a repair is committed and each check command passes on it | Push the repair / Keep it on this computer / Stop |
 | `pipeline-reset` | Pipeline: the repairs reached a bound | Reset the counters / Stop |
 | `pipeline-ready` | Pipeline: each item except the draft passes | Mark the request ready for review / Keep the draft / Stop |
-| `pipeline-watch` | After Finish and push, with `gh` or `glab`; a start that finds checks that still run; the start after the push of a repair | Wait for CI, then run Pipeline / End here |
 | `pipeline-author` | Pipeline: an open thread has an author that is not a known bot or person | A review bot / A person |
 | `pipeline-thread` | Pipeline: an open thread that Temper cannot repair by rule (a person, or a bot whose repair stopped) | Let Temper propose an answer / I answer it myself |
 | `pipeline-proposal` | Pipeline: the review agent wrote what the thread needs and why | Do it / Reply only / I answer it myself (Post the reply / I answer it myself when nothing changes) |

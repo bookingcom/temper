@@ -15,6 +15,8 @@ from temper_lib import (config, events, packs, fix, host, hostread, pipefix, pip
 
 READY, WAITING, NEEDS_HUMAN, BOUND = "ready", "waiting", "needs-human", "bound-reached"
 STATES = (READY, WAITING, NEEDS_HUMAN, BOUND)
+WAIT_LINE = ("Temper waits for CI of the request and reads it each %d s, then runs the Pipeline stage. Press Esc "
+             "to stop: run /temper:temper pipeline later to go on.")
 WORKING = "working"  # only on the screen, while an agent of the stage works: the state file keeps the last state
 BOUND_SIGNATURE, BOUND_REQUEST = pipefix.BOUND_SIGNATURE, pipefix.BOUND_REQUEST
 HEAD_ID = "pipeline-head"
@@ -363,13 +365,13 @@ def start(root, accept_head=False):
         return {"show": "No branch is checked out. Check out the branch of the request, then run "
                         "/temper:temper pipeline again.", "action": "done"}
     first = load(root, branch)
-    if first.get("watch_offer"):
-        first["asked"] = WATCH_ID
+    if first.get("watch_offer"):  # after Finish and push, or the push of a repair: the wait, with no question
+        first.pop("watch_offer")
+        start = [] if first.get("continue") else [("stage_start", "pipeline", {})]
+        first["watch"], first["continue"] = {"since": time.time()}, True
         save(root, branch, first)
-        start = [] if first.get("continue") else [("stage_start", "pipeline", {})]  # each answer has its question
-        warn = _events(root, branch, {"base": first.get("base")}, start + [("question", "pipeline",
-                                                                            {"question": WATCH_ID})])
-        return {"show": warn or "", "action": "ask", "ask": watch_ask()}
+        warn = _events(root, branch, {"base": first.get("base")}, start)
+        return {"show": "\n".join([WAIT_LINE % WATCH_POLL] + ([warn] if warn else [])), "action": "show"}
     if first.get("watch"):
         act = watch(root, branch, first)
         if act is not None:
@@ -475,9 +477,9 @@ def start(root, accept_head=False):
     if act is None and pstate == NEEDS_HUMAN and pipeready.near(found) and facts.get("draft"):
         data["asked"] = pipeready.READY_ID
         act = {"state": pstate, "lines": [], "entry": None, "ask": pipeready.ask(data)}
-    if act is None and pstate == WAITING:  # only time changes the list: the person chooses to wait (no dead end)
-        data["asked"] = WATCH_ID
-        act = {"state": pstate, "lines": lines, "entry": None, "ask": watch_ask(waiting=lines[0])}
+    if act is None and pstate == WAITING:  # only time changes the list: Temper waits (no dead end, no question)
+        data["watch"], data["continue"] = {"since": time.time()}, True
+        act = {"state": pstate, "lines": lines + [WAIT_LINE % WATCH_POLL], "entry": None, "again": True}
     if act is None:
         act = {"state": pstate, "lines": lines + (pipeready.concern_lines(data) if pstate == READY else []),
                "entry": None}
@@ -505,7 +507,7 @@ def _close(root, branch, facts, data, act, found, slug, ids, sent):
                              if act.get("agent") else ["Run /temper:temper pipeline again."])
     if act.get("ask"):
         sent.append(("question", "pipeline", {"question": act["ask"]["id"]}))
-    elif not act.get("agent"):
+    elif not act.get("agent") and not act.get("again"):
         source = source_sha(root, facts.get("base"))
         head = facts.get("head")
         sent.append(("stage_end", "pipeline", {
@@ -521,6 +523,8 @@ def _close(root, branch, facts, data, act, found, slug, ids, sent):
         return {"show": show, "action": "ask", "ask": act["ask"]}
     if act.get("agent"):
         return {"show": show, "action": "agent", "agent": with_packs(root, act["agent"])}
+    if act.get("again"):  # the wait for CI: the loop calls the command again
+        return {"show": show, "action": "show"}
     return {"show": show, "action": "done"}
 
 
@@ -714,18 +718,6 @@ def offer(root, branch, base=None):
     if base and not data.get("base"):
         data["base"] = base
     save(root, branch, data)
-
-
-def watch_ask(waiting=None):
-    first = ("Pipeline %s" % waiting[0].lower() + waiting[1:]) if waiting else \
-        "The push is done. CI of the request starts now and can take many minutes."
-    return terminal.ask(WATCH_ID, terminal.question_text(
-        first + "\nWhat to do: choose Wait when "
-        "this session can stay open: Temper reads CI each %d s, then runs the Pipeline stage once. It pushes and "
-        "marks nothing without your yes." % WATCH_POLL),
-        [("Wait for CI, then run Pipeline", "Temper waits up to %d min for CI, then gives the list of ready"
-          % (WATCH_TOTAL // 60)),
-         ("End here", "Temper ends now. Run /temper:temper pipeline yourself when CI ends")])
 
 
 def _running(facts, waited):
