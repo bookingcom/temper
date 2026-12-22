@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- 0.2.0 FG repair: the review after Write the test again is told that the acceptance agent wrote the test again,
+  and that this repair may change it. In a real run, the review said that the repair did not touch the test.
+- 0.2.0 FG repair: a later review is told which kept finding has a file that an earlier repair of the run changed.
+  It judges that finding against the file as it is now, not against the diff of the last repair only.
+  The line names only the repairs after the review that found the finding.
 - 0.2.0 FF repair: a JUnit 5 parametrized case with its types and its index, name(String, int)[1], matches its
   case of a line - Checks: (a real run, 2026-12-22). Before, only one trailing group came off.
 - 0.2.0 FK repair: a failed test whose name has a class word of the harness before the file name (acceptance.

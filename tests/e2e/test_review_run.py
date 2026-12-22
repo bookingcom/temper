@@ -410,6 +410,11 @@ class Review(object):
         self.assertTrue(self.log()[0].startswith("fix(%s): repair of: the test reads git status" % SLUG), self.log())
         self.assertIn("This is the review after repair 1.", review.prompts[1])
         self.assertIn("The changed files: tests/acceptance/ac01.sh.", review.prompts[1])
+        # the line that no task may change the acceptance tests misled the review of a real run (2026-12-22): the
+        # prompt says that this repair was the acceptance agent, which may change them
+        self.assertIn("Repair 1 was Write the test again: the acceptance agent wrote tests/acceptance/ac01.sh again. "
+                      "This repair may change it. Judge whether the new test repairs each finding of it.",
+                      " ".join(review.prompts[1].split()))
         box = " ".join(self.box(t, "━━ Temper · Review · done ━━").split())
         self.assertIn("so it fails after the commit: repaired in repair 1", box)
         self.assertIn("repair 1 (", box)
@@ -460,10 +465,14 @@ class Review(object):
         build = builder(repairs=[[], [("cart/limit.txt", "10, for each user\n")]])
         keep = lambda prompt: clean_review(prompt, answers=[  # noqa: E731
             {"number": 1, "still_open": True, "reason": "the code half is not done"}])
-        t = self.play(reviewer([LOCKED], keep), [("findings", 1), ("findings", 1)], acceptance=acceptance,
-                      build=build)
+        review = reviewer([LOCKED], keep)
+        t = self.play(review, [("findings", 1), ("findings", 1)], acceptance=acceptance, build=build)
         self.assertEqual(t[-1], ("done",))
         self.assertEqual(len(acceptance.prompts), 1)
+        # a real run (2026-12-22): a later review judged a kept finding against the diff of the last repair only, and
+        # said that its rewritten test did not change
+        self.assertIn("#1: an earlier repair of this run changed its file tests/acceptance/ac01.sh (repair 1). Judge "
+                      "it against the file as it is now.", " ".join(review.prompts[2].split()))
         second = " ".join(self.questions()[1].split())
         self.assertNotIn("is on an acceptance test file", second)
         self.assertNotIn("Write the test again", second)

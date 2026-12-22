@@ -177,7 +177,8 @@ def _add(state, level, file, line, claim, source="review", title=None, **fields)
     review), effect (a failed check of Build: acceptance, proof or suite) and its path."""
     number = max([f["number"] for f in state["findings"]] or [0]) + 1
     state["findings"].append(dict({"number": number, "level": level, "file": file, "line": line, "claim": claim,
-                                   "status": "open", "reason": None, "source": source}, **fields))
+                                   "status": "open", "reason": None, "source": source,
+                                   "after_repairs": len(state.get("review_repairs") or [])}, **fields))
     if terminal.short(title, TITLE):
         state["findings"][-1]["title"] = terminal.short(title, TITLE)
     return number
@@ -503,11 +504,30 @@ def review_prompt(root, state, head, tail):
                   kind, last["n"], kind, "git diff %s %s" % (last["from"], last["commit"]) if last.get("commit")
                   else "it changed no file", kind),
               "The kept findings of earlier runs of Review:"]
+    if kind == "repair" and last.get("rewrite"):  # the line above that no task may change them is about tasks
+        lines.insert(-1, "Repair %d was Write the test again: the acceptance agent wrote %s again. This repair may "
+                         "change %s. Judge whether the new test repairs each finding of it." % (
+                             last["n"], ", ".join(last["rewrite"]), "it" if len(last["rewrite"]) == 1 else "them"))
     lines += ["  %s (%s)" % (finding_line(f), f["status"]) for f in kept]
+    for f in kept:  # a kept finding whose file an earlier repair changed: its diff is not the diff above
+        n = changed_before(root, state, f, last)
+        if n:
+            lines.append("#%d: an earlier repair of this run changed its file %s (%s). Judge it against the file as "
+                         "it is now." % (f["number"], f["file"], ", ".join("repair %d" % x for x in n)))
     lines += ["Answer each of these kept findings: %s." % (", ".join("#%d" % n for n in answers_needed(state))
                                                           or "none"),
               "Write the file %s." % _path(root, state), "In this form: %s" % LATER_FORM]
     return "\n".join(lines + tail)
+
+
+def changed_before(root, state, f, last):
+    """The numbers of the repairs before last, and after the review that found the open finding f, that changed the
+    file of f. A finding of before 0.2.0 B706 has no after_repairs: each earlier repair counts."""
+    if f["status"] != "open" or not f.get("file"):
+        return []
+    return [r["n"] for r in state.get("review_repairs") or [] if r is not last and r.get("commit")
+            and r["n"] > f.get("after_repairs", 0)
+            and f["file"] in _changed(root, "diff", "--name-only", r["from"], r["commit"])]
 
 
 def in_scope(root, state):

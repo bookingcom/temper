@@ -824,3 +824,25 @@ class WrongCalls(unittest.TestCase):
         self.assertEqual([(f["test_file"], f["wrong_reason"]) for f in state["findings"]],
                          [("tests/acceptance/a_test.py", "a is wrong"), ("tests/acceptance/b_test.py", "b is wrong")])
         self.assertEqual(last["wrong_for"], [1, 2])
+
+
+class ChangedBefore(unittest.TestCase):
+    """0.2.0 B706: a later review names the earlier repairs that changed the file of a kept finding, but only the
+    repairs after the review that found it (a real run, 2026-12-22: #15 was about the change of repair 3, and the
+    line named repair 3)."""
+
+    def test_only_the_repairs_after_the_finding_count(self):
+        repairs = [{"n": 1, "commit": "a", "from": "0"}, {"n": 2, "commit": "b", "from": "a"},
+                   {"n": 3, "commit": "c", "from": "b"}, {"n": 4, "commit": "d", "from": "c"}]
+        state = {"review_repairs": repairs, "findings": []}
+        f = {"number": 15, "file": "F.java", "status": "open"}
+        with mock.patch.object(review, "_changed", return_value=["F.java"]):
+            self.assertEqual(review.changed_before("/r", state, f, repairs[-1]), [1, 2, 3])  # no field: each
+            self.assertEqual(review.changed_before("/r", state, dict(f, after_repairs=3), repairs[-1]), [])
+            self.assertEqual(review.changed_before("/r", state, dict(f, after_repairs=1), repairs[-1]), [2, 3])
+            self.assertEqual(review.changed_before("/r", state, dict(f, status="repaired"), repairs[-1]), [])
+
+    def test_a_new_finding_records_the_repairs_before_it(self):
+        state = {"review_repairs": [{"n": 1}, {"n": 2}, {"n": 3}], "findings": []}
+        review._add(state, "low", "F.java", 9, "a claim")
+        self.assertEqual(state["findings"][0]["after_repairs"], 3)

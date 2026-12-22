@@ -666,3 +666,6 @@ is `built`.
 | B701 | FK: build output that the project does not ignore (target/ of the project test run) is no changed or new file of the acceptance agent | unit/test_acceptance.py::Form.test_build_output_that_git_does_not_ignore_is_no_file_of_the_agent | built |
 | B702 | FK: a class word of the harness before the file name, which is no folder of the path, still names the acceptance file | unit/test_build.py::OfTests.test_the_folder_before_the_name_counts | built |
 | B703 | FF: a JUnit 5 parametrized case with two trailing groups, name(String, int)[1], matches its line - Checks: case | unit/test_build.py::NamedChecks.test_a_junit5_parametrized_case_with_two_trailing_groups | built |
+| B704 | FG: the review after Write the test again is told that the acceptance agent wrote the test again, and that this repair may change it | e2e/test_review_run.py::Review.test_write_the_test_again | built |
+| B705 | FG: a later review is told which kept finding has a file that an earlier repair of the run changed, and judges it against the file as it is now | e2e/test_review_run.py::Review.test_a_finding_that_stays_open_after_its_rewrite_goes_to_the_build_agent | built |
+| B706 | FG: the line of B705 names only the repairs after the review that found the finding | unit/test_review.py::ChangedBefore.test_only_the_repairs_after_the_finding_count | built |
