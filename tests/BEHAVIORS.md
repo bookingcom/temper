@@ -657,3 +657,4 @@ is `built`.
 | B692 | FF: the end of the group reads the lines - Checks: after the acceptance runs, so an acceptance test counts | unit/test_build.py::NamedChecks.test_the_acceptance_runs_at_the_end_of_the_group_count | built |
 | B693 | FG: two task wrong calls in one repair of Review keep the test and the reason of each call | unit/test_review.py::WrongCalls.test_each_finding_gets_its_own_test_and_reason | built |
 | B694 | FG: a task wrong call that names a finding wins over a call with no number, which covers each other finding of the repair | unit/test_review.py::WrongCalls.test_a_call_with_numbers_wins_over_a_call_with_none | built |
+| B695 | FF: a Checks case that names its own parameters (test_x[a], testFoo()) still matches its report name | unit/test_build.py::NamedChecks.test_a_case_that_names_its_parameters_still_matches | built |

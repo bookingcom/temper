@@ -312,6 +312,10 @@ class NamedChecks(unittest.TestCase):
         runs = [{"kind": "task-green", "tests": 2, "ran": ["tests.test_x.test_a[1]", "com.x.FooTest.testBar()"]}]
         self.assertEqual(build.missing_checks([("T3", "test_a"), ("T3", "testBar")], runs), ([], None))
 
+    def test_a_case_that_names_its_parameters_still_matches(self):
+        runs = [{"kind": "task-green", "tests": 2, "ran": ["t.py::test_x[a]", "C#testFoo()"]}]
+        self.assertEqual(build.missing_checks([("T3", "test_x[a]"), ("T3", "testFoo()")], runs), ([], None))
+
     def test_runs_with_no_report_are_a_gap(self):
         lines, gap = build.missing_checks([("T3", "test_body_sha_unchanged")], [{"kind": "task-green", "tests": 0}])
         self.assertEqual(lines, [])
