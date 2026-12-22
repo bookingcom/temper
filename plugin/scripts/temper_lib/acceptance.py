@@ -105,8 +105,8 @@ def named_cases(command, path):
     case counts only when it is attached to the file: File#case, File::case, File.case (+ or , between cases), the
     word after -k or --case right after the file, or the next word after a script harness (sh tests/ac01.sh case).
     A build goal or a flag after the file (-Dtest=FooIT test, --tests FooIT) is never a case."""
-    # a Windows path: shlex would drop its backslashes
-    words, name, found, out = _words(command.replace("\\", "/")), os.path.basename(path), False, []
+    # a Windows path: shlex would drop its backslashes (an escaped quote stays)
+    words, name, found, out = _words(re.sub(r"\\(?![\"'])", "/", command)), os.path.basename(path), False, []
 
     def names_file(head):
         return head == path or head == name or head.endswith("/" + name)
@@ -125,10 +125,11 @@ def named_cases(command, path):
         for piece in re.split(r"[=,]", w):
             piece = piece.strip("'\"").lstrip("*")
             head, tail = (re.split(r"::|#", piece, maxsplit=1) + [""])[:2]
-            parts = head.split(".")  # a package before the class: com.x.FooIT.case
-            if names_file(head) or head == stem(path) or (tail == "" and stem(path) in parts):
+            parts = head.split(".")  # a package before the class: com.x.FooIT.case, never com.FooIT.sub.BarIT
+            at = [i for i, x in enumerate(parts) if x == stem(path) and len(parts) - i <= 2]
+            if names_file(head) or head == stem(path) or (tail == "" and at):
                 found = True
-                after = parts[parts.index(stem(path)) + 1:] if stem(path) in parts else []
+                after = parts[at[-1] + 1:] if at else []
                 rest = tail if tail else ".".join(after) if not names_file(head) else ""
                 out += [c for c in re.split(r"[+.]|::", rest) if CASE.match(c)]
             elif tail and parts[-1] == stem(path):  # com.x.FooIT#case

@@ -896,7 +896,9 @@ def _of_tests(name, entries, root):
 
     def of_file(path):  # the stem, after nothing or after the last folders of the file: tests.unit.test_api is not it
         stem, folders = acceptance.stem(path), [f for f in os.path.dirname(path).split("/") if f]
-        return any(x == stem and (i == 0 or folders[len(folders) - i:] == parts[:i]) for i, x in enumerate(parts))
+        return any(x == stem and (i == 0 or folders[len(folders) - i:] == parts[:i] or
+                                  (folders and parts[max(i - len(folders), 0):i] == folders))
+                   for i, x in enumerate(parts))  # with anything before them: an absolute path, sh first
     return name in own or any(of_file(p) for p in paths)
 
 

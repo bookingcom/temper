@@ -662,3 +662,4 @@ is `built`.
 | B697 | FK: a failed test of another folder with the same file name is not taken as an acceptance test | unit/test_build.py::OfTests.test_the_folder_before_the_name_counts | built |
 | B698 | FK: after a failed project test, acceptance record runs the test command again with the same acceptance files | e2e/test_build_run.py::Build.test_a_project_test_failure_outside_the_acceptance_files_runs_again | built |
 | B699 | FE: the summary says recovered only when the code of the task was there at the refused green run; the order check starts again after a missing red run | unit/test_build.py::Recovery.test_code_written | built |
+| B700 | FI and FK: an escaped quote, a package word equal to the stem, an absolute path and a shell harness name are read right | unit/test_acceptance.py::FullNames.test_an_escaped_quote_and_a_package_word | built |

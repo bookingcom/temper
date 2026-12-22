@@ -325,6 +325,11 @@ class FullNames(unittest.TestCase):
         self.assertEqual(acceptance.named_cases("pytest .\\tests\\acceptance\\test_api.py::t",
                                                 "tests/acceptance/test_api.py"), (True, ["t"]))
 
+    def test_an_escaped_quote_and_a_package_word(self):
+        self.assertTrue(acceptance.named_cases('pytest "tests/a/test_x.py::t\\"q"', "tests/a/test_x.py")[0])
+        self.assertEqual(acceptance.named_cases('gradle test --tests "com.FooIT.sub.BarIT"',
+                                                "src/test/java/com/x/FooIT.java"), (False, []))
+
     def test_short_names_still_work(self):
         self.assertEqual(acceptance.named_cases("gradle test --tests FooAcceptanceIT.caseA",
                                                 "src/test/java/com/x/FooAcceptanceIT.java"), (True, ["caseA"]))
