@@ -876,12 +876,17 @@ def _suite_key(entries):
 
 def _of_tests(name, entries, root):
     """The failed test name comes from an acceptance test of entries: a failed test of its own recorded run, or a
-    name that has the file name of the test as one part (the reports name the class or the file)."""
+    name that has the file name of the test as one part (the reports name the class or the file), first or after the
+    last folders of the file (a package, a module path)."""
     paths = set(e["path"] for e in entries)
     own = set(n for r in ledger.records(root) if r["kind"] == "acceptance" and r["id"] in paths
               for n, _ in r.get("failed") or [])
-    parts = set(re.split(r"[./\\:#\s]+", name))
-    return name in own or any(acceptance.stem(p) in parts for p in paths)
+    parts = [x for x in re.split(r"[./\\:#\s]+", name) if x]
+
+    def of_file(path):  # the stem, after nothing or after the last folders of the file: tests.unit.test_api is not it
+        stem, folders = acceptance.stem(path), [f for f in os.path.dirname(path).split("/") if f]
+        return any(x == stem and (i == 0 or folders[len(folders) - i:] == parts[:i]) for i, x in enumerate(parts))
+    return name in own or any(of_file(p) for p in paths)
 
 
 def project_test(root, state, ident, waiting, show, at_end=False, out=None):

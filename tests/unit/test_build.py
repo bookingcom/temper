@@ -399,3 +399,20 @@ class OldTypedStep(unittest.TestCase):
         build.choose(self.p.path, state, build.CHANGE)
         self.assertNotIn("correct_tests", state)
         self.assertIn("plan", build.current_ask(self.p.path, state)["question"])
+
+
+class OfTests(unittest.TestCase):
+    """0.2.0 FK repair: a failed test of another folder with the same file name is not an acceptance test."""
+
+    def setUp(self):
+        self.p = Project()
+        self.addCleanup(self.p.remove)
+
+    def test_the_folder_before_the_name_counts(self):
+        py = [{"path": "tests/acceptance/test_api.py"}]
+        java = [{"path": "src/test/java/com/x/acceptance/OrderServiceTest.java"}]
+        self.assertFalse(build._of_tests("tests.unit.test_api::test_other", py, self.p.path))
+        self.assertFalse(build._of_tests("com.x.OrderServiceTest.caseA", java, self.p.path))
+        self.assertTrue(build._of_tests("tests.acceptance.test_api::test_one", py, self.p.path))
+        self.assertTrue(build._of_tests("com.x.acceptance.OrderServiceTest.caseA", java, self.p.path))
+        self.assertTrue(build._of_tests("test_api::test_one", py, self.p.path))

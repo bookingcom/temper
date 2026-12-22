@@ -658,3 +658,5 @@ is `built`.
 | B693 | FG: two task wrong calls in one repair of Review keep the test and the reason of each call | unit/test_review.py::WrongCalls.test_each_finding_gets_its_own_test_and_reason | built |
 | B694 | FG: a task wrong call that names a finding wins over a call with no number, which covers each other finding of the repair | unit/test_review.py::WrongCalls.test_a_call_with_numbers_wins_over_a_call_with_none | built |
 | B695 | FF: a Checks case that names its own parameters (test_x[a], testFoo()) still matches its report name | unit/test_build.py::NamedChecks.test_a_case_that_names_its_parameters_still_matches | built |
+| B696 | FI: a task test command with a package, a star, quotes or backslashes still names the acceptance file and its case | unit/test_acceptance.py::FullNames.test_full_names | built |
+| B697 | FK: a failed test of another folder with the same file name is not taken as an acceptance test | unit/test_build.py::OfTests.test_the_folder_before_the_name_counts | built |

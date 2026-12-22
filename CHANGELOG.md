@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- 0.2.0 FI repair: a task test command that names an acceptance class with its package (com.x.FooIT.case,
+  com.x.FooIT#case), with a star or quotes, or a path with backslashes, names the file and its case.
+- 0.2.0 FK repair: a failed test counts as an acceptance test only when the name has the file name first or after
+  the last folders of the file, so tests.unit.test_api is not tests/acceptance/test_api.py.
 - 0.2.0 FG repair: two `task wrong` calls in one repair of Review keep the test and the reason of each call, so
   each finding goes to Write the test again with its own test. In Build, the acceptance agent gets the reason of
   each test. A call that names a finding wins for it; a call with no number covers each other

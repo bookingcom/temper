@@ -105,12 +105,16 @@ def named_cases(command, path):
     case counts only when it is attached to the file: File#case, File::case, File.case (+ or , between cases), the
     word after -k or --case right after the file, or the next word after a script harness (sh tests/ac01.sh case).
     A build goal or a flag after the file (-Dtest=FooIT test, --tests FooIT) is never a case."""
-    words, name, found, out = _words(command), os.path.basename(path), False, []
+    # a Windows path: shlex would drop its backslashes
+    words, name, found, out = _words(command.replace("\\", "/")), os.path.basename(path), False, []
 
     def names_file(head):
         return head == path or head == name or head.endswith("/" + name)
 
+    words = [w.strip("'\"") for w in words]
     for i, w in enumerate(words):
+        if w.startswith("./"):
+            w = w[2:]
         if names_file(w):  # the file is a whole word: a script harness or a test file argument
             found, nxt = True, words[i + 1:i + 3]
             if len(nxt) == 2 and nxt[0] in ("-k", "--case"):
@@ -119,11 +123,17 @@ def named_cases(command, path):
                 out.append(nxt[0])
             continue
         for piece in re.split(r"[=,]", w):
+            piece = piece.strip("'\"").lstrip("*")
             head, tail = (re.split(r"::|#", piece, maxsplit=1) + [""])[:2]
-            if names_file(head) or head == stem(path) or (tail == "" and head.split(".")[0] == stem(path)):
+            parts = head.split(".")  # a package before the class: com.x.FooIT.case
+            if names_file(head) or head == stem(path) or (tail == "" and stem(path) in parts):
                 found = True
-                rest = tail if tail else ".".join(head.split(".")[1:]) if not names_file(head) else ""
+                after = parts[parts.index(stem(path)) + 1:] if stem(path) in parts else []
+                rest = tail if tail else ".".join(after) if not names_file(head) else ""
                 out += [c for c in re.split(r"[+.]|::", rest) if CASE.match(c)]
+            elif tail and parts[-1] == stem(path):  # com.x.FooIT#case
+                found = True
+                out += [c for c in re.split(r"[+.]|::", tail) if CASE.match(c)]
     return found, out
 
 

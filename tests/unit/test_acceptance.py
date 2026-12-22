@@ -312,6 +312,26 @@ class Places(unittest.TestCase):
         self.assertTrue(acceptance.unchanged(self.p.path, self.entry))
 
 
+class FullNames(unittest.TestCase):
+    """0.2.0 FI repair: a task test command that names an acceptance class by its package, with a star or quotes, or a
+    path with backslashes, names the file and its case."""
+
+    def test_full_names(self):
+        java = "src/test/java/com/x/FooAcceptanceIT.java"
+        for command in ("gradle test --tests com.x.FooAcceptanceIT.caseA",
+                        'gradle test --tests "*FooAcceptanceIT.caseA"',
+                        "mvn test -Dtest=com.x.FooAcceptanceIT#caseA"):
+            self.assertEqual(acceptance.named_cases(command, java), (True, ["caseA"]), command)
+        self.assertEqual(acceptance.named_cases("pytest .\\tests\\acceptance\\test_api.py::t",
+                                                "tests/acceptance/test_api.py"), (True, ["t"]))
+
+    def test_short_names_still_work(self):
+        self.assertEqual(acceptance.named_cases("gradle test --tests FooAcceptanceIT.caseA",
+                                                "src/test/java/com/x/FooAcceptanceIT.java"), (True, ["caseA"]))
+        self.assertEqual(acceptance.named_cases("gradle test --tests com.x.OtherIT.caseA",
+                                                "src/test/java/com/x/FooAcceptanceIT.java"), (False, []))
+
+
 class Cases(unittest.TestCase):
     """0.2.0 FI: each case that a task test command names is in the list cases of the file, and in the file."""
 
