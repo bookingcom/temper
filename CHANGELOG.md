@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- 0.2.0 Acceptance repair: a new acceptance test whose own run ran no test (it does not compile yet) is not called
+  "not run by the test command" when the run of the project fails: its module stops, so the reports cannot name it.
+  In a real run Temper told the acceptance agent to write a Java test again for this reason.
+- 0.2.0 Plan review repair: a finding that only the person can settle can name at most 2 choices, and the
+  question plan-decide offers each choice as an option, with a line that says what to do. A plan choice starts the
+  plan agent with it; an intent choice starts the intent agent with it. In a real run the claim named two choices,
+  and the question offered only the general options.
 - 0.2.0 Pipeline repair: with glab, the trigger jobs of child pipelines are checks of the request. In a real run
   the CI ran in child pipelines, so Temper saw 0 checks, item 3 passed, and the wait for CI ended at once.
 - 0.2.0 Pipeline repair: task red of a thread repair obeys the rule of Build: a run whose reports show no failed

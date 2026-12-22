@@ -939,14 +939,24 @@ def project_test(root, state, ident, waiting, show, at_end=False, out=None):
 def not_reached(root, run, entries):
     """The acceptance files of entries that the run of the test command of the project does not reach: its reports
     name tests, and no test of a file (a name with the file name as one part, or the file itself). None when the
-    reports name no test, or when the tests failed in the baseline (a build that does not resolve runs no test):
-    Temper cannot tell."""
+    reports name no test, or when the tests failed in the baseline (a build that does not resolve runs no test), or
+    when the run failed and each missed file is a red whose own run ran no test (it does not compile yet, so its
+    module stops): Temper cannot tell."""
     names = (run.get("ran") or []) + (run.get("skipped") or []) + [n for n, _ in run.get("failed") or []]
     if not run.get("tests") or not names or (baseline.load(root) or {}).get("status") == "failed":
         return None
     parts = set(p for n in names for p in re.split(r"[./\\:#\s]+", n))
     files = set(run.get("files") or [])
-    return [e["path"] for e in entries if e["path"] not in files and acceptance.stem(e["path"]) not in parts]
+    missed = [e["path"] for e in entries if e["path"] not in files and acceptance.stem(e["path"]) not in parts]
+    # a red whose own run ran no test (it does not compile yet) stops its module: the reports cannot name it
+    last = {}  # the last own run of each missed file
+    for r in ledger.records(root) if run.get("exit") else []:
+        if r["kind"] == "acceptance" and r["id"] in missed:
+            last[r["id"]] = r
+    blind = set(p for p, r in last.items() if r.get("exit") and not r.get("tests"))
+    if blind:
+        return None if not [p for p in missed if p not in blind] else [p for p in missed if p not in blind]
+    return missed
 
 
 def _waiting(root, state, at_end=False):

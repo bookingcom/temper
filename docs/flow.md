@@ -105,7 +105,8 @@ and commit.
   plan agent one more start with the blocking findings only, then a second review; a finding below that level
   is a note for you. A blocking finding that only you can settle (the review agent marks it `decide: person`,
   for example a change of an accepted criterion) does not go to the plan agent: the question `plan-decide`
-  comes at once. A blocking finding that is still open after the second review also goes to `plan-decide`,
+  comes at once. When the finding names its choices (at most 2), each choice is an option of the question: a
+  plan choice goes to the plan agent, an intent choice goes to the intent agent. A blocking finding that is still open after the second review also goes to `plan-decide`,
   with each such finding named, and the plan agent does not start a third time: you never approve a plan
   with an open blocking finding and no question about it. The code review gets each finding of the last
   review of the plan as an item to check in the code. The Review row of the Plan summary shows each finding of the last review, "no finding", or
@@ -365,7 +366,7 @@ in the text of `[temper show]`. The hook of the question compares the short ques
 | `approval-1` | The intent passed its checks | Approve the intent / Approve: no plan (lite) / Share it / More: Change, Grill me, Teach me or Stop, Back to the approval |
 | `branch` | Lite, after approval 1 | Approve: new branch / Approve: current branch |
 | `approval-2` | The plan passed its checks | Approve: new branch / Approve: current branch / Share it / More: Change the plan, (Review the plan, when it did not run), Grill me, Teach me or Stop, Back to the approval |
-| `plan-decide` | A blocking finding of the review of the plan that only you can settle, or a blocking finding still open after the second review | Change the intent (then type the change) / Let the plan agent choose (not after its one more start) / Go to my approval / Stop |
+| `plan-decide` | A blocking finding of the review of the plan that only you can settle, or a blocking finding still open after the second review | Change the intent (then type the change) / Let the plan agent choose (not after its one more start) / Go to my approval / Stop. With choices of the review: A: and B: (each choice), then Change the intent (with one choice) / Go to my approval / Stop |
 | `share` | "Share it" | Publish it (then where) / Keep the file |
 | `file-other-group` | A task needs a file of a different group | Allow / Change the plan / Stop |
 | `file-no-group` | A task changed a file that is in no group | Allow / Remove the change and go on / Change the plan / Stop |

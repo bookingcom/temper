@@ -1553,8 +1553,12 @@ def _choose(root, state, label, frozen):
         state["step"] = {"Grill me": "grill-me", "Teach me": "teach-me"}.get(label, base + "-change")
     elif step == planreview.DECIDE_ID:
         state.pop("plan_box", None)
+        picked = planreview.choice(state, label)
         if label == planreview.INTENT:
             state["step"] = planreview.DECIDE_ID + "-intent"
+        elif picked and picked["does"] == "intent":  # the choice of the review is the text of the change
+            _intent_again(root, state, picked["text"])
+            (state.get("plan_reviews") or [{}])[-1]["decided"] = label
         elif planreview.decided(root, state, label):  # Go to my approval
             state["plan_round"] = 0
             _passed(state, "plan-ready")

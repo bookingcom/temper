@@ -434,6 +434,38 @@ class OfTests(unittest.TestCase):
                                         self.p.path))
 
 
+class NotReached(unittest.TestCase):
+    """A real run (2026-12-22): a new Java acceptance test that does not compile yet stops its module, so the reports
+    name no test of it. That is no proof that the test command does not reach it."""
+
+    def setUp(self):
+        self.p = Project()
+        self.addCleanup(self.p.remove)
+        self.path = "api/src/test/java/com/x/CreditedAmountAcceptanceTest.java"
+        self.run = {"exit": 1, "tests": 229, "ran": ["com.x.shared.StoreTest.applies"], "failed": []}
+
+    def record(self, tests, failed):
+        import json
+        os.makedirs(os.path.join(self.p.path, ".temper"), exist_ok=True)
+        with open(os.path.join(self.p.path, ".temper", "ledger.jsonl"), "a") as f:
+            f.write(json.dumps({"kind": "acceptance", "id": self.path, "exit": 1, "tests": tests,
+                                "failed": failed}) + "\n")
+
+    def test_a_red_that_ran_no_test_is_not_called_not_reached(self):
+        self.record(0, None)  # the test does not compile: its own run ran no test
+        self.assertIsNone(build.not_reached(self.p.path, self.run, [{"path": self.path, "built": False}]))
+
+    def test_a_red_that_ran_its_tests_and_is_not_in_the_reports_is_not_reached(self):
+        self.record(2, [["com.x.CreditedAmountAcceptanceTest.a", "boom"]])
+        self.assertEqual(build.not_reached(self.p.path, self.run, [{"path": self.path, "built": False}]),
+                         [self.path])
+
+    def test_only_the_last_own_run_counts(self):
+        self.record(0, None)
+        self.record(2, [["com.x.CreditedAmountAcceptanceTest.a", "boom"]])  # it compiles now and still is not run
+        self.assertEqual(build.not_reached(self.p.path, self.run, [{"path": self.path}]), [self.path])
+
+
 class Recovery(unittest.TestCase):
     """0.2.0 FE repair: the stash recovery that Temper advises after a missing red run counts, and the summary says
     "recovered" only when the code was there."""

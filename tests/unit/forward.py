@@ -28,12 +28,14 @@ OTHER = {
 }
 # Labels with a part that changes: an Allow names the file, a pick names the finding, Continue names the run.
 FORWARD_HEADS = ("Allow: ", "#", "Continue the run ")
+# A choice of the review of the plan names its text: an agent starts for it.
+OTHER_HEADS = planreview.HEADS
 
 
 def kind(label):
     if label in FORWARD or label.startswith(FORWARD_HEADS):
         return "forward"
-    if label in OTHER:
+    if label in OTHER or label.startswith(OTHER_HEADS):
         return "other"
     return None
 
