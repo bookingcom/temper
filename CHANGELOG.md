@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- 0.2.0 FG repair: two `task wrong` calls in one repair of Review keep the test and the reason of each call, so
+  each finding goes to Write the test again with its own test. In Build, the acceptance agent gets the reason of
+  each test.
+- 0.2.0 FD: the code review prompt calls the plan findings "the findings of the last review of the plan", as the
+  code sends each one.
 - 0.2.0 FF repair: Temper reads the lines `- Checks:` after the acceptance tests ran at the end of the group,
   so a case that an acceptance test checks counts. When the test of a task wrote no report and no other run names
   its case, the summary says that Temper cannot tell; it does not stop the group.

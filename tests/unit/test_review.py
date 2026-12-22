@@ -788,3 +788,28 @@ class VerifyResults(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class WrongCalls(unittest.TestCase):
+    """0.2.0 FG: two `task wrong` calls in one repair keep the path and the reason of each one."""
+
+    def state(self, calls=None):
+        s = {"findings": [{"number": 1, "file": "src/a.py"}, {"number": 2, "file": "src/b.py"}],
+             "wrong_reason": "b is wrong", "wrong_findings": [1, 2]}
+        if calls is not None:
+            s["wrong_calls"] = calls
+        return s
+
+    def test_each_finding_gets_its_own_test_and_reason(self):
+        state = self.state([{"path": "tests/acceptance/a_test.py", "for": [1], "reason": "a is wrong"},
+                            {"path": "tests/acceptance/b_test.py", "for": [2], "reason": "b is wrong"}])
+        last = {"for": [1, 2]}
+        review._tie_wrong(state, last, ["tests/acceptance/a_test.py", "tests/acceptance/b_test.py"])
+        self.assertEqual([(f["test_file"], f["wrong_reason"]) for f in state["findings"]],
+                         [("tests/acceptance/a_test.py", "a is wrong"), ("tests/acceptance/b_test.py", "b is wrong")])
+        self.assertNotIn("wrong_calls", state)
+
+    def test_a_state_of_an_earlier_version_keeps_one_path(self):
+        state = self.state()
+        review._tie_wrong(state, {"for": [1, 2]}, ["tests/acceptance/a_test.py"])
+        self.assertEqual(set(f["test_file"] for f in state["findings"]), {"tests/acceptance/a_test.py"})

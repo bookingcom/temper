@@ -46,7 +46,7 @@ A prompt that starts with "Overview of a review bot" replaces the steps of this 
 
 1. **Against the intent and the plan.** For each criterion and each scenario: is it implemented? Does its test
    prove it, or does it pass and prove nothing (no real assertion, a mock of the part under test, the wrong
-   case)? When the prompt lists open findings of the review of the plan, check each one in the code; one that
+   case)? When the prompt lists the findings of the review of the plan, check each one in the code; one that
    is still true is a finding. Write one entry in `criteria` for each criterion, with `implemented`, `test_proves_it` and a `reason`
    of one line. When the entry of a criterion has `implemented` or `test_proves_it` false, do not also write a
    finding for the same fault: the CLI makes one from the entry. A `[by hand]` criterion has

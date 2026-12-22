@@ -586,6 +586,9 @@ def fail(root, state, reason, kind="other", tests=()):
     before = state.get("attempt_tree") or {}
     wrong = state.pop("wrong_tests", None) or []  # the agent declared these tests wrong: the person decides at once
     agent_reason = state.pop("wrong_reason", None) if wrong else None
+    calls = state.pop("wrong_calls", None) or []
+    if len(set(c["path"] for c in calls)) > 1:  # each test with its own reason
+        agent_reason = "\n".join("%s: %s" % (c["path"], c["reason"]) for c in calls)
     tests = list(tests) + [p for p in wrong if p not in tests]
     passed = kind == "red-passed" and not left
     by_rule = failure.record(root, state, unit, reason, kind=kind, red_passed=passed, acceptance=list(tests),
@@ -1107,6 +1110,8 @@ def cmd_wrong(root, state, unit, path, why, numbers=()):
     state["stopped"] = store.reason_text(root, "\n".join(lines), "wrong-" + unit)
     state["wrong_tests"] = sorted(set(state.get("wrong_tests") or []) | {rel})
     state["wrong_reason"] = "\n".join(lines)  # whole: Write the test again gives it to the acceptance agent
+    # each call keeps its path, its findings and its reason: two calls in one repair do not mix them (0.2.0 FG)
+    state.setdefault("wrong_calls", []).append({"path": rel, "for": named, "reason": "\n".join(lines)})
     store.save_state(root, state)
     return ("Temper: %s is recorded as wrong, with your reason. Stop now: the person decides if the acceptance agent "
             "writes it again." % rel)

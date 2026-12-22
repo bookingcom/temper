@@ -187,7 +187,7 @@ class PlanReviewDecide(unittest.TestCase):
         self.assertIn("still open", state["plan_box"])
         self.assertTrue(planreview.decided(self.root, state, planreview.TO_APPROVAL))
         text = review.review_prompt(self.root, dict(state, route="full", review_files=[], findings=[], base="abc"), [], [])
-        self.assertIn("The open findings of the review of the plan. Check each one in the code:", text)
+        self.assertIn("The findings of the last review of the plan. Check each one in the code:", text)
         self.assertIn("- [high] T8: gate step calls bare mvn: use ./mvnw", text)
         self.assertIn("- [low] G2: a note: log the refusal", text)
         self.assertNotIn("open findings of the review of the plan", review.review_prompt(

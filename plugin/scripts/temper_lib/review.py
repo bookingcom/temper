@@ -292,6 +292,21 @@ def _locked(state, f):
         and not rewritten(state, f)
 
 
+def _tie_wrong(state, last, wrong):
+    """The findings of a repair that declared acceptance tests wrong (`task wrong`): each one gets the path and the
+    reason of the call that names it, so two calls in one repair do not mix them (0.2.0 FG). A state of an earlier
+    version has no list of calls: its one path and its last reason count."""
+    last["wrong"], reason = wrong, state.pop("wrong_reason", None)
+    named = state.pop("wrong_findings", None)  # task wrong #<n>: only those; none named: each finding
+    last["wrong_for"] = named if named is not None else list(last["for"])
+    calls = state.pop("wrong_calls", None) or [{"path": wrong[0], "for": named, "reason": reason}]
+    for call in calls:
+        for k in (call["for"] if call["for"] is not None else last["wrong_for"]):
+            f = _find(state, k)
+            if f["file"] not in wrong:
+                f["test_file"], f["wrong_reason"] = call["path"], call["reason"]
+
+
 def test_file(f):
     """The acceptance test of a locked finding: the file of the finding, or the test that a repair declared wrong
     (`task wrong R<n> <path>`, a field, never read from the claim)."""
@@ -457,8 +472,8 @@ def review_prompt(root, state, head, tail):
                      "finding. A finding may not ask to change or remove them. A test of theirs that proves nothing is "
                      "still a finding." % ", ".join(tests))
     found = planreview.open_lines(state) if state.get("route") not in ("bug", "lite") else []
-    if found:  # FD: the findings of the last review of the plan, still open when the person approved the plan
-        lines += ["The open findings of the review of the plan. Check each one in the code: a fault that is still "
+    if found:  # FD: each finding of the last review of the plan, when the person approved the plan
+        lines += ["The findings of the last review of the plan. Check each one in the code: a fault that is still "
                   "true is a finding of yours:"] + found
     lines += config.guideline_lines(root)
     kind, last = last_fix(state)
@@ -839,13 +854,7 @@ def repair_after(root, state):
         last["stopped"], state["stopped"] = state["stopped"], None
     wrong = state.pop("wrong_tests", None) if kind == "repair" else None
     if wrong:  # the repair declared an acceptance test wrong: the menu offers Write the test again with its reason
-        last["wrong"], reason = wrong, state.pop("wrong_reason", None)
-        named = state.pop("wrong_findings", None)  # task wrong #<n>: only those; none named: each finding
-        last["wrong_for"] = named if named is not None else list(last["for"])
-        for k in last["wrong_for"]:
-            f = _find(state, k)
-            if f["file"] not in wrong:
-                f["test_file"], f["wrong_reason"] = wrong[0], reason
+        _tie_wrong(state, last, wrong)
     if kind == "repair" and not paths and not last.get("commit"):  # nothing changed: no Review again
         last["empty"] = True
         for k in last["for"]:  # a finding that task wrong did not name was not tried: the agent stopped first
