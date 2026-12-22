@@ -11,8 +11,8 @@
   yours. A wait for a review bot that has not read the head polls each 30 s, and the 60 min of the wait count
   from the first wait: in a real request CI was green, the wait ended at once, and the question came back each
   minute. A review bot that writes no overview of the head within 20 min does not block item 11 (a bot that
-  only replies in threads never writes one). The line of a wait says what Temper waits for: CI, or the review bot. The scope of a repair commit is
-  the ticket key, like each commit of the run.
+  only replies in threads never writes one). The line of a wait says what Temper waits for: CI, or the review
+  bot. The scope of a repair commit is the ticket key, like each commit of the run.
 - 0.2.0 Pipeline after Finish: after Finish and push, Temper goes straight into the Pipeline loop with no
   question, and so does a start that finds checks that still run and the start after the push of a repair. Finish
   and /temper:temper pipeline reach the same result; Esc stops the wait. The question pipeline-watch is gone; an
@@ -24,17 +24,16 @@
   it. The screen says working while an agent works, and
   the bound shows one line: each attempt is in the report. In a real request one thread that needed a decision
   came back after each reset and blocked the repair of 19 issues of SonarQube.
-- 0.2.0 Pipeline repair: the question pipeline-watch after Finish and push sends its question event (and the
-  start of the stage first), with the run of the base, so its answer event has a question. In a real run the answer
-  came with no question, and the metrics lost the reply time.
+- 0.2.0 Pipeline wait: the wait after Finish and push sends the start of the stage one time, with the run of the
+  base. A failed read of the host during the wait for CI does not end the wait: Temper reads again until 60 min.
 - 0.2.0 Pipeline quality gate: with pipeline.quality-gate: sonarqube:<project key>, the review agent reads the
   quality gate of the request with the SonarQube tools of its session when CI of a head ends, and writes
   quality.json (with no direct tool, it finds the tools in the tool catalog of the session). Item 12 reads only
   that file. A failed gate shows each failed condition and the first issues; the
   issues go to the fix agent as one repair. A real request failed its gate (8 new issues,
   78% coverage on new code), and Temper did not see it.
-- 0.2.0 Pipeline loop: a start that finds checks that still run, and the start after the push of a repair, ask
-  pipeline-watch, so Wait each time goes on until the request is ready or a person must decide. Item 3 (CI green)
+- 0.2.0 Pipeline loop: a start that finds checks that still run, and the start after the push of a repair, wait
+  for CI, so the loop goes on until the request is ready or a person must decide. Item 3 (CI green)
   passes only when no check runs. The waiting state has one Next line. The text of a thread shows no HTML comment
   or tag. End here sends the end of the stage with its state.
 - 0.2.0 Build repair: when Build starts on a newer commit than the plan, a new numbered file of the plan that main
@@ -170,9 +169,8 @@
   `pipeline-author` (a review bot or a person). For a thread that Temper cannot repair by rule, `pipeline-thread`
   offers to read first: the review agent says what is needed (files, the description, a reply) and why, and
   `pipeline-proposal` (Do it / Reply only / I answer it myself) acts only after your yes. A run of Temper before 0.2.0 has no run.json: items 7 and 9 say so and do not block.
-- Pipeline after Finish and push: with `gh` or `glab`, the question `pipeline-watch` asks if Temper waits for CI.
-  Wait reads CI each 30 s and runs the Pipeline stage one time when CI ends (at most 60 min). End here keeps the
-  manual command. Temper waits only when you choose Wait.
+- Pipeline after Finish and push: with `gh` or `glab`, Temper waits for CI. It reads CI each 30 s and runs the
+  Pipeline stage when CI ends (at most 60 min). Esc stops the wait; `/temper:temper pipeline` goes on later.
 - Events, from a real run of an events command: a repair of the plan after its review sends `repair` with the
   stage `plan`. Finish starts when Check ends, so `stage_start` of `finish` comes before approval 3 and the
   request agent. The tests never read the user file (`tests/isolate.py`), also in a run of one folder: a user

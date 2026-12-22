@@ -72,12 +72,13 @@ review guidelines of your project (`REVIEW.md`), it asks before the review reads
   before the push. A run that deletes or weakens a test of your project fails a check, unless a task of the plan
   replaces it on purpose on a line `- Replaces:`. Each commit has the
   trailers `Made-with: Temper` and `Temper-Run`, and the request text ends with "Made with Temper".
-- **The pipeline, after Finish.** `/temper:temper pipeline` reads the request with `gh` or `glab` and checks 11
-  items: the checks of the host, conflicts, threads, the description, and your check commands on the head. It
-  repairs at most one thing for each start, with a proof, and asks before it pushes. A thread of a person always
+- **The pipeline, after Finish.** After the push, Temper reads the request with `gh` or `glab` and checks 12
+  items: the checks of the host, conflicts, threads, the description, your check commands on the head, and the
+  quality gate of SonarQube. It loops: it waits for CI, repairs one thing at a time with a proof, and asks before
+  each push. A thread of a person always
   goes to you, and for a thread that it cannot repair by rule it reads first and proposes what is needed (a change,
   the description, a reply), done only after your yes. When each item passes, it asks you to mark the draft ready. It never
-  merges. After Finish and push, it waits for CI only when you choose Wait.
+  merges. Esc stops the wait, and `/temper:temper pipeline` goes on later with the same result.
 - **Git first.** Local commits on a branch. Nothing is pushed without your click. With a request template of
   your project, the request agent writes the request text in its form. After the push, `gh` or `glab`, when
   installed, gives the draft request its description, and Temper reads it back.

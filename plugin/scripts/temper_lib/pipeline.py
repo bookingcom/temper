@@ -318,7 +318,7 @@ def decide(facts, found, names=()):
 
 def summary(facts, found, state, lines, slug, ids=(), names=(), details=None):
     """The output of one start: the state and its cause first, each open thread with its text, what to do, then the
-    items in short. The list of the 11 items is in the section Pipeline of the report (details)."""
+    items in short. The list of the 12 items is in the section Pipeline of the report (details)."""
     run = slug or (ids[0] if ids else "none: Temper did not make this request")
     rows = ["━━ Temper · Pipeline · %s ━━" % state,
             " Request   %s" % ((facts or {}).get("url") or "no request"), " Run       %s" % run]
@@ -738,10 +738,10 @@ def pending(root):
                 or (data.get("proposal") or {}).get("step") in pipepropose.STEPS)
 
 
-# The wait for CI after Finish and push: an option of the person, never a default (the owner, 2026-12-21)
+# The wait for CI after Finish and push: no question, Esc stops it (the owner, 2026-12-22)
 def offer(root, branch, base=None):
-    """After Finish and push with gh or glab: the next start asks pipeline-watch. base: the base branch of the run,
-    so the question event has the run id of the trailers."""
+    """After Finish and push with gh or glab: the next start waits for CI with no question. base: the base branch
+    of the run, so the events have the run id of the trailers."""
     data = load(root, branch)
     data["watch_offer"] = True
     if base and not data.get("base"):
@@ -764,7 +764,7 @@ def watch(root, branch, data, clock=time.time, sleep=time.sleep):
     """One call of the wait: Temper reads CI each WATCH_POLL s for up to WATCH_CALL s. None when CI ended: the start
     goes on and gives the list of ready. Else the action: show (the loop calls next again), or done after
     WATCH_TOTAL s."""
-    since, stop = data["watch"]["since"], clock() + WATCH_CALL
+    since, stop = data["watch"].setdefault("since", clock()), clock() + WATCH_CALL
     if data["watch"].get("cause") == "bot":  # CI ended, a review bot has not read the head: one poll, then a start
         if clock() - since < WATCH_TOTAL:
             sleep(WATCH_POLL)
@@ -778,7 +778,8 @@ def watch(root, branch, data, clock=time.time, sleep=time.sleep):
                         "/temper:temper pipeline when it wrote its review." % int((clock() - since) // 60),
                 "action": "done"}
     while True:
-        left = _running(hostread.facts(root, branch), clock() - since)
+        facts = hostread.facts(root, branch)
+        left = ["no answer of the host"] if facts is None else _running(facts, clock() - since)
         if not left:
             data.pop("watch", None)
             save(root, branch, data)

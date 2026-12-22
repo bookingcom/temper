@@ -114,7 +114,7 @@
 <rect x="26" y="524" width="108" height="56" rx="8" fill="#dafbe1" stroke="#4ac26b" stroke-width="1.5"/>
 <text x="80" y="544" fill="#1f2328" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="14" font-weight="600" text-anchor="middle">Read</text>
 <text x="80" y="561" fill="#59636e" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="11" font-weight="normal" text-anchor="middle">gh or glab, git:</text>
-<text x="80" y="575" fill="#59636e" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="11" font-weight="normal" text-anchor="middle">11 items</text>
+<text x="80" y="575" fill="#59636e" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="11" font-weight="normal" text-anchor="middle">12 items</text>
 <rect x="186" y="524" width="108" height="56" rx="8" fill="#ddf4ff" stroke="#54aeff" stroke-width="1.5"/>
 <text x="240" y="544" fill="#1f2328" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="14" font-weight="600" text-anchor="middle">Repair</text>
 <text x="240" y="561" fill="#59636e" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="11" font-weight="normal" text-anchor="middle">at most one,</text>

@@ -83,7 +83,7 @@ question has an option that goes on with no agent start (no dead end), and a run
 | `/temper:temper "<feature>"` | Intent, plan, build, review, check, finish: three approvals |
 | `/temper:temper lite "<feature>"` | No plan: for a small change, at most 10 files that are not tests, at most 8 criteria and no new decision record |
 | `/temper:fix "<bug>"` | Root cause, then a test that fails because of the bug, then the fix |
-| `/temper:temper pipeline` | After the request is open: the list of "ready" from the host and git, at most one repair with your push, then mark it ready |
+| `/temper:temper pipeline` | After the request is open (Finish starts it too): the list of "ready" from the host and git, the repairs with your push, then mark it ready |
 
 ## Install
 

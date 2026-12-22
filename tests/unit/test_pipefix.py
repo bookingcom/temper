@@ -763,6 +763,22 @@ class Watch(Repo):
         self.assertFalse(pipeline._running(self.facts(checks=[]), pipeline.WATCH_SETTLE))
         self.assertIsNone(pipeline._running(None, 10))
 
+    def test_a_failed_read_of_the_host_does_not_end_the_wait(self):
+        self.start()
+        reads = iter([None, self.facts(checks=[{"name": "tests", "state": hostread.PENDING}]), self.facts()])
+        now = [self.data()["watch"]["since"]]
+        with mock.patch.object(hostread, "facts", side_effect=lambda root, branch: next(reads)):
+            self.assertIsNone(pipeline.watch(self.root, BRANCH, self.data(), clock=lambda: now[0],
+                                             sleep=lambda s: now.__setitem__(0, now[0] + s)))
+        self.assertRaises(StopIteration, next, reads)
+
+    def test_a_wait_with_no_start_time_does_not_crash(self):
+        data = self.data()
+        data["watch"] = {}
+        pipeline.save(self.root, BRANCH, data)
+        with mock.patch.object(hostread, "facts", return_value=self.facts()):
+            self.assertIsNone(pipeline.watch(self.root, BRANCH, data, sleep=lambda s: None))
+
 
 class Authors(Repo):
     """A real request (2026-12-21): a review bot that pipeline.bot-authors did not name counted as a person. An

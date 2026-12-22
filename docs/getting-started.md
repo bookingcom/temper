@@ -60,11 +60,11 @@ Claude Code again, so that it loads the hooks of the plugin.
    for you to copy. When the server opens the draft a moment after the push, Temper asks for it again, up to 5
    times. The text ends with "Made with Temper" and a hidden line of counts and times, and each
    commit has the trailers `Made-with` and `Temper-Run`. They hold no name, no text of yours and no code.
-8. After the push, Temper asks if it waits for CI. Choose Wait to keep the session open: Temper runs the
-   Pipeline stage when CI ends. Or choose End here, and type `/temper:temper pipeline` in the checkout of the
-   branch later. Each start reads the request with `gh` or `glab`, shows the list of 11 items, and does at most
-   one thing: it says when to run it again, says what you do next, repairs one thing and asks you to push it, or
-   asks you to mark the draft ready. It never merges. It works also on a request that no run of Temper made.
+8. After the push, Temper goes on into the Pipeline stage with no question: it waits for CI, and Esc stops the
+   wait. `/temper:temper pipeline` in the checkout of the branch gets the same result later. Temper reads the
+   request with `gh` or `glab` and shows the list of 12 items. It loops until the request is ready or you must
+   decide: it waits for CI and the review bot, repairs a failed check, a thread of a bot or the issues of the
+   quality gate and asks you to push each repair, and then asks you to mark the draft ready. It never merges. It works also on a request that no run of Temper made.
    The output starts with the state and each open thread (its author, place and text). An author that
    `pipeline.bot-authors` does not name gets one question: a review bot or a person. For a thread that Temper
    cannot repair by rule, choose Let Temper propose an answer: it says what is needed (files, the description, a
@@ -91,7 +91,7 @@ change the files yourself), Check my changed files (after an agent failed two ti
 | `/temper:temper handoff` | Ends the run and keeps its record: `report.md` lists the open findings and the failed checks as handed to a person. The commit gate opens, so you finish by hand |
 | `/temper:temper lite "<feature>"` | A run with no plan |
 | `/temper:fix "<bug>"` | A bug run. With no text, it continues the saved run |
-| `/temper:temper pipeline` | Reads the request of the branch: the list of "ready", at most one repair, then the mark ready. No run is active |
+| `/temper:temper pipeline` | Reads the request of the branch: the list of "ready", the repairs (each push after your yes), then the mark ready. No run is active |
 
 ## The config
 
