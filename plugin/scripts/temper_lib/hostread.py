@@ -12,12 +12,13 @@ from temper_lib import host
 OPEN, CLOSED, MERGED = "open", "closed", "merged"
 PASS, FAIL, PENDING, SKIP, CANCEL, MANUAL = "pass", "fail", "pending", "skip", "cancel", "manual"
 
-THREADS = """query($owner: String!, $name: String!, $number: Int!) {
+THREADS = """query($owner: String!, $name: String!, $number: Int!, $after: String) {
   repository(owner: $owner, name: $name) { pullRequest(number: $number) {
-    reviewThreads(first: 100) { nodes { id isResolved path line
+    reviewThreads(first: 100, after: $after) { pageInfo { hasNextPage endCursor } nodes { id isResolved path line
       comments(first: 1) { nodes { body author { __typename login } } } } }
     comments(last: 100) { nodes { id createdAt body author { __typename login } } } } } }"""
 
+THREAD_PAGES = 20  # the most pages of 100 review threads: with more, the threads are not measured
 BODY = 4000  # the most characters of the first note of a thread that Temper keeps: the fix agent reads it
 GH_STATES = {"OPEN": OPEN, "CLOSED": CLOSED, "MERGED": MERGED}
 GH_BUCKETS = {"pass": PASS, "fail": FAIL, "pending": PENDING, "skipping": SKIP, "cancel": CANCEL}
@@ -134,13 +135,23 @@ def _hub_threads(root, number):
         owner, name = repo["owner"]["login"], repo["name"]
     except (TypeError, KeyError):
         return None, None
-    data = _json(root, ["gh", "api", "graphql", "-f", "query=" + THREADS, "-f", "owner=" + owner,
-                        "-f", "name=" + name, "-F", "number=%d" % number])
-    try:
-        request = data["data"]["repository"]["pullRequest"]
-        threads, comments = request["reviewThreads"]["nodes"], request["comments"]["nodes"]
-    except (TypeError, KeyError):
-        return None, None
+    threads, comments, after = [], None, None
+    for _ in range(THREAD_PAGES):
+        data = _json(root, ["gh", "api", "graphql", "-f", "query=" + THREADS, "-f", "owner=" + owner,
+                            "-f", "name=" + name, "-F", "number=%d" % number] +
+                     (["-f", "after=" + after] if after else []))
+        try:
+            request = data["data"]["repository"]["pullRequest"]
+            threads += request["reviewThreads"]["nodes"]
+            page = request["reviewThreads"].get("pageInfo") or {}
+            comments = request["comments"]["nodes"] if comments is None else comments
+        except (TypeError, KeyError, AttributeError):
+            return None, None
+        after = page.get("endCursor")
+        if not page.get("hasNextPage") or not after:
+            break
+    else:
+        return None, None  # more pages than the bound: an open thread can be on a page that Temper did not read
 
     def author(node):
         who = node.get("author") or {}

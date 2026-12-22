@@ -213,8 +213,8 @@ def changed(root, branch, data, run_id, label, names):
     data.setdefault("own_heads", []).append(sha)
     data["checks"] = {"head": sha, "rows": rows}
     data["after_push"] = {"thread": t.get("id"), "reply": f["reply"], "description": f["description"]}
-    data["asked"], data["repair"] = pipefix.PUSH_ID, {"step": "push", "commit": sha,
-                                                      "thread": t.get("id") if ready.is_bot(t, names) else None}
+    # thread None: the push does not close a thread that a proposal answers, of a bot too; its author closes it
+    data["asked"], data["repair"] = pipefix.PUSH_ID, {"step": "push", "commit": sha, "thread": None}
     data.setdefault("self_threads", []).append(t.get("id"))
     data.pop("proposal")
     return {"state": "needs-human", "entry": None, "lines": [], "ask": pipefix.push_ask(sha, "the thread")}

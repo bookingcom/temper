@@ -416,7 +416,8 @@ def start(root, accept_head=False):
     resumed = bool(data.get("continue"))  # the stage started at a question of the pipeline
     pstate, lines = decide(facts, found, names)
     data.update({"host": facts["tool"], "id": facts["id"], "url": facts.get("url"), "head": new,
-                 "base": facts.get("base"), "slug": slug, "state": pstate, "attempts": data.get("attempts") or {},
+                 "base": facts.get("base"), "pipeline": facts.get("pipeline"), "slug": slug, "state": pstate,
+                 "attempts": data.get("attempts") or {},
                  "at": store.now(), "items": {str(n): [s, why] for n, (s, why) in sorted(found.items())}})
     for key in ("asked", "new_head", "continue"):
         data.pop(key, None)
@@ -564,8 +565,7 @@ def answer(root, qid, number):
         data["state"], line = _mark(root, branch, data) if number == 1 else (
             NEEDS_HUMAN, "The request stays a draft. Run /temper:temper pipeline again when you want to mark it.")
         lines.append(line)
-        sent.append(("stage_end", "pipeline", {"pipeline_state": data["state"], "request": data.get("id"),
-                                               "head_sha": data.get("head")}))
+        sent.append(_answer_end(root, data, data.get("head")))
     else:
         data.setdefault("log", []).append({"at": store.now(), "question": qid,
                                            "answer": ("push", "keep", "stop")[number - 1]})
@@ -574,17 +574,29 @@ def answer(root, qid, number):
             data["state"], line = pipefix.push(root, data)
             if data.get("after_push") and data["state"] == WAITING:  # the push succeeded
                 lines += pipepropose.after_push(root, branch, data)
-        else:
+        if data.pop("after_push", None):  # Keep, Stop or a failed push: no later push posts this reply
+            lines.append("Temper posted no reply and no description of the proposal. Post them yourself after the "
+                         "push: they are in %s." % os.path.relpath(pipepropose.proposal_path(root, branch), root))
+        if number != 1:
             data["state"], line = NEEDS_HUMAN, ("The repair %s stays on this computer. Push it yourself, then run "
                                                 "/temper:temper pipeline again." % sha[:12])
         data.pop("repair", None)
         lines.append(line)
-        sent.append(("stage_end", "pipeline", {"pipeline_state": data["state"], "request": data.get("id"),
-                                               "head_sha": sha or data.get("head")}))
+        sent.append(_answer_end(root, data, sha or data.get("head")))
     warn = _events(root, branch, {"base": data.get("base")}, sent)
     save(root, branch, data)
     write_report(root, branch, data)
     return "\n".join(["Temper: the answer to %s is recorded." % qid] + lines + ([warn] if warn else []))
+
+
+def _answer_end(root, data, head):
+    """The stage_end of an answer, with the fields of the stage_end of a start."""
+    found = {int(n): tuple(v) for n, v in (data.get("items") or {}).items()}
+    found.setdefault(3, (None, None))
+    source = source_sha(root, data.get("base"))
+    return ("stage_end", "pipeline", {
+        "pipeline_state": data["state"], "request": data.get("id"), "head_sha": head, "source_sha": source,
+        "pipeline_id": data.get("pipeline"), "status": status(data["state"], found, head, source)})
 
 
 def _mark(root, branch, data):

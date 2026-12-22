@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- 0.2.0 Pipeline: the push of a proposal no longer closes the thread of a bot. The proposal and the reply say that
+  Temper does not close the thread, and now it does not.
+- 0.2.0 Pipeline: the stage_end of an answer to pipeline-ready or pipeline-push carries source_sha, pipeline_id
+  and status, as the stage_end of a start does.
+- 0.2.0 Pipeline: Temper reads each page of the review threads on GitHub, not only the first 100. With more than
+  20 pages, the open threads are not measured.
+- 0.2.0 Pipeline: Keep, Stop or a failed push at pipeline-push drop the reply and the description of a proposal.
+  A later push no longer posts the old reply or replaces the description of the request.
+- 0.2.0 FF: a case of a line `- Checks:` matches a report name that ends with `[..]` or `(..)`, so a
+  parametrized pytest test or a JUnit 5 test that ran and passed no longer stops the group.
 - 0.2.0: a run saved before that change, which waits at the typed step of Write the test again, asks about the
   test, and its typed text goes to the acceptance agent, not to the plan agent. Back and Change the plan drop the
   old key.

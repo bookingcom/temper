@@ -84,8 +84,9 @@ and commit.
   When the plan says that a test checks something, the task has a line `- Checks: <case>, <case>` that names
   each test case. At the end of the group, each named case must be a test that ran and passed in the runs of the
   group (task green, acceptance tests, check command, test command of the project), or the group stops: "T3 says
-  that its test checks <case>, and no test case <case> ran". When these runs wrote no report, Temper cannot tell;
-  the summary of the group says so, and it does not block. Temper does not read prose: the plan agent writes the
+  that its test checks <case>, and no test case <case> ran". A trailing `[..]` or `(..)` of a report name
+  (a parametrized pytest test, a JUnit 5 test) does not count in the match. When these runs wrote no report,
+  Temper cannot tell; the summary of the group says so, and it does not block. Temper does not read prose: the plan agent writes the
   line, and the review of the plan finds a claim with no line. A plan with no line `- Checks:` stays valid.
   An acceptance test has a name of its own: a folder named `acceptance`, or the word acceptance as one part of the
   file name (`test_<name>_acceptance.py`, `<name>_acceptance.sh`, `<Name>AcceptanceTest.java`). The plan check fails
@@ -303,7 +304,8 @@ The 11 items are in the section Pipeline of the report. An author that `pipeline
 cannot repair by rule, `pipeline-thread` offers to read first: the review agent reads the thread, the code and the
 documents, and says what is needed (files to change, a new description, a reply) and why. With Do it, the fix
 agent changes only the listed files, Temper runs the checks and commits, and the description and the reply go out
-after your push. Temper never closes the thread of a person.
+after your push. With Keep or Stop, or when the push fails, Temper drops them: a later push does not post them.
+Temper does not close a thread that a proposal answers, of a person or of a bot: its author closes it.
 
 | # | Item | From |
 |---|---|---|

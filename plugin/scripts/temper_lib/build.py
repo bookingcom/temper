@@ -1259,7 +1259,9 @@ def run_text(root, mark, unit):
 
 def same_case(name, case):
     """A test name of a report is the case of a plan line - Checks: when it is that name, or ends with it after a
-    dot, a colon, a hash or a space (a report names the class or the file too)."""
+    dot, a colon, a hash or a space (a report names the class or the file too). A trailing [..] or (..) of the
+    name (a parametrized pytest test, a JUnit 5 test) does not count, as in acceptance._parts_of."""
+    name = re.sub(r"(\[[^\]]*\]|\([^)]*\))$", "", name)
     return name == case or any(name.endswith(sep + case) for sep in (".", "::", "#", " ", "/"))
 
 

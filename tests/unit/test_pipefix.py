@@ -323,6 +323,38 @@ class Thread(Repo):
         self.assertEqual(self.data()["attempts"], {})
 
 
+class AnswerStageEnd(Repo):
+    """The stage_end of an answer carries the fields of the stage_end of a start (review, 2026-12-22)."""
+
+    thread, task = Thread.thread, Thread.task
+
+    def setUp(self):
+        super().setUp()
+        self.config(test="true")
+
+    def end(self):
+        return [e[2] for e in self.direct.call_args[0][2] if e[0] == "stage_end"][-1]
+
+    def test_the_stage_end_of_an_answer_has_each_field(self):
+        keys = {"pipeline_state", "request", "head_sha", "source_sha", "pipeline_id", "status"}
+        self.start(pipeline=55)
+        self.assertEqual(set(self.end()), keys)
+        self.start(draft=True, pipeline=55)
+        self.answer("pipeline-ready", 2)
+        self.assertEqual(set(self.end()), keys)
+        self.assertEqual((self.end()["pipeline_id"], self.end()["status"]), (55, "unknown"))
+        self.start(threads=self.thread(), pipeline=55)
+        self.write("tests/test_a.py", "assert open('src/a.py').read() == 'A = 3\\n'\n")
+        self.task("red", "python3 tests/test_a.py")
+        self.write("src/a.py", "A = 3\n")
+        self.task("green", "python3 tests/test_a.py")
+        self.agent_done()
+        self.start(threads=self.thread(), pipeline=55)
+        self.answer("pipeline-push", 2)
+        self.assertEqual(set(self.end()), keys)
+        self.assertEqual(self.end()["pipeline_id"], 55)
+
+
 class Close(unittest.TestCase):
     def test_the_close_of_a_thread_with_gh_and_glab(self):
         from temper_lib import host
@@ -828,6 +860,46 @@ class Propose(Repo):
         action = self.start(threads=self.threads)
         self.assertEqual(action["action"], "done")
         self.assertIn("Answer the 1 open threads of a person", action["show"])
+
+    def to_push(self, threads=None):
+        """A proposal with a record change, done and committed: the action of pipeline-push."""
+        self.threads = threads or self.threads
+        if threads:
+            self.assertEqual(self.start(threads=threads)["agent"]["name"], "fix")
+            self.done("fix")
+        self.to_proposal(files=["docs/adr/0009.md"], change="x", description="The new description.")
+        self.answer("pipeline-proposal", 1)
+        self.start(threads=self.threads)
+        self.write("docs/adr/0009.md", "Amendment.\n")
+        self.done("fix")
+        action = self.start(threads=self.threads)
+        self.assertEqual(action["ask"]["id"], "pipeline-push")
+        self.assertIn("after_push", self.data())
+
+    def test_keep_stop_or_a_failed_push_drop_the_reply_of_the_proposal(self):
+        for number, push in ((2, None), (3, None), (1, ("needs-human", "The push failed: no."))):
+            self.to_push()
+            with mock.patch.object(pipefix, "push", return_value=push) as pushed, \
+                    mock.patch("temper_lib.host.reply_thread") as replied:
+                self.answer("pipeline-push", number)
+            replied.assert_not_called()
+            self.assertNotIn("after_push", self.data(), number)
+            git(self.root, "reset", "-q", "--hard", "HEAD~1")
+            data = self.data()
+            data.pop("proposal", None)
+            pipeline.save(self.root, BRANCH, data)
+            self.threads = self.thread(id="TH%d" % number, author="ann", bot=False)
+
+    def test_the_push_of_a_proposal_does_not_close_the_bot_thread(self):
+        self.to_push(threads=self.thread())
+        self.assertIsNone(self.data()["repair"]["thread"])
+        with mock.patch("temper_lib.host.resolve_thread", return_value=(True, "ok")) as resolve, \
+                mock.patch("temper_lib.repo.push", return_value=(True, "ok")), \
+                mock.patch("temper_lib.host.describe", return_value=("description set", {})), \
+                mock.patch("temper_lib.host.reply_thread", return_value=(True, "ok")):
+            line = self.answer("pipeline-push", 1)
+        resolve.assert_not_called()
+        self.assertIn("The thread stays open", line)
 
     def test_a_bot_thread_that_the_repair_cannot_answer_gets_the_proposal(self):
         """A real request (2026-12-21): the thread of a bot asked to amend a decision record; the fix agent changed

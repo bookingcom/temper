@@ -308,6 +308,10 @@ class NamedChecks(unittest.TestCase):
                                  "test_body_sha_unchanged ran",
                                  "T3 says that its test checks Other.x, and no test case Other.x ran"])
 
+    def test_a_parametrized_or_junit5_case_that_ran(self):
+        runs = [{"kind": "task-green", "tests": 2, "ran": ["tests.test_x.test_a[1]", "com.x.FooTest.testBar()"]}]
+        self.assertEqual(build.missing_checks([("T3", "test_a"), ("T3", "testBar")], runs), ([], None))
+
     def test_runs_with_no_report_are_a_gap(self):
         lines, gap = build.missing_checks([("T3", "test_body_sha_unchanged")], [{"kind": "task-green", "tests": 0}])
         self.assertEqual(lines, [])

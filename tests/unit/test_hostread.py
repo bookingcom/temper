@@ -188,6 +188,38 @@ class Reads(unittest.TestCase):
                          {1: "pass", 2: "fail", 3: "fail", 4: "fail", 5: "pass", 6: "fail", 8: "fail", 11: "pass"})
 
 
+class ThreadPages(unittest.TestCase):
+    """gh gives at most 100 review threads for each query: Temper reads each page (review, 2026-12-22)."""
+
+    def page(self, ids, cursor):
+        return {"data": {"repository": {"pullRequest": {
+            "reviewThreads": {"pageInfo": {"hasNextPage": cursor is not None, "endCursor": cursor},
+                              "nodes": [{"id": i, "isResolved": False, "comments": {"nodes": []}} for i in ids]},
+            "comments": {"nodes": []}}}}}
+
+    def read(self, pages):
+        calls = []
+
+        def answer(root, args):
+            calls.append(args)
+            return {"owner": {"login": "o"}, "name": "r"} if args[1] == "repo" else pages[len(calls) - 2]
+        from unittest import mock
+        with mock.patch.object(hostread, "_json", side_effect=answer):
+            return hostread._hub_threads("/x", 7), calls
+
+    def test_each_page_of_threads_is_read(self):
+        (threads, _), calls = self.read([self.page(["T1"], "c1"), self.page(["T2"], None)])
+        self.assertEqual([t["id"] for t in threads], ["T1", "T2"])
+        self.assertIn("after=c1", calls[2])
+        self.assertNotIn("after=c1", calls[1])
+
+    def test_too_many_pages_is_not_measured(self):
+        pages = [self.page(["T%d" % n], "c%d" % n) for n in range(hostread.THREAD_PAGES + 1)]
+        (threads, notes), calls = self.read(pages)
+        self.assertEqual((threads, notes), (None, None))
+        self.assertEqual(len(calls), hostread.THREAD_PAGES + 1)
+
+
 class Times(unittest.TestCase):
     def test_the_times_of_the_two_hosts(self):
         self.assertEqual(hostread.epoch("2026-12-19T10:00:00Z"), 1797674400)
