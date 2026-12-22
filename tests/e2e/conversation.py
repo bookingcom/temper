@@ -31,6 +31,7 @@ def cli(path, *args, stdin=None):
 def make_sample(kind):
     base = os.path.realpath(tempfile.mkdtemp(prefix="temper-e2e-"))
     path = os.path.join(base, kind)
+    os.environ["E2E"] = path  # the folder of the test helpers (.report.sh, .acceptance.sh) for the commands
     subprocess.run([sys.executable, MAKE, path] + SAMPLES[kind], check=True, capture_output=True)
     sys.path.insert(0, os.path.join(ROOT, "plugin", "scripts"))
     from temper_lib import baseline  # the sample has passed its first run: the config holds its test command
@@ -155,10 +156,10 @@ def sample_command(path):
     the fixtures and writes their report, as the CI of a real project runs its acceptance tests."""
     from temper_lib import baseline
     command = baseline.find_command(path)
-    # by its absolute path: the runner is in no commit, and a part of a stacked push builds alone in a copy of its
-    # commits (a real project commits its runner)
-    runner = os.path.join(os.path.realpath(path), ".acceptance.sh")
-    return command + " && sh %s" % runner if os.path.basename(path) in ("maven", "gradle") else command
+    # through $E2E, the folder of the sample (make_sample sets it): the runner is in no commit, and a part of a stacked
+    # push builds alone in a copy of its commits (a real project commits its runner). A short name keeps the
+    # command short in the boxes and the questions.
+    return command + " && sh $E2E/.acceptance.sh" if os.path.basename(path) in ("maven", "gradle") else command
 
 
 def reported(path, text):
@@ -173,8 +174,8 @@ def reported_body(path, text):
     """For the Maven and Gradle samples: the text of a shell acceptance test that also writes its report."""
     if os.path.basename(path) not in ("maven", "gradle"):
         return text
-    # by its absolute path, as the runner of sample_command: a part of a stacked push builds alone
-    return "( %s\n); sh %s $?\n" % (text.rstrip("\n"), os.path.join(os.path.realpath(path), ".report.sh"))
+    # through $E2E, as the runner of sample_command: a part of a stacked push builds alone
+    return "( %s\n); sh $E2E/.report.sh $?\n" % text.rstrip("\n")
 
 
 def plan_fixture(path, prompt, text=PLAN):
