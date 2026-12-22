@@ -418,6 +418,10 @@ class OfTests(unittest.TestCase):
         self.assertTrue(build._of_tests("test_api::test_one", py, self.p.path))
         self.assertTrue(build._of_tests("/repo/tests/acceptance/test_api.py::t", py, self.p.path))
         self.assertTrue(build._of_tests("sh tests/ac01.sh case", [{"path": "tests/ac01.sh"}], self.p.path))
+        self.assertFalse(build._of_tests("services/other/tests/ac01.py::test_a", [{"path": "tests/ac01.py"}],
+                                         self.p.path))
+        self.assertTrue(build._of_tests("/home/u/repo/ac01.py::test_a", [{"path": "ac01.py"}], self.p.path))
+        self.assertTrue(build._of_tests("C:\\repo\\tests\\ac01.py::t", [{"path": "tests/ac01.py"}], self.p.path))
 
 
 class Recovery(unittest.TestCase):
