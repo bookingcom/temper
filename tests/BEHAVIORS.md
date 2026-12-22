@@ -684,3 +684,8 @@ is `built`.
 | B719 | Pipeline: an issue of the quality gate with a file is a thread of a bot for the fix agent, one attempt each | unit/test_pipequality.py::Gate.test_each_issue_with_a_file_is_a_thread_of_a_bot_for_the_fix_agent | built |
 | B720 | Pipeline: quality.json of another head or of a bad form gives the gate unknown and a problem | unit/test_pipequality.py::Gate.test_a_file_of_another_head_or_a_bad_form_is_a_problem | built |
 | B721 | Pipeline: the ask of pipeline-watch after Finish and push sends stage_start and its question event | unit/test_pipefix.py::Watch.test_the_ask_sends_its_question_event_so_the_answer_has_one | built |
+| B722 | Pipeline: a bot thread that went to the person (posted reply, taken, or stopped) does not go to the fix agent again | unit/test_pipefix.py::Handed.test_a_thread_that_the_person_took_does_not_go_to_the_fix_agent_again | built |
+| B723 | Pipeline: a thread at its bound does not stop the repair of another thread or of the quality gate | unit/test_pipefix.py::Handed.test_a_thread_at_its_bound_does_not_stop_the_repair_of_another_thread | built |
+| B724 | Pipeline: the issues of a failed quality gate are one repair with no task red; checks pass, one commit, pipeline-push | unit/test_pipefix.py::Quality.test_the_issues_are_one_repair_with_no_task_red | built |
+| B726 | Pipeline: the repair of the quality gate may change each file of the request, also one outside the plan | unit/test_pipefix.py::Quality.test_an_issue_on_a_file_of_the_request_outside_the_plan_is_in_the_repair | built |
+| B725 | Pipeline: the screen says working while an agent works; the bound shows one line and the report has each attempt | unit/test_pipefix.py::Handed.test_the_screen_says_working_while_an_agent_works | built |

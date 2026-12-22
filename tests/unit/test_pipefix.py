@@ -595,7 +595,10 @@ class Bound(Repo):
         action = self.start(checks=self.failed())
         self.assertEqual((action["action"], action["ask"]["id"]), ("ask", "pipeline-reset"))
         self.assertIn("State     bound-reached", action["show"])
-        self.assertIn("Attempt 1, check, test:exit 1: the fix agent changed no file", action["show"])
+        self.assertIn("Temper tried test:exit 1 2 times", action["show"])
+        self.assertNotIn("Attempt 1,", action["show"])  # the screen is short: each attempt is in the report
+        with open(os.path.join(self.root, ".temper", "pipeline", BRANCH + ".md"), encoding="utf-8") as f:
+            self.assertIn("attempt 1, check, test:exit 1: the fix agent changed no file", f.read())
         self.assertEqual([o["label"] for o in action["ask"]["options"]], ["Reset the counters", "Stop"])
         self.answer("pipeline-reset", 1)
         self.assertEqual(self.data()["attempts"], {})
@@ -973,3 +976,105 @@ class Messages(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Handed(Repo):
+    """A real request (2026-12-22): the fix agent could not answer a thread of a bot, the person had
+    Temper post a reply, and the next start sent the same thread to the fix agent again. It reached the bound, and
+    the bound stopped the repair of the 19 issues of the quality gate too."""
+
+    thread = Thread.thread
+
+    def setUp(self):
+        super().setUp()
+        self.config(test="true")
+
+    def keep(self, **fields):
+        data = self.data()
+        data.update(fields)
+        pipeline.save(self.root, BRANCH, data)
+
+    def test_a_thread_that_the_person_took_does_not_go_to_the_fix_agent_again(self):
+        self.keep(self_threads=["TH1"])
+        action = self.start(threads=self.thread())
+        self.assertNotEqual(action.get("action"), "agent")
+        self.assertEqual(self.data().get("attempts") or {}, {})
+
+    def test_a_thread_that_stopped_gets_the_proposal_and_not_the_fix_agent(self):
+        self.keep(stopped_threads=["TH1"])
+        action = self.start(threads=self.thread())
+        self.assertEqual((action["action"], action["ask"]["id"]), ("ask", "pipeline-thread"))
+        self.assertEqual(self.data().get("attempts") or {}, {})
+
+    def test_a_thread_at_its_bound_does_not_stop_the_repair_of_another_thread(self):
+        self.keep(attempts={"thread:TH1": 2})
+        action = self.start(threads=self.thread() + self.thread(id="TH2", body="B is wrong."))
+        self.assertEqual((action["action"], action["agent"]["name"]), ("agent", "fix"))
+        self.assertIn("B is wrong.", action["agent"]["prompt"])
+        self.assertEqual(self.data()["repair"]["row"]["id"], "TH2")
+
+    def test_the_screen_says_working_while_an_agent_works(self):
+        action = self.start(threads=self.thread())
+        self.assertEqual(action["action"], "agent")
+        self.assertIn("State     working", action["show"])
+        self.assertIn("━━ Temper · Pipeline · working ━━", action["show"])
+
+
+class Quality(Repo):
+    """The issues of a failed quality gate are one repair of the fix agent, with no test that must fail first: a
+    duplicated literal has no failing test. Each check command must pass after it, then one commit."""
+
+    def setUp(self):
+        super().setUp()
+        self.config(test="true")
+        self.write(".claude/temper.config.yaml", "check.commands:\n  test: \"true\"\n"
+                   "pipeline.quality-gate: sonarqube:o:r\n")
+        git(self.root, "commit", "-q", "-am", "gate")
+        git(self.root, "push", "-q")
+        data = self.data()
+        data["quality"] = {"head": self.head(), "gate": "failed", "conditions": [
+            {"metric": "new_violations", "actual": "2", "threshold": "0"}], "issues": [
+            {"file": "src/a.py", "line": 1, "rule": "py:S1192", "severity": "CRITICAL", "message": "Define a constant."},
+            {"file": "src/a.py", "line": 1, "rule": "py:S117", "severity": "MINOR", "message": "Rename A."}]}
+        data["quality_head"] = self.head()
+        pipeline.save(self.root, BRANCH, data)
+
+    def test_the_issues_are_one_repair_with_no_task_red(self):
+        action = self.start()
+        self.assertEqual((action["action"], action["agent"]["name"]), ("agent", "fix"))
+        prompt = action["agent"]["prompt"]
+        self.assertIn("Define a constant. (py:S1192, CRITICAL) on src/a.py:1", prompt)
+        self.assertIn("Rename A. (py:S117, MINOR) on src/a.py:1", prompt)
+        self.assertNotIn("task red", prompt)
+        self.assertEqual(self.data()["repair"]["kind"], "quality")
+        self.assertEqual(list(self.data()["attempts"]), ["quality:%s" % self.head()[:12]])
+
+    def test_a_change_that_passes_the_checks_is_committed_and_asks_to_push(self):
+        self.start()
+        self.write("src/a.py", "LIMIT = 2\nA = LIMIT\n")
+        self.agent_done()
+        action = self.start()
+        self.assertEqual(action["ask"]["id"], "pipeline-push")
+        self.assertEqual(git(self.root, "log", "-1", "--format=%s"),
+                         "fix(ABC-7): the issues of the quality gate of SonarQube")
+
+    def test_a_thread_that_stopped_does_not_hide_the_issues(self):
+        data = self.data()
+        data["stopped_threads"] = ["TH1"]
+        pipeline.save(self.root, BRANCH, data)
+        action = self.start(threads=Thread.thread(self))
+        self.assertEqual((action["action"], action["agent"]["name"]), ("agent", "fix"))
+        self.assertEqual(self.data()["repair"]["kind"], "quality")
+
+    def test_an_issue_on_a_file_of_the_request_outside_the_plan_is_in_the_repair(self):
+        """A real request: 9 of 19 issues were on acceptance tests of the run, which the plan does not list."""
+        data = {"slug": None}
+        issue = {"id": "quality:abc:1", "resolved": False, "author": "SonarQube", "bot": True, "line": 4,
+                 "path": "tests/AcceptanceTest.java", "body": "Remove this unused import. (java:S1128, MINOR)"}
+        facts = dict(self.facts(), threads=[issue], request_files=["src/a.py", "tests/AcceptanceTest.java"])
+        found = pipeline.items(self.root, facts, None)
+        found[10] = (ready.PASS, "")
+        act = pipefix.begin(self.root, data, facts, found, [], ["src/a.py"], None, "ABC-7")
+        self.assertIn("Remove this unused import. (java:S1128, MINOR) on tests/AcceptanceTest.java:4",
+                      act["agent"]["prompt"])
+        self.assertEqual(data["repair"]["allowed"], ["src/a.py", "tests/AcceptanceTest.java"])

@@ -335,17 +335,23 @@ measured or not applicable, and only pass and not applicable count as ready. The
 - **needs-human**: one line for each cause and what you do: an open thread of a person (Temper never answers or
   closes it), a conflict, a check that fails on the host and passes here, a manual job, a repair that needs a
   file outside the scope.
-- **bound-reached**: the repairs reached a bound. Temper lists each attempt with its evidence.
+- **bound-reached**: the repairs reached a bound. One line says which; each attempt with its evidence is in the
+  report.
+
+While an agent of the stage works, the screen says **working**: you wait for nothing.
 - **ready**: each item passes. Temper never merges.
 
 **One repair for each start**, in this order: a merge of the base with no conflict (never a rebase); the
 command `check.commands.format`; the fix agent for a check that fails here too (the same command must pass after);
-the fix agent for an open thread of a review bot on a file of the scope (`task red` and `task green` with one
+the fix agent for the issues of
+a failed quality gate, all in one repair, on each file of the request (each check command must pass after it); the fix agent for an open thread
+of a review bot on a file of the scope (`task red` and `task green` with one
 test prove the concern). The scope is the files of the plan or `rca.md`, or the files of the request with no run;
 one new test file may be outside it. A change outside the scope, on a path of `autonomy.park-on-touch`, to a
 decision record, or that deletes or loses a test is not committed. After a repair, each check command runs again,
 then one commit (`fix(<scope>): repair of the failed <check> check`, the reason in its body), then the question `pipeline-push`: nothing is pushed without
-you. The thread of a bot closes after the push. The bounds: 2 attempts for one failure, 5 for one request.
+you. The thread of a bot closes after the push. The bounds: 2 attempts for one failure, 5 for one request. A thread at its bound, or a thread that went to
+you (Temper posted its reply, or you took it), does not come again and does not stop the next repair.
 
 **The overview of a review bot.** When each item except the draft passes, the review agent reads each new
 overview of a bot and writes one concern for each line. A concern that names a file and a change gets one repair.

@@ -15,6 +15,7 @@ from temper_lib import (config, events, packs, fix, host, hostread, pipefix, pip
 
 READY, WAITING, NEEDS_HUMAN, BOUND = "ready", "waiting", "needs-human", "bound-reached"
 STATES = (READY, WAITING, NEEDS_HUMAN, BOUND)
+WORKING = "working"  # only on the screen, while an agent of the stage works: the state file keeps the last state
 BOUND_SIGNATURE, BOUND_REQUEST = pipefix.BOUND_SIGNATURE, pipefix.BOUND_REQUEST
 HEAD_ID = "pipeline-head"
 LATER = "Temper does not compute this item yet"
@@ -459,7 +460,8 @@ def start(root, accept_head=False):
             found, slug, ids, sent)
     if pstate == NEEDS_HUMAN and pipefix.at_head(root, new) is None:
         act = pipefix.begin(root, data, dict(facts, threads=(facts.get("threads") or []) + pipeready.threads(data) +
-                                             pipequality.threads(data)),
+                                             pipequality.threads(data),
+                                             request_files=scope(root, facts.get("base"), None)[0]),
                             found, rows, scope(root, facts.get("base"), slug)[0], ids[0] if ids else None,
                             label(branch, slug), names)
         row = (data.get("repair") or {}).get("row") or {}
@@ -512,7 +514,8 @@ def _close(root, branch, facts, data, act, found, slug, ids, sent):
     warn = _events(root, branch, facts, sent)
     details = os.path.relpath(os.path.join(store.spec_dir(root, slug), "report.md") if slug else
                               os.path.join(store.temper_dir(root), "pipeline", branch + ".md"), root)
-    show = "\n".join([summary(facts, found, pstate, lines, slug, ids, bot_names(root), details)] +
+    shown = WORKING if act.get("agent") else pstate  # an agent works: the person waits for nothing
+    show = "\n".join([summary(facts, found, shown, lines, slug, ids, bot_names(root), details)] +
                      ([warn] if warn else []))
     if act.get("ask"):
         return {"show": show, "action": "ask", "ask": act["ask"]}

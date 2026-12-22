@@ -2,14 +2,21 @@
 
 ## Unreleased
 
+- 0.2.0 Pipeline repair: a thread of a bot that went to the person (Temper posted its reply, the person took it,
+  or its repair stopped) does not go to the fix agent again, and a thread at its bound does not stop the other
+  repairs. The issues of a failed quality gate are one repair of the fix agent, before the threads, with no test
+  that must fail first, on each file of the request (an acceptance test too); each check command must pass after
+  it. The screen says working while an agent works, and
+  the bound shows one line: each attempt is in the report. In a real request one thread that needed a decision
+  came back after each reset and blocked the repair of 19 issues of SonarQube.
 - 0.2.0 Pipeline repair: the question pipeline-watch after Finish and push sends its question event (and the
   start of the stage first), with the run of the base, so its answer event has a question. In a real run the answer
   came with no question, and the metrics lost the reply time.
 - 0.2.0 Pipeline quality gate: with pipeline.quality-gate: sonarqube:<project key>, the review agent reads the
   quality gate of the request with the SonarQube tools of its session when CI of a head ends, and writes
   quality.json (with no direct tool, it finds the tools in the tool catalog of the session). Item 12 reads only
-  that file. A failed gate shows each failed condition and the first issues; an
-  issue with a file goes to the fix agent like a thread of a bot. A real request failed its gate (8 new issues,
+  that file. A failed gate shows each failed condition and the first issues; the
+  issues go to the fix agent as one repair. A real request failed its gate (8 new issues,
   78% coverage on new code), and Temper did not see it.
 - 0.2.0 Pipeline loop: a start that finds checks that still run, and the start after the push of a repair, ask
   pipeline-watch, so Wait each time goes on until the request is ready or a person must decide. Item 3 (CI green)

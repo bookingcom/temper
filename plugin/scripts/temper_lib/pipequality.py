@@ -2,8 +2,8 @@
 
 The CLI has no access to SonarQube. When CI of a head ended, the review agent reads the quality gate of the request
 with the SonarQube tools of its session (an MCP server) and writes .temper/pipeline/<branch>.quality.json. The CLI
-reads only that file: the gate word, the conditions and the issues. It never reads the meaning of a message. An
-issue with a file is a thread of a bot (kind 4 of pipefix): the fix agent proves it, or it stays for the person.
+reads only that file: the gate word, the conditions and the issues. It never reads the meaning of a message. The
+issues with a file are one repair of the fix agent (kind quality of pipefix), with no test that must fail first.
 """
 import json
 import os
