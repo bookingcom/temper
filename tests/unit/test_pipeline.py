@@ -157,6 +157,25 @@ class Events(unittest.TestCase):
                 pipeline.start(self.root)
             self.assertEqual([e for e, _, _ in direct.call_args[0][2]], ["stage_end"])
 
+    def test_a_first_start_at_the_author_question_starts_the_stage_and_its_answer_has_the_run(self):
+        """A real run (2026-12-22): the first event of the stage was the author question, with no stage_start. Its
+        answer went out with no run, because base was not saved yet, so a reader could not pair the two."""
+        runs = lambda root, base: ["t-0defe4cb"] if base else []  # noqa: E731
+        thread = {"id": "T", "resolved": False, "author": "some-bot", "bot": False, "path": "a.py"}
+        with mock.patch.object(hostread, "facts", return_value=facts(threads=[thread])), \
+                mock.patch.object(hostread, "head_time", return_value=100), \
+                mock.patch.object(pipeline, "unknown_authors", return_value=["some-bot"]), \
+                mock.patch.object(pipeline, "run_ids", side_effect=runs), \
+                mock.patch("temper_lib.events.direct") as direct:
+            self.assertEqual(pipeline.start(self.root)["action"], "ask")
+            self.assertEqual(direct.call_args[0][1], "t-0defe4cb")
+            self.assertEqual(direct.call_args[0][2], [("stage_start", "pipeline", {}),
+                                                      ("question", "pipeline", {"question": "pipeline-author"})])
+            with mock.patch("temper_lib.repo.current_branch", return_value="feature/x"), \
+                    mock.patch.object(pipeline, "authors_path", return_value=os.path.join(self.root, "a.json")):
+                pipeline.answer(self.root, "pipeline-author", 1)
+            self.assertEqual(direct.call_args[0][1], "t-0defe4cb")
+
 
 class Scope(unittest.TestCase):
     """P3: a request with no run of Temper. A repair changes only files that the request already changes."""

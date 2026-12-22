@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- 0.2.0 Pipeline repair: task red of a thread repair obeys the rule of Build: a run whose reports show no failed
+  test, or that wrote no report, is not a red. In a real run, a build failure with no test counted as a red. The
+  prompt of the fix agent also shows the task test commands of the plan of the run, as the form of one test.
+- 0.2.0 Pipeline repair: a first start that stops at the author question sends stage_start first. Its answer goes
+  out with the run of the question, so a reader can pair the two (a real run, 2026-12-22).
 - 0.2.0 FG repair: the review after Write the test again is told that the acceptance agent wrote the test again,
   and that this repair may change it. In a real run, the review said that the repair did not touch the test.
 - 0.2.0 FG repair: a later review is told which kept finding has a file that an earlier repair of the run changed.

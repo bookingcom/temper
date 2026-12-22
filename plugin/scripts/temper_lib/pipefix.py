@@ -16,6 +16,7 @@ After a repair, each check command runs again and the CLI makes one commit. Noth
 person: the question pipeline-push. The bounds: 2 attempts for one signature, 5 for one request. At a bound the
 question pipeline-reset. A new start does not reset the counters.
 """
+import os
 from temper_lib import baseline, config, failure, host, ledger, plan, ready, repo, store, terminal, testguard
 
 PUSH_ID, RESET_ID = "pipeline-push", "pipeline-reset"
@@ -209,7 +210,24 @@ def fix_prompt(root, n, url, row, allowed):
         "Reply in one line: P%d: done, or P%d: stopped: <what stopped you>." % (n, n)])
 
 
-def thread_prompt(n, url, thread, allowed):
+def plan_test_commands(root, slug, most=3):
+    """Up to most task test commands of the plan of the run, each once: the form of a command of one test in this
+    project (a module option of Maven, for example). [] with no run or no plan."""
+    if not slug:
+        return []
+    try:
+        with open(os.path.join(store.spec_dir(root, slug), "plan.md"), encoding="utf-8") as f:
+            found = plan.parse(f.read())
+    except (OSError, ValueError):
+        return []
+    out = []
+    for t in plan.tasks(found):
+        if t.get("test") and t["test"] != plan.BY_HAND and t["test"] not in out:
+            out.append(t["test"])
+    return out[:most]
+
+
+def thread_prompt(n, url, thread, allowed, forms=()):
     cli = "python3 -I \"${CLAUDE_PLUGIN_ROOT}/scripts/temper.py\""
     return "\n".join([
         "Your repair: P%d of the pipeline of the request %s. This is not a bug run: there is no rca.md." % (n, url),
@@ -221,6 +239,8 @@ def thread_prompt(n, url, thread, allowed):
         "Prove the concern first. Write one test that fails because of it. Then run this command of Temper from the "
         "project root, with the command of that one test on standard input: %s task red P%d   (the test must "
         "fail)" % (cli, n),
+    ] + (["Write the command of your one test in the form of the test commands of the tasks of the plan of the run: "
+          "%s." % "; ".join(forms)] if forms else []) + [
         "Then repair the code, and run: %s task green P%d   (the same command on standard input; it must pass)"
         % (cli, n),
         "When the concern is not true, or no test can show it, change no file and reply why: the thread stays "
@@ -240,15 +260,20 @@ def task(root, data, phase, ident, command):
         raise store.Stop("Give the command of the one test on standard input.", 2)
     if phase == "green" and (rep.get("red") or {}).get("command") != command:
         return 1, "Temper: task green %s needs a task red with the same command first." % ident
-    record, text = ledger.run(root, "pipeline-" + phase, ident, command, show="Pipeline · %s · task %s" % (ident, phase))
+    record, text = ledger.run(root, "pipeline-" + phase, ident, command, show="Pipeline · %s · task %s" % (ident, phase),
+                              judge=baseline.judge(root) if phase == "red" else None)
     rep[phase] = {"command": command, "exit": record["exit"], "log": record.get("log")}
-    if phase == "red":
+    kind = ledger.not_red(record) if phase == "red" else None
+    if kind in ("no-test", "same", "no-report", "no-failed-test"):  # the one rule of a red run, as in Build
+        good, line = False, "It is not a red: %s. Repair the cause, then run task red again." % ledger.WHY_NOT_RED[kind]
+    elif phase == "red":
         good = record["exit"] not in (0, None)
         line = "The test fails, as it must before the repair." if good else (
             "The test passes: it does not show the concern. Change it so that it fails, or change no file and stop.")
     else:
         good = record["exit"] == 0
         line = "The test passes." if good else "The test fails. Repair the code, then run task green again."
+    rep[phase]["good"] = good
     return (0 if good else 1), "Temper: task %s %s: %s" % (phase, ident, line)
 
 
@@ -292,7 +317,8 @@ def begin(root, data, facts, found, rows, allowed, run_id, label, names=()):
         entry = _count(data, kind, sig, row)
         data["repair"] = {"step": "agent", "kind": kind, "before": local_head(root), "attempt": entry["attempt"],
                           "row": {k: row.get(k) for k in ("name", "command", "exit", "log", "id", "path", "author")}}
-        prompt = thread_prompt(entry["attempt"], facts.get("url"), row, allowed) if kind == THREAD else \
+        prompt = thread_prompt(entry["attempt"], facts.get("url"), row, allowed,
+                               plan_test_commands(root, data.get("slug"))) if kind == THREAD else \
             fix_prompt(root, entry["attempt"], facts.get("url"), row, allowed or [])
         return {"state": "needs-human", "lines": [], "entry": entry, "agent": {"name": "fix", "prompt": prompt}}
     return None
@@ -370,7 +396,7 @@ def after_agent(root, data, allowed, run_id, label):
             "The fix agent changed no file for %s. Read its output: %s." % (rep["row"]["name"], rep["row"]["log"])]}
     if rep.get("kind") == THREAD:
         red, green = rep.get("red") or {}, rep.get("green") or {}
-        if red.get("exit") in (0, None) or green.get("exit") != 0 or red.get("command") != green.get("command"):
+        if not red.get("good", red.get("exit") not in (0, None)) or green.get("exit") != 0 or red.get("command") != green.get("command"):
             entry.update(result="no test proved the thread", files=paths)
             return {"state": "needs-human", "entry": entry, "lines": [
                 "No test proved the thread of %s on %s: Temper needs a task red that fails and a task green that "

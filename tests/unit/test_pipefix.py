@@ -297,6 +297,31 @@ class Thread(Repo):
         self.start(threads=self.thread())
         self.assertEqual(self.task("red", "true"), 1)
 
+    def test_the_prompt_shows_the_test_commands_of_the_plan(self):
+        """A real run (2026-12-22): the fix agent wrote mvn -pl api test with no -am, and the build of the module
+        failed. The task test commands of the plan of the run show the form that works."""
+        forms = ["mvn -q -pl api -am test -Dtest=ATest", "mvn -q -pl api -am test -Dtest=BTest"]
+        with mock.patch.object(pipefix, "plan_test_commands", return_value=forms):
+            prompt = self.start(threads=self.thread())["agent"]["prompt"]
+        self.assertIn("Write the command of your one test in the form of the test commands of the tasks of the plan "
+                      "of the run: mvn -q -pl api -am test -Dtest=ATest; mvn -q -pl api -am test -Dtest=BTest.",
+                      " ".join(prompt.split()))
+
+    def test_plan_test_commands_reads_the_tasks_of_the_plan(self):
+        from temper_lib import store
+        self.write(os.path.relpath(os.path.join(store.spec_dir(self.root, "s"), "plan.md"), self.root), "x")
+        found = {"groups": [{"tasks": [{"test": "a"}, {"test": "a"}, {"test": "by hand"}, {"test": "b"}]}]}
+        with mock.patch.object(pipefix.plan, "parse", return_value=found):
+            self.assertEqual(pipefix.plan_test_commands(self.root, "s"), ["a", "b"])
+        self.assertEqual(pipefix.plan_test_commands(self.root, None), [])
+
+    def test_a_red_whose_reports_show_no_failed_test_is_refused(self):
+        """A real run (2026-12-22): the red command of the fix agent failed in the build (a module was not found),
+        and no test ran. Temper took it as a red. The rule of Build applies: it is not a red."""
+        self.start(threads=self.thread())
+        xml = '<testsuite><testcase classname="a" name="b"/></testsuite>'
+        self.assertEqual(self.task("red", "echo '%s' > r.xml; exit 1 # --outputFile=r.xml" % xml), 1)
+
     def test_green_needs_a_red_with_the_same_command(self):
         self.start(threads=self.thread())
         self.assertEqual(self.task("green", "true"), 1)

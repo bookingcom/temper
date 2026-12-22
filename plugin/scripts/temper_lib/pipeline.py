@@ -396,6 +396,7 @@ def start(root, accept_head=False):
         found_overviews, note = pipeready.read(root, branch, data.pop("overview_wait", {}))
         data.setdefault("overviews", {}).update(found_overviews)
         data.pop("overview_step")
+    data["base"] = facts.get("base")  # before each question: its answer sends its event with the run of the base
     old, new = data.get("head"), facts.get("head")
     if old and new and old != new and new not in (data.get("own_heads") or []) and not accept_head:
         data["asked"] = HEAD_ID
@@ -409,7 +410,8 @@ def start(root, accept_head=False):
     if unknown:  # a bot that the config does not name is not a person: the person says which
         data["asked"], data["author"] = AUTHOR_ID, unknown[0]
         save(root, branch, data)
-        warn = _events(root, branch, facts, [("question", "pipeline", {"question": AUTHOR_ID})])
+        start = [] if data.get("continue") else [("stage_start", "pipeline", {})]  # the first event of the stage
+        warn = _events(root, branch, facts, start + [("question", "pipeline", {"question": AUTHOR_ID})])
         return {"show": warn or "", "action": "ask", "ask": author_ask(unknown[0], facts)}
     ten, rows = pipefix.item10(root, data, new)
     found = items(root, facts, slug, ids, ten)
