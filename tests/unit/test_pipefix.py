@@ -1056,7 +1056,7 @@ class Quality(Repo):
         super().setUp()
         self.config(test="true")
         self.write(".claude/temper.config.yaml", "check.commands:\n  test: \"true\"\n"
-                   "pipeline.quality-gate: sonarqube:o:r\n")
+                   "pipeline.quality-gate: o:r\n")
         git(self.root, "commit", "-q", "-am", "gate")
         git(self.root, "push", "-q")
         data = self.data()
@@ -1084,7 +1084,7 @@ class Quality(Repo):
         action = self.start()
         self.assertEqual(action["ask"]["id"], "pipeline-push")
         self.assertEqual(git(self.root, "log", "-1", "--format=%s"),
-                         "fix(ABC-7): the issues of the quality gate of SonarQube")
+                         "fix(ABC-7): the issues of the quality gate")
 
     def test_a_thread_that_stopped_does_not_hide_the_issues(self):
         data = self.data()
@@ -1098,7 +1098,7 @@ class Quality(Repo):
         """A real request: issues were on files of the request that the plan does not list. An acceptance test is
         never one of them: it does not change after Build (a peer review, 2026-12-22)."""
         data = {"slug": None}
-        issue = {"id": "quality:abc:1", "resolved": False, "author": "SonarQube", "bot": True, "line": 4,
+        issue = {"id": "quality:abc:1", "resolved": False, "author": "quality gate", "bot": True, "line": 4,
                  "path": "src/b.py", "body": "Remove this unused import. (py:S1128, MINOR)"}
         locked = dict(issue, id="quality:abc:2", path="tests/CreditAcceptanceTest.java")
         facts = dict(self.facts(), threads=[issue, locked],

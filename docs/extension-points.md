@@ -16,7 +16,7 @@ the run with one line.
 `~/.config/temper/config.yaml` may hold only four keys: `events.command`, `guard.skills`, `packs`,
 `pipeline.quality-gate`. Temper reads it first, then the file of the repository. For `events.command` and
 `pipeline.quality-gate` the file of the repository wins; `guard.skills` and `packs` add up. A pack path of the user
-file is absolute or starts with `~`. `pipeline.quality-gate: sonarqube` with no project key turns on item 12 in each
+file is absolute or starts with `~`. `pipeline.quality-gate: auto` with no project key turns on item 12 in each
 repository: the review agent finds the project key. Each other key stops with the line to move it to the file of
 the repository. `report.md` names the file of each of the four keys.
 

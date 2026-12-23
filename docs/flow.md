@@ -327,7 +327,7 @@ Temper does not close a thread that a proposal answers, of a person or of a bot:
 | 9 | The description holds the summary and the run id | the description that the host reads back |
 | 10 | The check commands pass on the head | the CLI runs `check.commands` (test, lint, security) in the checkout |
 | 11 | The newest overview of each review bot is for the head | the host |
-| 12 | The quality gate passes (only with `pipeline.quality-gate`) | `quality.json`, from the review agent with the SonarQube tools |
+| 12 | The quality gate passes (only with `pipeline.quality-gate`) | `quality.json`, from the review agent with the tools of a code quality service |
 
 Items 7 and 9 are "not applicable" for a request that no run of Temper made. Each item is pass, fail, not
 measured or not applicable, and only pass and not applicable count as ready. The start ends in one state:
