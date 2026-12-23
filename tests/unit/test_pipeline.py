@@ -61,10 +61,10 @@ class Start(unittest.TestCase):
         from temper_lib import pipequality
         os.makedirs(os.path.join(self.root, ".claude"))
         with open(os.path.join(self.root, ".claude", "temper.config.yaml"), "w") as f:
-            f.write("pipeline.quality-gate: sonarqube:team:repo\n")
+            f.write("pipeline.quality-gate: team:repo\n")
         action = self.start(facts())
         self.assertEqual((action["action"], action["agent"]["name"]), ("agent", "review"))
-        self.assertIn("SonarQube", action["agent"]["prompt"])
+        self.assertIn("quality gate", action["agent"]["prompt"])
         with mock.patch("temper_lib.repo.current_branch", return_value="feature/x"):
             self.assertTrue(pipeline.repairing(self.root))
         store.write_file(pipequality.path(self.root, "feature/x"), json.dumps(
@@ -77,7 +77,7 @@ class Start(unittest.TestCase):
         data = pipeline.load(self.root, "feature/x")
         self.assertEqual(data["items"]["12"][0], ready.FAIL)
         self.assertEqual(data["state"], pipeline.NEEDS_HUMAN)
-        self.assertIn("The quality gate of SonarQube fails: new_coverage 78.0 (needs 80).", action["show"])
+        self.assertIn("The quality gate fails: new_coverage 78.0 (needs 80).", action["show"])
         action = self.start(facts())  # the same head: the agent does not start again
         self.assertNotEqual(action["action"], "agent")
 

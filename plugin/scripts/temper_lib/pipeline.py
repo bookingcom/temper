@@ -455,7 +455,7 @@ def start(root, accept_head=False):
     if pstate != WAITING and pipequality.needed(data, gate, new):  # CI ended: the review agent reads the gate
         data["quality_step"], data["quality_head"] = "agent", new
         return _close(root, branch, facts, data, {
-            "state": pstate, "entry": None, "lines": ["The review agent reads the quality gate of SonarQube now."],
+            "state": pstate, "entry": None, "lines": ["The review agent reads the quality gate now."],
             "agent": {"name": "review", "prompt": pipequality.prompt(root, branch, facts.get("url"), facts.get("id"),
                                                                      gate, new)}}, found, slug, ids, sent)
     fresh = pipeready.unread(data, facts, names) if pipeready.near(found) else {}

@@ -1,5 +1,5 @@
-"""The quality gate of the Pipeline stage (item 12): the review agent reads the gate with the SonarQube tools of its
-session and writes quality.json; Temper reads only that file. A real request (2026-12-22) failed its quality gate
+"""The quality gate of the Pipeline stage (item 12): the review agent reads the gate with the tools of a code quality
+service in its session and writes quality.json; Temper reads only that file. A real request (2026-12-22) failed its quality gate
 with 8 new issues and 78% coverage, and Temper did not see it."""
 import isolate  # noqa: F401  (first: no test reads the user file)
 import json
@@ -34,44 +34,58 @@ class Gate(unittest.TestCase):
         with open(path, "w") as f:
             json.dump(data, f)
 
-    def test_the_config_takes_a_project_of_sonarqube(self):
+    def test_the_config_takes_a_project_key(self):
         os.makedirs(os.path.join(self.root, ".claude"))
         with open(os.path.join(self.root, config.REL), "w") as f:
-            f.write("pipeline.quality-gate: sonarqube:team:repo\n")
-        self.assertEqual(config.load(self.root)["pipeline.quality-gate"], "sonarqube:team:repo")
+            f.write("pipeline.quality-gate: team:repo\n")
+        self.assertEqual(config.load(self.root)["pipeline.quality-gate"], "team:repo")
         with open(os.path.join(self.root, config.REL), "w") as f:
-            f.write("pipeline.quality-gate: other:repo\n")
+            f.write("pipeline.quality-gate: team repo\n")
         with self.assertRaises(Exception):
             config.load(self.root)
 
     def test_a_gate_with_no_project_key_lets_the_agent_find_the_project(self):
-        self.assertIsNone(pipequality.form_problem("sonarqube"))
-        self.assertIsNotNone(pipequality.form_problem("sonarqube:"))
-        self.assertTrue(pipequality.needed({}, "sonarqube", HEAD))
-        text = pipequality.prompt(self.root, BRANCH, "https://host/r/-/merge_requests/9", 9, "sonarqube", HEAD)
-        self.assertIn("Find the project key of SonarQube for this repository", text)
+        self.assertIsNone(pipequality.form_problem("auto"))
+        self.assertIsNotNone(pipequality.form_problem("team repo"))
+        self.assertTrue(pipequality.needed({}, "auto", HEAD))
+        text = pipequality.prompt(self.root, BRANCH, "https://host/r/-/merge_requests/9", 9, "auto", HEAD)
+        self.assertIn("Find the project key of the quality service for this repository", text)
         self.assertNotIn("project None", text)
-        self.assertNotEqual(pipequality.item({}, "sonarqube", HEAD)[0], ready.NOT_APPLICABLE)
+        self.assertNotEqual(pipequality.item({}, "auto", HEAD)[0], ready.NOT_APPLICABLE)
+
+    def test_no_project_of_a_repository_does_not_block_a_gate_of_the_user_file(self):
+        self.write({"head": HEAD, "gate": "no-project"})
+        got, problem = pipequality.read(self.root, BRANCH, HEAD)
+        self.assertIsNone(problem)
+        state, why = pipequality.item({"quality": got}, "auto", HEAD)
+        self.assertEqual(state, ready.NOT_APPLICABLE)
+        self.assertIn("has no project of this repository", why)
+        self.assertNotEqual(pipequality.item({"quality": got}, "team:repo", HEAD)[0], ready.NOT_APPLICABLE)
+        self.assertIn("write gate no-project", pipequality.prompt(self.root, BRANCH, "u", 9, "auto", HEAD))
+        self.assertNotIn("no-project", pipequality.prompt(self.root, BRANCH, "u", 9, "team:repo", HEAD))
+        self.write({"head": HEAD, "gate": "unknown"})
+        got, _ = pipequality.read(self.root, BRANCH, HEAD)
+        self.assertEqual(pipequality.item({"quality": got}, "auto", HEAD)[0], ready.NOT_MEASURED)
 
     def test_no_gate_in_the_config_is_not_applicable(self):
         self.assertEqual(pipequality.item({}, None, HEAD)[0], ready.NOT_APPLICABLE)
         self.assertFalse(pipequality.needed({}, None, HEAD))
 
     def test_a_new_head_needs_the_agent_and_the_prompt_names_the_tools_and_the_file(self):
-        self.assertTrue(pipequality.needed({}, "sonarqube:team:repo", HEAD))
-        self.assertFalse(pipequality.needed({"quality": {"head": HEAD}}, "sonarqube:team:repo", HEAD))
+        self.assertTrue(pipequality.needed({}, "team:repo", HEAD))
+        self.assertFalse(pipequality.needed({"quality": {"head": HEAD}}, "team:repo", HEAD))
         text = pipequality.prompt(self.root, BRANCH, "https://host/r/-/merge_requests/9", 9,
-                                  "sonarqube:team:repo", HEAD)
-        for part in ("SonarQube", "team:repo", "9", HEAD, os.path.relpath(pipequality.path(self.root, BRANCH),
+                                  "team:repo", HEAD)
+        for part in ("quality gate", "team:repo", "9", HEAD, os.path.relpath(pipequality.path(self.root, BRANCH),
                                                                            self.root), '"gate"',
-                     "tool catalog", "pullRequest"):
+                     "tool catalog", "for the pull request"):
             self.assertIn(part, text)
 
     def test_a_failed_gate_fails_item_12_with_its_conditions(self):
         self.write(FAILED)
         got, problem = pipequality.read(self.root, BRANCH, HEAD)
         self.assertIsNone(problem)
-        state, why = pipequality.item({"quality": got}, "sonarqube:team:repo", HEAD)
+        state, why = pipequality.item({"quality": got}, "team:repo", HEAD)
         self.assertEqual(state, ready.FAIL)
         self.assertIn("new_coverage 78.0 (needs 80)", why)
         self.assertIn("2 issues", why)
@@ -79,10 +93,10 @@ class Gate(unittest.TestCase):
     def test_a_passed_gate_passes_and_no_analysis_is_not_known(self):
         self.write(dict(FAILED, gate="passed", conditions=[], issues=[]))
         got, _ = pipequality.read(self.root, BRANCH, HEAD)
-        self.assertEqual(pipequality.item({"quality": got}, "sonarqube:team:repo", HEAD)[0], ready.PASS)
+        self.assertEqual(pipequality.item({"quality": got}, "team:repo", HEAD)[0], ready.PASS)
         self.write(dict(FAILED, gate="none", conditions=[], issues=[]))
         got, _ = pipequality.read(self.root, BRANCH, HEAD)
-        self.assertEqual(pipequality.item({"quality": got}, "sonarqube:team:repo", HEAD)[0], ready.NOT_MEASURED)
+        self.assertEqual(pipequality.item({"quality": got}, "team:repo", HEAD)[0], ready.NOT_MEASURED)
 
     def test_a_file_of_another_head_or_a_bad_form_is_a_problem(self):
         self.write(dict(FAILED, head="b" * 40))
@@ -105,7 +119,7 @@ class Gate(unittest.TestCase):
         self.write(FAILED)
         got, _ = pipequality.read(self.root, BRANCH, HEAD)
         lines = pipequality.lines({"quality": got})
-        self.assertTrue(lines[0].startswith("The quality gate of SonarQube fails"))
+        self.assertTrue(lines[0].startswith("The quality gate fails"))
         self.assertTrue(any("src/A.java:12" in line for line in lines))
 
 

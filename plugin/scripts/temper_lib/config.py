@@ -41,7 +41,7 @@ def defaults():
             "branch.name": None,  # None: feature/{key}-{slug}, or fix/{key}-{slug} for a bug run
             "events.command": None, "request.labels": [], "guard.skills": [],
             "pipeline.bot-authors": [],  # the names of review bots that the host does not mark as a bot
-            "pipeline.quality-gate": None}  # sonarqube:<project key>: item 12 of Pipeline
+            "pipeline.quality-gate": None}  # auto, or a project key: item 12 of Pipeline
 
 
 def user_path():

@@ -2,7 +2,12 @@
 
 ## Unreleased
 
-- 0.2.0 Pipeline quality gate: `pipeline.quality-gate: sonarqube` with no project key lets the review agent find
+## 0.2.0 (2026-12-23)
+
+- 0.2.0 Pipeline quality gate: with `pipeline.quality-gate: auto` (as a user file sets it for each repository), a
+  repository that the quality service has no project of gets the gate no-project, and item 12 is not applicable,
+  so the request can reach ready. A named project key that the quality service does not have stays not known.
+- 0.2.0 Pipeline quality gate: `pipeline.quality-gate: auto` with no project key lets the review agent find
   the project key of the repository, and the user file `~/.config/temper/config.yaml` may hold the key, so a
   profile turns on item 12 in each repository; the file of the repository wins. A new head gets 5 min for its
   first check, not 2 min, so a slow runner does not make CI look ended.
@@ -27,12 +32,12 @@
   that must fail first, on each file of the request except an acceptance test; each check command must pass after
   it. The screen says working while an agent works, and
   the bound shows one line: each attempt is in the report. In a real request one thread that needed a decision
-  came back after each reset and blocked the repair of 19 issues of SonarQube.
+  came back after each reset and blocked the repair of 19 issues of the quality gate.
 - 0.2.0 Pipeline wait: the wait after Finish and push sends the start of the stage one time, with the run of the
   base. A failed read of the host after a good read in the wait for CI does not end the wait: Temper reads again until
   60 min. A host that never answers ends the wait at once.
-- 0.2.0 Pipeline quality gate: with pipeline.quality-gate: sonarqube:<project key>, the review agent reads the
-  quality gate of the request with the SonarQube tools of its session when CI of a head ends, and writes
+- 0.2.0 Pipeline quality gate: with pipeline.quality-gate: <project key>, the review agent reads the quality
+  gate of the request with the tools of a code quality service in its session when CI of a head ends, and writes
   quality.json (with no direct tool, it finds the tools in the tool catalog of the session). Item 12 reads only
   that file. A failed gate shows each failed condition and the first issues; the
   issues go to the fix agent as one repair. A real request failed its gate (8 new issues,
