@@ -4,6 +4,9 @@
 
 ## 0.2.0 (2026-12-23)
 
+- 0.2.0 Pipeline quality gate: with `pipeline.quality-gate: sonarqube` alone (as a user file sets it for each
+  repository), a repository that no project of SonarQube has gets the gate no-project, and item 12 is not
+  applicable, so the request can reach ready. A named project key that SonarQube does not have stays not known.
 - 0.2.0 Pipeline quality gate: `pipeline.quality-gate: sonarqube` with no project key lets the review agent find
   the project key of the repository, and the user file `~/.config/temper/config.yaml` may hold the key, so a
   profile turns on item 12 in each repository; the file of the repository wins. A new head gets 5 min for its

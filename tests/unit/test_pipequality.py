@@ -53,6 +53,20 @@ class Gate(unittest.TestCase):
         self.assertNotIn("project None", text)
         self.assertNotEqual(pipequality.item({}, "sonarqube", HEAD)[0], ready.NOT_APPLICABLE)
 
+    def test_no_project_of_a_repository_does_not_block_a_gate_of_the_user_file(self):
+        self.write({"head": HEAD, "gate": "no-project"})
+        got, problem = pipequality.read(self.root, BRANCH, HEAD)
+        self.assertIsNone(problem)
+        state, why = pipequality.item({"quality": got}, "sonarqube", HEAD)
+        self.assertEqual(state, ready.NOT_APPLICABLE)
+        self.assertIn("no SonarQube project", why)
+        self.assertNotEqual(pipequality.item({"quality": got}, "sonarqube:team:repo", HEAD)[0], ready.NOT_APPLICABLE)
+        self.assertIn("write gate no-project", pipequality.prompt(self.root, BRANCH, "u", 9, "sonarqube", HEAD))
+        self.assertNotIn("no-project", pipequality.prompt(self.root, BRANCH, "u", 9, "sonarqube:team:repo", HEAD))
+        self.write({"head": HEAD, "gate": "unknown"})
+        got, _ = pipequality.read(self.root, BRANCH, HEAD)
+        self.assertEqual(pipequality.item({"quality": got}, "sonarqube", HEAD)[0], ready.NOT_MEASURED)
+
     def test_no_gate_in_the_config_is_not_applicable(self):
         self.assertEqual(pipequality.item({}, None, HEAD)[0], ready.NOT_APPLICABLE)
         self.assertFalse(pipequality.needed({}, None, HEAD))

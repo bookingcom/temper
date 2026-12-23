@@ -165,7 +165,7 @@ pipeline.bot-authors: [review-bot]
 - `pipeline.bot-authors`: the names of review bots that the host does not mark as a bot. `/temper:temper
   pipeline` treats their threads and comments as the threads of a bot. The default is empty.
 - `pipeline.quality-gate`: `sonarqube:<project key>`, or `sonarqube` alone: the review agent then finds the
-  project key of the repository. When CI of a head ends, the review agent reads the quality
+  project key of the repository, and a repository with no project makes item 12 not applicable. When CI of a head ends, the review agent reads the quality
   gate of the request with the SonarQube tools of its session (an MCP server) and writes `quality.json`; item 12
   of Pipeline reads that file. An issue with a file goes to the fix agent like a thread of a bot. The default is
   no gate.

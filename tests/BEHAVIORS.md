@@ -702,4 +702,5 @@ is `built`.
 | B738 | Pipeline: pipeline.quality-gate: sonarqube with no project key lets the agent find the project | unit/test_pipequality.py::Gate.test_a_gate_with_no_project_key_lets_the_agent_find_the_project | built |
 | B739 | Pipeline: a new head gets 5 min for its first check | unit/test_pipefix.py::Watch.test_a_new_head_gets_five_minutes_for_its_first_check | built |
 | B740 | Pipeline: a host that never answers the read of CI ends the wait at once | unit/test_pipefix.py::Watch.test_a_host_that_never_answers_ends_the_wait_at_once | built |
+| B741 | Pipeline: with sonarqube alone, a repository with no project of SonarQube makes item 12 not applicable | unit/test_pipequality.py::Gate.test_no_project_of_a_repository_does_not_block_a_gate_of_the_user_file | built |
 | B725 | Pipeline: the screen says working while an agent works; the bound shows one line and the report has each attempt | unit/test_pipefix.py::Handed.test_the_screen_says_working_while_an_agent_works | built |
