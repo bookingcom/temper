@@ -16,13 +16,13 @@ test, records it, and decides each check and each next step. No project file cha
 
 Each stage, each approval and the Pipeline stage, explained with narration.
 
-https://github.com/user-attachments/assets/633c7e65-9221-4a93-89f1-12166f916ff1
+https://github.com/user-attachments/assets/f9fe232e-683e-43dc-81e0-7b0103299e47
 
 ### One run, start to finish (24 s)
 
 A feature request goes from the intent to the finish, then the Pipeline stage marks it ready.
 
-https://github.com/user-attachments/assets/5c28735c-0924-4574-86d3-773063ceeb74
+https://github.com/user-attachments/assets/b2807b93-c5ab-4f12-8c98-cd6a7bdcc1af
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/flow-dark.svg">
