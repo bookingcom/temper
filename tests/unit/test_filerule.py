@@ -1,5 +1,6 @@
 """The file rule of Build: the work tree at the start of a task, what the task changed, how a file goes back,
 and the group of each changed file."""
+import isolate  # noqa: F401  (first: no test reads the user file)
 import os
 import subprocess
 import sys

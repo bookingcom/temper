@@ -2,6 +2,7 @@
 
 The table lists each question id of catalog.QUESTION_IDS and each question step of build.py, review.py,
 planreview.py, lite.py, fix.py and finish.py, with a state that asks it. tests/unit/forward.py holds the rule."""
+import isolate  # noqa: F401  (first: no test reads the user file)
 import copy
 import json
 import os
@@ -60,6 +61,7 @@ CASES = [
     ("guidelines", "guidelines", {"step": "guidelines-question"}),
     ("baseline", "baseline", {"step": "baseline-question"}),
     ("abandon", "abandon", {"interrupt": {"id": "abandon", "request": None, "route": "full"}}),
+    ("handoff", "handoff", {"interrupt": {"id": "handoff", "request": None, "route": "full"}}),
     ("second-start", "second-start", {"interrupt": {"id": "second-start", "request": "x", "route": "full"}}),
 ] + [("agent-failed of %s" % a, "agent-failed", dict(agent_failed(a), stage=s)) for a, s in (
     ("intent", "intent"), ("plan", "plan"), ("rca", "rca"), ("acceptance", "build"), ("rewrite", "review"),
@@ -100,6 +102,9 @@ CASES = [
                                           "plan_reviews": [{"findings": [PERSON]}]}),
     ("plan-decide after one more start", planreview.DECIDE_ID,
      {"step": planreview.DECIDE_ID, "plan_round": 2, "plan_reviews": [{"findings": [PERSON]}]}),
+    ("plan-decide for an open blocking finding", planreview.DECIDE_ID,
+     {"step": planreview.DECIDE_ID, "plan_round": 2,
+      "plan_reviews": [{"findings": [dict(PERSON, decide="plan")]}]}),
     ("plan-decide-intent", planreview.DECIDE_ID, {"step": planreview.DECIDE_ID + "-intent",
                                                   "plan_reviews": [{"findings": [PERSON]}]}),
     ("approval-3", "approval-3", dict(REVIEW, stage="finish", step="approval-3", branch="main", findings=[])),

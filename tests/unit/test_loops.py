@@ -9,6 +9,7 @@
   finding (one more with no report), no test on a protected path, and each finding as before when it fails.
 - A move back to an earlier stage (Change the plan, Change at approval 3) comes only from an answer of the person.
 """
+import isolate  # noqa: F401  (first: no test reads the user file)
 import json
 import os
 import sys
@@ -50,7 +51,8 @@ class Limits(unittest.TestCase):
             self.assertEqual(state["step"], "plan-agent")
             self.assertIn("add the metric", state["agent_note"])
             state["plan_round"] = 2
-            self.assertTrue(planreview.done(root, state, high))  # the second review goes to the person
+            self.assertFalse(planreview.done(root, state, high))  # FD: an open blocking finding asks the person
+            self.assertEqual(state["step"], planreview.DECIDE_ID)
             self.assertEqual([r["round"] for r in state["plan_reviews"]], [1, 2])
             again = "This is the review after the plan agent changed the plan"
             self.assertIn(again, planreview.prompt(root, state, [], []))
@@ -167,6 +169,29 @@ class PlanReviewDecide(unittest.TestCase):
         self.assertIn("section Choices", state["agent_note"])
         self.assertEqual(state["plan_reviews"][-1]["decided"], planreview.CHOOSE)
         self.assertTrue(planreview.decided(self.root, state, planreview.TO_APPROVAL))
+
+    def test_an_open_blocking_finding_of_the_last_review_asks_the_person_and_reaches_the_code_review(self):
+        """FD (a real run): the second review found a new high finding, and the plan went to approval with it as a
+        note only. Now the question plan-decide names it, with no agent start, and the code review checks it."""
+        from temper_lib import review
+        state = {"slug": "run", "plan_round": 2, "plan_reviews": [{"n": 1, "round": 1, "findings": [self.LOW]}]}
+        mvn = {"level": "high", "section": "T8", "title": "gate step calls bare mvn", "claim": "use ./mvnw"}
+        self.assertFalse(planreview.done(self.root, state, {"findings": [mvn, self.LOW]}))
+        self.assertEqual(state["step"], planreview.DECIDE_ID)
+        self.assertIsNone(state.get("agent_note"))
+        ask = planreview.decide_ask(self.root, state)
+        self.assertIn("[high] T8: gate step calls bare mvn", ask["question"])
+        self.assertIn("use ./mvnw", ask["question"])
+        self.assertNotIn("log the refusal", ask["question"])
+        self.assertEqual([o["label"] for o in ask["options"]], [planreview.INTENT, planreview.TO_APPROVAL, "Stop"])
+        self.assertIn("still open", state["plan_box"])
+        self.assertTrue(planreview.decided(self.root, state, planreview.TO_APPROVAL))
+        text = review.review_prompt(self.root, dict(state, route="full", review_files=[], findings=[], base="abc"), [], [])
+        self.assertIn("The findings of the last review of the plan. Check each one in the code:", text)
+        self.assertIn("- [high] T8: gate step calls bare mvn: use ./mvnw", text)
+        self.assertIn("- [low] G2: a note: log the refusal", text)
+        self.assertNotIn("open findings of the review of the plan", review.review_prompt(
+            self.root, {"slug": "run", "route": "full", "review_files": [], "findings": [], "base": "abc"}, [], []))
 
     def test_the_box_names_the_round_of_its_review(self):
         """A review of a new plan (after Change the intent) is a first review, also when an older review is in the

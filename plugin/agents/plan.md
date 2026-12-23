@@ -49,8 +49,15 @@ make a task of one value, one record or one signature alone. Put it into the tas
 - `- Files:` only files of its group.
 - `- Test:` one command that runs the test of this task only. Its test fails when the tasks before it are
   done, and passes after it. Do not plan a task that an earlier task can make pass: put its cases in that
-  earlier task.
+  earlier task. When it runs one case of an acceptance file, put the case name right after the file
+  (`sh tests/x.sh ac01_limit`, `tests/test_x.py::test_ac01`, `-Dtest=LimitIT#ac01`): the acceptance agent writes
+  that case, and Temper checks that it exists.
 - `- Does:` what to write: the names, the inputs and the outputs, the error cases, and a value for each case.
+- `- Checks: <case>, <case>` whenever the plan says that a test checks something (for example a sha256 of a
+  body that does not change): the name of each test case that checks it, as the report names it or its last
+  part (`test_body_sha_unchanged`, `CartTest.keepsTheBody`). At the end of the group, Temper stops the group when
+  no test case of that name ran and passed. Temper does not read the prose of the plan: a check that has no line
+  `- Checks:` is not proved.
 - `- Guard:` only for a task whose test passes on the code before the change (a test that keeps a behavior, or
   test data that moves), with the reason: `- Guard: the routes do not change; these tests keep them as they
   are`. A guard task writes no code and has no `- Removes:` line: a task that deletes or changes code is not a
@@ -61,7 +68,10 @@ make a task of one value, one record or one signature alone. Put it into the tas
   because the behavior changes (for example a test that asserts the old behavior), one line for each test. The
   CLI checks that each test of the baseline still runs; only this line lets a test go, and the report lists it.
 - Do not name an acceptance test on a `- Files:` line: the acceptance agent writes the tests of a group when it
-  starts, and no task changes them.
+  starts, and no task changes them. An acceptance test has a name of its own: a folder named `acceptance`, or the
+  word acceptance as one part of the file name (`tests/acceptance/<name>.sh`, `tests/test_<name>_acceptance.py`,
+  `<name>_acceptance.sh`, `<name>.acceptance.test.ts`, `<Name>AcceptanceTest.java`, `<Name>AcceptanceIT.java`).
+  No file of a task has such a name: the plan check fails it.
 - No test of a task reads the state of git (status, log, diff) or runs the test suite of the project: the CLI
   checks that the tests still pass and that no other file changed.
 

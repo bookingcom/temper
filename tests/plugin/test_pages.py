@@ -1,4 +1,5 @@
 """The command page, the agent files and the validator of the host."""
+import isolate  # noqa: F401  (first: no test reads the user file)
 import json
 import os
 import re
@@ -191,8 +192,11 @@ class Agents(unittest.TestCase):
         """A repair that cannot work stops at once with its reason; the reviewer names the
         conflict."""
         build = " ".join(read("plugin/agents/build.md").split())
-        self.assertIn("When you cannot repair a finding (for example its repair needs a change to an acceptance "
-                      "test), change nothing for it: run `task stop R<n>` with the reason on standard input.", build)
+        self.assertIn("When the fault of a finding is in an acceptance test (for example a line of the test breaks a "
+                      "check of the project), change nothing for it: run `task wrong R<n> <path of the test> #<number> ...` with "
+                      "the reason on standard input.", build)
+        self.assertIn("When you cannot repair a finding for another reason, change nothing for it: run `task stop "
+                      "R<n>` with the reason on standard input.", build)
         review = " ".join(read("plugin/agents/review.md").split())
         self.assertIn("Before a finding on the code, check that its repair needs no change to an acceptance test (the "
                       "test calls the code in that form). When it does, put the finding on that acceptance test "

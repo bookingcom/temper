@@ -31,16 +31,19 @@ def cli(path, *args, stdin=None):
 def make_sample(kind):
     base = os.path.realpath(tempfile.mkdtemp(prefix="temper-e2e-"))
     path = os.path.join(base, kind)
+    os.environ["E2E"] = path  # the folder of the test helpers (.report.sh, .acceptance.sh) for the commands
     subprocess.run([sys.executable, MAKE, path] + SAMPLES[kind], check=True, capture_output=True)
     sys.path.insert(0, os.path.join(ROOT, "plugin", "scripts"))
     from temper_lib import baseline  # the sample has passed its first run: the config holds its test command
     os.makedirs(os.path.join(path, ".claude"))
     with open(os.path.join(path, ".claude", "temper.config.yaml"), "w", encoding="utf-8") as f:
-        f.write("check.commands:\n  test: %s\n" % baseline.find_command(path))
+        f.write("check.commands:\n  test: %s\n" % sample_command(path))
     with open(os.path.join(path, ".git", "info", "exclude"), "a", encoding="utf-8") as f:
-        f.write(".report.sh\n")  # a helper of the tests, outside the commits of the sample
+        f.write(".report.sh\n.acceptance.sh\n")  # helpers of the tests, outside the commits of the sample
     with open(os.path.join(path, ".report.sh"), "w", encoding="utf-8") as f:
         f.write(REPORT_SH)
+    with open(os.path.join(path, ".acceptance.sh"), "w", encoding="utf-8") as f:
+        f.write(ACCEPTANCE_SH)
     return base, path
 
 
@@ -126,6 +129,39 @@ exit "$code"
 """
 
 
+ACCEPTANCE_SH = """out=target/surefire-reports/TEST-acceptance.xml
+[ -f build.gradle ] && out=build/test-results/test/TEST-acceptance.xml
+case "$1" in --outputFile=*) out="${1#--outputFile=}";; esac
+rm -f "$out"; code=0; cases=""
+for f in tests/acceptance*.sh tests/acceptance/*.sh; do
+  [ -f "$f" ] || continue
+  case "$f" in *helper*) continue;; esac
+  n=$(basename "$f" .sh)
+  if PYTEST_ADDOPTS=--junitxml=/dev/null sh "$f" >/dev/null 2>&1; then
+    cases="$cases<testcase classname='acceptance' name='$n'/>"
+  else
+    code=1; cases="$cases<testcase classname='acceptance' name='$n'><failure message='red'/></testcase>"
+  fi
+done
+[ -z "$cases" ] && exit 0
+mkdir -p "$(dirname "$out")"
+case "$out" in build/*) touch build/test-results/test/TEST-*.xml 2>/dev/null;; esac  # Gradle skips an up-to-date test task: its reports still hold the tests of the sample
+echo "<testsuite>$cases</testsuite>" > "$out"
+exit $code
+"""
+
+
+def sample_command(path):
+    """The test command of the sample. In the Maven and Gradle samples it also runs the shell acceptance tests of
+    the fixtures and writes their report, as the CI of a real project runs its acceptance tests."""
+    from temper_lib import baseline
+    command = baseline.find_command(path)
+    # through $E2E, the folder of the sample (make_sample sets it): the runner is in no commit, and a part of a stacked
+    # push builds alone in a copy of its commits (a real project commits its runner). A short name keeps the
+    # command short in the boxes and the questions.
+    return command + " && sh $E2E/.acceptance.sh" if os.path.basename(path) in ("maven", "gradle") else command
+
+
 def reported(path, text):
     """For the Maven and Gradle samples: each task test command and check command of a plan or rca.md also writes
     its report (the tests of these samples write reports, so a run that must pass must write one)."""
@@ -138,7 +174,8 @@ def reported_body(path, text):
     """For the Maven and Gradle samples: the text of a shell acceptance test that also writes its report."""
     if os.path.basename(path) not in ("maven", "gradle"):
         return text
-    return "( %s\n); sh .report.sh $?\n" % text.rstrip("\n")
+    # through $E2E, as the runner of sample_command: a part of a stacked push builds alone
+    return "( %s\n); sh $E2E/.report.sh $?\n" % text.rstrip("\n")
 
 
 def plan_fixture(path, prompt, text=PLAN):
@@ -152,8 +189,7 @@ def write(path, rel, text):
     """Write a file of the project. A config with no test command keeps the test command of the sample, so the
     first-run question does not come."""
     if rel == ".claude/temper.config.yaml" and "  test:" not in text:
-        from temper_lib import baseline
-        test = "  test: %s\n" % baseline.find_command(path)
+        test = "  test: %s\n" % sample_command(path)
         text = text.replace("check.commands:\n", "check.commands:\n" + test) if "check.commands:" in text else \
             text + "check.commands:\n" + test
     target = os.path.join(path, rel)

@@ -1,4 +1,5 @@
 """tests/BEHAVIORS.md: one line for each behavior; a built line needs a test that exists."""
+import isolate  # noqa: F401  (first: no test reads the user file)
 import ast
 import os
 import re

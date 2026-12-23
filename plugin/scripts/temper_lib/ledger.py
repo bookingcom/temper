@@ -11,7 +11,7 @@ from xml.etree import ElementTree
 from temper_lib import config, store
 
 
-SUITE_KINDS = ("baseline", "check", "repair-test")  # the runs of the test command of the run, whole
+SUITE_KINDS = ("baseline", "check", "repair-test", "pipeline-test")  # the runs of the test command of the run, whole
 PASS_KINDS = ("group-check", "task-green", "task-guard")  # runs that must pass: they must run a test
 
 
@@ -52,7 +52,8 @@ def run(root, kind, ident, command, limit=None, judge=None, cwd=None, passing=Fa
     record.update({"failed": failed} if failed else {})
     errors = [n for n, r, _ in tests if r == "error"]  # an error is no failed assertion: verify needs a failure
     record.update(({"errors": errors} if errors else {}), **({"no_kind": True} if named.get("jest") else {}))
-    if kind in SUITE_KINDS:  # the test command of the run: the names of its tests, for the guard of lost tests
+    if kind in SUITE_KINDS + PASS_KINDS + ("project-test", "acceptance"):  # the names of its tests (the end of a
+        # group proves the cases that a plan line - Checks: names)
         record["ran"] = sorted(set(n for n, r, _ in tests if r != "skipped"))
         record["skipped"] = sorted(set(n for n, r, _ in tests if r == "skipped"))
     files = sorted(set(os.path.relpath(os.path.join(cwd or root, f), root) for f in named["files"] if f))

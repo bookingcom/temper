@@ -1,4 +1,5 @@
 """testguard.py: a test file that the run deleted (git), or a test of the baseline that is gone (the reports)."""
+import isolate  # noqa: F401  (first: no test reads the user file)
 import os
 import subprocess
 import sys

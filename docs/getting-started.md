@@ -60,6 +60,15 @@ Claude Code again, so that it loads the hooks of the plugin.
    for you to copy. When the server opens the draft a moment after the push, Temper asks for it again, up to 5
    times. The text ends with "Made with Temper" and a hidden line of counts and times, and each
    commit has the trailers `Made-with` and `Temper-Run`. They hold no name, no text of yours and no code.
+8. After the push, Temper goes on into the Pipeline stage with no question: it waits for CI, and Esc stops the
+   wait. `/temper:temper pipeline` in the checkout of the branch gets the same result later. Temper reads the
+   request with `gh` or `glab` and shows the list of 12 items. It loops until the request is ready or you must
+   decide: it waits for CI and the review bot, repairs a failed check, a thread of a bot or the issues of the
+   quality gate and asks you to push each repair, and then asks you to mark the draft ready. It never merges. It works also on a request that no run of Temper made.
+   The output starts with the state and each open thread (its author, place and text). An author that
+   `pipeline.bot-authors` does not name gets one question: a review bot or a person. For a thread that Temper
+   cannot repair by rule, choose Let Temper propose an answer: it says what is needed (files, the description, a
+   reply) and why, and acts only after your yes.
 
 A small change: `/temper:temper lite "<what you want>"` (no plan; at most 10 files that are not tests and 8
 criteria, and no new decision record). A bug: `/temper:fix "<the bug>"`.
@@ -79,12 +88,14 @@ change the files yourself), Check my changed files (after an agent failed two ti
 | `/temper:temper init` | Installs the commit gate and writes the config template, with the commands it finds |
 | `/temper:temper init --remove` | Removes the commit gate |
 | `/temper:temper abandon` | Ends the run. Its commits, its branch and its files stay |
+| `/temper:temper handoff` | Ends the run and keeps its record: `report.md` lists the open findings and the failed checks as handed to a person. The commit gate opens, so you finish by hand |
 | `/temper:temper lite "<feature>"` | A run with no plan |
 | `/temper:fix "<bug>"` | A bug run. With no text, it continues the saved run |
+| `/temper:temper pipeline` | Reads the request of the branch: the list of "ready", the repairs (each push after your yes), then the mark ready. No run is active |
 
 ## The config
 
-The file `.claude/temper.config.yaml` has eleven keys. Each key that is not there has its default.
+The file `.claude/temper.config.yaml` has thirteen keys. Each key that is not there has its default.
 
 ```yaml
 packs: [tdd, security, architecture]
@@ -98,12 +109,14 @@ check.commands:
   coverage: mvn -q verify
   lint: <the lint command of the project>
   security: <the security scan of the project>
+  format: <the format command, for example black . (only the Pipeline stage runs it)>
 check.env:
   JAVA_HOME: /opt/jdk-21
   PATH: /opt/jdk-21/bin:$PATH
 request.labels: [temper]
 events.command: python3 tools/temper-events.py
 guard.skills: [brainstorming, writing-plans]
+pipeline.bot-authors: [review-bot]
 ```
 
 - `packs`: the rules that the agents read. The packs are `tdd`, `security`, `quality`, `git`, `api-design`,
@@ -143,14 +156,23 @@ guard.skills: [brainstorming, writing-plans]
 - `request.labels`: the labels that `gh` or `glab` adds to the draft request. A label that the host does not have
   is a warning, never a stop. With no `gh` or `glab`, the report says that the labels were not set.
 - `events.command`: a program that gets one JSON line on stdin at each event of a run (the start and end of the
-  run and of each stage, each question, each answer, each repair). The line holds ids and times only. Temper starts
+  run and of each stage, of each task, group and agent, each check, each question, each answer, each repair, each
+  milestone, each wait, each pause, and each start of `/temper:temper pipeline`). The line holds ids and times only. Temper starts
   it with no shell, in the root, and waits up to 5 s; a failure never stops the run. The fields are in
   [extension-points.md](extension-points.md).
 - `guard.skills`: the skills that cannot start while a run is active (exact names). The default is empty. The
   skills `temper:*` always start.
+- `pipeline.bot-authors`: the names of review bots that the host does not mark as a bot. `/temper:temper
+  pipeline` treats their threads and comments as the threads of a bot. The default is empty.
+- `pipeline.quality-gate`: `sonarqube:<project key>`, or `sonarqube` alone: the review agent then finds the
+  project key of the repository. When CI of a head ends, the review agent reads the quality
+  gate of the request with the SonarQube tools of its session (an MCP server) and writes `quality.json`; item 12
+  of Pipeline reads that file. An issue with a file goes to the fix agent like a thread of a bot. The default is
+  no gate.
 
-Your own file `~/.config/temper/config.yaml` can hold `events.command`, `guard.skills` and `packs` for each
-repository on your computer. The file of the repository wins for `events.command`; the two lists add up, and a pack
+Your own file `~/.config/temper/config.yaml` can hold `events.command`, `guard.skills`, `packs` and
+`pipeline.quality-gate` for each repository on your computer. The file of the repository wins for `events.command`
+and `pipeline.quality-gate`; the two lists add up, and a pack
 path there is absolute or starts with `~`. Each other key there stops Temper with the line to move it. `report.md`
 names the file of each of these keys.
 

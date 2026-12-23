@@ -1,4 +1,5 @@
 """Scenarios of Review and the question findings, in each of the three samples."""
+import isolate  # noqa: F401  (first: no test reads the user file)
 import json
 import os
 import re
@@ -409,6 +410,11 @@ class Review(object):
         self.assertTrue(self.log()[0].startswith("fix(%s): repair of: the test reads git status" % SLUG), self.log())
         self.assertIn("This is the review after repair 1.", review.prompts[1])
         self.assertIn("The changed files: tests/acceptance/ac01.sh.", review.prompts[1])
+        # the line that no task may change the acceptance tests misled the review of a real run (2026-12-22): the
+        # prompt says that this repair was the acceptance agent, which may change them
+        self.assertIn("Repair 1 was Write the test again: the acceptance agent wrote tests/acceptance/ac01.sh again. "
+                      "This repair may change it. Judge whether the new test repairs each finding of it.",
+                      " ".join(review.prompts[1].split()))
         box = " ".join(self.box(t, "━━ Temper · Review · done ━━").split())
         self.assertIn("so it fails after the commit: repaired in repair 1", box)
         self.assertIn("repair 1 (", box)
@@ -459,10 +465,14 @@ class Review(object):
         build = builder(repairs=[[], [("cart/limit.txt", "10, for each user\n")]])
         keep = lambda prompt: clean_review(prompt, answers=[  # noqa: E731
             {"number": 1, "still_open": True, "reason": "the code half is not done"}])
-        t = self.play(reviewer([LOCKED], keep), [("findings", 1), ("findings", 1)], acceptance=acceptance,
-                      build=build)
+        review = reviewer([LOCKED], keep)
+        t = self.play(review, [("findings", 1), ("findings", 1)], acceptance=acceptance, build=build)
         self.assertEqual(t[-1], ("done",))
         self.assertEqual(len(acceptance.prompts), 1)
+        # a real run (2026-12-22): a later review judged a kept finding against the diff of the last repair only, and
+        # said that its rewritten test did not change
+        self.assertIn("#1: an earlier repair of this run changed its file tests/acceptance/ac01.sh (repair 1). Judge "
+                      "it against the file as it is now.", " ".join(review.prompts[2].split()))
         second = " ".join(self.questions()[1].split())
         self.assertNotIn("is on an acceptance test file", second)
         self.assertNotIn("Write the test again", second)
@@ -536,6 +546,75 @@ class Review(object):
         question = self.questions()[0]
         self.assertIn("Repair 1 changed no file: the build agent could not repair #1.\n"
                       "The agent: #1 needs a change to an acceptance test.\nThe agent: I changed nothing.", question)
+
+    def test_a_repair_that_names_a_wrong_acceptance_test_offers_write_the_test_again(self):
+        """A real run (2026-12-21): a build check failed because of lines in an acceptance test. Two repairs stopped
+        with "this is in an acceptance test", and the menu had no Write the test again. Now the repair declares the
+        test with `task wrong R<n> <path>`, and the menu routes the reason to the acceptance agent."""
+        base, rewrites, why = builder(), [], "the guard of the repository forbids printf | grep -q in this test"
+
+        def build(path, prompt):
+            if "Your repair: repair 1 " not in prompt:
+                return base(path, prompt)
+            self.assertIn("task wrong R1", prompt)
+            out = cli(path, "task", "wrong", "R1", "tests/acceptance/ac01.sh", stdin=why)
+            self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
+        accept = acceptance_fixture()
+
+        def acceptance(path, prompt):
+            if "Your work: write again " not in prompt:
+                return accept(path, prompt)
+            rewrites.append(prompt)
+            with open(os.path.join(path, "tests", "acceptance", "ac01.sh"), encoding="utf-8") as f:
+                text = f.read()
+            write(path, "tests/acceptance/ac01.sh", text + "# written again without the forbidden form\n")
+        t = self.play(reviewer([LIMIT]), [("findings", WRITE)], build=build,
+                      acceptance=acceptance)
+        self.assertIn(WRITE, self.asks(t)[2][1], self.asks(t))
+        self.assertNotIn("Repair these findings", self.asks(t)[2][1])
+        self.assertTrue(rewrites)
+        self.assertIn("write again tests/acceptance/ac01.sh", rewrites[0])
+        self.assertIn(why, rewrites[0])
+
+    def test_a_wrong_test_with_a_finding_that_has_no_file(self):
+        """A real run (2026-12-21): a finding with no file (checked by hand) and `task wrong R1` crashed the findings
+        question: sorted() got None and a path."""
+        base = builder()
+
+        def build(path, prompt):
+            if "Your repair: repair 1 " not in prompt:
+                return base(path, prompt)
+            out = cli(path, "task", "wrong", "R1", "tests/acceptance/ac01.sh", stdin="the test requires this event")
+            self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
+        def by_hand(prompt):  # a criterion that is not implemented: Temper adds its finding with no file
+            data = clean_review(prompt, findings=[LIMIT, LOCKED])
+            data["criteria"][0].update(implemented=False, reason="the build uses the draft schema")
+            return data
+        t = self.play(reviewer(by_hand), [("findings", "Repair these findings"), ("findings", "Stop")],
+                      build=build)
+        self.assertIn(WRITE, self.asks(t)[3][1], self.asks(t))
+        self.assertEqual(t[-1], ("done",))
+
+    def test_a_wrong_test_names_its_findings(self):
+        """0.2.0 FG repair: a real run had 7 findings, and one `task wrong` sent all 7 to Write the test again. Now
+        `task wrong R1 <path> #1` ties only #1 to the test, so Repair stays possible for #2. An unknown number is
+        refused."""
+        base, prompts = builder(), []
+
+        def build(path, prompt):
+            if "Your repair: repair 1 " not in prompt:
+                return base(path, prompt)
+            prompts.append(prompt)
+            out = cli(path, "task", "wrong", "R1", "tests/acceptance/ac01.sh", "#9", stdin="the test is wrong")
+            self.assertEqual(out.returncode, 2, out.stdout + out.stderr)
+            self.assertIn("#9 is not a finding of repair 1", out.stdout + out.stderr)
+            out = cli(path, "task", "wrong", "R1", "tests/acceptance/ac01.sh", "#1", stdin="the test is wrong")
+            self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
+        t = self.play(reviewer([LIMIT, ERROR]), [("findings", "Stop")], build=build)
+        self.assertIn("task wrong R1 <path of the test> #<number>", prompts[0])
+        options = self.asks(t)[2][1]
+        self.assertIn(WRITE, options, self.asks(t))
+        self.assertIn("Repair these findings", options, self.asks(t))
 
     def test_a_long_reason_ends_with_a_mark_and_a_file(self):
         """A real run (2026-12-15): the line "The agent:" stopped in the middle of a path, with no mark."""

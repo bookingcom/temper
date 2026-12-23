@@ -236,6 +236,35 @@ def ask(qid, question, options=None):
             "options": [{"label": l, "description": d} for l, d in options], "free_text": False}
 
 
+QUESTION_LIMIT = 1500  # the characters of a question: the question tool of a host refuses more than about 2,000
+FACTS_ABOVE = "The facts are above."
+
+
+def fit(action):
+    """A question longer than QUESTION_LIMIT keeps its first line, the line FACTS_ABOVE and its lines from
+    "What to do" on; the lines between go to the show, which the orchestrator prints before the question. The hook
+    compares the question with ask.json word for word, so the hook and the question tool agree. A question of typed
+    text is printed, not asked with the tool: it stays as it is."""
+    if action.get("action") != "ask":
+        return
+    tabs = action["ask"]["questions"] if "questions" in action["ask"] else [action["ask"]]
+    facts = []
+    for tab in tabs:
+        text = tab.get("question") or ""
+        if tab.get("free_text") or len(text) <= QUESTION_LIMIT:
+            continue
+        lines = text.splitlines()
+        cut = next((i for i, line in enumerate(lines) if i and line.strip().startswith("What to do")), len(lines))
+        tail = lines[cut:]
+        short = "\n".join([lines[0], FACTS_ABOVE] + tail)
+        if len(short) > QUESTION_LIMIT:
+            short, tail = "\n".join([lines[0], FACTS_ABOVE]), []
+        facts.append("\n".join(lines[1:len(lines) - len(tail)]))
+        tab["question"] = short
+    if facts:
+        action["show"] = "\n\n".join(([action["show"]] if action.get("show") else []) + facts)
+
+
 def question_text(text):
     """Each line of a question in lines of at most 74 characters: a dialog of a host cuts a long line, and the
     words in its middle are lost. A line that goes on keeps its indent, and 4 more spaces."""

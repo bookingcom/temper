@@ -1,5 +1,6 @@
 """events.py: the events command (A1 of 0.1.2). One JSON line on stdin for each event; no shell; a 5 s limit;
 a failure never stops a run."""
+import isolate  # noqa: F401  (first: no test reads the user file)
 import json
 import os
 import shutil
@@ -58,7 +59,7 @@ class Events(unittest.TestCase):
         store.stamp(s, "intent-start")
         store.stamp(s, "asked", "approval-1")
         store.stamp(s, "answer", "approval-1", option="1")
-        store.stamp(s, "G1-start")  # a group is not a stage: no event
+        store.stamp(s, "G1-start")  # a group is a unit of a stage
         store.stamp(s, "repair", stage="build")
         store.stamp(s, "intent-done")
         store.save_state(self.p.path, s)
@@ -66,7 +67,8 @@ class Events(unittest.TestCase):
         got = self.lines()
         self.assertEqual([(l["event"], l["stage"]) for l in got], [
             ("run_start", "intent"), ("stage_start", "intent"), ("question", "intent"), ("answer", "intent"),
-            ("repair", "build"), ("stage_end", "intent"), ("run_end", "intent")])
+            ("unit_start", "intent"), ("repair", "build"), ("stage_end", "intent"), ("run_end", "intent")])
+        self.assertEqual(got[4]["unit"], "G1")
         self.assertEqual(got[2]["question"], "approval-1")
         self.assertEqual((got[3]["question"], got[3]["option"]), ("approval-1", "1"))
         self.assertEqual(got[-1]["end"], "finished")
@@ -169,6 +171,19 @@ class Events(unittest.TestCase):
         store.stamp(s, "start")
         store.save_state(self.p.path, s)
         self.assertEqual([l["event"] for l in self.lines()], ["run_start"])
+
+
+class PlanRepair(unittest.TestCase):
+    """A repair of the plan after its review sends the event repair with the stage plan, as the other repairs do
+    (a real bridge, 2026-12-21: no event came, so a reader could not count the repairs of the plan)."""
+
+    def test_a_plan_repair_stamps_repair_with_the_stage_plan(self):
+        from temper_lib import planreview
+        state = {"stage": "plan"}
+        planreview.repair(state, [{"level": "high", "claim": "a task has no test", "title": "no test"}])
+        planreview.repair(state, [{"level": "high", "claim": "a choice", "title": "choice"}], chosen=True)
+        rows = [(t["event"], t["stage"], t["why"], t["agent"]) for t in state["times"]]
+        self.assertEqual(rows, [("repair", "plan", "findings", "plan"), ("repair", "plan", "answer", "plan")])
 
 
 if __name__ == "__main__":

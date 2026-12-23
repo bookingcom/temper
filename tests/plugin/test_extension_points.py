@@ -1,6 +1,7 @@
 """The extension points of docs/extension-points.md (B4 of 0.1.2): one test for each point. A break of a point
 is a release with a new y and a line in CHANGELOG.md: when a test here fails, change the page, the SPEC and the
 CHANGELOG with the code."""
+import isolate  # noqa: F401  (first: no test reads the user file)
 import json
 import os
 import re
@@ -63,14 +64,14 @@ class ExtensionPoints(Folder, unittest.TestCase):
     def test_ep1_the_config_keys(self):
         named = [k for k in ticks(section("EP1").split("A key that")[0]) if k != ".claude/temper.config.yaml"]
         self.assertEqual(sorted(named), sorted(config.defaults()))
-        self.assertIn("eleven keys", section("EP1"))
-        self.assertEqual(len(config.defaults()), 11)
+        self.assertIn("thirteen keys", section("EP1"))
+        self.assertEqual(len(config.defaults()), 13)
         with self.assertRaises(store.Stop):
             config.parse("no.such.key: 1\n")
 
     def test_ep2_the_user_file(self):
         self.assertEqual(config.user_path(), os.path.join(self.home, ".config", "temper", "config.yaml"))
-        self.assertEqual(config.USER_KEYS, ("events.command", "guard.skills", "packs"))
+        self.assertEqual(config.USER_KEYS, ("events.command", "guard.skills", "packs", "pipeline.quality-gate"))
         for key in config.USER_KEYS:
             self.assertIn("`%s`" % key, section("EP2"))
         self.write(".config/temper/config.yaml", "guard.skills: [a]\nevents.command: user\npacks: [~/p.md]\n",
@@ -87,13 +88,20 @@ class ExtensionPoints(Folder, unittest.TestCase):
         names = [n for n in ticks(section("EP3").split("A pack names")[0]) if re.match(r"^[a-z-]+$", n) and n != "packs"]
         self.assertEqual(names, list(config.PACKS))
         stages = ticks(re.search(r"The\s+stages\s+are(.*?)\.", section("EP3"), re.S).group(1))
-        self.assertEqual(sorted(stages), sorted(set(sum((packs.stages(n) for n in config.PACKS), [])) | {"finish"}))
+        self.assertEqual(sorted(stages), sorted(set(sum((packs.stages(n) for n in config.PACKS), [])) | {"finish", "pipeline"}))
         for name in config.PACKS:
             self.assertTrue(set(packs.stages(name)) <= set(stages), name)
         with_line = self.write("rules/a.md", "---\nstages: [build, review]\n---\n# A\n")
         no_line = self.write("rules/b.md", "# B\n")
         self.assertEqual(packs.for_stage("review", [], [with_line, no_line]), [with_line, no_line])
         self.assertEqual(packs.for_stage("intent", [], [with_line, no_line]), [no_line])
+        pipe = self.write("rules/p.md", "---\nstages: [pipeline]\n---\n# P\n")
+        self.assertEqual(packs.for_stage("pipeline", [], [with_line, pipe]), [pipe])
+        from temper_lib import pipeline
+        with mock.patch.object(config, "load", return_value={"packs": [], "packs.files": []}), \
+                mock.patch.object(config, "pack_files", return_value=[pipe]):
+            agent = pipeline.with_packs(self.root, {"name": "fix", "prompt": "Your repair: P1."})
+        self.assertIn(pipe, agent["prompt"])
         self.assertTrue(config.is_pack_path("./team.md") and config.is_pack_path("rules/x"))
         self.assertFalse(config.is_pack_path("tdd"))
 

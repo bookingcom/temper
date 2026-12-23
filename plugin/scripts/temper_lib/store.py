@@ -169,7 +169,8 @@ def begin_run(root, request, slug, facts, route="full"):
     _clear_last_run(root)
     first = "rca" if route == "bug" else "intent"
     state = {"slug": slug, "request": request, "route": route, "stage": first, "step": first + "-agent",
-             "waiting": None, "hold": True, "attempts": 0, "times": [], "answers": [], "run_id": new_run_id()}
+             "waiting": None, "hold": True, "attempts": 0, "times": [], "answers": [], "run_id": new_run_id(),
+             "proof_required": True}  # 0.2.0 FB: each criterion of this run has a line Proved by
     state.update(facts)
     from temper_lib import repo  # repo reads this module
     state.update({"groups": [], "tasks": [], "allowed": [], "findings": [], "key": repo.key_of(request)})
@@ -213,7 +214,9 @@ RUNS = "runs.jsonl"  # one line for each run that ended before Finish: its stage
 def how_it_ended(state):
     """How a run that did not reach Finish ended: stop (at a named question), agent-failure, check-failed, or
     left (the person went away at a question or an agent)."""
-    events = [t for t in state.get("times") or [] if t.get("id") not in ("abandon", "second-start")]
+    if state.get("handed_off"):
+        return "handoff", None
+    events = [t for t in state.get("times") or [] if t.get("id") not in ("abandon", "handoff", "second-start")]
     last = events[-1] if events else {}
     if last.get("event") == "stopped":
         return "stop", last.get("id")
@@ -333,6 +336,22 @@ def digest(path):
         for block in iter(lambda: f.read(65536), b""):
             h.update(block)
     return h.hexdigest()
+
+
+def milestone(state, name, **fields):
+    """A milestone of the run, one time each: spec-approved, review-ready. An event of the events command."""
+    done = state.setdefault("milestones", [])
+    if name in done:
+        return
+    done.append(name)
+    stamp(state, "milestone", name=name, **fields)
+
+
+def request_number(state):
+    """The number of the newest request of the run on the host, from its url, or None."""
+    found = [r.get("url") or "" for r in state.get("requests") or []]
+    tail = found[-1].rstrip("/").rsplit("/", 1)[-1] if found else ""
+    return int(tail) if tail.isdigit() else None
 
 
 def stamps(paths):

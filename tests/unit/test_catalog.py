@@ -1,4 +1,5 @@
 """catalog.py and terminal.py: the CLI reads the model of each agent from its agent file."""
+import isolate  # noqa: F401  (first: no test reads the user file)
 import os
 import shutil
 import sys

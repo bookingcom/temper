@@ -1,4 +1,5 @@
 """The checks of Build: a red run then a green run for each task, and the acceptance tests."""
+import isolate  # noqa: F401  (first: no test reads the user file)
 import os
 import sys
 import unittest
@@ -118,6 +119,13 @@ class RedPassedFirst(unittest.TestCase):
         self.assertEqual(finish._tasks(state, runs), ["- T1: red, then green; red passed first, then failed",
                                                       "- T2: red, then green"])
 
+    def test_a_red_run_recovered_with_stash(self):
+        """0.2.0 FE: Temper asked for the red run after the code: the report says so, from the task flag."""
+        from temper_lib import finish
+        state = {"tasks": [{"id": "T1", "how": "red-green", "red_recovered": True}, {"id": "T2", "how": "red-green"}]}
+        self.assertEqual(finish._tasks(state, []), [
+            "- T1: red, then green; the red run came after the code (recovered with stash)", "- T2: red, then green"])
+
 class Stray(unittest.TestCase):
     """A real run (2026-12-08): a file that the run made was in no group, so no commit held it."""
 
@@ -153,6 +161,20 @@ class AcceptancePrompt(unittest.TestCase):
             text = build.acceptance_prompt(p.path, {"slug": "s", "route": "full"}, [], [])
             self.assertIn("The decision records that the intent names: docs/decisions/0007-pact.md. Read each one "
                           "whole", text)
+        finally:
+            p.remove()
+
+    def test_the_acceptance_agent_gets_how_each_criterion_is_proved(self):
+        """A real run: tests read a workflow file with a regex, and a correct build failed them."""
+        p = Project()
+        try:
+            p.write(".temper/specs/s/intent.md", "# Intent\n\n## Acceptance criteria\n- AC-01 [required] "
+                                                  "[unit test]: x\n  - Why: y\n  - Proved by: running it with fakes\n"
+                                                  "- AC-02 [required] [unit test]: z\n  - Why: y\n"
+                                                  "  - Proved by: reading the file\n")
+            text = build.acceptance_prompt(p.path, {"slug": "s", "route": "full"}, [], [])
+            self.assertIn("How each criterion is proved: AC-01 (running it with fakes), AC-02 (reading the file). "
+                          "Only a test of a criterion proved by reading the file reads the text of a source file", text)
         finally:
             p.remove()
 
@@ -195,8 +217,8 @@ class RepairNote(unittest.TestCase):
         self.assertEqual([o["label"] for o in ask["options"]], ["Repair again", "Write the test again", "Check again",
                                                                 "Stop"])
         question = " ".join(ask["question"].split())
-        self.assertIn("What to do: when the acceptance test is wrong, choose Write the test again and type what is "
-                      "wrong: the acceptance agent writes it again.", question)
+        self.assertIn("What to do: when the acceptance test is wrong, choose Write the test again: the acceptance agent "
+                      "writes it again at once.", question)
         self.assertIn("When the code is wrong, choose Repair again: the agent puts the test back", question)
 
     def test_an_agent_that_stopped_gets_its_reason_not_the_note_for_no_red_run(self):
@@ -268,3 +290,261 @@ class Choices(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class NamedChecks(unittest.TestCase):
+    """0.2.0 FF: a plan line `- Checks: <case>` names a test case; at the end of its group, that case ran and passed."""
+
+    RUNS = [{"kind": "task-green", "tests": 2, "ran": ["tests.test_cart.Stays.test_cart", "tests.test_cart.Other.x"],
+             "failed": [["tests.test_cart.Other.x", "boom"]]}]
+
+    def test_a_named_case_that_ran(self):
+        self.assertEqual(build.missing_checks([("T3", "Stays.test_cart"), ("T3", "test_cart")], self.RUNS), ([], None))
+
+    def test_a_named_case_that_no_test_ran_stops_the_group(self):
+        lines, gap = build.missing_checks([("T3", "test_body_sha_unchanged"), ("T3", "Other.x")], self.RUNS)
+        self.assertIsNone(gap)
+        self.assertEqual(lines, ["T3 says that its test checks test_body_sha_unchanged, and no test case "
+                                 "test_body_sha_unchanged ran",
+                                 "T3 says that its test checks Other.x, and no test case Other.x ran"])
+
+    def test_a_parametrized_or_junit5_case_that_ran(self):
+        runs = [{"kind": "task-green", "tests": 2, "ran": ["tests.test_x.test_a[1]", "com.x.FooTest.testBar()"]}]
+        self.assertEqual(build.missing_checks([("T3", "test_a"), ("T3", "testBar")], runs), ([], None))
+
+    def test_a_case_that_names_its_parameters_still_matches(self):
+        runs = [{"kind": "task-green", "tests": 2, "ran": ["t.py::test_x[a]", "C#testFoo()"]}]
+        self.assertEqual(build.missing_checks([("T3", "test_x[a]"), ("T3", "testFoo()")], runs), ([], None))
+
+    def test_a_junit5_parametrized_case_with_two_trailing_groups(self):
+        """A real run (2026-12-22): JUnit 5 names a parametrized case with its types and its index."""
+        runs = [{"kind": "task-green", "tests": 1, "ran": [
+            "CreditedAmountTest.convertsEveryInsuranceAmountExactly(String, String, long, int)[1]"]}]
+        for case in ("convertsEveryInsuranceAmountExactly", "convertsEveryInsuranceAmountExactly(String, String, long, int)"):
+            self.assertEqual(build.missing_checks([("T3", case)], runs), ([], None), case)
+
+    def test_runs_with_no_report_are_a_gap(self):
+        lines, gap = build.missing_checks([("T3", "test_body_sha_unchanged")], [{"kind": "task-green", "tests": 0}])
+        self.assertEqual(lines, [])
+        self.assertIn("no report", gap)
+
+
+    def test_a_task_whose_runs_wrote_no_report_is_a_gap_when_other_runs_did(self):
+        """The task test writes no report (jest with no reporter); the test command of the project writes one. The
+        case of the task is a gap, not a stop."""
+        runs = [{"kind": "task-green", "id": "T3", "tests": 0},
+                {"kind": "project-test", "id": "G1", "tests": 1, "ran": ["tests.test_other.test_y"]}]
+        lines, gap = build.missing_checks([("T3", "renders the cart")], runs)
+        self.assertEqual(lines, [])
+        self.assertIn("renders the cart", gap)
+        self.assertIn("no report", gap)
+
+    def test_a_task_with_a_report_that_lacks_the_case_still_stops(self):
+        runs = [{"kind": "task-green", "id": "T3", "tests": 1, "ran": ["tests.test_cart.test_x"]}]
+        lines, gap = build.missing_checks([("T3", "test_y")], runs)
+        self.assertEqual(lines, ["T3 says that its test checks test_y, and no test case test_y ran"])
+
+    def test_the_acceptance_runs_at_the_end_of_the_group_count(self):
+        """group_end reads the lines - Checks: after it ran the acceptance tests that are due, so a case that only an
+        acceptance test checks counts."""
+        from unittest import mock
+        calls = []
+        g = {"id": "G1", "check": "true", "tasks": [], "files": []}
+        state = {"group": "G1", "slug": "s", "acceptance": [{"path": "a.sh", "command": "sh a.sh", "criteria": []}],
+                 "show_next": []}
+        run = {"exit": 0}
+        with mock.patch.object(build, "_plan", return_value=(None, {"groups": [g]})), \
+                mock.patch.object(build, "_group_of", return_value=g), \
+                mock.patch.object(build, "project_test", return_value=None), \
+                mock.patch.object(build, "_waiting", return_value=None), \
+                mock.patch.object(build, "changed_acceptance", return_value=([], [])), \
+                mock.patch.object(build.acceptance, "due_group", return_value="G1"), \
+                mock.patch.object(build.ledger, "run", side_effect=lambda r, kind, *a, **k: calls.append(kind) or
+                                  (run, None)), \
+                mock.patch.object(build, "checks_problems", side_effect=lambda *a: calls.append("checks") or
+                                  (["stop"], None)), \
+                mock.patch.object(build.gates, "record"), mock.patch.object(build, "fail"):
+            build.group_end("/nowhere", state)
+        self.assertEqual(calls, ["group-check", "acceptance", "checks"])
+
+
+class OldTypedStep(unittest.TestCase):
+    """A run saved before Write the test again lost its typed step waits at build-change with correct_tests. It asks
+    about the test, and its typed text goes to the acceptance agent, not to the plan agent."""
+
+    def setUp(self):
+        self.p = Project()
+        self.addCleanup(self.p.remove)
+
+    def state(self, root):
+        return {"slug": "s", "group": "G1", "unit": "G1", "step": "build-change", "change_id": "build-failed",
+                "correct_tests": ["tests/acceptance/ac01.sh"], "stage": "build", "groups": [{"id": "G1"}],
+                "acceptance": [{"path": "tests/acceptance/ac01.sh", "command": "sh tests/acceptance/ac01.sh"}],
+                "failure": {"unit": "G1", "acceptance": ["tests/acceptance/ac01.sh"], "reason": "exit 1",
+                            "agent_reason": "the agent reason"}}
+
+    def test_it_asks_about_the_test(self):
+        ask = build.current_ask(self.p.path, self.state(self.p.path))
+        self.assertIn("acceptance agent", ask["question"])
+        self.assertNotIn("plan", ask["question"])
+
+    def test_typed_text_goes_to_the_acceptance_agent(self):
+        state = self.state(self.p.path)
+        build.typed(self.p.path, state, "the test checks Hi, the intent says Hello")
+        self.assertNotIn("correct_tests", state)
+        self.assertEqual(state["step"], "acceptance-agent")
+        self.assertEqual(state["build_rewrite"]["why"], "The person says: the test checks Hi, the intent says Hello")
+
+    def test_ok_gives_the_reason_of_the_build_agent(self):
+        state = self.state(self.p.path)
+        build.typed(self.p.path, state, "ok")
+        self.assertEqual(state["build_rewrite"]["why"], "The build agent says: the agent reason")
+
+    def test_change_the_plan_drops_the_old_key(self):
+        state = self.state(self.p.path)
+        state["step"] = "build-failed"
+        build.choose(self.p.path, state, build.CHANGE)
+        self.assertNotIn("correct_tests", state)
+        self.assertIn("plan", build.current_ask(self.p.path, state)["question"])
+
+
+class OfTests(unittest.TestCase):
+    """0.2.0 FK repair: a failed test of another folder with the same file name is not an acceptance test."""
+
+    def setUp(self):
+        self.p = Project()
+        self.addCleanup(self.p.remove)
+
+    def test_the_folder_before_the_name_counts(self):
+        py = [{"path": "tests/acceptance/test_api.py"}]
+        java = [{"path": "src/test/java/com/x/acceptance/OrderServiceTest.java"}]
+        self.assertFalse(build._of_tests("tests.unit.test_api::test_other", py, self.p.path))
+        self.assertFalse(build._of_tests("com.x.OrderServiceTest.caseA", java, self.p.path))
+        self.assertTrue(build._of_tests("tests.acceptance.test_api::test_one", py, self.p.path))
+        self.assertTrue(build._of_tests("com.x.acceptance.OrderServiceTest.caseA", java, self.p.path))
+        self.assertTrue(build._of_tests("test_api::test_one", py, self.p.path))
+        self.assertTrue(build._of_tests("/repo/tests/acceptance/test_api.py::t", py, self.p.path))
+        self.assertTrue(build._of_tests("sh tests/ac01.sh case", [{"path": "tests/ac01.sh"}], self.p.path))
+        self.assertFalse(build._of_tests("services/other/tests/ac01.py::test_a", [{"path": "tests/ac01.py"}],
+                                         self.p.path))
+        self.assertTrue(build._of_tests("/home/u/repo/ac01.py::test_a", [{"path": "ac01.py"}], self.p.path))
+        self.assertTrue(build._of_tests("C:\\repo\\tests\\ac01.py::t", [{"path": "tests/ac01.py"}], self.p.path))
+        # a class word of the harness that is no folder of the path (the report of the Gradle sample): it counts
+        self.assertTrue(build._of_tests("acceptance.acceptance_limit", [{"path": "tests/acceptance_limit.sh"}],
+                                        self.p.path))
+
+
+class NotReached(unittest.TestCase):
+    """A real run (2026-12-22): a new Java acceptance test that does not compile yet stops its module, so the reports
+    name no test of it. That is no proof that the test command does not reach it."""
+
+    def setUp(self):
+        self.p = Project()
+        self.addCleanup(self.p.remove)
+        self.path = "api/src/test/java/com/x/CreditedAmountAcceptanceTest.java"
+        self.run = {"exit": 1, "tests": 229, "ran": ["com.x.shared.StoreTest.applies"], "failed": []}
+
+    def record(self, tests, failed):
+        import json
+        os.makedirs(os.path.join(self.p.path, ".temper"), exist_ok=True)
+        with open(os.path.join(self.p.path, ".temper", "ledger.jsonl"), "a") as f:
+            f.write(json.dumps({"kind": "acceptance", "id": self.path, "exit": 1, "tests": tests,
+                                "failed": failed}) + "\n")
+
+    def test_a_red_that_ran_no_test_is_not_called_not_reached(self):
+        self.record(0, None)  # the test does not compile: its own run ran no test
+        self.assertIsNone(build.not_reached(self.p.path, self.run, [{"path": self.path, "built": False}]))
+
+    def test_a_red_that_ran_its_tests_and_is_not_in_the_reports_is_not_reached(self):
+        self.record(2, [["com.x.CreditedAmountAcceptanceTest.a", "boom"]])
+        self.assertEqual(build.not_reached(self.p.path, self.run, [{"path": self.path, "built": False}]),
+                         [self.path])
+
+    def test_only_the_last_own_run_counts(self):
+        self.record(0, None)
+        self.record(2, [["com.x.CreditedAmountAcceptanceTest.a", "boom"]])  # it compiles now and still is not run
+        self.assertEqual(build.not_reached(self.p.path, self.run, [{"path": self.path}]), [self.path])
+
+
+class MovedBase(unittest.TestCase):
+    """A real run (2026-12-22): the plan was written on one commit of main and Build started on a newer one, which
+    added docs/decisions/0023-*.md. The plan still made a new 0023 file, and two repairs did not rename it."""
+
+    def setUp(self):
+        import subprocess
+        self.p = Project()
+        self.addCleanup(self.p.remove)
+        self.git = lambda *a: subprocess.run(["git", "-C", self.p.path] + list(a), check=True, capture_output=True,
+                                             text=True).stdout.strip()
+        self.git("config", "user.email", "t@t")
+        self.git("config", "user.name", "t")
+        self.p.write("docs/decisions/0022-old.md", "x")
+        self.p.write("src/a.py", "x")
+        self.git("add", "-A")
+        self.git("commit", "-qm", "one")
+        self.old = self.git("rev-parse", "HEAD")
+        self.p.write("docs/decisions/0023-adopt-the-wallet.md", "x")
+        self.p.write("src/b.py", "x")
+        self.git("add", "-A")
+        self.git("commit", "-qm", "two")
+        self.head = self.git("rev-parse", "HEAD")
+
+    def test_a_new_numbered_file_that_main_took_gets_the_next_free_number(self):
+        files = ["docs/decisions/0023-one-usage-event.md", "src/a.py", "src/c.py"]
+        self.assertEqual(build.base_clashes(self.p.path, self.old, self.head, files),
+                         [{"path": "docs/decisions/0023-one-usage-event.md",
+                           "new": "docs/decisions/0024-one-usage-event.md",
+                           "added": "docs/decisions/0023-adopt-the-wallet.md"}])
+
+    def test_the_same_new_path_is_a_clash_with_no_new_name(self):
+        self.assertEqual(build.base_clashes(self.p.path, self.old, self.head, ["src/b.py"]),
+                         [{"path": "src/b.py", "new": None, "added": "src/b.py"}])
+
+    def test_no_move_no_clash(self):
+        self.assertEqual(build.base_clashes(self.p.path, self.head, self.head, ["docs/decisions/0023-x.md"]), [])
+        self.assertEqual(build.base_clashes(self.p.path, None, self.head, ["docs/decisions/0023-x.md"]), [])
+
+    def test_the_rename_changes_the_plan_and_the_tasks_and_tells_the_build_agent(self):
+        old, new = "docs/decisions/0023-one-usage-event.md", "docs/decisions/0024-one-usage-event.md"
+        state = {"slug": "run", "tasks": [{"id": "T1", "files": [old, "src/c.py"]}], "show_next": []}
+        spec = os.path.join(self.p.path, ".temper", "specs", "run")
+        os.makedirs(spec)
+        with open(os.path.join(spec, "plan.md"), "w") as f:
+            f.write("- Files: `%s`, `src/c.py`\nADR-0023 in %s\n" % (old, old))
+        build.rename_clashes(self.p.path, state, [{"path": old, "new": new,
+                                                   "added": "docs/decisions/0023-adopt-the-wallet.md"}])
+        with open(os.path.join(spec, "plan.md")) as f:
+            text = f.read()
+        self.assertNotIn(old, text)
+        self.assertEqual(text.count(new), 2)
+        self.assertEqual(state["tasks"][0]["files"], [new, "src/c.py"])
+        self.assertIn(new, state["show_next"][-1])
+        self.assertEqual(state["base_renamed"], [{"path": old, "new": new,
+                                                  "added": "docs/decisions/0023-adopt-the-wallet.md"}])
+        self.assertTrue(any(new in line and "number" in line for line in build.renamed_lines(state)))
+
+
+class Recovery(unittest.TestCase):
+    """0.2.0 FE repair: the stash recovery that Temper advises after a missing red run counts, and the summary says
+    "recovered" only when the code was there."""
+
+    def setUp(self):
+        self.p = Project()
+        self.addCleanup(self.p.remove)
+
+    def run_of(self, kind, code, began=0.0):
+        return {"id": "T1", "kind": kind, "exit": 1 if kind == "task-red" else 0, "code": {"src/a.py": [code, None]},
+                "began": began, "tests": 1, "failed": [["t", "boom"]] if kind == "task-red" else []}
+
+    def test_the_order_check_starts_again_after_a_missing_red_run(self):
+        t = {"code": {"src/a.py": "absent"}, "files": ["src/a.py"]}
+        records = [self.run_of("task-green", "H"), self.run_of("task-red", "absent"), self.run_of("task-green", "H")]
+        self.assertIsNotNone(build.order_problem(t, records, "T1"))
+        self.assertIsNone(build.order_problem(dict(t, order_from=1), records, "T1"))
+
+    def test_code_written(self):
+        t = {"files": ["src/a.py"], "code": {"src/a.py": "absent"}}
+        self.assertFalse(build.code_written(self.p.path, t))
+        self.p.write("src/a.py", "x = 1\n")
+        self.assertTrue(build.code_written(self.p.path, t))
+        self.assertTrue(build.code_written(self.p.path, {"files": ["src/a.py"]}))  # a state of an earlier version

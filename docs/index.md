@@ -17,14 +17,14 @@ intent, the plan and the result.
 
 ## Watch
 
-**How Temper works** (123 s): each stage and each approval, explained with narration.
+**How Temper works** (143 s): each stage, each approval and the Pipeline stage, explained with narration.
 
 <video controls preload="none" width="100%" poster="assets/temper-explainer.jpg">
   <source src="assets/temper-explainer.mp4" type="video/mp4">
   <a href="assets/temper-explainer.mp4">How Temper works (MP4)</a>
 </video>
 
-**One run, start to finish** (24 s): a feature request goes from the intent to the finish.
+**One run, start to finish** (24 s): a feature request goes from the intent to the finish, then the Pipeline stage marks it ready.
 
 <video controls preload="none" width="100%" poster="assets/temper-one-run.jpg">
   <source src="assets/temper-one-run.mp4" type="video/mp4">
@@ -33,7 +33,7 @@ intent, the plan and the result.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/flow-dark.svg">
-  <img alt="The routes of Temper: Intent, Plan, Build, Review, Check and Finish, with three approvals; the review agent reads a large plan before approval 2, or a plan that you ask it to read; the verify agent proves each blocking finding with a test that fails; with a request template, the request agent writes the text of the request before approval 3; the lite route has no plan; the bug route starts with the root cause" src="assets/flow-light.svg" width="960">
+  <img alt="The routes of Temper: Intent, Plan, Build, Review, Check and Finish, with three approvals; the review agent reads a large plan before approval 2, or a plan that you ask it to read; the verify agent proves each blocking finding with a test that fails; with a request template, the request agent writes the text of the request before approval 3; the lite route has no plan; the bug route starts with the root cause; after Finish, the Pipeline stage takes the request to ready for review" src="assets/flow-light.svg" width="960">
 </picture>
 
 ## Install
@@ -41,6 +41,7 @@ intent, the plan and the result.
 In Claude Code: `/plugin marketplace add bookingcom/temper`, then `/plugin install temper`.
 
 Then: `/temper:temper "<what you want>"`, `/temper:temper lite "<a small change>"` or `/temper:fix "<a bug>"`.
+After the request is open, `/temper:temper pipeline` takes it to "ready for review".
 The first run in a repository shows the commands that Temper found, and asks before it runs one. When it finds
 review guidelines of your project (`REVIEW.md`), it asks before the review reads them.
 
@@ -71,6 +72,13 @@ review guidelines of your project (`REVIEW.md`), it asks before the review reads
   before the push. A run that deletes or weakens a test of your project fails a check, unless a task of the plan
   replaces it on purpose on a line `- Replaces:`. Each commit has the
   trailers `Made-with: Temper` and `Temper-Run`, and the request text ends with "Made with Temper".
+- **The pipeline, after Finish.** After the push, Temper reads the request with `gh` or `glab` and checks 12
+  items: the checks of the host, conflicts, threads, the description, your check commands on the head, and the
+  quality gate of SonarQube. It loops: it waits for CI, repairs one thing at a time with a proof, and asks before
+  each push. A thread of a person always
+  goes to you, and for a thread that it cannot repair by rule it reads first and proposes what is needed (a change,
+  the description, a reply), done only after your yes. When each item passes, it asks you to mark the draft ready. It never
+  merges. Esc stops the wait, and `/temper:temper pipeline` goes on later with the same result.
 - **Git first.** Local commits on a branch. Nothing is pushed without your click. With a request template of
   your project, the request agent writes the request text in its form. After the push, `gh` or `glab`, when
   installed, gives the draft request its description, and Temper reads it back.

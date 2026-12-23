@@ -64,7 +64,8 @@ def repair(state, why, stage, group=None):
     f["repairs"] += 1
     first = f["reason"].splitlines()[0]
     state.setdefault("repairs", []).append({"unit": f["unit"], "group": group, "why": why, "reason": first})
-    store.stamp(state, "repair", stage=stage.lower())  # an event of the events command
+    store.stamp(state, "repair", stage=stage.split(" · ")[0].lower(), why=why, unit=f["unit"],
+                group=group)  # an event of the events command: the plain stage, the unit and the group as fields
     state["show_next"].append("Temper · %s · %s failed: %s · %s" % (
         stage, f["unit"], first, "one repair by rule" if why == "by rule" else "repair %d (your answer)" % f["repairs"]))
     state["agent_note"] = note(f["reason"], f.get("stopped"), f.get("kind", "other"))
@@ -85,15 +86,15 @@ def ask(f, first, options, change_label="Change the plan"):
     lines = f["reason"].splitlines() + ["The agent: %s" % line for line in (f.get("stopped") or "").splitlines()
                                         if line.strip()]
     if f.get("kind") == "changed":
-        lines.append("What to do: when the acceptance test is wrong, choose %s and type what is wrong: the acceptance "
-                     "agent writes it again. When the code is wrong, choose Repair again: the agent puts the test back "
+        lines.append("What to do: when the acceptance test is wrong, choose %s: the acceptance agent "
+                     "writes it again at once. When the code is wrong, choose Repair again: the agent puts the test back "
                      "and repairs the code." % change_label)
     elif f.get("agent_reason"):
         lines.append("What to do: the build agent says that the test is wrong (its reason is above). When you agree, "
-                     "choose %s, then type ok: Temper gives its reason to the acceptance agent. When the code is "
+                     "choose %s: Temper gives its reason to the acceptance agent at once. When the code is "
                      "wrong, choose Repair again." % change_label)
     elif f.get("acceptance") and f.get("kind") != "red-passed":
         lines.append("What to do: read the output of the test. When the code is wrong, choose Repair again. When the "
                      "test is wrong (it asks for more than the intent, or it calls a name that the code does not "
-                     "have), choose %s and type what is wrong." % change_label)
+                     "have), choose %s: the acceptance agent writes it again at once." % change_label)
     return terminal.ask("build-failed", "\n".join([first] + ["  " + line for line in lines]), options)

@@ -1,4 +1,5 @@
 """The Check stage: the commands of the project, the compare with the baseline, the rows."""
+import isolate  # noqa: F401  (first: no test reads the user file)
 import os
 import sys
 import unittest

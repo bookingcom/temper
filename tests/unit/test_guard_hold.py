@@ -1,4 +1,5 @@
 """The write hold: it only denies, or says nothing."""
+import isolate  # noqa: F401  (first: no test reads the user file)
 import json
 import os
 import subprocess
@@ -130,6 +131,7 @@ Nothing.
 
 ## Acceptance criteria
 - AC-01 [required] [unit test]: it says hello. Why: a test.
+  - Proved by: running it
 
 ## Scope
 - In scope: the greeting.
@@ -237,3 +239,29 @@ class Words(unittest.TestCase):
         self.p.write(".temper/ask.json", "{broken")
         self.assertEqual(self.guard({"questions": [{"header": "x", "question": "y", "options": []}]}), "")
         self.assertEqual(self.guard("not a dict"), "")
+
+    def test_a_long_question_is_capped_the_hook_accepts_it_and_the_facts_go_to_show(self):
+        """A group failure with long test output: the host tool refuses a question over about 2,000 characters."""
+        import contextlib
+        import io
+        sys.path.insert(0, os.path.join(os.path.dirname(GUARD)))
+        from temper_lib import cli, failure, terminal
+        self.to_ask()
+        output = "\n".join("FAIL test_%d: AssertionError: expected %d, got %d" % (i, i, i + 1) for i in range(150))
+        f = {"reason": output, "stopped": "", "repairs": 1, "acceptance": True, "kind": "other"}
+        action = {"action": "ask", "show": "Build: group 1 failed.",
+                  "ask": failure.ask(f, "Build of group 1 failed again after one repair:",
+                                     [("Repair again", "One more repair."), ("Stop", "End the run.")])}
+        self.assertGreater(len(action["ask"]["question"]), 6000)
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            cli._emit(self.p.path, action)
+        ask = json.loads(out.getvalue())["ask"]
+        self.assertLessEqual(len(ask["question"]), terminal.QUESTION_LIMIT)
+        self.assertTrue(ask["question"].startswith("Build of group 1 failed again after one repair:"))
+        self.assertIn("The facts are above.", ask["question"])
+        self.assertIn("What to do: read the output of the test.", ask["question"])
+        self.assertEqual(self.guard(self.exact(ask)), "")
+        show = open(os.path.join(self.p.path, ".temper", "show.txt"), encoding="utf-8").read()
+        self.assertIn("Build: group 1 failed.", show)
+        self.assertIn("FAIL test_0: AssertionError", show)
+        self.assertIn("FAIL test_149: AssertionError", show)

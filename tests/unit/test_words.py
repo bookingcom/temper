@@ -1,4 +1,5 @@
 """The words of start finds them; status and report."""
+import isolate  # noqa: F401  (first: no test reads the user file)
 import json
 import os
 import sys

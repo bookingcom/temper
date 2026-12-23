@@ -1,4 +1,4 @@
-"""The config, .claude/temper.config.yaml: eleven keys, in a small part of YAML.
+"""The config, .claude/temper.config.yaml: twelve keys, in a small part of YAML.
 
 The CLI uses the standard library only, so it reads only this form: a key with an inline list, a key with
 "- item" lines, a key with one word (plan.review), check.commands with one indented "name: command" line for
@@ -8,8 +8,8 @@ A project rule that the intent declares (rules.py) wins over the config for the 
 the declared rules of the active run on top; load(root, rules=False) gives the file only.
 
 The user file, ~/.config/temper/config.yaml, comes first: a profile on the machine of a person cannot write into
-each repository. It may hold only USER_KEYS. events.command of the repository file wins; the lists guard.skills
-and packs add up. sources(root) names the file of each of these keys, for the report.
+each repository. It may hold only USER_KEYS. events.command and pipeline.quality-gate of the repository file win;
+the lists guard.skills and packs add up. sources(root) names the file of each of these keys, for the report.
 """
 import json
 import os
@@ -20,13 +20,14 @@ from temper_lib.store import Stop
 
 REL = os.path.join(".claude", "temper.config.yaml")
 PACKS = ("tdd", "security", "quality", "git", "api-design", "performance", "architecture")
-LISTS = ("packs", "review.block-on", "autonomy.park-on-touch", "review.guidelines", "request.labels", "guard.skills")
-COMMANDS = ("test", "coverage", "lint", "security")
+LISTS = ("packs", "review.block-on", "autonomy.park-on-touch", "review.guidelines", "request.labels", "guard.skills",
+         "pipeline.bot-authors")
+COMMANDS = ("test", "coverage", "lint", "security", "format")  # format: only the Pipeline stage runs it
 MAPS = ("check.commands", "check.env")
 WORDS = {"plan.review": ("auto", "always", "never")}  # a key with one word of a fixed set
-SCALARS = ("branch.name", "events.command")  # a key with one value of a checked form
+SCALARS = ("branch.name", "events.command", "pipeline.quality-gate")  # a key with one value of a checked form
 USER_REL = os.path.join(".config", "temper", "config.yaml")  # in the home folder of the person
-USER_KEYS = ("events.command", "guard.skills", "packs")  # the keys that the user file may hold
+USER_KEYS = ("events.command", "guard.skills", "packs", "pipeline.quality-gate")  # the keys that the user file may hold
 FIELDS = ("user", "key", "slug")  # the fields of a branch form
 # The places of review guidelines that the first run offers. Temper uses only the paths that the person chose.
 GUIDELINE_PLACES = ("REVIEW.md", ".claude/review-profiles/")
@@ -38,7 +39,9 @@ def defaults():
             "autonomy.park-on-touch": [], "plan.review": "auto", "check.commands": {}, "check.env": {},
             "review.guidelines": None,  # None: no key, so the first run may ask
             "branch.name": None,  # None: feature/{key}-{slug}, or fix/{key}-{slug} for a bug run
-            "events.command": None, "request.labels": [], "guard.skills": []}
+            "events.command": None, "request.labels": [], "guard.skills": [],
+            "pipeline.bot-authors": [],  # the names of review bots that the host does not mark as a bot
+            "pipeline.quality-gate": None}  # sonarqube:<project key>: item 12 of Pipeline
 
 
 def user_path():
@@ -50,6 +53,11 @@ def user_path():
 def is_pack_path(entry):
     """A pack entry with a / or the end .md is a file path; else it is the name of a built-in pack."""
     return "/" in entry or entry.endswith(".md")
+
+
+def _gate_problem(value):
+    from temper_lib import pipequality  # here: pipequality reads no config
+    return pipequality.form_problem(value)
 
 
 def command_problem(value):
@@ -161,7 +169,8 @@ def _parse(text, label, user):
         seen.add(key)
         if key in SCALARS:
             block, value = None, _scalar(value)
-            problem = (form_problem if key == "branch.name" else command_problem)(value) if value else \
+            check = {"branch.name": form_problem, "pipeline.quality-gate": _gate_problem}.get(key, command_problem)
+            problem = check(value) if value else \
                 "the value of %s is empty" % key
             if problem:
                 raise bad(number, problem + ".")
@@ -216,8 +225,9 @@ def _merge(repo_file, user_file):
     if user_file:
         repo_seen = repo_file[1] if repo_file else set()
         conf, seen = user_file
-        if "events.command" in seen and "events.command" not in repo_seen:  # the repository file wins
-            result["events.command"] = conf["events.command"]
+        for key in ("events.command", "pipeline.quality-gate"):  # the repository file wins
+            if key in seen and key not in repo_seen:
+                result[key] = conf[key]
         for key in ("guard.skills", "packs"):  # the two lists add up
             if key in seen:
                 result[key] = result[key] + [v for v in conf[key] if v not in result[key]]
@@ -236,7 +246,7 @@ def sources(root):
     out = {}
     for key in USER_KEYS:
         where = [n for n, c in (("repository file", repo_conf), ("user file", user_conf)) if c and key in c[1]]
-        if key == "events.command" and len(where) == 2:
+        if key in ("events.command", "pipeline.quality-gate") and len(where) == 2:
             where = ["repository file (it wins over the user file)"]
         if where:
             out[key] = " and ".join(where)

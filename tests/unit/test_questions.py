@@ -1,4 +1,5 @@
 """The rules of each question: two to four options, and a question that waits stays."""
+import isolate  # noqa: F401  (first: no test reads the user file)
 import os
 import sys
 import unittest

@@ -221,7 +221,7 @@ def _commit(root, state):
     state["failure"], state["agent_note"] = None, None
     store.stamp(state, "fix-done")
     rows = [("pass", build.ROW_RED_GREEN)]
-    gates.record(root, "fix", rows)
+    gates.record(root, "fix", rows, state)
     state["show_next"] = state["show_next"] + [fix_summary(root, state, rows)]
     state["step"] = "fix-done"
 

@@ -1,4 +1,5 @@
 """Scenarios of Build when things go wrong, in each of the three samples."""
+import isolate  # noqa: F401  (first: no test reads the user file)
 import json
 import os
 import re
@@ -204,17 +205,14 @@ class BuildWrong(object):
                                                                 "Stop"])
         self.assertIn("The agent: " + why, ask["question"])
         self.assertIn("What to do: the build agent says that the test is wrong (its reason is above). When you agree, "
-                      "choose Write the test again, then type ok", " ".join(ask["question"].split()))
+                      "choose Write the test again: Temper gives its reason to the acceptance agent at once",
+                      " ".join(ask["question"].split()))
         self.assertEqual(self.units(build), ["T1"])
-        with self.assertRaises(Unexpected):
-            play(self.path, kinds, [("build-failed", "Write the test again")])
-        with open(os.path.join(self.path, ".temper", "ask.json"), encoding="utf-8") as f:
-            typed = json.load(f)["question"]
-        self.assertIn("The build agent says: %s\nType ok to give this reason to the acceptance agent." % why, typed)
-        t = play(self.path, kinds, [("build-failed", "ok")])  # the typed text question reuses the id
+        t = play(self.path, kinds, [("build-failed", "Write the test again")])  # no typed step, no "ok"
         self.assertEqual(t[-1], ("done",))
+        self.assertNotIn("build-change", [e[1] for e in t if e[0] == "ask"])
         self.assertIn("The task T1 of the group G1 stopped on it", accept.prompts[1])
-        self.assertIn("<<<\n%s\n>>>" % why, accept.prompts[1])  # "ok" gave the reason of the agent
+        self.assertIn("<<<\nThe build agent says: %s\n>>>" % why, accept.prompts[1])
         self.assertEqual(self.units(build), ["T1", "T1", "T2", "T3"])
 
     def test_files_changed_before(self):
@@ -482,7 +480,7 @@ class BuildWrong(object):
 
     def test_write_a_wrong_acceptance_test_again(self):
         """The acceptance test of G1 is wrong (100, not 10): the end of G1 fails two times; the option "Write the
-        test again" takes a text; the acceptance agent writes the test again with that text, and no plan agent and
+        test again" starts the acceptance agent at once with the facts of the failure, and no plan agent and
         no approval come; the end of G1 runs again and its commit holds the test; the report lists the change."""
         wrong = ("tests/acceptance/ac01.sh", ["AC-01"], "grep -q 100 cart/limit.txt\n")
         accept = acceptance_fixture(tests=(wrong, AC02), again={AC01[0]: AC01[2]})
@@ -495,15 +493,18 @@ class BuildWrong(object):
         self.assertEqual((ask["id"], [o["label"] for o in ask["options"]]),
                          ("build-failed", ["Repair again", "Write the test again", "Check again", "Stop"]))
         self.assertIn("What to do: ", ask["question"])
-        what = "The limit is 10, not 100."
-        t = play(self.path, kinds, [("build-failed", "Write the test again"), ("build-failed", what)])
+        t = play(self.path, kinds, [("build-failed", "Write the test again")])  # the agent starts at once
         self.assertEqual(t[-1], ("done",))
         self.assertNotIn(("agent", "plan"), t)
-        self.assertEqual([e[1] for e in t if e[0] == "ask"], ["build-failed", "build-failed", "approval-3", "approval-3"])
+        self.assertEqual([e[1] for e in t if e[0] == "ask"], ["build-failed", "approval-3", "approval-3"])
         rewrite = accept.prompts[1]
         self.assertTrue(rewrite.split("\n")[3].startswith("Your work: write again tests/acceptance/ac01.sh. The end "
                                                            "of the group G1 failed on it"), rewrite)
-        self.assertIn(what, rewrite)
+        what = rewrite[rewrite.index("<<<\n") + 4:rewrite.index("\n>>>")]
+        self.assertTrue(what.startswith("The build agent gave no reason. The facts of Temper: the acceptance test "
+                                        "tests/acceptance/ac01.sh failed at the end of the group G1."), what)
+        self.assertIn("sh tests/acceptance/ac01.sh", what)  # the command and its exit
+        self.assertIn("exit", what)
         self.assertIn("Keep the path and the command of each test: tests/acceptance/ac01.sh: sh "
                       "tests/acceptance/ac01.sh.", rewrite)
         self.assertIn(AC01[0], self.committed("HEAD~1"))

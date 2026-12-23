@@ -1,4 +1,5 @@
 """The Review stage: the form of review.json, its checks, and the findings in the state."""
+import isolate  # noqa: F401  (first: no test reads the user file)
 import json
 import os
 import sys
@@ -179,6 +180,26 @@ class ReviewChecks(unittest.TestCase):
                  "review_repairs": [{"n": 1, "for": [1, 3], "rule": True}, {"n": 2, "for": [2]}]}
         self.assertEqual(review.rule_lines(state), ["#1 is still open after repair 1 by rule: the fault can be in the "
                                                     "approach of its task, not only in its code."])
+
+    def test_write_the_test_again_with_a_finding_that_has_no_file(self):
+        """A real run (2026-12-21): after `task wrong R1`, open findings with no file (a criterion not implemented)
+        and with a code file were all locked on the test, and the findings question crashed in sorted()."""
+        import shutil
+        import tempfile
+        root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, root)
+        test = "tests/AcceptanceTest.java"
+        found = [dict(finding(1), file=None, line=None, test_file=test, wrong_reason="the test requires it"),
+                 dict(finding(2), file="src/Code.java", test_file=test)]
+        state = {"slug": "run", "route": "full", "stage": "review", "step": "findings",
+                 "acceptance": [{"path": test, "criteria": ["AC-01"], "command": "true"}], "findings": found,
+                 "review_repairs": [{"n": 1, "for": [1, 2], "commit": None, "files": 0, "stage": "review",
+                                     "wrong": [test], "empty": True}], "last_fix": "repair"}
+        ask = review._findings_ask(root, state)
+        write = [o for o in ask["options"] if o["label"] == review.WRITE]
+        self.assertTrue(write)
+        self.assertIn(test, write[0]["description"])
+        self.assertNotIn("None", write[0]["description"])
 
     def test_change_the_plan_after_a_repair_by_rule_closes_the_findings_and_starts_the_plan_agent(self):
         """A finding still open after a repair by rule: the person can go back to the plan. Each open finding closes
@@ -767,3 +788,61 @@ class VerifyResults(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class WrongCalls(unittest.TestCase):
+    """0.2.0 FG: two `task wrong` calls in one repair keep the path and the reason of each one."""
+
+    def state(self, calls=None):
+        s = {"findings": [{"number": 1, "file": "src/a.py"}, {"number": 2, "file": "src/b.py"}],
+             "wrong_reason": "b is wrong", "wrong_findings": [1, 2]}
+        if calls is not None:
+            s["wrong_calls"] = calls
+        return s
+
+    def test_each_finding_gets_its_own_test_and_reason(self):
+        state = self.state([{"path": "tests/acceptance/a_test.py", "for": [1], "reason": "a is wrong"},
+                            {"path": "tests/acceptance/b_test.py", "for": [2], "reason": "b is wrong"}])
+        last = {"for": [1, 2]}
+        review._tie_wrong(state, last, ["tests/acceptance/a_test.py", "tests/acceptance/b_test.py"])
+        self.assertEqual([(f["test_file"], f["wrong_reason"]) for f in state["findings"]],
+                         [("tests/acceptance/a_test.py", "a is wrong"), ("tests/acceptance/b_test.py", "b is wrong")])
+        self.assertNotIn("wrong_calls", state)
+
+    def test_a_state_of_an_earlier_version_keeps_one_path(self):
+        state = self.state()
+        review._tie_wrong(state, {"for": [1, 2]}, ["tests/acceptance/a_test.py"])
+        self.assertEqual(set(f["test_file"] for f in state["findings"]), {"tests/acceptance/a_test.py"})
+
+    def test_a_call_with_numbers_wins_over_a_call_with_none(self):
+        """task wrong A #1, then task wrong B with no number (each finding): #1 keeps A, #2 gets B."""
+        state = self.state([{"path": "tests/acceptance/a_test.py", "for": [1], "reason": "a is wrong"},
+                            {"path": "tests/acceptance/b_test.py", "for": None, "reason": "b is wrong"}])
+        state["wrong_findings"] = [1]
+        last = {"for": [1, 2]}
+        review._tie_wrong(state, last, ["tests/acceptance/a_test.py", "tests/acceptance/b_test.py"])
+        self.assertEqual([(f["test_file"], f["wrong_reason"]) for f in state["findings"]],
+                         [("tests/acceptance/a_test.py", "a is wrong"), ("tests/acceptance/b_test.py", "b is wrong")])
+        self.assertEqual(last["wrong_for"], [1, 2])
+
+
+class ChangedBefore(unittest.TestCase):
+    """0.2.0 B706: a later review names the earlier repairs that changed the file of a kept finding, but only the
+    repairs after the review that found it (a real run, 2026-12-22: #15 was about the change of repair 3, and the
+    line named repair 3)."""
+
+    def test_only_the_repairs_after_the_finding_count(self):
+        repairs = [{"n": 1, "commit": "a", "from": "0"}, {"n": 2, "commit": "b", "from": "a"},
+                   {"n": 3, "commit": "c", "from": "b"}, {"n": 4, "commit": "d", "from": "c"}]
+        state = {"review_repairs": repairs, "findings": []}
+        f = {"number": 15, "file": "F.java", "status": "open"}
+        with mock.patch.object(review, "_changed", return_value=["F.java"]):
+            self.assertEqual(review.changed_before("/r", state, f, repairs[-1]), [1, 2, 3])  # no field: each
+            self.assertEqual(review.changed_before("/r", state, dict(f, after_repairs=3), repairs[-1]), [])
+            self.assertEqual(review.changed_before("/r", state, dict(f, after_repairs=1), repairs[-1]), [2, 3])
+            self.assertEqual(review.changed_before("/r", state, dict(f, status="repaired"), repairs[-1]), [])
+
+    def test_a_new_finding_records_the_repairs_before_it(self):
+        state = {"review_repairs": [{"n": 1}, {"n": 2}, {"n": 3}], "findings": []}
+        review._add(state, "low", "F.java", 9, "a claim")
+        self.assertEqual(state["findings"][0]["after_repairs"], 3)

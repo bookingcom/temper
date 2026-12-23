@@ -1,4 +1,5 @@
 """The rules of plugin/ and the words that no file holds ()."""
+import isolate  # noqa: F401  (first: no test reads the user file)
 import ast
 import json
 import os

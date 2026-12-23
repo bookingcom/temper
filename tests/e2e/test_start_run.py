@@ -3,6 +3,7 @@
 They cover the start, the state, the words, approval 1 and its second menu. Each later step adds the
 scenarios of its stage here or in a file of its own.
 """
+import isolate  # noqa: F401  (first: no test reads the user file)
 import json
 import os
 import unittest
@@ -47,7 +48,9 @@ A Cart class with add, remove, codes and a total.
 
 ## Acceptance criteria
 - AC-01 [required] [unit test]: to add an 11th unit fails with a clear error. Why: the limit.
+  - Proved by: running it
 - AC-02 [required] [unit test]: the cart stays as it was after the error. Why: no half change.
+  - Proved by: running it
 
 ## Scope
 - In scope: the cart.

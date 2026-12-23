@@ -183,3 +183,42 @@ def label(root, branch, labels, made):
         return "labels set with %s: %s" % (tool, names)
     return ("warning: labels not set (%s): %s failed: %s. A label that the host does not have stops nothing: add it "
             "on the host, or change request.labels" % (names, tool, _last(out)))
+
+
+RESOLVE = "mutation($id: ID!) { resolveReviewThread(input: {threadId: $id}) { thread { isResolved } } }"
+
+
+def resolve_thread(root, tool, number, thread):
+    """Close one thread of a bot after a repair that the checks proved and the person pushed (SPEC 20.5). Never a
+    thread of a person. Returns (ok, the last line of the output)."""
+    if tool == "gh":
+        args = ["gh", "api", "graphql", "-f", "query=" + RESOLVE, "-f", "id=%s" % thread]
+    else:
+        args = ["glab", "api", "--method", "PUT",
+                "projects/:id/merge_requests/%s/discussions/%s?resolved=true" % (number, thread)]
+    code, output = _run(root, args)
+    return code == 0, _last(output)
+
+
+REPLY = ("mutation($id: ID!, $body: String!) { addPullRequestReviewThreadReply(input: {pullRequestReviewThreadId: "
+         "$id, body: $body}) { comment { id } } }")
+
+
+def reply_thread(root, tool, number, thread, text):
+    """Post a reply on one thread, only after the answer of the person to pipeline-proposal. Temper does not close
+    the thread. Returns (ok, the last line of the output)."""
+    if tool == "gh":
+        args = ["gh", "api", "graphql", "-f", "query=" + REPLY, "-f", "id=%s" % thread, "-f", "body=%s" % text]
+    else:
+        args = ["glab", "api", "--method", "POST", "projects/:id/merge_requests/%s/discussions/%s/notes" %
+                (number, thread), "-f", "body=%s" % text]
+    code, output = _run(root, args)
+    return code == 0, _last(output)
+
+
+def mark_ready(root, tool, number):
+    """Mark the draft request ready for review, only after the answer of the person to pipeline-ready (SPEC 20.6).
+    Temper never merges. Returns (ok, the last line of the output)."""
+    args = ["gh", "pr", "ready", str(number)] if tool == "gh" else ["glab", "mr", "update", str(number), "--ready"]
+    code, output = _run(root, args)
+    return code == 0, _last(output)

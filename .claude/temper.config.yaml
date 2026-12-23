@@ -1,0 +1,3 @@
+# Temper settings for work on the Temper repository itself.
+check.commands:
+  test: python3 tests/run.py --quick

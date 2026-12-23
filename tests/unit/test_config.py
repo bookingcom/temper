@@ -1,4 +1,5 @@
-"""The config, .claude/temper.config.yaml, with eleven keys, and the user file ~/.config/temper/config.yaml."""
+"""The config, .claude/temper.config.yaml, with twelve keys, and the user file ~/.config/temper/config.yaml."""
+import isolate  # noqa: F401  (first: no test reads the user file)
 import os
 import shutil
 import sys
@@ -13,7 +14,8 @@ from temper_lib import config, store  # noqa: E402
 
 DEFAULTS = {"packs": ["tdd", "security", "architecture"], "review.block-on": ["critical", "high"],
             "autonomy.park-on-touch": [], "plan.review": "auto", "check.commands": {}, "check.env": {}, "review.guidelines": None,
-            "branch.name": None, "events.command": None, "request.labels": [], "guard.skills": []}
+            "branch.name": None, "events.command": None, "request.labels": [], "guard.skills": [], "pipeline.bot-authors": [],
+            "pipeline.quality-gate": None}
 
 FULL = """# Temper
 packs: [tdd, security, quality]
@@ -314,6 +316,15 @@ class UserFile(unittest.TestCase):
         with self.assertRaises(store.Stop) as e:
             config.load(self.p.path)
         self.assertIn("absolute or starts with ~", str(e.exception))
+
+    def test_the_quality_gate_in_the_user_file_and_the_repository_file_wins(self):
+        self.user("pipeline.quality-gate: sonarqube\n")
+        self.assertEqual(config.load(self.p.path)["pipeline.quality-gate"], "sonarqube")
+        self.assertEqual(config.sources(self.p.path)["pipeline.quality-gate"], "user file")
+        self.p.write(".claude/temper.config.yaml", "pipeline.quality-gate: sonarqube:team:repo\n")
+        self.assertEqual(config.load(self.p.path)["pipeline.quality-gate"], "sonarqube:team:repo")
+        self.assertEqual(config.sources(self.p.path)["pipeline.quality-gate"],
+                         "repository file (it wins over the user file)")
 
     def test_the_repository_file_wins_for_events_command(self):
         self.user("events.command: user-bridge\n")

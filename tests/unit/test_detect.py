@@ -1,4 +1,5 @@
 """detect.py: the check commands that the build files of a project show, and the coverage of a report file."""
+import isolate  # noqa: F401  (first: no test reads the user file)
 import builtins
 import os
 import sys

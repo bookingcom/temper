@@ -3,11 +3,11 @@ import json
 import os
 import sys
 
-from temper_lib import baseline, build, config, flow, install, repo, review, store, verify, words
+from temper_lib import baseline, build, config, flow, install, pipeline, repo, review, store, terminal, verify, words
 
 USAGE = ("Usage: temper.py start [--lite | --fix] --stdin | next | agent-done <name> | answer <id> <n> [<n> ...] | "
          "answer <id> --stdin\nFor agents: temper.py task red|green|guard <id> | task need <id> <path> | "
-         "task stop <id> | task wrong <id> <path> | repair design same|changed | acceptance record | check intent | verify run <finding> <path>")
+         "task stop <id> | task wrong <id> <path> [#<n> ...] | repair design same|changed | acceptance record | check intent | verify run <finding> <path>")
 
 
 def _utf8():
@@ -28,6 +28,7 @@ def _emit(root, action):
     reads it again (a real run, 2026-12-16: the context of the main conversation grew to 259K tokens, the prompts in
     it two times). The JSON is compact for the same reason."""
     where = action.pop("where", None)  # for the screen only: the model does not get it
+    terminal.fit(action)  # a long question: its facts go to the show, before the question
     store.keep_ask(root, action)
     store.keep_show(root, action, where)
     if action.get("action") == "agent":
@@ -48,12 +49,15 @@ def cmd_start(args):
     root = repo.find_root()
     word = words.find(request, route)
     state = store.load_state(root)
-    if word == "abandon" and state is not None:
-        flow.interrupt(root, state, "abandon")
+    if word in ("abandon", "handoff") and state is not None:
+        flow.interrupt(root, state, word)
         _emit(root, flow.next_action(root, state))
         return 0
     if word == "lite":  # `lite <feature>`: the request is the text after the word
         request, route, word = request.split(None, 1)[1].strip(), "lite", None
+    if word == "pipeline":
+        _emit(root, pipeline.start(root))
+        return 0
     if word is not None:
         _emit(root, {"show": word_text(root, word), "action": "done"})
         return 0
@@ -89,7 +93,7 @@ def word_text(root, word):
         return init_text(root, state)
     if word == "init --remove":
         return "\n".join(install.remove(root))
-    if word == "abandon":
+    if word in ("abandon", "handoff"):
         return "No run is active."
     if word == "status":
         return "No run is active." if state is None else words.status(state, flow.waits(root, state))
@@ -107,6 +111,9 @@ def cmd_next(args):
         raise store.Stop(USAGE, 2)
     root = repo.find_root()
     state = store.load_state(root)
+    if state is None and pipeline.pending(root):
+        _emit(root, pipeline.start(root))
+        return 0
     if state is None:
         _emit(root, {"show": 'No run is active. Start one with /temper:temper "<feature>".', "action": "done"})
         return 0
@@ -125,6 +132,9 @@ def cmd_agent_done(args):
     if len(args) != 1:
         raise store.Stop(USAGE, 2)
     root = repo.find_root()
+    if store.load_state(root) is None and pipeline.repairing(root):  # the fix agent of a repair of the pipeline
+        print(pipeline.agent_done(root, args[0]))
+        return 0
     print(flow.agent_done(root, _active(root), args[0]))
     return 0
 
@@ -134,6 +144,12 @@ def cmd_answer(args):
         raise store.Stop(USAGE, 2)
     qid, values = args[0], args[1:]
     root = repo.find_root()
+    if qid.startswith("pipeline-") and store.load_state(root) is None:
+        if len(values) != 1 or not values[0].isdigit():
+            raise store.Stop("Give one option number.", 2)
+        print(pipeline.answer(root, qid, int(values[0])))
+        store.keep_ask(root, {"action": "answered"})
+        return 0
     state = _active(root)
     if values == ["--stdin"]:
         flow.answer(root, state, qid, text=sys.stdin.read().rstrip("\n"))
@@ -156,11 +172,13 @@ def cmd_task(args):
     if len(args) == 2 and args[0] == "stop":
         print(build.cmd_stop(root, _active(root), args[1], sys.stdin.read()))
         return 0
-    if len(args) == 3 and args[0] == "wrong":
-        print(build.cmd_wrong(root, _active(root), args[1], args[2], sys.stdin.read()))
+    if len(args) >= 3 and args[0] == "wrong":  # words after the path: the numbers #<n> of the findings it is about
+        print(build.cmd_wrong(root, _active(root), args[1], args[2], sys.stdin.read(), args[3:]))
         return 0
     if len(args) != 2 or args[0] not in ("red", "green", "guard"):
         raise store.Stop(USAGE, 2)
+    if store.load_state(root) is None and pipeline.repairing(root):  # the proof of a repair of a bot thread
+        return pipeline.task(root, args[0], args[1], sys.stdin.read().strip())
     return build.cmd_task(root, _active(root), args[0], args[1])
 
 

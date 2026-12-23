@@ -27,13 +27,20 @@ plan.review: auto
 # The labels of the draft merge request (gh or glab adds them). A label that does not exist on the host gives a
 # warning, never a stop. With no gh or glab, the report says that the labels were not set.
 # request.labels: [temper]
-# A command that gets one JSON line on stdin at each event of a run (run_start, stage_start, stage_end, question,
-# answer, repair, run_end). No shell: Temper splits the line and starts the program in the root, and waits up to
+# A command that gets one JSON line on stdin at each event of a run (run_start, stage_start, stage_end, unit_start,
+# unit_end, question, answer, repair, check, milestone, wait_start, wait_end, run_end), and of each pipeline start. No shell: Temper splits the line and starts the program in the root, and waits up to
 # 5 s. A failure never stops a run. The line holds no code and no text of a person.
 # events.command: python3 tools/temper-events.py
 # Skills that cannot start while a Temper run is active (exact names). The skills temper:* always start.
 # guard.skills: [brainstorming, writing-plans]
-# The commands of your project, one indented "name: command" line each (test, coverage, lint, security).
+# The names of review bots that the host does not mark as a bot. /temper:temper pipeline repairs the threads of a
+# bot with a proof, and never the threads of a person.
+# pipeline.bot-authors: [review-bot]
+# The quality gate of SonarQube for item 12 of /temper:temper pipeline. The review agent reads it with the
+# SonarQube tools of the session.
+# With sonarqube alone, the agent finds the project key. ~/.config/temper/config.yaml can hold this key too.
+# pipeline.quality-gate: sonarqube:<project key>
+# The commands of your project, one indented "name: command" line each (test, coverage, lint, security, format).
 # `/temper:temper init` writes the commands that it finds in the project. With no test command, Temper finds
 # one from the root of the project. A command that is not set is "not measured": the report says how to set it.
 # Coverage: Temper reads the last "NN%" of the output, or a report file (jacoco.xml, coverage.xml, lcov.info).
@@ -53,6 +60,8 @@ check.commands:
 #  coverage: mvn -q verify
 #  lint: <the lint command of the project>
 #  security: <the security scan of the project>
+#  format: <a command that changes only the layout of the code, for example black . or prettier --write .
+#          Only /temper:temper pipeline runs it, to repair a failed format job of the pipeline.>
 # The variables that Temper sets for each test run, for example the JDK of the project.
 check.env:
 #  JAVA_HOME: /path/to/the/jdk

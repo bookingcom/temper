@@ -2,6 +2,218 @@
 
 ## Unreleased
 
+- 0.2.0 Pipeline quality gate: `pipeline.quality-gate: sonarqube` with no project key lets the review agent find
+  the project key of the repository, and the user file `~/.config/temper/config.yaml` may hold the key, so a
+  profile turns on item 12 in each repository; the file of the repository wins. A new head gets 5 min for its
+  first check, not 2 min, so a slow runner does not make CI look ended.
+- 0.2.0 Pipeline thread: when Temper posted its reply on a thread of a bot and the thread is still open, Temper
+  asks pipeline-answered: Resolve the thread (with gh or glab), Change the code (the review agent proposes a change
+  of files), or Leave it open. In a real request the thread stayed open after the reply, and item 8 failed with no
+  way forward.
+- 0.2.0 Pipeline repair: no repair of the Pipeline stage changes an acceptance test after Build: each fix prompt
+  says so, a change to one is not committed, and an issue of the quality gate in an acceptance test is named as
+  yours. A wait for a review bot that has not read the head polls each 30 s, and the 60 min of the wait count
+  from the first wait: in a real request CI was green, the wait ended at once, and the question came back each
+  minute. A review bot that writes no overview of the head within 20 min does not block item 11 (a bot that
+  only replies in threads never writes one). The line of a wait says what Temper waits for: CI, or the review
+  bot. The scope of a repair commit is the ticket key, like each commit of the run.
+- 0.2.0 Pipeline after Finish: after Finish and push, Temper goes straight into the Pipeline loop with no
+  question, and so does a start that finds checks that still run and the start after the push of a repair. Finish
+  and /temper:temper pipeline reach the same result; Esc stops the wait. The question pipeline-watch is gone; an
+  open one of an older state file still takes its answer.
+- 0.2.0 Pipeline repair: a thread of a bot that went to the person (Temper posted its reply, the person took it,
+  or its repair stopped) does not go to the fix agent again, and a thread at its bound does not stop the other
+  repairs. The issues of a failed quality gate are one repair of the fix agent, before the threads, with no test
+  that must fail first, on each file of the request except an acceptance test; each check command must pass after
+  it. The screen says working while an agent works, and
+  the bound shows one line: each attempt is in the report. In a real request one thread that needed a decision
+  came back after each reset and blocked the repair of 19 issues of SonarQube.
+- 0.2.0 Pipeline wait: the wait after Finish and push sends the start of the stage one time, with the run of the
+  base. A failed read of the host after a good read in the wait for CI does not end the wait: Temper reads again until
+  60 min. A host that never answers ends the wait at once.
+- 0.2.0 Pipeline quality gate: with pipeline.quality-gate: sonarqube:<project key>, the review agent reads the
+  quality gate of the request with the SonarQube tools of its session when CI of a head ends, and writes
+  quality.json (with no direct tool, it finds the tools in the tool catalog of the session). Item 12 reads only
+  that file. A failed gate shows each failed condition and the first issues; the
+  issues go to the fix agent as one repair. A real request failed its gate (8 new issues,
+  78% coverage on new code), and Temper did not see it.
+- 0.2.0 Pipeline loop: a start that finds checks that still run, and the start after the push of a repair, wait
+  for CI, so the loop goes on until the request is ready or a person must decide. Item 3 (CI green)
+  passes only when no check runs. The waiting state has one Next line. The text of a thread shows no HTML comment
+  or tag. End here sends the end of the stage with its state.
+- 0.2.0 Build repair: when Build starts on a newer commit than the plan, a new numbered file of the plan that main
+  took in between gets the next free number in plan.md and in the tasks, and the build agent gets the new name. In a
+  real run the plan made a new decision record 0023 after main added another 0023, and two repairs did not rename it.
+- 0.2.0 Acceptance repair: a new acceptance test whose own run ran no test (it does not compile yet) is not called
+  "not run by the test command" when the run of the project fails: its module stops, so the reports cannot name it.
+  In a real run Temper told the acceptance agent to write a Java test again for this reason.
+- 0.2.0 Plan review repair: a finding that only the person can settle can name at most 2 choices, and the
+  question plan-decide offers each choice as an option, with a line that says what to do. A plan choice starts the
+  plan agent with it; an intent choice starts the intent agent with it. In a real run the claim named two choices,
+  and the question offered only the general options.
+- 0.2.0 Pipeline repair: with glab, the trigger jobs of child pipelines are checks of the request. In a real run
+  the CI ran in child pipelines, so Temper saw 0 checks, item 3 passed, and the wait for CI ended at once.
+- 0.2.0 Pipeline repair: task red of a thread repair obeys the rule of Build: a run whose reports show no failed
+  test, or that wrote no report, is not a red. In a real run, a build failure with no test counted as a red. The
+  prompt of the fix agent also shows the task test commands of the plan of the run, as the form of one test.
+- 0.2.0 Pipeline repair: a first start that stops at the author question sends stage_start first. Its answer goes
+  out with the run of the question, so a reader can pair the two (a real run, 2026-12-22).
+- 0.2.0 FG repair: the review after Write the test again is told that the acceptance agent wrote the test again,
+  and that this repair may change it. In a real run, the review said that the repair did not touch the test.
+- 0.2.0 FG repair: a later review is told which kept finding has a file that an earlier repair of the run changed.
+  It judges that finding against the file as it is now, not against the diff of the last repair only.
+  The line names only the repairs after the review that found the finding.
+- 0.2.0 FF repair: a JUnit 5 parametrized case with its types and its index, name(String, int)[1], matches its
+  case of a line - Checks: (a real run, 2026-12-22). Before, only one trailing group came off.
+- 0.2.0 FK repair: a failed test whose name has a class word of the harness before the file name (acceptance.
+  acceptance_limit) counts as the acceptance test again. Only words of another folder of the path block it.
+- 0.2.0 FK repair: the checks of the acceptance agent skip build output that the project does not ignore. The
+  project test run after acceptance record writes target/ in such a Maven project, so the step could never pass.
+- 0.2.0 FE repair: after a missing red run, the order check starts again, so the recovery that Temper advises
+  (move the code aside, red, put it back, green) counts. The summary says "recovered with stash" only when the code
+  of the task was there at the refused green run.
+- 0.2.0 FK repair: after a failed project test, acceptance record runs the test command again, also when the
+  acceptance files did not change: the cause can be outside them. Only a pass is kept.
+- 0.2.0 FI repair: a task test command that names an acceptance class with its package (com.x.FooIT.case,
+  com.x.FooIT#case), with a star or quotes, or a path with backslashes, names the file and its case.
+- 0.2.0 FK repair: a failed test counts as an acceptance test only when the name has the file name first or after
+  the last folders of the file, so tests.unit.test_api is not tests/acceptance/test_api.py.
+- 0.2.0 FG repair: two `task wrong` calls in one repair of Review keep the test and the reason of each call, so
+  each finding goes to Write the test again with its own test. In Build, the acceptance agent gets the reason of
+  each test. A call that names a finding wins for it; a call with no number covers each other
+  finding.
+- 0.2.0 FD: the code review prompt calls the plan findings "the findings of the last review of the plan", as the
+  code sends each one.
+- 0.2.0 FF repair: Temper reads the lines `- Checks:` after the acceptance tests ran at the end of the group,
+  so a case that an acceptance test checks counts. When the test of a task wrote no report and no other run names
+  its case, the summary says that Temper cannot tell; it does not stop the group.
+- 0.2.0 FJ repair: when the reports name the acceptance file or its cases, a passed test of another file (an
+  earlier group, in a run of a whole folder) does not make the new file weak.
+- 0.2.0 Pipeline: the push of a proposal no longer closes the thread of a bot. The proposal and the reply say that
+  Temper does not close the thread, and now it does not.
+- 0.2.0 Pipeline: the stage_end of an answer to pipeline-ready or pipeline-push carries source_sha, pipeline_id
+  and status, as the stage_end of a start does.
+- 0.2.0 Pipeline: Temper reads each page of the review threads on GitHub, not only the first 100. With more than
+  20 pages, the open threads are not measured.
+- 0.2.0 Pipeline: Keep, Stop or a failed push at pipeline-push drop the reply and the description of a proposal.
+  A later push no longer posts the old reply or replaces the description of the request.
+- 0.2.0 FF: a case of a line `- Checks:` matches a report name that ends with `[..]` or `(..)`, so a
+  parametrized pytest test or a JUnit 5 test that ran and passed no longer stops the group.
+- 0.2.0: a run saved before that change, which waits at the typed step of Write the test again, asks about the
+  test, and its typed text goes to the acceptance agent, not to the plan agent. Back and Change the plan drop the
+  old key.
+- 0.2.0: Write the test again starts the acceptance agent at once, with no typed step and no ok. The agent gets
+  the reason of the build agent from task wrong, or else the facts of Temper: the failed test, its command and
+  the failure.
+- 0.2.0 FF: a plan task line `- Checks: <case>` names the test cases that its test checks. At the end of the
+  group, a named case that no test of the group ran and passed stops the group. With no reports, the summary of
+  the group says that Temper cannot tell. The plan agent writes the line; the review of a plan finds a claim with
+  no line. A plan with no line `- Checks:` stays valid.
+- 0.2.0 FB: each criterion of intent.md has a line `  - Proved by: <running it | running it with fakes | reading
+  the file | by hand>`. The intent check refuses an unknown value, and a missing value in a run that starts now
+  (state `proof_required`); the intent of an earlier run stays valid. The acceptance agent gets the value of each
+  criterion, and only a test of `reading the file` reads the text of a source file. The intent agent writes each
+  criterion as an observable result; a placement or order rule only when it matters, with the reason.
+- 0.2.0 FA: acceptance tests have a name of their own: a folder named `acceptance`, or the word acceptance as one
+  part of the file name (`test_<name>_acceptance.py`, `<name>_acceptance.sh`, `<Name>AcceptanceTest.java`,
+  `<Name>AcceptanceIT.java`). The plan check fails a task file with such a name, or one that is an acceptance test of
+  the run; `acceptance record` refuses a new acceptance file with another name. The plan agent and the acceptance agent
+  know the pattern. A recorded entry keeps its path; the samples in `tests/acceptance/` match already.
+- 0.2.0 FK repair: after acceptance record, a failed project test command whose reports name no test counts
+  only when the baseline of that command wrote reports. A command that writes no report cannot show that the
+  failure is not a red acceptance test of now; Check judges it.
+- 0.2.0 FM: when the output file of an agent does not exist at `agent-done`, the line says that the agent may
+  still run and that the caller must wait for its report. The commands say to run `agent-done` only after the
+  report of a background agent. A missing file still counts as an attempt.
+- 0.2.0 FL: `acceptance record` refuses a new acceptance file that the test command of the project does not run:
+  the reports of the project test run after the record name tests, and none of the file. CI would never run it.
+  When the reports name no test, or the tests failed in the baseline, the record says that Temper cannot tell,
+  and goes on.
+- 0.2.0 FG repair: `task wrong R<n> <path> #3 #5` names the findings of the repair that the wrong test is
+  about. Only those go to Write the test again, and Repair stays possible for the others. An unknown number is
+  refused (exit 2). With no number, each finding of the repair goes to the test, as before.
+- 0.2.0 FE: when Temper asked for the red run of a task after its code (task green with no red run, or
+  a repair for a missing red run), the summary of Build and report.md say that the red run came after the code
+  (recovered with stash). The CLI sets the flag `red_recovered` on the task.
+- 0.2.0 FJ: `acceptance record` proves that each check can go red, not only the whole file. With reports, a
+  test that passes before the code, or a listed case that no failed test names, is refused. With no report, each
+  listed case runs alone with its task test command and must fail. A harness with neither is named as a gap.
+- 0.2.0 FI repair: the case check took the build goal `test` after `-Dtest=FooIT` or `--tests FooIT` as a case
+  name, and blocked a valid Maven or Gradle run. Now only a word attached to the file counts.
+- 0.2.0 FI: the acceptance agent gets the Choices of the plan and the test command of each task of its group. At
+  `acceptance record` and agent-done, a task test command that names an acceptance file and words after it must
+  name one case of the new optional list `cases` of that file in the manifest, and each listed case must be a
+  word of the file. Temper matches tokens only; a manifest with no `cases` stays valid when no task names a case.
+- 0.2.0 FG repair: a real run crashed in the question `findings` after `task wrong R<n>`: a finding with no
+  file (a criterion not implemented) and a finding on a code file were sorted together. Write the test again now
+  names the test files only.
+- 0.2.0 FE: the red run of a task must come before its code. Temper records the sha256 of each code file of the task at task start, at each task red and at each task green (the content, so new untracked files count). A red run does not count when a code file had its final content before it and not at it (code written first, moved aside for the red run, put back); a stub before the red run is fine.
+- 0.2.0 FD: a blocking finding of the plan review that is still open after the second review goes to the
+  question plan-decide, which names each one, before approval 2. The plan agent does not start a third time. The
+  code review gets each finding of the last plan review as an item to check.
+- 0.2.0 FC: a question has at most 1,500 characters. A longer one (a group failure with many failed tests, many
+  findings) keeps its first line, "The facts are above." and its What to do line; the other lines go to the show
+  text before the question. Before, the question tool refused it and the hook refused any shorter form.
+- EP3: the pack stage `pipeline`. A pack with `stages: [pipeline]` reaches the agents of the Pipeline stage (the
+  fix agent that repairs a failed check or a bot thread, and the review agent that reads a thread or an overview).
+- 0.2.0 FK: Build runs the test command of the project after `acceptance record` and at the end of each group. A new failed test that is not an acceptance test of now, and that did not fail in the baseline, goes back to the acceptance agent, or fails the group.
+- 0.2.0 FG: a repair of Review can declare `task wrong R<n> <path>` when the fault is in an acceptance test.
+  The question `findings` then offers Write the test again, and the acceptance agent gets the reason. Before, a
+  build check that failed because of a line in an acceptance test had no route in Review: two repairs stopped,
+  and only Accept and Stop were left.
+- 0.2.0 FH: a new end state, `/temper:temper handoff`. It writes `report.md` with the open findings and the
+  failed checks as handed to a person, ends the run, and opens the lock and the commit gate. Before, after Stop
+  the commit gate refused each commit, and only abandon was left, which kept no record. The commit gate and the
+  Stop text name it.
+- Pipeline commits say what changed and why, from a real request: `fix(<scope>): repair of the failed test
+  check`, `style(<scope>): the format command of the project`, `chore(<scope>): merge main into the branch`,
+  `fix(<scope>): answer the review thread on <path:line>`, and for a proposal its own line, with the reason in
+  the body. Before: `fix(<scope>): pipeline thread`.
+- Pipeline output, from a real request: the state comes first, then each open thread with its author, place and
+  text, then what to do; the 11 items are in the report. An unknown author of a thread gets the question
+  `pipeline-author` (a review bot or a person). For a thread that Temper cannot repair by rule, `pipeline-thread`
+  offers to read first: the review agent says what is needed (files, the description, a reply) and why, and
+  `pipeline-proposal` (Do it / Reply only / I answer it myself) acts only after your yes. A run of Temper before 0.2.0 has no run.json: items 7 and 9 say so and do not block.
+- Pipeline after Finish and push: with `gh` or `glab`, Temper waits for CI. It reads CI each 30 s and runs the
+  Pipeline stage when CI ends (at most 60 min). Esc stops the wait; `/temper:temper pipeline` goes on later.
+- Events, from a real run of an events command: a repair of the plan after its review sends `repair` with the
+  stage `plan`. Finish starts when Check ends, so `stage_start` of `finish` comes before approval 3 and the
+  request agent. The tests never read the user file (`tests/isolate.py`), also in a run of one folder: a user
+  file with `events.command` sent test events to the real command.
+- Events: each stamp of a run is an event. New events `unit_start` and `unit_end` (a task, a group, the acceptance
+  agent, the request agent). `repair` comes also when an agent starts again after failed checks, and has the
+  optional fields `why`, `unit`, `group` and `agent`. A repair of a group has the stage `build`, not
+  `build · g1`. The stage `pipeline` sends `stage_start` and `stage_end` with `pipeline_state`, `status`,
+  `request` and `head_sha`, and its question and answer. `format` stays 1. A test checks each stamp of the code.
+- More events for a metrics tool: `check` (each check row of a stage, with its result), `milestone`
+  (`spec-approved`, `review-ready` with the number of the request), `wait_start` and `wait_end` (Temper waits for
+  the baseline), `run_end` with `end: paused` at a Stop and `run_start` with `resumed` at the continue, and
+  `stage_start`/`stage_end` of `build` with `rework` for a repair of review findings. `repair` has the number of
+  the request when one is open. The end of the pipeline stage has `source_sha` (the commit that Temper delivered)
+  and `pipeline_id` (`glab`); `status` is `unknown` when the head is not that commit.
+- Pipeline repairs (in work): item 10 runs the check commands on the head. One start makes at most one repair:
+  a merge of the base with no conflict, the new `check.commands.format`, or the fix agent for a check that fails
+  here too. Each check command runs again, one commit, then the question `pipeline-push`; nothing is pushed
+  without the person. A file outside the scope, a path of `autonomy.park-on-touch`, a decision record or a lost
+  test stops the repair with no commit. The bounds: 2 attempts for one signature, 5 for one request, then the
+  question `pipeline-reset`. The event `repair` has `attempt` and `check`.
+- Pipeline threads (in work): the twelfth config key `pipeline.bot-authors` names review bots that the host does
+  not mark. An open thread of a bot on a file of the scope is a repair of the fix agent, proved with `task red`
+  and `task green` with the same command. After the push, Temper closes that thread. A thread of a person is
+  never repaired and never closed.
+- Pipeline ready (in work): when each item except the draft passes, the review agent reads each new overview of a
+  review bot and writes `.temper/pipeline/<branch>.overview.json` (one concern for each line). A concern with a
+  file and a change is a repair of the fix agent, one time. A draft gives the question `pipeline-ready` with the
+  concerns: Mark the request ready (`gh pr ready` or `glab mr update --ready`, then the draft field is read back),
+  Keep the draft, or Stop. Temper never merges.
+- Each finished run writes `run.json` in its folder: the run id, the open blocking findings and the summary
+  lines. With it, the Pipeline stage measures item 7 (no open blocking finding) and item 9 (the description that
+  the host reads back holds the run id and the summary). The section Pipeline is the last section of
+  `report.md`, or `.temper/pipeline/<branch>.md` with no run: the list, each attempt and each answer.
+- Documents of the Pipeline stage: the README, the page, `docs/flow.md` (a section, four questions, the files),
+  `docs/getting-started.md` (step 8, the word `pipeline`), `plugin/README.md`, the diagrams (a row Pipeline),
+  the explainer video (a scene "To ready for review", 143 s) and the one-run video (the last lines).
+
 ## 0.1.2 (2026-12-19)
 
 - An event of an answer keeps the stage of its question and comes before the start of the next stage; each time

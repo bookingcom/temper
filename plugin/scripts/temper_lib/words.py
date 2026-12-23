@@ -5,7 +5,7 @@ import time
 
 from temper_lib import store, terminal
 
-WORDS = ("status", "report", "init", "abandon")
+WORDS = ("status", "report", "init", "abandon", "handoff", "pipeline")
 STAGES = {"intent": "Intent", "plan": "Plan", "build": "Build", "review": "Review", "check": "Check",
           "finish": "Finish", "rca": "Root cause", "fix": "Fix"}
 

@@ -12,21 +12,21 @@ test, records it, and decides each check and each next step. No project file cha
 
 ## Watch
 
-### How Temper works (123 s)
+### How Temper works (153 s)
 
-Each stage and each approval, explained with narration.
+Each stage, each approval and the Pipeline stage, explained with narration.
 
-https://github.com/user-attachments/assets/633c7e65-9221-4a93-89f1-12166f916ff1
+https://github.com/user-attachments/assets/f9fe232e-683e-43dc-81e0-7b0103299e47
 
 ### One run, start to finish (24 s)
 
-A feature request goes from the intent to the finish.
+A feature request goes from the intent to the finish, then the Pipeline stage marks it ready.
 
-https://github.com/user-attachments/assets/5c28735c-0924-4574-86d3-773063ceeb74
+https://github.com/user-attachments/assets/b2807b93-c5ab-4f12-8c98-cd6a7bdcc1af
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/flow-dark.svg">
-  <img alt="The routes of Temper: Intent, Plan, Build, Review, Check and Finish, with three approvals; the review agent reads a large plan before approval 2, or a plan that you ask it to read; the verify agent proves each blocking finding with a test that fails; with a request template, the request agent writes the text of the request before approval 3; the lite route has no plan; the bug route starts with the root cause" src="docs/assets/flow-light.svg" width="960">
+  <img alt="The routes of Temper: Intent, Plan, Build, Review, Check and Finish, with three approvals; the review agent reads a large plan before approval 2, or a plan that you ask it to read; the verify agent proves each blocking finding with a test that fails; with a request template, the request agent writes the text of the request before approval 3; the lite route has no plan; the bug route starts with the root cause; after Finish, the Pipeline stage takes the request to ready for review" src="docs/assets/flow-light.svg" width="960">
 </picture>
 
 ## One run, as you see it
@@ -83,6 +83,7 @@ question has an option that goes on with no agent start (no dead end), and a run
 | `/temper:temper "<feature>"` | Intent, plan, build, review, check, finish: three approvals |
 | `/temper:temper lite "<feature>"` | No plan: for a small change, at most 10 files that are not tests, at most 8 criteria and no new decision record |
 | `/temper:fix "<bug>"` | Root cause, then a test that fails because of the bug, then the fix |
+| `/temper:temper pipeline` | After the request is open (Finish starts it too): the list of "ready" from the host and git, the repairs with your push, then mark it ready |
 
 ## Install
 
@@ -90,7 +91,6 @@ question has an option that goes on with no agent start (no dead end), and a run
 and `git`, on macOS or Linux.
 
 - Start here: [docs/getting-started.md](docs/getting-started.md).
-- Each stage and each question: [docs/flow.md](docs/flow.md).
-- What Temper runs and changes on your computer: [plugin/README.md](plugin/README.md).
+- Each stage and each question: [docs/flow.md](docs/flow.md). What Temper runs and changes on your computer: [plugin/README.md](plugin/README.md).
 
 License: Apache 2.0. Copyright Booking.com.

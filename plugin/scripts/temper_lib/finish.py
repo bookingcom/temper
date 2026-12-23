@@ -4,6 +4,7 @@ The CLI writes report.md and prints it. Approval 3 has the summary of Check in i
 commit of its own: the documents of the run stay in .temper/, which git ignores. Then the run ends and the lock
 goes.
 """
+import json
 import os
 import re
 import time
@@ -135,7 +136,9 @@ def _tasks(state, records=()):
     from temper_lib import build  # build reads the rows of review
     return ["- %s: %s%s" % (t["id"], "guard: %s" % t.get("guard") if t.get("how") == "guard" and t.get("guard")
                             else how.get(t.get("how") or "red-green", t.get("how")),
-                            "; red passed first, then failed" if build.red_passed_first(records, t["id"]) else "")
+                            ("; red passed first, then failed" if build.red_passed_first(records, t["id"]) else "")
+                            + ("; " + build.RECOVERED[4:] if t.get("red_recovered")
+                               and (t.get("how") or "red-green") == "red-green" else ""))
             for t in state["tasks"]]
 
 
@@ -374,6 +377,9 @@ def report_step(root, state):
     store.write_file(text_path(root, state), merge_text(root, state))
     state["templated"] = False
     step = "request-agent" if template(root) else "approval-3"
+    # Finish starts here, before the request agent and approval 3: a reader of the events sees the question of
+    # approval 3 inside Finish (a real bridge, 2026-12-21: stage_start of finish came after the answer).
+    store.stamp(state, "finish-start")
     state.update({"stage": "finish", "step": step, "summary_pending": True, "show_next": [], "attempts": 0,
                   "agent_started": False, "agent_note": None})
 
@@ -454,6 +460,7 @@ def request_prompt(root, state, head, tail):
 def agent_action(root, state, head, tail):
     if not state.get("agent_started"):
         state["agent_started"] = True
+        store.stamp(state, "request-start")
         store.save_state(root, state)
     where = "Finish · the text of the request in the form of %s" % template(root)
     return {"show": terminal.start_line(where, "request", terminal.model("request"), state=state),
@@ -478,6 +485,7 @@ def request_done(root, state):
     body = re.sub(r"\n---\s*$", "", body)  # the rule of a footer that the agent wrote
     store.write_file(os.path.join(store.spec_dir(root, state["slug"]), BODY), body + "\n")
     state["templated"] = True
+    store.stamp(state, "request-done")
     store.write_file(text_path(root, state), request_text(root, state))
     state.update({"step": "approval-3", "attempts": 0, "agent_note": None})
     return []
@@ -580,7 +588,6 @@ def choose(root, state, label):
             state["push_result"] = "not pushed: you chose Finish with no push"
             _end(root, state)
     elif state["step"] == "approval-3-push":
-        store.stamp(state, "finish-start")
         state["step"], state["push"], state["stacked"] = "finish", True, label == STACKED
     elif label == MORE:
         state["step"] = "approval-3-more"
@@ -589,7 +596,6 @@ def choose(root, state, label):
     elif label == PUSH and len(parts(root, state)) > 1:  # stacked merge requests can be asked
         state["step"] = "approval-3-push"
     elif label in (FINISH, PUSH):
-        store.stamp(state, "finish-start")
         state["step"], state["push"] = "finish", label == PUSH
 
 
@@ -716,6 +722,7 @@ def _push(root, state):
                                                          "\n".join([pushed_lines(p["branch"], text)]
                                                                    + _with(line, made) + label_lines(state, p["branch"]))))
         state["push_result"] = "\n".join(out)
+    state["watch_offer"] = bool(host.program(root))  # the next start asks pipeline-watch (the wait for CI)
     _end(root, state)
 
 
@@ -742,6 +749,7 @@ def _describe(root, state, branch, base, title, name, drafted):
                                                   **({"labels": labels} if labels else {})))
     if made:
         state.setdefault("requests", []).append({"branch": branch, "url": made["url"], "draft": made["draft"]})
+        store.milestone(state, "review-ready", request=store.request_number(state))
     return line, made
 
 
@@ -793,9 +801,25 @@ def push_step(root, state):
     _prepare(root, state)
 
 
+def run_record(root, state):
+    """run.json in the folder of the run: the facts that /temper:temper pipeline reads after the run ends (items 7
+    and 9 of SPEC 20.2). Ids, numbers and the summary lines that the request text holds: no reading of prose."""
+    doc = _read(os.path.join(store.spec_dir(root, state["slug"]), "intent.md" if state.get("route") != "bug"
+                             else "rca.md")) or ""
+    summary = [l.strip() for l in intent.section(doc, "Summary") or [] if l.strip()] \
+        if state.get("route") != "bug" else [
+            "- %s: %s" % (name, " ".join(l.strip() for l in intent.section(doc, name) or [] if l.strip()))
+            for name in ("Symptom", "Root cause", "Proposed fix") if intent.section(doc, name)]
+    return {"format": 1, "run_id": store.run_id(state), "slug": state["slug"], "route": state.get("route"),
+            "blocking": [f["number"] for f in review.blocking(dict(state, findings=state.get("findings") or [], stage=state.get("stage")), config.load(root)["review.block-on"]) if "number" in f],
+            "summary": summary}
+
+
 def _end(root, state):
     """The summary of Finish, with the flow and the path of report.md."""
     store.stamp(state, "finish-done")
+    store.write_file(os.path.join(store.spec_dir(root, state["slug"]), "run.json"),
+                     json.dumps(run_record(root, state), ensure_ascii=False, indent=1) + "\n")
     if any(d.get("labels") for d in state.get("described") or []):  # the labels come after the push
         store.write_file(path(root, state), report(root, state, "finished"))
     text = os.path.join(store.spec_dir(root, state["slug"]), TEXT)

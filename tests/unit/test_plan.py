@@ -1,4 +1,5 @@
 """plan.md: its groups, tasks and scenarios, and the four checks of Plan."""
+import isolate  # noqa: F401  (first: no test reads the user file)
 import os
 import subprocess
 import sys
@@ -185,6 +186,19 @@ class PlanChecks(unittest.TestCase):
     def test_a_group_with_no_check_command_fails(self):
         text = PLAN.replace("- Check: `python3 -m unittest tests.test_cart`\n", "")
         self.assertEqual(rows(text)[plan.ROW_CHECK], "fail")
+
+    def test_a_task_file_with_the_name_of_an_acceptance_test_fails(self):
+        """A real run: a task named a test file, and the acceptance agent wrote its protected test at that path."""
+        text = PLAN.replace("tests/test_cart.py", "tests/test_cart_acceptance.py")
+        reasons = [r for row, r in plan.problems(plan.parse(text), IDS) if row == plan.ROW_TASKS]
+        self.assertIn("T2 names tests/test_cart_acceptance.py, a file with the name of an acceptance test: only the "
+                      "acceptance agent writes such a file; give the task file another name", reasons)
+        self.assertEqual(rows(PLAN)[plan.ROW_TASKS], "pass")
+
+    def test_a_task_file_that_is_an_acceptance_test_of_the_run_fails(self):
+        reasons = [r for row, r in plan.problems(plan.parse(PLAN), IDS, acceptance_paths=["tests/test_cart.py"])
+                   if row == plan.ROW_TASKS]
+        self.assertIn("T2 names tests/test_cart.py, an acceptance test of this run: no task changes it", reasons)
 
 
 GUARDED = PLAN.replace("- Test: `python3 -m unittest tests.test_cart.Stays`",
@@ -407,3 +421,18 @@ class Mergeable(unittest.TestCase):
                                    {"id": "T4", "files": ["b.py"], "guard": "it passes now"}]},
             {"id": "G2", "tasks": [{"id": "T5", "files": ["c.py", "d.py"]}, {"id": "T6", "files": ["d.py", "c.py"]}]}]}
         self.assertEqual(plan.mergeable(found), [("T2", "T1"), ("T6", "T5")])  # c.py of G1 is in no other task of G1
+
+
+CHECKED = PLAN.replace("- Test: `python3 -m unittest tests.test_cart.Stays`",
+                       "- Test: `python3 -m unittest tests.test_cart.Stays`\n"
+                       "- Checks: test_body_sha_unchanged, Stays.test_cart")
+
+
+class Checks(unittest.TestCase):
+    def test_a_task_names_the_cases_that_its_test_checks(self):
+        tasks = plan.tasks(plan.parse(CHECKED))
+        self.assertEqual([t["checks"] for t in tasks], [[], [], ["test_body_sha_unchanged", "Stays.test_cart"]])
+
+    def test_a_plan_with_no_checks_line_stays_valid(self):
+        self.assertEqual([t["checks"] for t in plan.tasks(plan.parse(PLAN))], [[], [], []])
+        self.assertEqual(rows(CHECKED), rows(PLAN))

@@ -1,4 +1,5 @@
 """Scenarios of Finish: report.md, approval 3, no commit of its own, the push and a change."""
+import isolate  # noqa: F401  (first: no test reads the user file)
 import json
 import os
 import re
@@ -97,10 +98,16 @@ class Finish(object):
                 stage_of[l["question"]] = l["stage"]
             elif l["event"] == "answer":
                 self.assertEqual(l["stage"], stage_of[l["question"]], l)
-        for gate, nxt in (("approval-1", "plan"), ("approval-2", "build"), ("approval-3", "finish")):
+        for gate, nxt in (("approval-1", "plan"), ("approval-2", "build")):
             answer = max(i for i, l in enumerate(lines) if l["event"] == "answer" and l["question"] == gate)
             start = min(i for i, l in enumerate(lines) if l["event"] == "stage_start" and l["stage"] == nxt)
             self.assertLess(answer, start, gate)
+        # Approval 3 is a question of Finish: the start of Finish comes before it, so that a reader that follows
+        # stage_start sees it inside Finish, not inside Check (a real bridge, 2026-12-21).
+        asked = min(i for i, l in enumerate(lines) if l["event"] == "question" and l["question"] == "approval-3")
+        start = min(i for i, l in enumerate(lines) if l["event"] == "stage_start" and l["stage"] == "finish")
+        self.assertLess(start, asked)
+        self.assertEqual(lines[asked]["stage"], "finish")
         self.assertNotIn(REQUEST[:20], text)  # no text of the person
 
     def test_three_approvals_only(self):
@@ -150,8 +157,11 @@ class Finish(object):
     def test_finish(self):
         t = self.play(FINISH)
         self.assertTrue(git_log(self.path)[0].startswith("feat(%s): the error text" % SLUG), git_log(self.path)[0])
-        for name in ("intent.md", "plan.md", "report.md"):
+        for name in ("intent.md", "plan.md", "report.md", "run.json"):
             self.assertTrue(os.path.exists(self.spec(name)), name)
+        record = json.loads(self.read(self.spec("run.json")))
+        self.assertEqual((record["format"], record["slug"], record["blocking"]), (1, SLUG, []))
+        self.assertRegex(record["run_id"], r"^t-[0-9a-f]+$")
         report = self.read(self.spec("report.md"))
         self.assertIn("- Status: finished", report)
         self.assertIn("approval-3: Finish", report)
@@ -268,7 +278,10 @@ class Finish(object):
         finally:
             os.environ["PATH"] = path
         self.assertEqual(self.read(body), self.read(self.spec("merge-request.md")))
-        box = " ".join(self.shows(t)[-1].split())
+        # With gh, the push goes straight into the wait for CI of Pipeline, with no question (B727).
+        self.assertNotIn("pipeline-watch", [a[0] for a in self.asks(t)])
+        self.assertTrue(any("Temper waits for CI of the request" in x for x in self.shows(t)))
+        box = " ".join([x for x in self.shows(t) if "Finish · done" in x][-1].split())
         self.assertIn("description: description verified: gh reads back the text of the file", box)
         self.assertIn("draft: https://github.example/o/r/pull/7", box)
 

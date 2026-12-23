@@ -1,4 +1,5 @@
 """intent.md: its sections, its checks and its open questions."""
+import isolate  # noqa: F401  (first: no test reads the user file)
 import os
 import re
 import sys
@@ -463,3 +464,37 @@ class Examples(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ProvedBy(unittest.TestCase):
+    """0.2.0 FB: each criterion says how it is proved, with a closed value."""
+    NEW = GOOD.replace("  - Why: the limit\n", "  - Why: the limit\n  - Proved by: running it\n", 1).replace(
+        "No test because: a person reads it", "No test because: a person reads it\n  - Proved by: by hand", 1)
+
+    def reasons(self, text, required=True):
+        return [r for row, r in intent.problems(text, proof_required=required) if row == intent.ROW_CRITERIA]
+
+    def test_each_value(self):
+        self.assertEqual(self.reasons(self.NEW), [])
+        self.assertEqual(intent.proofs(self.NEW), {"AC-01": "running it", "AC-02": "by hand"})
+        for value in ("running it with fakes", "reading the file"):
+            text = self.NEW.replace("Proved by: running it", "Proved by: " + value)
+            self.assertEqual(self.reasons(text), [])
+
+    def test_a_missing_value_fails_in_a_new_run(self):
+        text = self.NEW.replace("  - Proved by: running it\n", "")
+        self.assertIn("AC-01 has no line `  - Proved by: <running it | running it with fakes | reading the file | "
+                      "by hand>`", self.reasons(text))
+        self.assertEqual(self.reasons(GOOD, required=False), [])  # an intent of a run before 0.2.0 FB stays valid
+
+    def test_an_unknown_value_fails_also_in_an_old_run(self):
+        text = self.NEW.replace("Proved by: running it", "Proved by: a regex on the file")
+        wanted = ("AC-01 has the value \"a regex on the file\" after Proved by; the values are running it, running it "
+                  "with fakes, reading the file, by hand")
+        self.assertIn(wanted, self.reasons(text))
+        self.assertIn(wanted, self.reasons(text, required=False))
+
+    def test_by_hand_goes_with_by_hand(self):
+        text = self.NEW.replace("Proved by: by hand", "Proved by: running it")
+        self.assertIn("AC-02 is [by hand], so its line is `  - Proved by: by hand`", self.reasons(text))
+

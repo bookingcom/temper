@@ -14,7 +14,7 @@ later and `git`, on macOS or Linux. Start: `/temper:temper "<feature>"`, `/tempe
 | The CLI, `scripts/temper.py` | The files of `.temper/`, the config `.claude/temper.config.yaml`, git | Decides each step, check and question. Writes only in `.temper/`, the commit gate and the config (with `init`, or when you answer Use them to the question `commands` or `guidelines`). Makes the branch and the commits after your approval. No network call, except the push and `gh` or `glab` (below) |
 | The write guard, `scripts/guard_hold.py` (hook on `Write`, `Edit`, `MultiEdit`, `NotebookEdit`, `AskUserQuestion`) | The tool input, `.temper/state.json`, `.temper/ask.json` | One answer, "deny": a write to a project file outside `.temper/` before your approval, or a question whose words are not those of the CLI |
 | The workflow guard, `scripts/guard_skill.py` (hook on `Skill`) | The tool input, `.temper/state.json`, `guard.skills` of the config | One answer, "deny", with a message to the model: during an active run, a skill that `guard.skills` names (exact names; empty by default). The skills `temper:*` always pass |
-| The show text, `scripts/show_text.py` (hook on `MessageDisplay`) | The new lines on the screen, `.temper/show.txt`, `.temper/lock`, `.temper/ask.json` | On your screen only: the text of Temper in place of a line `[temper show]` (the CLI also writes `show.txt` before a long command and while a question waits), and during a run, other text of the model in italics after `Claude:`. Changes no file, denies nothing |
+| The show text, `scripts/show_text.py` (hook on `MessageDisplay`) | The new lines on the screen, `.temper/show.txt`, `.temper/lock`, `.temper/ask.json` | On your screen only: the text of Temper in place of a line `[temper show]` (the CLI also writes `show.txt` before a long command, while a question waits, and with the facts of a question over 1,500 characters), and during a run, other text of the model in italics after `Claude:`. Changes no file, denies nothing |
 | The commit gate, a git `pre-commit` hook in `.git/temper-hooks/` | `.temper/state.json`, `.temper/gates.json` | One answer, "refuse": a commit on the branch of a run while a check failed that you did not accept. The commits of the CLI go through (`TEMPER_COMMIT`) |
 | The agents, `agents/*.md` | The code of the project | Write the documents, the tests and the code (below) |
 
@@ -30,15 +30,14 @@ only in git and in the request. Delete the lines if you do not want them.
 **Programs that the CLI starts:**
 
 - `python3` (the CLI and the hooks, standard library only).
-- `git`: to find the root and the branch, to make the branch and the commits. Only `git fetch origin` (after your
-  approval with a new branch) and `git push -u origin <branch>` (after "Finish and push") use the network. The
+- `git`: to find the root and the branch, to make the branch and the commits. Only `git fetch origin` (after your approval with a new branch, or for a merge of the base by the Pipeline stage) and `git push -u origin <branch>` (after "Finish and push", or "Push the repair" of the Pipeline stage) use the network. The
   push asks the server to open the request as a draft (`-o merge_request.create -o merge_request.draft ...`); if
   that push fails, the same push runs with no options. With stacked parts, the CLI first builds each part alone
   in a temporary `git worktree`, and puts each repair into the part of its group.
 - `gh` (a GitHub origin) or `glab` (any other origin with `glab` logged in), only when installed and logged in:
   after the push, to open the draft or to write its description from `merge-request.md` (it asks for the request
   up to 5 times, as the server can open it a moment after the push), then to add the labels of `request.labels`
-  (a missing label is a warning). Else Temper prints the text to copy, and the report says the labels were not set.
+  (a missing label is a warning); for `/temper:temper pipeline`, to read the request, close the thread of a bot after your push, post a reply that you approved, and mark the draft ready after your answer. Else Temper prints the text to copy.
 - The test command of your project: `check.commands.test`, else the first that fits the root (`npm test`,
   `mvn -q test`, `./gradlew test` or `gradle test`, `python3 -m pytest -q`, `make test`); the first run in a
   repository asks before it runs one (`commands`). It runs at the baseline, for each test of a task, and at Check. With it, the other commands
@@ -46,7 +45,7 @@ only in git and in the request. Delete the lines if you do not want them.
   runs at the baseline too: when it passes there, Check runs it; when it fails, the report names it and how to
   set another. Your config always wins. Each runs with your environment and the variables of `check.env`.
 - The events command, only when `events.command` is set: one JSON line of ids and times on stdin at each event of
-  a run, with no shell and a 5 s limit; a failure never stops a run (`docs/extension-points.md`).
+  a run (each stage, unit, check, question, answer, repair, milestone, wait, pause) and pipeline start, with no shell and a 5 s limit; a failure never stops a run (`docs/extension-points.md`).
 - The test results come from the reports that the run wrote, never from the console: the JUnit XML of Maven and
   Gradle, of pytest (Temper adds `--junitxml` to `PYTEST_ADDOPTS`), and the report file of a flag in the command
   for Jest, Vitest or node:test. The full output of a failed run goes to `.temper/logs`.
@@ -66,7 +65,7 @@ only in git and in the request. Delete the lines if you do not want them.
 - Each agent reads `AGENTS.md`, `CLAUDE.md`, `CONTRIBUTING.md` and each `.md` file of `.claude/rules/` whole; build obeys their rules, and
   review checks them. They can read other repositories with a code search tool; they write only in this one.
 
-**The commits** (none is pushed without your click): one for each group (`feat(<slug>): <title>`, "Part 1 of 3" in the body), one for each repair or change (`fix(<slug>): repair of: ...`).
+**The commits** (none is pushed without your click): one for each group (`feat(<slug>): <title>`, "Part 1 of 3" in the body), one for each repair or change (`fix(<slug>): repair of: ...`), one for each repair of the Pipeline stage (`fix(<slug>): repair of the failed <check> check`, with the reason in the body).
 A ticket key of the request is the scope in the place of the slug, and the branch keeps it. No file of `.temper/` is committed: git ignores the whole folder. Your own git hooks run on each one.
 
 **The skills and the packs.** `skills/grill-me` and `skills/teach-me` are talks with you behind "More"; they
@@ -82,7 +81,7 @@ The main conversation is a model, and no rule can force it.
 
 An outside tool can rely on these points. Each has a test; a break needs a new `y` (`docs/extension-points.md`).
 
-- EP1. The config keys: the eleven keys of `.claude/temper.config.yaml`.
+- EP1. The config keys: the thirteen keys of `.claude/temper.config.yaml`.
 - EP2. The user file: `~/.config/temper/config.yaml`, with only `events.command`, `guard.skills`, `packs`.
 - EP3. The packs: built-in names, or `.md` files with the front matter line `stages: [...]`.
 - EP4. The rule files: `AGENTS.md`, `CLAUDE.md`, `CONTRIBUTING.md`, `.claude/rules/*.md`.

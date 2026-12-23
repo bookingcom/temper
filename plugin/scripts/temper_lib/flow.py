@@ -10,8 +10,8 @@ import re
 import tempfile
 import time
 
-from temper_lib import (announce, baseline, build, catalog, check, config, detect, events, finish, fix, gates,
-                        install, intent, lite, packs, plan, planreview, repo, review, rules, store, terminal, verify)
+from temper_lib import (pipeline, announce, baseline, build, catalog, check, config, detect, events, finish, fix, gates,
+                        install, intent, lite, packs, plan, planreview, repo, review, rules, store, terminal, verify, words)
 
 APPROVAL_IDS = ("approval-1", "approval-2", "approval-3")
 STOP = {"label": "Stop", "description": "Save the run and stop. Nothing is removed."}
@@ -126,6 +126,12 @@ def interrupt(root, state, qid, request=None, route="full"):
 
 def _interrupt_ask(state):
     slug = state["slug"]
+    if state["interrupt"]["id"] == "handoff":
+        return _ask("handoff", "Hand off the run %s to a person? Temper writes the report with the open findings "
+                    "and the failed checks, then ends the run. The lock and the commit gate open. Its commits, its "
+                    "branch and its files stay." % slug, [
+                        ("Yes", "Write the report, end the run, and open the commit gate. You finish by hand."),
+                        ("No", "The run goes on at its question.")])
     if state["interrupt"]["id"] == "abandon":
         return _ask("abandon", "Abandon the run %s? Its commits, its branch and its files stay." % slug, [
             ("Yes", "Remove the state of the run and its lock. Nothing else is removed."),
@@ -140,9 +146,12 @@ def _answer_interrupt(state, number):
     qid = state["interrupt"]["id"]
     request = state["interrupt"]["request"]
     route, state["interrupt"] = state["interrupt"].get("route"), None
-    if (qid == "abandon" and number == 1) or (qid != "abandon" and number == 2):
+    if (qid in ("abandon", "handoff") and number == 1) or (qid == "second-start" and number == 2):
         state["ended_at"] = state["step"]  # how the run ended, for runs.jsonl: the step before abandon
-    if qid == "abandon":
+    if qid == "handoff":
+        if number == 1:
+            state["step"], state["handed_off"] = "handoff", True
+    elif qid == "abandon":
         if number == 1:
             state["step"] = "abandon"
     elif number == 2:
@@ -163,6 +172,27 @@ def _abandon(root, state):
         return {"show": text, "action": "done"}
     begin(root, state["new_request"], state.get("new_route") or "full")
     return {"show": text, "action": "show"}  # the next call gives the first agent of the new run
+
+
+def _handoff(root, state):
+    """End the run and keep its record: report.md with the open findings and the failed checks, as handed to a
+    person. The lock and gates.json go, so the commit gate opens (a real run, 2026-12-21)."""
+    baseline.stop(root)
+    verify.put_back(root, state)
+    rows = [r for r in gates.rows(root) if r.get("result") == "fail" and not r.get("accepted")]
+    opened = [f for f in state.get("findings") or [] if f.get("status") == "open"]
+    lines = [words.report_so_far(state), "", "## Handed to a person", "",
+             "Temper ended the run at the stage %s. A person finishes it by hand." % state.get("stage"), ""]
+    lines += ["- [fail] %s" % r["check"] for r in rows] or ["- No failed check."]
+    lines += [""] + (["- %s" % review.finding_line(f) for f in opened] or ["- No open finding."])
+    path = os.path.join(store.spec_dir(root, state["slug"]), "report.md")
+    store.write_file(path, "\n".join(lines) + "\n")
+    store.record_end(root, state)
+    events.end(root, state, "handed-off")
+    store.abandon(root)
+    return {"show": "The run %s is handed off. The report with the open findings: %s. The commit gate is open. "
+            "Its commits, its branch and its files stay." % (state["slug"], os.path.relpath(path, root)),
+            "action": "done"}
 
 
 # The agents
@@ -225,7 +255,7 @@ def _rules_lines(root):
 
 def intent_problems(root, state, text):
     """The one list of the intent checks: [(row, reason)], for the self-check and for the checks after the agent."""
-    found = intent.problems(text) + intent.record_problems(text, repo.decision_records(root, state.get("base"))) \
+    found = intent.problems(text, state.get("proof_required")) + intent.record_problems(text, repo.decision_records(root, state.get("base"))) \
         + rules.problems(root, text)
     if not found and intent.open_questions(text) and state.get("updating"):
         found = [(intent.ROW_QUESTIONS, "the update after the answers wrote a new blocking question; Open questions "
@@ -287,6 +317,19 @@ def _agent_run(state, name):
                                            "seconds": round(max(time.time() - began["epoch"], 0), 1)})
 
 
+WAIT_TEXT = ("The agent may still run (the host can run it in the background): wait for its report, then run "
+             "agent-done again.")
+
+
+def _refuse(reasons):
+    """Stop agent-done with its reasons. A missing output can mean that the agent still runs: the line says so.
+    The reasons in the state and in the next prompt stay as they are."""
+    text = "Temper: %s." % "; ".join(reasons)
+    if any(" does not exist" in r for r in reasons):  # the reasons of a missing output of an agent
+        text += " " + WAIT_TEXT
+    raise store.Stop(text)
+
+
 def agent_done(root, state, name):
     state.pop("shown", None)
     _agent_run(state, name)
@@ -300,14 +343,14 @@ def agent_done(root, state, name):
         if reasons:
             _failed(state, reasons, "acceptance", "the acceptance tests and the manifest")
             store.save_state(root, state)
-            raise store.Stop("Temper: %s." % "; ".join(reasons))
+            _refuse(reasons)
         store.save_state(root, state)
         return text
     if state["step"] == "verify-agent" and name == "verify":
         reasons = verify.done(root, state)
         store.save_state(root, state)
         if reasons:
-            raise store.Stop("Temper: %s." % "; ".join(reasons))
+            _refuse(reasons)
         return "Temper: the CLI judged the proof of each finding."
     if stage == "review":
         reasons, text = review.agent_done(root, state, name)
@@ -319,7 +362,7 @@ def agent_done(root, state, name):
             _failed(state, reasons, "review", "review.json")
         if reasons:
             store.save_state(root, state)
-            raise store.Stop("Temper: %s." % "; ".join(reasons))
+            _refuse(reasons)
         store.save_state(root, state)
         return text
     if state["step"] == "plan-review-agent" and name == "review":
@@ -329,7 +372,7 @@ def agent_done(root, state, name):
         if reasons:
             _failed(state, reasons, "request", "merge-request.md")
             store.save_state(root, state)
-            raise store.Stop("Temper: %s." % "; ".join(reasons))
+            _refuse(reasons)
         store.save_state(root, state)
         return "Temper: merge-request.md has the form of the template; the CLI added its footer."
     if state["step"] != stage + "-agent" or name != stage:
@@ -340,17 +383,17 @@ def agent_done(root, state, name):
         reasons = ([] if not missing else ["intent.md does not exist"] if text is None
                    else ["intent.md has no section: %s" % ", ".join(missing)])
         if reasons:
-            gates.record(root, "intent", [("fail", intent.ROW_SECTIONS)])
+            gates.record(root, "intent", [("fail", intent.ROW_SECTIONS)], state)
     elif stage == "rca":
         reasons = fix.form_problems(text)
         if reasons:
-            gates.record(root, "rca", [("fail", fix.ROW_SECTIONS)])
+            gates.record(root, "rca", [("fail", fix.ROW_SECTIONS)], state)
     else:
         reasons = plan.form_problems(text)
     if reasons:
         _failed(state, reasons)
         store.save_state(root, state)
-        raise store.Stop("Temper: %s." % "; ".join(reasons))
+        _refuse(reasons)
     store.stamp(state, "%s-done" % stage)
     state["step"] = stage + "-checks"
     store.save_state(root, state)
@@ -364,7 +407,7 @@ def _plan_review_done(root, state):
     if reasons:
         _failed(state, reasons, "plan-review", planreview.FILE)
         store.save_state(root, state)
-        raise store.Stop("Temper: %s." % "; ".join(reasons))
+        _refuse(reasons)
     store.stamp(state, "plan-done")  # the time of the review is a part of the time of Plan
     state["agent_started"] = False
     if planreview.done(root, state, data):
@@ -402,6 +445,7 @@ def _failed(state, reasons, agent=None, what=None):
     state["attempts"] = state.get("attempts", 0) + 1
     loops = state.setdefault("loops", {})
     loops[agent] = loops.get(agent, 0) + 1  # each start again after a failed check, for the report
+    store.stamp(state, "repair", stage=state["stage"], why="checks", agent=agent)  # an event of the events command
     state["agent_note"] = ("Your last attempt failed these checks. Repair each one in %s:\n" % (what or DOCS[agent])
                            + "\n".join("- " + r for r in reasons))
     state["failed_reasons"], state["failed_agent"], state["failed_what"] = reasons, agent, what or DOCS.get(agent)
@@ -461,7 +505,7 @@ def _run_checks(root, state):
     found = intent_problems(root, state, text)
     if found:
         failed = {row for row, _ in found}
-        gates.record(root, "intent", [("fail" if r in failed else "pass", r) for r in intent.ROWS])
+        gates.record(root, "intent", [("fail" if r in failed else "pass", r) for r in intent.ROWS], state)
         _failed(state, [reason for _, reason in found])
         return
     if intent.open_questions(text):
@@ -469,10 +513,10 @@ def _run_checks(root, state):
         return
     state["updating"] = False
     state["project_rules"] = rules.declared(text)  # each declared rule wins over the config for the run
-    rows = intent.rows(text)
+    rows = intent.rows(text, state.get("proof_required"))
     if state.get("confirm"):  # a blocking question with the answer "Not known yet" is a guess, not a pass
         rows = [("fail" if r == intent.ROW_QUESTIONS else result, r) for result, r in rows]
-    gates.record(root, "intent", rows)
+    gates.record(root, "intent", rows, state)
     if state.get("confirm"):
         gates.accept(root, "intent", intent.ROW_QUESTIONS)
     _passed(state, "intent-ready" if _lifts(state) == "approval-1" else "approval-1")
@@ -487,14 +531,15 @@ def _run_plan_checks(root, state):
     entries = intent.entry_points(intent_text)
     more = plan.text_problems(text, found, intent.new_records(intent_text), list(repo.DECISION_FOLDERS),
                               repo.decision_records(root, state.get("base")))
-    bad = plan.problems(found, criteria, entries) + more
-    rows = plan.rows(found, criteria, entries) + plan.text_rows(more)
+    tests = [e["path"] for e in state.get("acceptance") or []]  # a plan again in Build keeps their paths
+    bad = plan.problems(found, criteria, entries, tests) + more
+    rows = plan.rows(found, criteria, entries, tests) + plan.text_rows(more)
     state["changed_records"] = plan.changed_records(text, intent_text)
     rows.append(("fail" if state["changed_records"] else "pass", plan.ROW_CHANGED))  # the person decides (6.1)
     if state.get("lite_paths") is not None:  # after "Make a plan"
         more = lite.path_problems(found, state["lite_paths"])
         bad, rows = bad + more, rows + [("fail" if more else "pass", lite.ROW_PATHS)]
-    gates.record(root, "plan", rows)
+    gates.record(root, "plan", rows, state)
     if bad:
         _failed(state, [reason for _, reason in bad])
         return
@@ -516,7 +561,7 @@ def _run_rca_checks(root, state):
     _rename_slug(root, state)
     text = _read(doc_path(root, state, "rca")) or ""
     found = fix.problems(text)
-    gates.record(root, "rca", fix.rows(text))
+    gates.record(root, "rca", fix.rows(text), state)
     if found:
         _failed(state, [reason for _, reason in found])
         return
@@ -577,8 +622,12 @@ def _branch_step(root, state):
 def _plan_ready(root, state):
     """Wait for a baseline that runs, then the question `baseline` when it is red or missing. The bug run
     does not ask about a red baseline: a failing test can be the bug."""
+    begin = time.time()
     record, waited = baseline.wait(root)
-    if waited:
+    if waited:  # Temper waited for the tests of the project: the time of the environment, not of an agent
+        store.stamp(state, "wait-start", reason="baseline")
+        state["times"][-1].update({"epoch": begin, "at": time.strftime("%Y-%m-%dT%H:%M:%S%z", time.localtime(begin))})
+        store.stamp(state, "wait-done", reason="baseline")
         state["wait_line"] = "Temper · Baseline · waits for your project's tests (%s) · started" % record["command"]
     red = baseline.counts_as_none(record) or (record["status"] == "failed" and state.get("route") != "bug")
     state["step"] = "baseline-question" if red and not state.get("baseline_answer") else _lifts(state)
@@ -943,6 +992,8 @@ CHECKS = {"verify-done": review.after_verify, "commands-edited": _commands_edite
 def next_action(root, state):
     """The show of an agent is only its start line: text before it comes first, alone, with the action show
 . The state keeps that text, so the next call gives the agent."""
+    if state.pop("resume_next", False):
+        store.stamp(state, "resumed")  # run_start with resumed: the run continues after a pause
     action = _next_action(root, state)
     if action["action"] == "agent" and "\n" in action["show"]:
         before, start = action["show"].rsplit("\n", 1)
@@ -978,6 +1029,8 @@ def _next_action(root, state):
         return {"show": "", "action": "ask", "ask": ask}
     if state["step"] == "abandon":
         return _abandon(root, state)
+    if state["step"] == "handoff":
+        return _handoff(root, state)
     for _ in range(40):
         step = state["step"]
         if step in announce.LONG and state.get("announced") != step:  # the commands of the step come alone first
@@ -1071,12 +1124,17 @@ def _next_action(root, state):
         return {"show": "", "action": "skill", "skill": {"name": step, "document": doc_path(root, state)}}
     if step == "stopped":
         state["step"] = state.pop("resume", APPROVAL.get(stage))
+        state["resume_next"] = True  # the next start of the loop is a run_start with resumed
         store.save_state(root, state)
         return {"show": " ".join([state.pop("stop_note", None) or "Temper stopped.", "The run %s is saved in .temper/. "
-                "Nothing is removed. Type /temper:temper with no text to continue it." % state["slug"]]),
+                "Nothing is removed. Type /temper:temper with no text to continue it. To finish it by hand and keep "
+                "its record: /temper:temper handoff." % state["slug"]]),
                 "action": "done"}
     if step == "end":
         store.end_run(root)
+        if state.get("watch_offer"):  # after Finish and push: the next start asks pipeline-watch
+            pipeline.offer(root, state["branch"], state.get("default_branch"))
+            return {"show": state["end_text"], "action": "show"}
         return {"show": state["end_text"], "action": "done"}
     raise store.Stop("The run is at an unknown step: %s." % step)
 
@@ -1280,7 +1338,7 @@ def answer(root, state, qid, numbers=None, text=None):
 def _back(state, step):
     """The menu that a sub-menu or a question of typed text comes from: Back goes there with no agent start."""
     if step == "build-change":
-        state.pop("correct_tests", None)
+        state.pop("correct_tests", None)  # a run saved before the typed step of Write the test again went away
         return state.pop("change_id", None) or "build-failed"
     return {"share-where": "share-question", planreview.DECIDE_ID + "-intent": planreview.DECIDE_ID,
             "findings-reason": "findings", "findings-number": "findings"}.get(step, "-".join(step.split("-")[:2]))
@@ -1340,6 +1398,7 @@ def _stop(state, step, note=None):
               "findings-pick": "findings"}.get(
         step, step)
     state["step"], state["resume"], state["waiting"], state["stop_note"] = "stopped", resume, resume, note
+    store.stamp(state, "paused")  # run_end with end paused: the run continues later
     state.pop("boxed", None)  # on the continue, the summary comes again before the question
 
 
@@ -1398,6 +1457,7 @@ def _rename_slug(root, state):
 
 
 def _approve_intent(root, state):
+    store.milestone(state, "spec-approved", doc="intent")
     path = intent_path(root, state)
     store.write_file(path, intent.set_status(_read(path), "accepted"))
     state["stage"], state["step"] = "plan", "plan-agent"
@@ -1418,6 +1478,8 @@ def _approve_plan(root, state, new, default):
     store.stamp(state, "hold lifted")
     route = state.get("route")
     doc = {"bug": "rca", "lite": "intent"}.get(route, "plan")
+    if doc == "rca":
+        store.milestone(state, "spec-approved", doc="rca")
     path = doc_path(root, state, doc)
     store.write_file(path, plan.set_status(_read(path), "accepted" if doc == "intent" else "approved"))  # 6.2
     if doc == "plan":
@@ -1454,6 +1516,7 @@ def _choose(root, state, label, frozen):
         elif label == "Approve the intent":
             _approve_intent(root, state)
         elif label == LITE:  # option 2 of approval 1: the route is lite
+            store.milestone(state, "spec-approved", doc="intent")
             path = intent_path(root, state)
             store.write_file(path, intent.set_status(_read(path), "accepted"))
             state.update({"route": "lite", "lite_option": True, "step": "intent-ready"})
@@ -1490,8 +1553,12 @@ def _choose(root, state, label, frozen):
         state["step"] = {"Grill me": "grill-me", "Teach me": "teach-me"}.get(label, base + "-change")
     elif step == planreview.DECIDE_ID:
         state.pop("plan_box", None)
+        picked = planreview.choice(state, label)
         if label == planreview.INTENT:
             state["step"] = planreview.DECIDE_ID + "-intent"
+        elif picked and picked["does"] == "intent":  # the choice of the review is the text of the change
+            _intent_again(root, state, picked["text"])
+            (state.get("plan_reviews") or [{}])[-1]["decided"] = label
         elif planreview.decided(root, state, label):  # Go to my approval
             state["plan_round"] = 0
             _passed(state, "plan-ready")

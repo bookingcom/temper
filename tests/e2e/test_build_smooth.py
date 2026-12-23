@@ -1,6 +1,7 @@
 """Scenarios of Build from a real run with 10 repairs and no fault of the code: an agent
 that needs a file of another group, an agent that stops, a guard task, a red that fails as the baseline, the
 same failure after a repair, and the note of a group repair."""
+import isolate  # noqa: F401  (first: no test reads the user file)
 import json
 import os
 import re

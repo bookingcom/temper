@@ -1,4 +1,5 @@
 """The workflow guard (B5 of 0.1.2): a PreToolUse hook on the tool Skill. It only denies, or says nothing."""
+import isolate  # noqa: F401  (first: no test reads the user file)
 import json
 import os
 import shutil

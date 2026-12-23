@@ -39,6 +39,11 @@ Each check that fails gives a message that says what to do. Do not try to go aro
   project write reports) is not a red. When no test ran, read the full output to find why, for example a compile
   or import error, and write the signature of the code first.
 - `task green`: the test passes, after a red run.
+- The order: at the start of the task Temper records the content (sha256) of each code file of the task (its
+  files that are not test files), and again at each `task red` and `task green`. A red run does not count when
+  a code file was in its final content before it and not at it: code written first, moved aside or cut out for
+  the red run, then put back. A new file counts as well, tracked by git or not. A signature or stub that you
+  write before the red run is fine. Never move your code aside to get a red run.
 - The files: only the files of your group changed, or a file in no group (Temper asks the person about it).
 - No acceptance test and no support file of one changed.
 - No test file was deleted, and no test that ran in the baseline stopped to run or got a skip (the test reports
@@ -94,9 +99,12 @@ test must pass on the code as it is.
   `repair <n>: stopped: <why>`. Change only what each finding names. Keep the style of the code that is there:
   its names, its form and its comments. Do not rename or change the form of a line that no finding names. A
   repair of a low finding must not make a new finding of the same kind. Do not leave out a part of a criterion
-  or of the example of the intent as out of scope. When you cannot repair a finding (for
-  example its repair needs a change to an acceptance test), change nothing for it: run `task stop R<n>` with the
-  reason on standard input. A change that does not do what a finding asks is not a repair. When the repair
+  or of the example of the intent as out of scope. When the fault of a finding is in an
+  acceptance test (for example a line of the test breaks a check of the project), change nothing for it: run
+  `task wrong R<n> <path of the test> #<number> ...` with the reason on standard input. After the path, name
+  each finding that the test is about, for example `#1 #3`, and no other. The findings question then offers
+  Write the test again with your reason. When you cannot repair a finding for another reason, change nothing for
+  it: run `task stop R<n>` with the reason on standard input. A change that does not do what a finding asks is not a repair. When the repair
   would undo an earlier repair, or the finding conflicts with an acceptance test, do not change the code back:
   run `task stop R<n>` and say why, so that the person decides. A line "Review after
   repair <n>: still open" says what the last repair did not do. Before you end, declare the design of the

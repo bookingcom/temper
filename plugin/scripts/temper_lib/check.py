@@ -211,7 +211,7 @@ def run(root, state, record):
             _add(state, r["name"], r["detail"])
         elif kept[0]["status"] == "open":
             kept[0]["claim"] = r["detail"]
-    gates.record(root, "check", [(r["result"], ROW[r["name"]]) for r in results])
+    gates.record(root, "check", [(r["result"], ROW[r["name"]]) for r in results], state)
     review.link(root, state)
     for f in state["findings"]:
         if f["source"] == "check" and f["status"] == "accepted":

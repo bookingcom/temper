@@ -1,4 +1,5 @@
 """C1 of 0.1.2: the section Time of report.md, from a fixed state.json and ledger."""
+import isolate  # noqa: F401  (first: no test reads the user file)
 import os
 import sys
 import time

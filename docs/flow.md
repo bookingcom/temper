@@ -48,6 +48,9 @@ and commit.
   that does not exist. A declared rule wins over `.claude/temper.config.yaml` for the run. The box of approval 1
   has the row Project rules, and says when a rule differs from the config. A declared test command that is not
   the command of the baseline runs the baseline again before Build, with its screen line.
+  When Build starts on a newer commit than the plan, a new file of the plan that main added in between (the same
+  path, or the same number in the same folder, such as `docs/decisions/0023-*.md`) is told on the screen; a
+  numbered one gets the next free number in plan.md and in the tasks, and the build agent gets the new name.
 - **Intent.** The intent agent reads the code and writes `intent.md`: a summary for a reader who is not in the
   run (what, who, why, how, done when), the problem, the users, the entry points (the functions or commands
   that a caller uses; the plan and the acceptance tests use them), the acceptance criteria (`AC-01` ...), the
@@ -57,7 +60,11 @@ and commit.
   `- New decision record: <title>`; each source is `[confirmed]` or `[unconfirmed]`; each deferred question has
   `Needed by: [build|review|merge|after merge]`. A criterion that checks a value gives
   `  - Example: <input> -> <expected value> (source: <file, rule or ticket>)`, and the acceptance tests use those
-  values. A line with no tag or another tag fails the check. An outside contract with no source is
+  values. Each criterion says how it is proved: `  - Proved by: running it`, `running it with fakes`,
+  `reading the file` or `by hand` (a `[by hand]` criterion only). A run that starts with 0.2.0 FB needs this line;
+  the intent of an earlier run stays valid without it, and an unknown value always fails. The acceptance agent gets
+  the value of each criterion: only a test of `reading the file` reads the text of a source file.
+  A line with no tag or another tag fails the check. An outside contract with no source is
   a blocking question. An open question is blocking or deferred. The blocking
   questions (at most four) come together, as tabs of one question `intent-question`, each with only its question
   line (the notes of the agent go to a nested `Context:` line); a deferred one stays in the document, with when
@@ -77,6 +84,18 @@ and commit.
   each line of Choices has a kind (`[design]`, `[record]`, `[cost]`, `[note]`). A task that adds a method to an
   interface or a port has each class that implements it, the test doubles too. A task that replaces an existing
   test on purpose (the behavior changes) has one line for each test: ``- Replaces: `<Class>.<method>`: <why>``.
+  When the plan says that a test checks something, the task has a line `- Checks: <case>, <case>` that names
+  each test case. At the end of the group, each named case must be a test that ran and passed in the runs of the
+  group (task green, acceptance tests, check command, test command of the project), or the group stops: "T3 says
+  that its test checks <case>, and no test case <case> ran". A trailing `[..]` or `(..)` of a report name
+  (a parametrized pytest test, a JUnit 5 test) does not count in the match. When these runs wrote no report,
+  or when the test of the task of a case wrote no report and no other run names the case, Temper cannot tell;
+  the summary of the group says so, and it does not block. Temper does not read prose: the plan agent writes the
+  line, and the review of the plan finds a claim with no line. A plan with no line `- Checks:` stays valid.
+  An acceptance test has a name of its own: a folder named `acceptance`, or the word acceptance as one part of the
+  file name (`test_<name>_acceptance.py`, `<name>_acceptance.sh`, `<Name>AcceptanceTest.java`). The plan check fails
+  a task file with such a name, or a task file that is an acceptance test of the run (a plan again in Build), and
+  `acceptance record` refuses a new acceptance file with another name. An entry recorded before 0.2.0 FA keeps its path.
   Temper does not read free words in the plan; another form of the line fails the plan check. The CLI draws the flow of
   the plan in the summary.
 - **The review of the plan.** Before your approval, the review agent reads `plan.md` against the intent: a
@@ -89,7 +108,11 @@ and commit.
   plan agent one more start with the blocking findings only, then a second review; a finding below that level
   is a note for you. A blocking finding that only you can settle (the review agent marks it `decide: person`,
   for example a change of an accepted criterion) does not go to the plan agent: the question `plan-decide`
-  comes at once. The Review row of the Plan summary shows each finding of the last review, "no finding", or
+  comes at once. When the finding names its choices (at most 2), each choice is an option of the question: a
+  plan choice goes to the plan agent, an intent choice goes to the intent agent. A blocking finding that is still open after the second review also goes to `plan-decide`,
+  with each such finding named, and the plan agent does not start a third time: you never approve a plan
+  with an open blocking finding and no question about it. The code review gets each finding of the last
+  review of the plan as an item to check in the code. The Review row of the Plan summary shows each finding of the last review, "no finding", or
   why the review did not run. When it did not run, More > Review the plan at approval 2 starts it. You decide
   at the approval.
 - **What the plan decides.** The section Choices of `plan.md` lists each choice that the intent does not make.
@@ -127,8 +150,35 @@ and commit.
 - **Build.** When a group starts, the acceptance agent writes the acceptance tests of the criteria that the group
   completes, in new files, from the intent and the code of the earlier groups: a test calls the real names. It
   reads each decision record that the intent tags, and uses the values of the `Example:` lines. Each test stays
-  in the project and fails before the code of its group. Then the build agent starts one time for each task: it writes the test (`task red`: it must fail), then the code
-  (`task green`: it must pass). At the end of each group, the CLI runs the check of the group and the due
+  in the project and fails before the code of its group. Each check of it must fail too, not only the whole file.
+  When the reports of the red run name the tests of the file, a test that passed is refused, and so is a case of
+  the list `cases` that no failed test name has. With no such report, each listed case runs alone with the task
+  test command that names it, and a pass is refused. A file that is already true as a whole keeps its path. A
+  shell harness with no report and no task test command for a case is a gap: the record says so, and Temper proves
+  only that the whole file is red. After `acceptance record`, the CLI runs the test command
+  of the project (again when the acceptance files change, or when its last run failed). A failed test of its
+  reports that is not an acceptance test that may still be red, and that did not fail in the baseline, goes back to the acceptance agent:
+  its files break another test or a guard of the project. When the reports name no failed test, the failure counts
+  only when the test command of the project writes reports (the baseline wrote reports) and each acceptance test
+  that may still be red writes a report; else Temper cannot tell, and the run goes on.
+  When the reports of that run name tests, and none of them is a test of a new acceptance file (a name with the
+  file name as one part), the test command does not run that file, so CI will not run it: the record is refused.
+  When the reports name no test, or the tests failed in the baseline, Temper cannot tell; the record says so and
+  goes on.
+  The acceptance agent also gets the Choices of the plan and the test command of each task of the group. A task
+  test command that names an acceptance file and words after it (`sh harness.sh record`, `file.py::test_one`,
+  `-Dtest=LimitIT#ac01`) must name one case of the list `cases` of that file in the manifest, and each listed case
+  is a word of its file. Temper matches tokens only. A case counts only when it is attached to the file (`File#case`, `File::case`, `File.case`, `-k case` right after the file, or the next word after a script harness); a build goal or a flag after the file (`-Dtest=FooIT test`, `--tests FooIT`) is never a case. A file that no task names with a case needs no list, so an old
+  manifest stays valid. A command that ignores its case argument still passes this check.
+  Then the build agent starts one time for each task: it writes the test (`task red`: it must fail), then the code
+  (`task green`: it must pass). At the start of the task the CLI records the sha256 of each code file of the task
+  (its files that are not test files by name, "absent" for a new file; the content, not git, so a new untracked file
+  counts), and again at each `task red` and `task green`. A red run does not count when a code file that the task
+  changed was not in its final content at that red run and was in it before: at an earlier run of the task, or by
+  its time of change (a file moved aside and back keeps it). `task green` then fails, and the task fails with the
+  steps for a new red run; a stub that the test fails on is fine. At the end of each group, the CLI runs the check of the group, the test command of the
+  project (with the same split: the acceptance tests of later groups may still be red; a failure that no report
+  names counts here only when the tests of the project write reports, else Check judges it), and the due
   acceptance tests of the group, then makes one commit. Its subject has the title of the group, with no group id; its body says
   "Part 1 of 3 of the plan.". Each new helper file of the acceptance tests is in the manifest, and
   goes into the commit with its test. A helper file has the protection of its test: the build agent may not
@@ -143,11 +193,16 @@ and commit.
   and writes the signature of the code first. No task changes an acceptance test or its helper files, and the
   plan does not name them. A build agent that finds a wrong test runs `task wrong <id> <path>` with what is
   wrong, and stops: `build-failed` comes at once and shows its reason. When you agree, choose Write the test
-  again and type `ok`: Temper gives the reason of the agent to the acceptance agent. A wrong test has one exit: Write the test
-  again. When an acceptance test fails or
-  changed after the one repair, `build-failed` offers it and says what to do: you type what is wrong, the
-  acceptance agent writes the test again (no plan agent, no approval of the plan), and the end of the group runs
-  again. The report and the text of the merge request list each test written again, with your reason.
+  again: the acceptance agent starts at once with the reason of the agent. There is no typed step. A wrong test has one exit: Write the test
+  again. A repair of Review does the same with `task wrong R<n> <path> #<n> ...`: the question `findings` then
+  offers Write the test again for that test, and the acceptance agent gets the reason. Each `#<n>` names a
+  finding of the repair that the test is about. Only those findings go to the test. An unknown number is refused
+  (exit 2). With no number, each finding of the repair goes to the test, as before. A repair that stops and
+  changes no file leaves its findings with no Repair option, except a finding that `task wrong` did not name:
+  the agent stopped before it, so Repair stays possible for it. When an acceptance test fails or
+  changed after the one repair, `build-failed` offers it and says what to do: choose it, and the
+  acceptance agent starts at once with the facts of Temper (the failed test, its command, the failure) and writes the test again (no plan agent, no approval of the plan), and the end of the group runs
+  again. The report and the text of the merge request list each test written again, with its reason.
 - **Review.** A different agent reads each changed file whole, its callers, and the decision records that the
   intent names, against the intent, the plan and defects. Its findings have a level: `critical`, `high`,
   `medium` or `low`. A finding against defects at a level of `review.block-on` names its file and its line, else
@@ -238,6 +293,73 @@ proposed fix), approval 1 with the branch (from here, Temper may change your fil
 of the bug, then the fix), Review, Check, Finish. A red baseline is recorded and not asked: a failing test can
 be the bug.
 
+## The Pipeline stage
+
+`/temper:temper pipeline`, after Finish opened the request (or on any request of the branch that is checked out).
+It works with no active run. One start reads the request with `gh` or `glab`, gives a list of 12 items, does
+at most one thing, and stops. Run it again when the checks of the host end.
+
+After Finish and push, with `gh` or `glab`, Temper goes straight into Pipeline, with no question: it reads CI
+each 30 s and says that it waits, then runs the Pipeline stage when CI ends (at most 60 min). A start that finds
+checks that still run waits the same way, and so does the start after the push of a repair. So Finish and
+`/temper:temper pipeline` reach the same result: Pipeline goes on (wait, read, repair, push, wait) until the
+request is ready or a person must decide. Press Esc to stop the wait, and run the command later to go on. When CI
+is green and a review bot has not read the head yet, Temper reads again each 30 s; the 60 min count from the first
+wait. A bot that wrote no overview of the head 20 min after the head commit does not block item 11. Item 3 passes only when no check runs and none failed. The text of a thread shows no HTML comment and
+no HTML tag.
+
+The output starts with the state, then each open thread with its author, its place and its text, then what to do.
+The 12 items are in the section Pipeline of the report. An author that `pipeline.bot-authors` does not name gets
+`pipeline-author` one time: Temper keeps the answer in `.temper/pipeline/authors.json`. For a thread that Temper
+cannot repair by rule, `pipeline-thread` offers to read first: the review agent reads the thread, the code and the
+documents, and says what is needed (files to change, a new description, a reply) and why. With Do it, the fix
+agent changes only the listed files, Temper runs the checks and commits, and the description and the reply go out
+after your push. With Keep or Stop, or when the push fails, Temper drops them: a later push does not post them.
+Temper does not close a thread that a proposal answers, of a person or of a bot: its author closes it.
+
+| # | Item | From |
+|---|---|---|
+| 1, 2 | The request is open, and not a draft | the host |
+| 3, 4 | Each required check is green; none waits, is cancelled, skipped or missing | the checks of the head (GitHub), the pipeline of the head (another host, `glab`) |
+| 5, 6 | No conflict with the base; no update from the base is necessary | the host |
+| 7 | No blocking finding of the run is open | `run.json` of the run |
+| 8 | No comment thread is open | the host |
+| 9 | The description holds the summary and the run id | the description that the host reads back |
+| 10 | The check commands pass on the head | the CLI runs `check.commands` (test, lint, security) in the checkout |
+| 11 | The newest overview of each review bot is for the head | the host |
+| 12 | The quality gate passes (only with `pipeline.quality-gate`) | `quality.json`, from the review agent with the SonarQube tools |
+
+Items 7 and 9 are "not applicable" for a request that no run of Temper made. Each item is pass, fail, not
+measured or not applicable, and only pass and not applicable count as ready. The start ends in one state:
+
+- **waiting**: a check runs, or an overview is older than the head. The line says when to run it again.
+- **needs-human**: one line for each cause and what you do: an open thread of a person (Temper never answers or
+  closes it), a conflict, a check that fails on the host and passes here, a manual job, a repair that needs a
+  file outside the scope.
+- **bound-reached**: the repairs reached a bound. One line says which; each attempt with its evidence is in the
+  report.
+
+While an agent of the stage works, the screen says **working**: you wait for nothing.
+- **ready**: each item passes. Temper never merges.
+
+**One repair for each start**, in this order: a merge of the base with no conflict (never a rebase); the
+command `check.commands.format`; the fix agent for a check that fails here too (the same command must pass after);
+the fix agent for the issues of
+a failed quality gate, all in one repair, on each file of the request except an acceptance test (each check
+command must pass after it); the fix agent for an open thread
+of a review bot on a file of the scope (`task red` and `task green` with one
+test prove the concern). The scope is the files of the plan or `rca.md`, or the files of the request with no run;
+one new test file may be outside it. A change outside the scope, on a path of `autonomy.park-on-touch`, to a
+decision record or to an acceptance test, or that deletes or loses a test is not committed. After a repair, each check command runs again,
+then one commit (`fix(<scope>): repair of the failed <check> check`, the reason in its body), then the question `pipeline-push`: nothing is pushed without
+you. The thread of a bot closes after the push. The bounds: 2 attempts for one failure, 5 for one request. A thread at its bound, or a thread that went to
+you (Temper posted its reply, or you took it), does not come again and does not stop the next repair.
+
+**The overview of a review bot.** When each item except the draft passes, the review agent reads each new
+overview of a bot and writes one concern for each line. A concern that names a file and a change gets one repair.
+A draft then asks `pipeline-ready` with each concern: you decide on the quality, and Temper marks the request
+ready with `gh pr ready` or `glab mr update --ready` and reads the draft field back.
+
 ## The questions
 
 Each question has two to four options. The first option repairs the cause. An option that cannot work is not
@@ -245,6 +367,11 @@ offered. Each question has at least one option that goes on with no agent start:
 also type text: text that names an option counts as that option. At an approval, other text counts as "Change",
 text that starts with "Share it" shares the document, and the word Stop stops. At a question of typed text, the
 word Back returns to the question before, and nothing changes.
+
+A question has at most 1,500 characters, because the question tool of a host refuses more than about 2,000. A
+longer question, for example the output of many failed tests or many findings, keeps its first line, the line
+"The facts are above." and its line "What to do". The other lines show on your screen just before the question,
+in the text of `[temper show]`. The hook of the question compares the short question, so it and the tool agree.
 
 | Id | When | The options |
 |---|---|---|
@@ -255,7 +382,7 @@ word Back returns to the question before, and nothing changes.
 | `approval-1` | The intent passed its checks | Approve the intent / Approve: no plan (lite) / Share it / More: Change, Grill me, Teach me or Stop, Back to the approval |
 | `branch` | Lite, after approval 1 | Approve: new branch / Approve: current branch |
 | `approval-2` | The plan passed its checks | Approve: new branch / Approve: current branch / Share it / More: Change the plan, (Review the plan, when it did not run), Grill me, Teach me or Stop, Back to the approval |
-| `plan-decide` | A blocking finding of the review of the plan that only you can settle | Change the intent (then type the change) / Let the plan agent choose (not after its one more start) / Go to my approval / Stop |
+| `plan-decide` | A blocking finding of the review of the plan that only you can settle, or a blocking finding still open after the second review | Change the intent (then type the change) / Let the plan agent choose (not after its one more start) / Go to my approval / Stop. With choices of the review: A: and B: (each choice), then Change the intent (with one choice) / Go to my approval / Stop |
 | `share` | "Share it" | Publish it (then where) / Keep the file |
 | `file-other-group` | A task needs a file of a different group | Allow / Change the plan / Stop |
 | `file-no-group` | A task changed a file that is in no group | Allow / Remove the change and go on / Change the plan / Stop |
@@ -264,15 +391,26 @@ word Back returns to the question before, and nothing changes.
 | `repair-design` | A repair declared that it changes the design (a new setting or flag, a new public behavior, a new class) | Change the plan (full run) / Keep this repair / Undo the repair (when it has no commit) / Stop |
 | `lite-limit` | Lite went above a limit | Make a plan / Check again / Stop |
 | `approval-3` | Check is done | Finish / Finish and push / Change / More: Teach me, Back to the approval, Stop |
-| `agent-failed` | An agent left work of the wrong form two times | Try again / Check my changed files (you correct the file; the same checks run, no agent starts) / Stop; for the review of the plan also Go on with no review; for Write the test again also Back to the findings (the files go back as before the agent); for a repair with no declaration of its design also I decide the design (the question `repair-design`); for the request agent also Use the text of Temper |
+| `agent-failed` | An agent left work of the wrong form two times (a missing file counts; the line of `agent-done` then says that the agent may still run, so wait for its report) | Try again / Check my changed files (you correct the file; the same checks run, no agent starts) / Stop; for the review of the plan also Go on with no review; for Write the test again also Back to the findings (the files go back as before the agent); for a repair with no declaration of its design also I decide the design (the question `repair-design`); for the request agent also Use the text of Temper |
 | `second-start` | A start while a run is active | Continue the run / Abandon it and start the new one / Stop |
 | `abandon` | `/temper:temper abandon` | Yes / No |
+| `handoff` | `/temper:temper handoff` | Yes (write `report.md` with the open findings and the failed checks, end the run, open the lock and the commit gate) / No |
+| `pipeline-head` | Pipeline: the head of the request changed with no commit of Temper | Continue with the new head / Stop |
+| `pipeline-push` | Pipeline: a repair is committed and each check command passes on it | Push the repair / Keep it on this computer / Stop |
+| `pipeline-reset` | Pipeline: the repairs reached a bound | Reset the counters / Stop |
+| `pipeline-ready` | Pipeline: each item except the draft passes | Mark the request ready for review / Keep the draft / Stop |
+| `pipeline-author` | Pipeline: an open thread has an author that is not a known bot or person | A review bot / A person |
+| `pipeline-answered` | Pipeline: Temper posted its reply on a thread of a bot, and the thread is still open | Resolve the thread / Change the code / Leave it open |
+| `pipeline-thread` | Pipeline: an open thread that Temper cannot repair by rule (a person, or a bot whose repair stopped) | Let Temper propose an answer / I answer it myself |
+| `pipeline-proposal` | Pipeline: the review agent wrote what the thread needs and why | Do it / Reply only / I answer it myself (Post the reply / I answer it myself when nothing changes) |
 
 ## When something goes wrong
 
 - **A failed step** (a test, a group check, a commit) gets one repair by the build agent, with the failed tests
   from the reports and the path of the full output. A second failure asks `build-failed`. A test that passes at `task red`, before the code, asks
-  `build-failed` at once: a repair cannot help. `task green` with no red run says so at once, in the same start.
+  `build-failed` at once: a repair cannot help. `task green` with no red run says so at once, in the same start. Its note asks to move the code aside with git
+  stash for the red run. The CLI then marks the task (`red_recovered`), and the summary of Build and report.md say
+  "<T>: the red run came after the code (recovered with stash)".
 - **The file rule.** A builder changes only the files of its group. A file of a different group is put back,
   and the task runs one more time. A file that is in no group asks `file-no-group`.
 - **The findings of Review.** When each open finding of the stage can be repaired and none is on a path of
@@ -301,7 +439,9 @@ word Back returns to the question before, and nothing changes.
 | `.temper/specs/<slug>/intent.md` | agent intent | No |
 | `.temper/specs/<slug>/plan.md` | agent plan | No |
 | `.temper/specs/<slug>/rca.md` | agent rca | No |
-| `.temper/specs/<slug>/report.md` | the CLI | No |
+| `.temper/specs/<slug>/report.md` | the CLI; the Pipeline stage adds its section at the end | No |
+| `.temper/specs/<slug>/run.json` | the CLI, at the end of the run: the run id, the open blocking findings, the summary | No |
+| `.temper/pipeline/<branch>.json`, `<branch>.md`, `<branch>.overview.json` | the CLI (the state of the Pipeline stage, its report with no run), agent review (the concerns of an overview) | No |
 | `.temper/specs/<slug>/review.json`, `plan-review.json` | agent review | No |
 | `.temper/specs/<slug>/verify.json` | agent verify | No |
 | `.temper/logs/`, `.temper/reports/` | the CLI: the full output of each failed run, the reports of pytest | No |
