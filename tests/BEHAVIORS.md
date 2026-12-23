@@ -696,6 +696,10 @@ is `built`.
 | B732 | Pipeline: an open bot thread with the reply of Temper asks pipeline-answered: Resolve / Change the code / Leave it open | unit/test_pipefix.py::Answered.test_an_open_thread_with_the_reply_of_temper_asks_what_to_do | built |
 | B733 | Pipeline: the line of a wait says what Temper waits for: CI of the request, or the review bot | unit/test_pipefix.py::WaitForBot.test_a_wait_for_a_bot_does_not_say_ci | built |
 | B734 | Pipeline: a review bot with no overview of the head 20 min after the head commit does not block item 11 | unit/test_ready.py::HostItems.test_a_bot_that_does_not_review_the_head_in_time_does_not_block | built |
-| B735 | Pipeline: a failed read of the host during the wait for CI does not end the wait | unit/test_pipefix.py::Watch.test_a_failed_read_of_the_host_does_not_end_the_wait | built |
+| B735 | Pipeline: a failed read of the host after a good read in the wait for CI does not end the wait | unit/test_pipefix.py::Watch.test_a_failed_read_of_the_host_does_not_end_the_wait | built |
 | B736 | Pipeline: a wait of an old state file with no start time does not crash | unit/test_pipefix.py::Watch.test_a_wait_with_no_start_time_does_not_crash | built |
+| B737 | Pipeline: the user file may hold pipeline.quality-gate, and the repository file wins | unit/test_config.py::UserFile.test_the_quality_gate_in_the_user_file_and_the_repository_file_wins | built |
+| B738 | Pipeline: pipeline.quality-gate: sonarqube with no project key lets the agent find the project | unit/test_pipequality.py::Gate.test_a_gate_with_no_project_key_lets_the_agent_find_the_project | built |
+| B739 | Pipeline: a new head gets 5 min for its first check | unit/test_pipefix.py::Watch.test_a_new_head_gets_five_minutes_for_its_first_check | built |
+| B740 | Pipeline: a host that never answers the read of CI ends the wait at once | unit/test_pipefix.py::Watch.test_a_host_that_never_answers_ends_the_wait_at_once | built |
 | B725 | Pipeline: the screen says working while an agent works; the bound shows one line and the report has each attempt | unit/test_pipefix.py::Handed.test_the_screen_says_working_while_an_agent_works | built |

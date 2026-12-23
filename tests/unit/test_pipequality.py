@@ -44,6 +44,15 @@ class Gate(unittest.TestCase):
         with self.assertRaises(Exception):
             config.load(self.root)
 
+    def test_a_gate_with_no_project_key_lets_the_agent_find_the_project(self):
+        self.assertIsNone(pipequality.form_problem("sonarqube"))
+        self.assertIsNotNone(pipequality.form_problem("sonarqube:"))
+        self.assertTrue(pipequality.needed({}, "sonarqube", HEAD))
+        text = pipequality.prompt(self.root, BRANCH, "https://host/r/-/merge_requests/9", 9, "sonarqube", HEAD)
+        self.assertIn("Find the project key of SonarQube for this repository", text)
+        self.assertNotIn("project None", text)
+        self.assertNotEqual(pipequality.item({}, "sonarqube", HEAD)[0], ready.NOT_APPLICABLE)
+
     def test_no_gate_in_the_config_is_not_applicable(self):
         self.assertEqual(pipequality.item({}, None, HEAD)[0], ready.NOT_APPLICABLE)
         self.assertFalse(pipequality.needed({}, None, HEAD))

@@ -763,14 +763,23 @@ class Watch(Repo):
         self.assertFalse(pipeline._running(self.facts(checks=[]), pipeline.WATCH_SETTLE))
         self.assertIsNone(pipeline._running(None, 10))
 
+    def test_a_new_head_gets_five_minutes_for_its_first_check(self):
+        self.assertEqual(pipeline.WATCH_SETTLE, 300)
+        self.assertTrue(pipeline._running(self.facts(checks=[]), 299))
+
     def test_a_failed_read_of_the_host_does_not_end_the_wait(self):
         self.start()
-        reads = iter([None, self.facts(checks=[{"name": "tests", "state": hostread.PENDING}]), self.facts()])
+        reads = iter([self.facts(checks=[{"name": "tests", "state": hostread.PENDING}]), None, self.facts()])
         now = [self.data()["watch"]["since"]]
         with mock.patch.object(hostread, "facts", side_effect=lambda root, branch: next(reads)):
             self.assertIsNone(pipeline.watch(self.root, BRANCH, self.data(), clock=lambda: now[0],
                                              sleep=lambda s: now.__setitem__(0, now[0] + s)))
         self.assertRaises(StopIteration, next, reads)
+
+    def test_a_host_that_never_answers_ends_the_wait_at_once(self):
+        self.start()
+        with mock.patch.object(hostread, "facts", return_value=None):
+            self.assertIsNone(pipeline.watch(self.root, BRANCH, self.data(), sleep=lambda s: self.fail("waited")))
 
     def test_a_wait_with_no_start_time_does_not_crash(self):
         data = self.data()

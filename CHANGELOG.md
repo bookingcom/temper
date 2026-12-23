@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- 0.2.0 Pipeline quality gate: `pipeline.quality-gate: sonarqube` with no project key lets the review agent find
+  the project key of the repository, and the user file `~/.config/temper/config.yaml` may hold the key, so a
+  profile turns on item 12 in each repository; the file of the repository wins. A new head gets 5 min for its
+  first check, not 2 min, so a slow runner does not make CI look ended.
 - 0.2.0 Pipeline thread: when Temper posted its reply on a thread of a bot and the thread is still open, Temper
   asks pipeline-answered: Resolve the thread (with gh or glab), Change the code (the review agent proposes a change
   of files), or Leave it open. In a real request the thread stayed open after the reply, and item 8 failed with no
@@ -25,7 +29,8 @@
   the bound shows one line: each attempt is in the report. In a real request one thread that needed a decision
   came back after each reset and blocked the repair of 19 issues of SonarQube.
 - 0.2.0 Pipeline wait: the wait after Finish and push sends the start of the stage one time, with the run of the
-  base. A failed read of the host during the wait for CI does not end the wait: Temper reads again until 60 min.
+  base. A failed read of the host after a good read in the wait for CI does not end the wait: Temper reads again until
+  60 min. A host that never answers ends the wait at once.
 - 0.2.0 Pipeline quality gate: with pipeline.quality-gate: sonarqube:<project key>, the review agent reads the
   quality gate of the request with the SonarQube tools of its session when CI of a head ends, and writes
   quality.json (with no direct tool, it finds the tools in the tool catalog of the session). Item 12 reads only

@@ -8,7 +8,7 @@ import unittest
 from helpers import ROOT, plugin_files, read
 
 MAX_FILES = 100
-MAX_CLI_LINES = 14800  # 0.2.0: plan-decide choices, compile reds, a moved base, the Pipeline loop and quality gate
+MAX_CLI_LINES = 14900  # 0.2.0: plan-decide choices, compile reds, a moved base, the Pipeline loop and quality gate
 # the review guidelines, the way back to the plan from Review, and the question plan-decide with the rows of where
 MAX_AGENTS = 9  # 0.1.1: verify proves a blocking finding; request writes the text in the form of the template
 MAX_PROMPT_BYTES = 86000  # 0.2.0: the agents learn the faults of real runs (task wrong in Review, the proof of each criterion)

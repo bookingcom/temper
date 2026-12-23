@@ -34,8 +34,9 @@ SHORT = {1: "open", 3: "CI green", 4: "no check waits", 5: "no conflict", 6: "ba
          11: "overviews read", 12: "quality gate"}
 QUOTE = 300  # the most characters of a thread in the output
 WATCH_ID = "pipeline-watch"
-WATCH_POLL, WATCH_CALL, WATCH_TOTAL, WATCH_SETTLE = 30, 480, 3600, 120  # s: one read of CI, one call (under the 10 min
-# timeout of a command), the whole wait, and the time that a host can take to show the checks of a new head
+WATCH_POLL, WATCH_CALL, WATCH_TOTAL, WATCH_SETTLE = 30, 480, 3600, 300  # s: one read of CI, one call (under the 10 min
+# timeout of a command), the whole wait, and the time that a host can take to show the checks of a new head (a
+# slow runner: 5 min, the owner, 2026-12-22)
 
 
 
@@ -779,7 +780,11 @@ def watch(root, branch, data, clock=time.time, sleep=time.sleep):
                 "action": "done"}
     while True:
         facts = hostread.facts(root, branch)
-        left = ["no answer of the host"] if facts is None else _running(facts, clock() - since)
+        if facts is not None:
+            data["watch"]["read"] = True
+        # a failed read after a good one: read again; a host that never answers ends the wait at once
+        left = (["no answer of the host"] if data["watch"].get("read") else None) if facts is None else \
+            _running(facts, clock() - since)
         if not left:
             data.pop("watch", None)
             save(root, branch, data)

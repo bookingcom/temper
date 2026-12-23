@@ -317,6 +317,15 @@ class UserFile(unittest.TestCase):
             config.load(self.p.path)
         self.assertIn("absolute or starts with ~", str(e.exception))
 
+    def test_the_quality_gate_in_the_user_file_and_the_repository_file_wins(self):
+        self.user("pipeline.quality-gate: sonarqube\n")
+        self.assertEqual(config.load(self.p.path)["pipeline.quality-gate"], "sonarqube")
+        self.assertEqual(config.sources(self.p.path)["pipeline.quality-gate"], "user file")
+        self.p.write(".claude/temper.config.yaml", "pipeline.quality-gate: sonarqube:team:repo\n")
+        self.assertEqual(config.load(self.p.path)["pipeline.quality-gate"], "sonarqube:team:repo")
+        self.assertEqual(config.sources(self.p.path)["pipeline.quality-gate"],
+                         "repository file (it wins over the user file)")
+
     def test_the_repository_file_wins_for_events_command(self):
         self.user("events.command: user-bridge\n")
         self.p.write(".claude/temper.config.yaml", "events.command: repo-bridge\n")

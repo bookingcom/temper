@@ -164,13 +164,15 @@ pipeline.bot-authors: [review-bot]
   skills `temper:*` always start.
 - `pipeline.bot-authors`: the names of review bots that the host does not mark as a bot. `/temper:temper
   pipeline` treats their threads and comments as the threads of a bot. The default is empty.
-- `pipeline.quality-gate`: `sonarqube:<project key>`. When CI of a head ends, the review agent reads the quality
+- `pipeline.quality-gate`: `sonarqube:<project key>`, or `sonarqube` alone: the review agent then finds the
+  project key of the repository. When CI of a head ends, the review agent reads the quality
   gate of the request with the SonarQube tools of its session (an MCP server) and writes `quality.json`; item 12
   of Pipeline reads that file. An issue with a file goes to the fix agent like a thread of a bot. The default is
   no gate.
 
-Your own file `~/.config/temper/config.yaml` can hold `events.command`, `guard.skills` and `packs` for each
-repository on your computer. The file of the repository wins for `events.command`; the two lists add up, and a pack
+Your own file `~/.config/temper/config.yaml` can hold `events.command`, `guard.skills`, `packs` and
+`pipeline.quality-gate` for each repository on your computer. The file of the repository wins for `events.command`
+and `pipeline.quality-gate`; the two lists add up, and a pack
 path there is absolute or starts with `~`. Each other key there stops Temper with the line to move it. `report.md`
 names the file of each of these keys.
 

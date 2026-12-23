@@ -8,8 +8,8 @@ A project rule that the intent declares (rules.py) wins over the config for the 
 the declared rules of the active run on top; load(root, rules=False) gives the file only.
 
 The user file, ~/.config/temper/config.yaml, comes first: a profile on the machine of a person cannot write into
-each repository. It may hold only USER_KEYS. events.command of the repository file wins; the lists guard.skills
-and packs add up. sources(root) names the file of each of these keys, for the report.
+each repository. It may hold only USER_KEYS. events.command and pipeline.quality-gate of the repository file win;
+the lists guard.skills and packs add up. sources(root) names the file of each of these keys, for the report.
 """
 import json
 import os
@@ -27,7 +27,7 @@ MAPS = ("check.commands", "check.env")
 WORDS = {"plan.review": ("auto", "always", "never")}  # a key with one word of a fixed set
 SCALARS = ("branch.name", "events.command", "pipeline.quality-gate")  # a key with one value of a checked form
 USER_REL = os.path.join(".config", "temper", "config.yaml")  # in the home folder of the person
-USER_KEYS = ("events.command", "guard.skills", "packs")  # the keys that the user file may hold
+USER_KEYS = ("events.command", "guard.skills", "packs", "pipeline.quality-gate")  # the keys that the user file may hold
 FIELDS = ("user", "key", "slug")  # the fields of a branch form
 # The places of review guidelines that the first run offers. Temper uses only the paths that the person chose.
 GUIDELINE_PLACES = ("REVIEW.md", ".claude/review-profiles/")
@@ -225,8 +225,9 @@ def _merge(repo_file, user_file):
     if user_file:
         repo_seen = repo_file[1] if repo_file else set()
         conf, seen = user_file
-        if "events.command" in seen and "events.command" not in repo_seen:  # the repository file wins
-            result["events.command"] = conf["events.command"]
+        for key in ("events.command", "pipeline.quality-gate"):  # the repository file wins
+            if key in seen and key not in repo_seen:
+                result[key] = conf[key]
         for key in ("guard.skills", "packs"):  # the two lists add up
             if key in seen:
                 result[key] = result[key] + [v for v in conf[key] if v not in result[key]]
@@ -245,7 +246,7 @@ def sources(root):
     out = {}
     for key in USER_KEYS:
         where = [n for n, c in (("repository file", repo_conf), ("user file", user_conf)) if c and key in c[1]]
-        if key == "events.command" and len(where) == 2:
+        if key in ("events.command", "pipeline.quality-gate") and len(where) == 2:
             where = ["repository file (it wins over the user file)"]
         if where:
             out[key] = " and ".join(where)

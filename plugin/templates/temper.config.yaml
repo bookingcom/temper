@@ -38,6 +38,7 @@ plan.review: auto
 # pipeline.bot-authors: [review-bot]
 # The quality gate of SonarQube for item 12 of /temper:temper pipeline. The review agent reads it with the
 # SonarQube tools of the session.
+# With sonarqube alone, the agent finds the project key. ~/.config/temper/config.yaml can hold this key too.
 # pipeline.quality-gate: sonarqube:<project key>
 # The commands of your project, one indented "name: command" line each (test, coverage, lint, security, format).
 # `/temper:temper init` writes the commands that it finds in the project. With no test command, Temper finds

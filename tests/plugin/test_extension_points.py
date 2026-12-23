@@ -71,7 +71,7 @@ class ExtensionPoints(Folder, unittest.TestCase):
 
     def test_ep2_the_user_file(self):
         self.assertEqual(config.user_path(), os.path.join(self.home, ".config", "temper", "config.yaml"))
-        self.assertEqual(config.USER_KEYS, ("events.command", "guard.skills", "packs"))
+        self.assertEqual(config.USER_KEYS, ("events.command", "guard.skills", "packs", "pipeline.quality-gate"))
         for key in config.USER_KEYS:
             self.assertIn("`%s`" % key, section("EP2"))
         self.write(".config/temper/config.yaml", "guard.skills: [a]\nevents.command: user\npacks: [~/p.md]\n",
