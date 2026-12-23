@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.2.0 (2026-12-23)
+
 - 0.2.0 Pipeline quality gate: `pipeline.quality-gate: sonarqube` with no project key lets the review agent find
   the project key of the repository, and the user file `~/.config/temper/config.yaml` may hold the key, so a
   profile turns on item 12 in each repository; the file of the repository wins. A new head gets 5 min for its
