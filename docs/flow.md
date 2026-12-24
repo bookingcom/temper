@@ -414,7 +414,7 @@ in the text of `[temper show]`. The hook of the question compares the short ques
 | `branch` | Lite, after approval 1 | Approve: new branch / Approve: current branch |
 | `approval-2` | The plan passed its checks | Approve: new branch / Approve: current branch / See it / More: Change the plan, (Review the plan, when it did not run), Grill me, Teach me or Stop, Back to the approval |
 | `plan-decide` | A blocking finding of the review of the plan that only you can settle, or a blocking finding still open after the second review | Change the intent (then type the change) / Let the plan agent choose (not after its one more start) / Go to my approval / Stop. With choices of the review: A: and B: (each choice), then Change the intent (with one choice) / Go to my approval / Stop |
-| `see` | "See it": the picture is open | Back to the approval / Make a video (15 s) / Publish it (then where, as typed text) / Stop |
+| `see` | "See it": the picture is open | Back to the approval / Make a video (15 s) / Publish it (then where, as typed text) / Stop. After a new video, the page opens again and the menu is Back to the approval / Publish it / Make the video again / Stop |
 | `file-other-group` | A task needs a file of a different group | Allow / Change the plan / Stop |
 | `file-no-group` | A task changed a file that is in no group | Allow / Remove the change and go on / Change the plan / Stop |
 | `build-failed` | A step failed after its one repair | Repair again / Change the plan (Write the test again, when an acceptance test failed or changed) / Check again (you changed the files; no agent starts) / Stop (and Accept the task as done, when its red run passed). In lite: Repair again / Make a plan / Check again / Stop |

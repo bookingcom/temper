@@ -490,6 +490,19 @@ class IntentRun(unittest.TestCase):
         self.assertTrue(out["show"].startswith("No picture: the first line of pictures/today.mmd does not start "
                                                "with flowchart; pictures/after.mmd does not exist"), out["show"])
 
+    AFTER_VIDEO = ["Back to the approval", "Publish it", "Make the video again", "Stop"]
+
+    def video_made(self):
+        """A new video: the page opens again (it holds the video), then the menu with no offer of a first video (a
+        real test, 2026-12-24: the menu still offered Make a video after the video was made)."""
+        out = self.p.next()
+        self.assertEqual((out["action"], out["open"]["path"]), ("open", self.p.file(self.PICTURES + "index.html")))
+        ask = self.p.next()
+        self.assertIn("The video: %s" % self.p.file(self.PICTURES + "explainer.mp4"), ask["show"])
+        self.assertEqual([o["label"] for o in ask["ask"]["options"]], self.AFTER_VIDEO)
+        self.assertIn("The picture and the video of", ask["ask"]["question"])
+        self.assertIn("watch the video", ask["ask"]["question"])
+
     def test_make_a_video_then_publish_the_page(self):
         self.to_picture_agent()
         self.draw()
@@ -517,10 +530,10 @@ class IntentRun(unittest.TestCase):
         self.assertFalse(os.path.exists(self.p.file(self.PICTURES + "no-video.txt")))  # an old reason goes
         self.p.write(self.PICTURES + "explainer.mp4", "video")
         self.p.run("agent-done", "picture")
-        self.assertEqual(self.p.next()["show"], "The video: %s" % self.p.file(self.PICTURES + "explainer.mp4"))
+        self.video_made()
         # a real test (2026-12-24): the video of an earlier document stayed, and the agent took it as done. A new
         # video agent starts with no old video, and the line says so when no new file comes
-        self.say("see", "Make a video (15 s)")
+        self.say("see", "Make the video again")
         out = self.p.next()
         self.assertFalse(os.path.exists(self.p.file(self.PICTURES + "explainer.mp4")))  # the old video goes
         self.assertIn("Make a new video for the documents of now", out["agent"]["prompt"])
@@ -530,7 +543,7 @@ class IntentRun(unittest.TestCase):
         self.p.next()
         self.p.write(self.PICTURES + "explainer.mp4", "video 2")
         self.p.run("agent-done", "picture")
-        self.assertEqual(self.p.next()["show"], "The video: %s" % self.p.file(self.PICTURES + "explainer.mp4"))
+        self.video_made()
         self.say("see", "Publish it")
         ask = self.p.next()["ask"]
         self.assertEqual(ask["id"], "see")

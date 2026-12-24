@@ -34,7 +34,7 @@ BRANCH_NEW, BRANCH_CURRENT = "Build: new branch", "Build: current branch"
 SEE = ("See it", "Draw how this change works in the architecture of this repository and open the picture. Then this "
                  "question comes again.")
 SEE_LINE = "What to do: open the picture of the change (See it) before you approve."
-VIDEO, PUBLISH = "Make a video (15 s)", "Publish it"
+VIDEO, PUBLISH, AGAIN_VIDEO = "Make a video (15 s)", "Publish it", "Make the video again"
 
 
 def doc_path(root, state, stage=None):
@@ -451,7 +451,7 @@ def _picture_action(root, state):
             for path in (os.path.join(picture.folder(root, state), picture.NO_VIDEO), picture.video(root, state)):
                 if os.path.isfile(path) and not os.path.islink(path):  # stayed, and the agent took it as done
                     os.remove(path)  # (a real test, 2026-12-24)
-            pic["video"] = None
+            pic["video"], pic["video_made"] = None, False
         store.save_state(root, state)
     title = "%s · the %s of the change" % ("Finish" if pic["back"] == "check-done" else TITLE[state["stage"]],
                                            pic["kind"])
@@ -471,7 +471,8 @@ def _picture_done(root, state):
         new = os.path.isfile(path) and store.stamps([path]).get(path) != pic.get("video")
         state["note"] = "The video: %s" % path if new else "No video: %s" % picture.no_video(root, state)
         state["note"] = state["note"].replace("No video: no file", "No video: the agent made no new video file")
-        state["step"] = "see"
+        pic["video_made"] = bool(new)  # the page holds the video now: it opens again, and no first video is offered
+        state["step"] = "picture-open" if new else "see"
         store.save_state(root, state)
         return "Temper: %s" % state["note"]
     reasons = picture.problems(root, state)
@@ -856,6 +857,14 @@ def current_ask(root, state):
              "Type what must change. The %s agent runs again." % stage)] + offered + [
             (LEARN, "Hard questions about %s, a walk through it, or Stop." % word),
             (BACK, "The approval comes again. Nothing changes.")])
+    if step == "see" and (state.get("picture") or {}).get("video_made"):
+        return _ask("see", "The picture and the video of %s are open: %s. What to do: watch the video, then go back "
+                           "to the approval." % (slug, os.path.relpath(picture.page(root, state), root)), [
+            (BACK, "The approval comes again. Nothing changes."),
+            (PUBLISH, "Send the page and the video to a place that you name."),
+            (AGAIN_VIDEO, "A new video replaces this one. It costs many more tokens than the picture and takes about "
+                          "1 to 4 minutes."),
+            (STOP["label"], STOP["description"])])
     if step == "see":
         return _ask("see", "The picture of %s is open: %s. What to do: read it, then go back to the approval." % (
             slug, os.path.relpath(picture.page(root, state), root)), [
@@ -1624,7 +1633,7 @@ def _choose(root, state, label, frozen):
     elif step == "see":
         if label == BACK:
             state["step"] = state.pop("picture")["back"]
-        elif label == VIDEO:
+        elif label in (VIDEO, AGAIN_VIDEO):
             state["picture"].update(kind="video", started=False)
             state["step"] = "picture-agent"
         else:
