@@ -17,7 +17,7 @@ intent, the plan and the result.
 
 ## Watch
 
-**How Temper works** (153 s): each stage, each approval and the Pipeline stage, explained with narration.
+**How Temper works** (162 s): each stage, each approval with See it, and the Pipeline stage, explained with narration.
 
 <video controls preload="none" width="100%" poster="assets/temper-explainer.jpg">
   <source src="assets/temper-explainer.mp4" type="video/mp4">
@@ -33,7 +33,7 @@ intent, the plan and the result.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/flow-dark.svg">
-  <img alt="The routes of Temper: Intent, Plan, Build, Review, Check and Finish, with three approvals; the review agent reads a large plan before approval 2, or a plan that you ask it to read; the verify agent proves each blocking finding with a test that fails; with a request template, the request agent writes the text of the request before approval 3; the lite route has no plan; the bug route starts with the root cause; after Finish, the Pipeline stage takes the request to ready for review" src="assets/flow-light.svg" width="960">
+  <img alt="The routes of Temper: Intent, Plan, Build, Review, Check and Finish, with three approvals; the review agent reads a large plan before approval 2, or a plan that you ask it to read; the verify agent proves each blocking finding with a test that fails; with a request template, the request agent writes the text of the request before approval 3; the lite route has no plan; the bug route starts with the root cause; after Finish, the Pipeline stage takes the request to ready for review; at an approval of a document, See it draws a picture of the change; the full test suite runs three times: at the baseline, at the end of Build and at Check" src="assets/flow-light.svg" width="960">
 </picture>
 
 ## Install

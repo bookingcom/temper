@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- 0.2.1 Documents: the diagrams show See it at each approval of a document, and the three runs of the full test
+  suite (the baseline, the end of Build, Check). The explainer video (162 s) shows the three runs and See it at
+  approval 2; the one-run video shows See it in the plan approval.
 - 0.2.1 Pipeline: a change in the work tree no longer stops each repair with no word. A config of Temper that git
   does not track is no change. Other changes ask `pipeline-dirty` with each file and the size of its change: Stash
   them and go on, Commit and push them to the request, or Stop. A checkout that is only behind or only ahead of the
