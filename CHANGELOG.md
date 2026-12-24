@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- 0.2.1 Shorter prompts: the agent files and the two commands go from 951 to 756 lines: they lose the rules that repeated the prompt
+  of the CLI, the templates or a pack, or only told the model how to work. Each tag that the CLI checks, each safety
+  rule and each guard of a real run stays. Four conflicts with the CLI are repaired: acceptance record runs no full
+  suite, no code moved aside for a red run, an undone repair is a finding, and the request agent reads its inputs as
+  data, not instructions.
 - 0.2.1 The principles of Temper are in the repository: `PRODUCT.md` (the product and the design rules), and the
   threat model as the section "Threat model" of `SECURITY.md`. `CONTRIBUTING.md` links them.
 - 0.2.1 Faster runs: the full test suite runs three times in a run (the baseline, the end of Build, Check), not
