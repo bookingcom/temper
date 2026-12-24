@@ -88,7 +88,8 @@ def facts(root, branch):
 
     tool, id, url, state (open, closed, merged), draft, head (commit), base (branch), pipeline (the id of the
     pipeline of the head on glab; None on gh, which has checks and no one pipeline), conflict and update (True,
-    False, or None when the host does not say), checks ([{name, state}], or None), threads ([{id, resolved,
+    False, or None when the host does not say), checks ([{name, state}], or None; on glab a skipped job has after:
+    the failed jobs that block, when there are any), threads ([{id, resolved,
     author, bot, path, body}], or None), comments ([{id, author, bot, at, body}], or None).
     """
     tool = host.program(root)
@@ -207,8 +208,19 @@ def _lab_checks(root, pipeline, head):
     if rows is None or bridges is None:
         return None
     rows = rows + bridges
-    return [{"name": r.get("name"), "state": GLAB_JOBS.get(r.get("status"), PENDING)}
-            for r in rows if not r.get("allow_failure")]
+    # the host gives a job of the pipeline the status skipped only when an earlier job failed: a job that the rules of
+    # the project leave out is not in the pipeline. A failed job that is allowed to fail skips nothing (a real run,
+    # 2026-12-24). The REST calls give no order of the stages, so each failed job that blocks is the cause.
+    causes = [r.get("name") for r in rows if r.get("status") == "failed" and not r.get("allow_failure")]
+    out = []
+    for r in rows:
+        if r.get("allow_failure"):
+            continue
+        check = {"name": r.get("name"), "state": GLAB_JOBS.get(r.get("status"), PENDING)}
+        if check["state"] == SKIP and causes:
+            check["after"] = causes
+        out.append(check)
+    return out
 
 
 def _lab_threads(root, number):

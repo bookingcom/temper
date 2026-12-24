@@ -10,13 +10,14 @@ pipefix), with no test that must fail first.
 import json
 import os
 
-from temper_lib import acceptance, ready, store
+from temper_lib import acceptance, ready, store, terminal
 
 AUTO = "auto"  # with no project key: the agent finds it (one value for the user file of each repository)
 GATES = ("passed", "failed", "none", "unknown", "no-project")  # none: no analysis of this head yet; unknown: no tool
 # or no answer; no-project: with auto, the quality service has no project of this repository
 ISSUE = "quality:"  # the id of an issue as a thread: never closed on the host
 SHOWN = 5  # the most issues in the lines of the screen
+GATE_ID, KEY_ID = "pipeline-gate", "pipeline-gate-key"
 
 
 def project(value):
@@ -147,3 +148,38 @@ def lines(data):
     if any(not i.get("file") for i in q["issues"]) or not q["issues"]:
         out.append("A condition with no issue of a file (coverage, for example) is yours: add the tests, then push.")
     return out
+
+
+# A failed job on the host and no pipeline.quality-gate (a real run, 2026-12-24: the job of the quality gate failed,
+# nothing read its issues, and no question came). The CLI cannot know from the host that a job is the job of a
+# quality gate: it asks when one required job fails, no check command of this computer has its name, and the
+# config names no gate. The person says if it is one.
+
+def candidate(facts, found, gate, local_names, left=()):
+    """The name of the one failed required check that can be the job of a quality gate, or None."""
+    failed = [c["name"] for c in (facts or {}).get("checks") or [] if c["state"] == "fail"]
+    if on(gate) or found[3][0] != ready.FAIL or found[10][0] == ready.FAIL or len(failed) != 1:
+        return None
+    return None if failed[0] in local_names or failed[0] in left else failed[0]
+
+
+def keep_line(value):
+    """How to keep the value for the next requests."""
+    return ("To keep it, add the line pipeline.quality-gate: %s to .claude/temper.config.yaml, or to "
+            "~/.config/temper/config.yaml for each repository." % value)
+
+
+def gate_ask(job):
+    return terminal.ask(GATE_ID, terminal.question_text(
+        "Item 3 fails only because of the job %s, and pipeline.quality-gate is not set.\nWhat to do: when %s is "
+        "the job of a code quality service, let Temper find its project: the review agent reads the gate and its "
+        "issues, and the fix agent repairs them." % (job, job)),
+        [("Find it (auto)", "Temper goes on as with pipeline.quality-gate: auto for this request. %s" % keep_line(AUTO)),
+         ("Type the project key", "You type the key of the project in the quality service. Temper uses it for this "
+                                  "request"),
+         ("Leave it", "It is not such a job, or you repair it yourself: item 3 stays failed, with this reason in "
+                      "the report. Temper goes on with the other items")])
+
+
+def key_ask(job):
+    return terminal.ask(KEY_ID, "Type the key of the project of %s in the code quality service (no space)." % job)

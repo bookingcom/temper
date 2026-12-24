@@ -22,6 +22,7 @@ TITLE = {"intent": "Intent", "plan": "Plan", "build": "Build", "review": "Review
 WORD = {"intent": "the intent", "plan": "the plan", "rca": "the root cause", "fix": "the root cause"}
 NEW_BRANCH = "Approve: new branch"
 AGAIN = "Approve the changed plan"
+RUN_AGAIN = "Run it again"  # the question baseline, after exit 127
 CURRENT_BRANCH = "Approve: current branch"
 LITE = "Approve: no plan (lite)"
 NO_PLAN_REVIEW = "Go on with no review"
@@ -830,8 +831,12 @@ def current_ask(root, state):
     if step == "baseline-question":
         record = baseline.load(root)
         none = baseline.counts_as_none(record)
-        return _ask("baseline", "\n".join([baseline.red_text(record)] + baseline.untracked_lines(root, record) + [
-            "Or type the test command of your project (for example: mvn -q test): it is kept for this run."]), [
+        missing = baseline.not_found(record)
+        return _ask("baseline", "\n".join(([baseline.NOT_FOUND] if missing else []) + [baseline.red_text(record)] +
+                                           baseline.untracked_lines(root, record) + [
+            "Or type the test command of your project (for example: mvn -q test): it is kept for this run."]),
+            ([(RUN_AGAIN, "Temper runs %s again now, and asks again only if it is still red." % record["command"])]
+             if missing else []) + [
             ("Go on", "Each check that needs a test run is not measured, never passed." if none
              else "These failed tests are not a fault of this run."),
             (STOP["label"], STOP["description"])])
@@ -1424,17 +1429,18 @@ def _branch_name(state, qid, frozen, name, root):
     state["note"] = "The new branch: %s." % name
 
 
-def _baseline_command(root, state, command):
-    """The baseline again, in the foreground, with the typed command. Red again: the question comes again."""
+def _baseline_command(root, state, command, typed=True):
+    """The baseline again, in the foreground, with the typed command (typed), or the same command (Run it again).
+    Red again: the question comes again."""
     record = baseline.run_now(root, command)
     state["test_command"] = command
     if record["status"] != "passed" and state.get("route") != "bug":
         state["step"] = "baseline-question"
         return
     state["step"] = _lifts(state)
-    state["note"] = "\n".join(["Temper · Baseline · %s" % baseline.line(record),
-                               "To keep this test command, add these lines to %s:" % config.REL,
-                               "check.commands:", "  test: %s" % command])
+    state["note"] = "\n".join(["Temper · Baseline · %s" % baseline.line(record)] + (
+        ["To keep this test command, add these lines to %s:" % config.REL, "check.commands:", "  test: %s" % command]
+        if typed else []))
 
 
 def _stamp_time(state, qid, text, kind=None, number=None):
@@ -1608,6 +1614,9 @@ def _choose(root, state, label, frozen):
     elif step == "guidelines-question":
         _write_guidelines(root, config.guideline_places(root) if label == "Use them" else [])
         _commands_go(root, state)
+    elif step == "baseline-question" and label == RUN_AGAIN:  # exit 127: the dependencies are there now
+        state["summary_pending"] = False
+        _baseline_command(root, state, baseline.load(root)["command"], typed=False)
     elif step == "baseline-question":
         state["summary_pending"] = False
         state["baseline_answer"], state["step"] = "go on", _lifts(state)  # Go on; Stop does not come here

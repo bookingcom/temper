@@ -145,6 +145,10 @@ def cmd_answer(args):
     qid, values = args[0], args[1:]
     root = repo.find_root()
     if qid.startswith("pipeline-") and store.load_state(root) is None:
+        if values == ["--stdin"]:  # the project key of the quality gate
+            print(pipeline.answer(root, qid, None, sys.stdin.read().strip()))
+            store.keep_ask(root, {"action": "answered"})
+            return 0
         if len(values) != 1 or not values[0].isdigit():
             raise store.Stop("Give one option number.", 2)
         print(pipeline.answer(root, qid, int(values[0])))

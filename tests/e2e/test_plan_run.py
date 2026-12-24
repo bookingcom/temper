@@ -610,6 +610,22 @@ class Plan(object):
         self.assertEqual(t[t.index(asks[2]) - 1][0], "ask")
         self.assertIn("You approved the plan", tail(t))
 
+    def test_a_command_that_was_not_found_offers_to_run_it_again(self):
+        """A real run (2026-12-24): the baseline ran before the dependencies were there (exit 127), and it was never
+        measured again."""
+        self.config("check.commands:\n  test: test -f .temper/deps && exit 0; touch .temper/deps; exit 127\n")
+        questions = []
+        t = play(self.path, FIXTURES, TO_PLAN + [("baseline", 1), ("approval-2", 2)], request=REQUEST,
+                 questions=questions)
+        asks = [e for e in t if e[0] == "ask"]
+        self.assertEqual([a[1:] for a in asks[1:3]], [("baseline", ["Run it again", "Go on", "Stop"]),
+                                                    ("approval-2", [NEW, CURRENT, "See it", "More"])])
+        self.assertTrue(questions[1].startswith("The command was not found (exit 127): install the dependencies of "
+                                                "the project (for example npm ci), then choose Run it again."),
+                        questions[1])
+        with open(os.path.join(self.path, ".temper", "baseline.json"), encoding="utf-8") as f:
+            self.assertEqual(json.load(f)["status"], "passed")
+
     def test_give_a_command(self):
         self.config("check.commands:\n  test: echo 'FAIL: one'; exit 1\n")
         t = play(self.path, FIXTURES, TO_PLAN + [("baseline", "exit 4"), ("baseline", "true"), ("approval-2", 2)],

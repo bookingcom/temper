@@ -1,11 +1,13 @@
 """The list of "ready" of the Pipeline stage: the items that the facts of the host decide.
 
-Each item is pass, fail, not measured or not applicable, with one line that says why. Only the CLI judges: a
+Each item is pass, fail, not measured or not applicable (item 10 also accepted), with one line that says why. Only the CLI judges: a
 fact that the host did not give is "not measured", and that never passes.
 """
 from temper_lib import hostread
 
 PASS, FAIL, NOT_MEASURED, NOT_APPLICABLE = "pass", "fail", "not measured", "not applicable"
+ACCEPTED = "accepted"  # item 10 only: a check command that the person accepted for the request; never a pass
+GOOD = (PASS, NOT_APPLICABLE, ACCEPTED)  # the states that count as ready
 HOST_ITEMS = (1, 2, 3, 4, 5, 6, 8, 11)
 NAMES = {1: "The request is open", 2: "The request is not a draft", 3: "Each required check is green",
          4: "No required check waits, is cancelled, is skipped or is missing", 5: "No conflict with the base",
@@ -61,8 +63,14 @@ def host_items(facts, head_at, names=(), now=None):
         out[3] = (FAIL, "failed: %s" % ", ".join(map(str, failed))) if failed else \
             (NOT_MEASURED, "still runs: %s" % ", ".join(map(str, running))) if running else \
             (PASS, "%d of %d" % (len([c for c in checks if c["state"] == hostread.PASS]), len(checks)))
-        stopped = ["%s %s" % (c["name"], STOPPED[c["state"]]) for c in checks if c["state"] in STOPPED]
-        out[4] = (FAIL, "; ".join(stopped)) if stopped else (PASS, "none")
+        later = [c for c in checks if c["state"] == hostread.SKIP and c.get("after")]
+        stopped = ["%s %s" % (c["name"], STOPPED[c["state"]]) for c in checks if c["state"] in STOPPED
+                   and c not in later]
+        after = list(dict.fromkeys(n for c in later for n in c["after"]))
+        wait = "%s skipped because %s failed; they run after it passes" % (
+            ", ".join(map(str, (c["name"] for c in later))), ", ".join(map(str, after))) if later else None
+        out[4] = (FAIL, "; ".join(stopped + ([wait] if wait else []))) if stopped else \
+            (NOT_MEASURED, wait) if wait else (PASS, "none")
     out[5] = _truth(facts.get("conflict"), "the branch has a conflict with %s" % facts.get("base"), "none")
     out[6] = _truth(facts.get("update"), "the host asks for an update from %s" % facts.get("base"), "none")
     threads = facts.get("threads")

@@ -62,14 +62,21 @@ class Rules(unittest.TestCase):
         trees = dict(modules())
         fetch = {rel: functions_with(tree, "fetch") for rel, tree in trees.items()}
         push = {rel: functions_with(tree, "push") for rel, tree in trees.items()}
-        self.assertEqual({k: v for k, v in fetch.items() if v}, {"temper_lib/repo.py": {"new_branch", "update_from"}})
-        self.assertEqual({k: v for k, v in push.items() if v}, {"temper_lib/repo.py": {"push"}})
+        self.assertEqual({k: v for k, v in fetch.items() if v},
+                         {"temper_lib/repo.py": {"new_branch", "update_from", "fast_forward"}})
+        self.assertEqual({k: v for k, v in push.items() if v}, {"temper_lib/repo.py": {"push"},
+                                                                "temper_lib/pipefix.py": {"stash"}})  # git stash push: local
         self.assertEqual(callers(trees["temper_lib/finish.py"], "push"), {"_push_draft"})  # only from _push
         self.assertEqual(callers(trees["temper_lib/pipefix.py"], "push"), {"push"})  # the answer Push the repair
-        self.assertEqual(callers(trees["temper_lib/pipeline.py"], "push"), {"answer"})
+        self.assertEqual(callers(trees["temper_lib/pipeline.py"], "push"), {"answer", "_push_line"})
         self.assertEqual(callers(trees["temper_lib/pipefix.py"], "update_from"), {"_base"})
         named = lambda tree, name: {n.name for n in ast.walk(tree) if isinstance(n, ast.FunctionDef) and any(  # noqa
             isinstance(c, ast.Call) and getattr(c.func, "id", None) == name for c in ast.walk(n))}
+        # the answers Commit and push them, Push them and go on, Update the checkout and go on of the Pipeline stage
+        self.assertEqual(callers(trees["temper_lib/pipefix.py"], "fast_forward"), {"to_head"})
+        self.assertEqual(callers(trees["temper_lib/pipeline.py"], "to_head"), {"_before_answer"})
+        self.assertEqual(named(trees["temper_lib/pipeline.py"], "_push_line"), {"_before_answer"})
+        self.assertEqual(named(trees["temper_lib/pipeline.py"], "_before_answer"), {"answer"})
         self.assertEqual(named(trees["temper_lib/finish.py"], "_push"), {"push_now"})  # the step push-now
         self.assertEqual(named(trees["temper_lib/finish.py"], "_prepare"), {"finish_step", "push_step"})
         steps = {n.name for n in ast.walk(trees["temper_lib/finish.py"]) if isinstance(n, ast.FunctionDef)

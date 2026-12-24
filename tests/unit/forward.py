@@ -19,6 +19,7 @@ FORWARD = {
     finish.ONE, finish.STACKED, finish.NO_PUSH, finish.BACK, flow.NOT_KNOWN, review.KEEP, review.UNDO,
     review.DECIDE, finish.OWN, "Wait for CI, then run Pipeline", "End here",
     "A review bot", "A person", "Let Temper propose an answer", "Do it", "Reply only", "Post the reply",
+    flow.RUN_AGAIN,
 }
 # The rest: an agent starts, the run stops, or the same question comes again.
 OTHER = {

@@ -163,7 +163,8 @@ class FirstRun(unittest.TestCase):
         self.assertEqual(self.p.run("answer", "commands", "1").returncode, 0)
         self.assertEqual(config.load(self.p.path)["check.commands"]["test"], VITEST)
         self.assertEqual(self.p.next()["agent"]["name"], "intent")
-        self.assertIn(config.REL, self.state()["start_dirty"])  # the config is not a file of the run
+        from temper_lib import repo  # the config that git does not track is not a file of the run
+        self.assertNotIn(config.REL, repo.run_changes(self.p.path, self.state()["start_dirty"]))
 
     def test_change_them_writes_the_config_and_stops(self):
         self.p.next()

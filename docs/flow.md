@@ -334,17 +334,18 @@ Temper does not close a thread that a proposal answers, of a person or of a bot:
 | # | Item | From |
 |---|---|---|
 | 1, 2 | The request is open, and not a draft | the host |
-| 3, 4 | Each required check is green; none waits, is cancelled, skipped or missing | the checks of the head (GitHub), the pipeline of the head (another host, `glab`) |
+| 3, 4 | Each required check is green; none waits, is cancelled, skipped or missing. On `glab`, a job that the host skipped because a job that may not fail failed is not measured: "skipped because <job> failed; they run after it passes" | the checks of the head (GitHub), the pipeline of the head (another host, `glab`) |
 | 5, 6 | No conflict with the base; no update from the base is necessary | the host |
 | 7 | No blocking finding of the run is open | `run.json` of the run |
 | 8 | No comment thread is open | the host |
 | 9 | The description holds the summary and the run id | the description that the host reads back |
-| 10 | The check commands pass on the head | the CLI runs `check.commands` (test, lint, security) in the checkout |
+| 10 | The check commands pass on the head; a command that you accepted with `pipeline-local` is accepted, never pass | the CLI runs `check.commands` (test, lint, security) in the checkout |
 | 11 | The newest overview of each review bot is for the head | the host |
 | 12 | The quality gate passes (only with `pipeline.quality-gate`) | `quality.json`, from the review agent with the tools of a code quality service |
 
 Items 7 and 9 are "not applicable" for a request that no run of Temper made. Each item is pass, fail, not
-measured or not applicable, and only pass and not applicable count as ready. The start ends in one state:
+measured or not applicable (item 10 also accepted), and only pass, not applicable and accepted count as ready. An
+item shows one time in the output: an item in Next is not in Not known again. The start ends in one state:
 
 - **waiting**: a check runs, or an overview is older than the head. The line says when to run it again.
 - **needs-human**: one line for each cause and what you do: an open thread of a person (Temper never answers or
@@ -355,6 +356,20 @@ measured or not applicable, and only pass and not applicable count as ready. The
 
 While an agent of the stage works, the screen says **working**: you wait for nothing.
 - **ready**: each item passes. Temper never merges.
+
+**Before a repair.** The checkout must be at the head of the request with no change. A change in the work tree
+(git does not track `.claude/temper.config.yaml`: that file is no change) asks `pipeline-dirty`, with each file and
+the size of its change: Stash them and go on (`git stash push --include-untracked`; `git stash pop` brings them
+back), Commit and push them to the request (one commit of only these files, then the wait for CI), or Stop. A
+checkout that is only behind the head asks `pipeline-checkout`: Update the checkout and go on (`git fetch`, then a
+fast-forward); one that is only ahead: Push them and go on. A checkout that diverged gets one line with the git
+command to run. A check command that fails here, while the check of the host with the same name passes on the
+same head, and whose failed tests are only in files that the request does not change (or Temper cannot read which
+tests failed: no report), starts no fix agent: `pipeline-local` asks Accept for this request, Run it again, or Stop.
+With no check of the host of the same name, a line says so. When no repair can start, one failed required job, no
+check command of that name and no `pipeline.quality-gate` ask `pipeline-gate`: Find it (auto), Type the project
+key, or Leave it (item 3 stays failed, with the reason in the report). With a gate, the review agent reads it, and
+its issues are a repair also while that job fails item 3.
 
 **One repair for each start**, in this order: a merge of the base with no conflict (never a rebase); the
 command `check.commands.format`; the fix agent for a check that fails here too (the same command must pass after);
@@ -392,7 +407,7 @@ in the text of `[temper show]`. The hook of the question compares the short ques
 | `commands` | The first run in a repository: the config has no test command, and Temper found one | Use them / Change them / Stop |
 | `guidelines` | The first run in a repository: the config has no `review.guidelines`, and `REVIEW.md` or `.claude/review-profiles/` exists | Use them / No / Stop |
 | `intent-question` | The intent has open questions | One tab for each question, with two or three ready answers |
-| `baseline` | The baseline is red, or there is no test command | Go on / Stop, or type the test command |
+| `baseline` | The baseline is red, or there is no test command | Go on / Stop, or type the test command. After exit 127 (command not found), Run it again first |
 | `approval-1` | The intent passed its checks | Approve the intent / Approve: no plan (lite) / See it / More: Change, Grill me, Teach me or Stop, Back to the approval |
 | `branch` | Lite, after approval 1 | Approve: new branch / Approve: current branch |
 | `approval-2` | The plan passed its checks | Approve: new branch / Approve: current branch / See it / More: Change the plan, (Review the plan, when it did not run), Grill me, Teach me or Stop, Back to the approval |
@@ -410,6 +425,10 @@ in the text of `[temper show]`. The hook of the question compares the short ques
 | `abandon` | `/temper:temper abandon` | Yes / No |
 | `handoff` | `/temper:temper handoff` | Yes (write `report.md` with the open findings and the failed checks, end the run, open the lock and the commit gate) / No |
 | `pipeline-head` | Pipeline: the head of the request changed with no commit of Temper | Continue with the new head / Stop |
+| `pipeline-dirty` | Pipeline: before a repair, the work tree has changes that are not in a commit | Stash them and go on / Commit and push them to the request / Stop |
+| `pipeline-checkout` | Pipeline: before a repair, the checkout is only behind or only ahead of the head of the request | Update the checkout and go on, or Push them and go on / Stop |
+| `pipeline-local` | Pipeline: a check command fails only on this computer; the check of the host with its name passes on the same head | Accept for this request / Run it again / Stop |
+| `pipeline-gate` | Pipeline: no repair can start, one required job fails, and `pipeline.quality-gate` is not set | Find it (auto) / Type the project key (then the key, as typed text) / Leave it |
 | `pipeline-push` | Pipeline: a repair is committed and each check command passes on it | Push the repair / Keep it on this computer / Stop |
 | `pipeline-reset` | Pipeline: the repairs reached a bound | Reset the counters / Stop |
 | `pipeline-ready` | Pipeline: each item except the draft passes | Mark the request ready for review / Keep the draft / Stop |

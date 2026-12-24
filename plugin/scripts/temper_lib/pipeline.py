@@ -277,10 +277,15 @@ def write_report(root, branch, data):
         store.write_file(target, "# Temper pipeline: %s\n\n%s" % (branch, body))
 
 
+def item_line(n, why):
+    """The line of Next for an item: the text of Temper, so the summary can compare it as text."""
+    return "Item %d, %s: %s." % (n, ready.NAMES[n], why)
+
+
 def causes(facts, found, names=()):
     """What the person does next, one line for each cause of needs-human."""
     lines = []
-    if found[3][0] == ready.FAIL and found[10][0] == ready.PASS:
+    if found[3][0] == ready.FAIL and found[10][0] in (ready.PASS, ready.ACCEPTED):
         lines.append("A check fails on the host and each check command passes on this computer. Read the log of the "
                      "check on the host.")
     if found[5][0] == ready.FAIL:
@@ -299,7 +304,7 @@ def causes(facts, found, names=()):
             continue
         if n == 11 or (n == 4 and manual):
             continue
-        lines.append("Item %d, %s: %s." % (n, ready.NAMES[n], found[n][1]))
+        lines.append(item_line(n, found[n][1]))
     if not lines and found[2][0] == ready.FAIL:
         lines.append("Each other item passes, and the request is a draft. Run /temper:temper pipeline in the "
                      "checkout of its head: Temper asks to mark it ready.")
@@ -312,7 +317,7 @@ def decide(facts, found, names=()):
     condition = ready.waits(facts, found)
     if condition:
         return WAITING, ["Waits until %s." % condition]
-    if all(s in (ready.PASS, ready.NOT_APPLICABLE) for n, (s, _) in found.items()):
+    if all(s in ready.GOOD for n, (s, _) in found.items()):
         return READY, ["The request is ready for review. Temper does not merge it."]
     return NEEDS_HUMAN, causes(facts, found, names)
 
@@ -332,9 +337,12 @@ def summary(facts, found, state, lines, slug, ids=(), names=(), details=None):
     passed = [SHORT[n] for n, (st, _) in sorted(found.items()) if st == ready.PASS and n in SHORT]
     if passed:
         rows += terminal.row("Passes", terminal.wrap(" · ".join(passed), 2))
+    rows += terminal.row("Accepted", [p for n, (st, why) in sorted(found.items()) if st == ready.ACCEPTED
+                                      for p in terminal.wrap("item %d, %s: %s" % (n, ready.NAMES[n], why), 2)])
     if found.get(2, (None,))[0] == ready.FAIL:
         rows += terminal.row("Draft", terminal.wrap("Temper asks to mark it ready when nothing else blocks", 2))
     rows += terminal.row("Not known", [p for n, (st, why) in sorted(found.items()) if st == ready.NOT_MEASURED
+                                       and item_line(n, why) not in lines  # one item, one time (a real run, 2026-12-24)
                                        for p in terminal.wrap("item %d, %s: %s" % (n, ready.NAMES[n], why), 2)])
     rows.append(" State     %s" % state)
     if details:
@@ -422,6 +430,11 @@ def start(root, accept_head=False):
         data.pop("quality_step")
         note = "; ".join(x for x in (note, qnote) if x) or None
     data["base"] = facts.get("base")  # before each question: its answer sends its event with the run of the base
+    if data.get("gate_key_ask"):  # the answer Type the project key: the question of typed text
+        data["asked"] = pipequality.KEY_ID
+        save(root, branch, data)
+        warn = _events(root, branch, facts, [("question", "pipeline", {"question": pipequality.KEY_ID})])
+        return {"show": warn or "", "action": "ask", "ask": pipequality.key_ask(data["gate_key_ask"])}
     old, new = data.get("head"), facts.get("head")
     if old and new and old != new and new not in (data.get("own_heads") or []) and not accept_head:
         data["asked"] = HEAD_ID
@@ -438,9 +451,14 @@ def start(root, accept_head=False):
         start = [] if data.get("continue") else [("stage_start", "pipeline", {})]  # the first event of the stage
         warn = _events(root, branch, facts, start + [("question", "pipeline", {"question": AUTHOR_ID})])
         return {"show": warn or "", "action": "ask", "ask": author_ask(unknown[0], facts)}
-    ten, rows = pipefix.item10(root, data, new)
-    gate = config.load(root)["pipeline.quality-gate"]
+    ten, rows = pipefix.item10(root, data, new, facts)
+    gate = config.load(root)["pipeline.quality-gate"] or (data.get("gate") or {}).get("value")
     found = items(root, facts, slug, ids, ten, pipequality.item(data, gate, new))
+    left = [c["name"] for c in facts.get("checks") or [] if c["state"] == hostread.FAIL
+            and c["name"] in (data.get("gate_left") or [])]
+    if left and found[3][0] == ready.FAIL:  # the answer Leave it: the reason stays in the report
+        found[3] = (ready.FAIL, "%s; you left %s: Temper reads no quality gate with no pipeline.quality-gate" % (
+            found[3][1], ", ".join(left)))
     resumed = bool(data.get("continue"))  # the stage started at a question of the pipeline
     pstate, lines = decide(facts, found, names)
     if found[12][0] == ready.FAIL:  # what fails, and the first issues, in place of the line of the item
@@ -467,15 +485,21 @@ def start(root, accept_head=False):
                                                       % ", ".join(sorted(fresh))],
             "agent": {"name": "review", "prompt": pipeready.prompt(root, branch, facts.get("url"), fresh)}},
             found, slug, ids, sent)
-    if pstate == NEEDS_HUMAN and pipefix.at_head(root, new) is None:
+    notes = []
+    if pstate == NEEDS_HUMAN:  # before a repair: the checkout, a check that fails only here, a quality job
+        act, notes = before_repair(root, branch, data, facts, found, rows, lines, gate)
+    if act is None and pstate == NEEDS_HUMAN and pipefix.at_head(root, new) is None:
+        job = (data.get("gate") or {}).get("job") or (left[0] if left else None)
         act = pipefix.begin(root, data, dict(facts, threads=(facts.get("threads") or []) + pipeready.threads(data) +
-                                             pipequality.threads(data),
+                                             pipequality.threads(data), gate_job=job,
                                              request_files=scope(root, facts.get("base"), None)[0]),
                             found, rows, scope(root, facts.get("base"), slug)[0], ids[0] if ids else None,
                             label(branch, slug), names)
         row = (data.get("repair") or {}).get("row") or {}
         if act and act.get("agent") and str(row.get("id") or "").startswith((pipeready.OVERVIEW, pipequality.ISSUE)):
             data.setdefault("tried", []).append(row["id"])
+    if act is None and pstate == NEEDS_HUMAN:  # no repair: the failed job can be the job of a quality gate
+        act = gate_act(root, data, facts, found, lines, gate)
     rest = pipepropose.left(data, facts, names) if act is None and pstate == NEEDS_HUMAN else []
     if rest:  # a thread that Temper cannot repair by rule: the person chooses a proposal
         data["asked"], data["asked_thread"] = pipepropose.THREAD_ID, rest[0]
@@ -503,7 +527,47 @@ def start(root, accept_head=False):
         act["lines"] = lines
     if note:
         act["lines"] = act["lines"] + ["Note: %s. Read the overview on the host." % note]
+    if notes:
+        act["lines"] = (act["lines"] or ([] if act.get("ask") or not act.get("agent") else [
+            "The fix agent repairs %s now (P%d)." % (act["entry"]["check"], act["entry"]["attempt"])])) + notes
     return _close(root, branch, facts, data, act, found, slug, ids, sent)
+
+
+def before_repair(root, branch, data, facts, found, rows, lines, gate):
+    """(the action of a question before a repair, or None; the lines to add). The checkout must be at the head of the
+    request with no change (pipeline-dirty, pipeline-checkout), and a check command that fails only on this computer
+    starts no fix agent (pipeline-local)."""
+    head, rest = facts.get("head"), [l for l in lines if l != item_line(10, found[10][1])]
+    problem = pipefix.head_problem(root, head)
+    if problem and problem[0] == "dirty":
+        data["asked"], data["dirty_paths"] = pipefix.DIRTY_ID, problem[1]
+        return {"state": NEEDS_HUMAN, "entry": None, "lines": [pipefix.dirty_line(problem[1])] + rest,
+                "ask": pipefix.dirty_ask(root, problem[1])}, []
+    if problem:
+        ask = pipefix.checkout_ask(problem[0], problem[1], head, branch)
+        act = {"state": NEEDS_HUMAN, "entry": None,
+               "lines": [pipefix.checkout_line(problem[0], problem[1], head, branch)] + rest}
+        if ask:
+            data["asked"], data["checkout"] = pipefix.CHECKOUT_ID, {"kind": problem[0], "head": head}
+            act["ask"] = ask
+        return act, []
+    first, notes = pipefix.local_only(root, rows, facts, scope(root, facts.get("base"), None)[0], data)
+    if first:
+        row, line = first
+        data["asked"], data["local"] = pipefix.LOCAL_ID, {"name": row["name"], "command": row["command"],
+                                                          "why": line}
+        return {"state": NEEDS_HUMAN, "entry": None, "lines": [line] + rest, "ask": pipefix.local_ask(row, line)}, []
+    return None, notes
+
+
+def gate_act(root, data, facts, found, lines, gate):
+    """The question pipeline-gate when no repair could start: one failed job, no check command of this computer
+    with its name, and no pipeline.quality-gate. Else None."""
+    job = pipequality.candidate(facts, found, gate, [n for n, _ in pipefix.commands(root)], data.get("gate_left") or [])
+    if not job:
+        return None
+    data["asked"], data["gate_ask"] = pipequality.GATE_ID, job
+    return {"state": NEEDS_HUMAN, "entry": None, "lines": lines, "ask": pipequality.gate_ask(job)}
 
 
 def _close(root, branch, facts, data, act, found, slug, ids, sent):
@@ -555,22 +619,37 @@ def _events(root, branch, facts, items):
 
 
 QUESTIONS = (HEAD_ID, pipefix.PUSH_ID, pipefix.RESET_ID, pipeready.READY_ID, WATCH_ID, AUTHOR_ID,
-             pipepropose.THREAD_ID, pipepropose.DECIDE_ID, pipepropose.ANSWERED_ID)
+             pipepropose.THREAD_ID, pipepropose.DECIDE_ID, pipepropose.ANSWERED_ID, pipefix.DIRTY_ID,
+             pipefix.CHECKOUT_ID, pipefix.LOCAL_ID, pipequality.GATE_ID, pipequality.KEY_ID)
+TYPED = (pipequality.GATE_ID, pipequality.KEY_ID)  # the questions that take typed text: the project key
 
 
-def answer(root, qid, number):
-    """The answer to a question of the pipeline step, with no run active. Returns the line to print."""
+def answer(root, qid, number, text=None):
+    """The answer to a question of the pipeline step, with no run active. Returns the line to print. text: the typed
+    text of a question of TYPED (a number is then None)."""
     branch = repo.current_branch(root)
     data = load(root, branch) if branch else {}
     if qid not in QUESTIONS or data.get("asked") != qid:
         raise store.Stop("No question %s of the pipeline waits." % qid, 2)
-    count = 3 if qid in (pipefix.PUSH_ID, pipeready.READY_ID, pipepropose.ANSWERED_ID) else \
+    if text is not None and qid not in TYPED:
+        raise store.Stop("Give one option number.", 2)
+    if text is None and qid == pipequality.KEY_ID:
+        raise store.Stop("Type the project key.", 2)
+    count = 3 if qid in (pipefix.PUSH_ID, pipeready.READY_ID, pipepropose.ANSWERED_ID, pipefix.DIRTY_ID,
+                         pipefix.LOCAL_ID, pipequality.GATE_ID) else \
         len((data.get("proposal") or {}).get("options") or [1, 2]) if qid == pipepropose.DECIDE_ID else 2
-    if number not in range(1, count + 1):
+    if text is None and number not in range(1, count + 1):
         raise store.Stop("Give an option from 1 to %d." % count, 2)
+    if text is not None and text.strip().lower() != "back" and pipequality.form_problem(text.strip()):
+        raise store.Stop("Temper: %s. The question waits." % pipequality.form_problem(text.strip()), 2)
     data.pop("asked", None)
-    sent, lines = [("answer", "pipeline", {"question": qid, "option": str(number)})], []
-    if qid == HEAD_ID:
+    sent, lines = [("answer", "pipeline", {"question": qid, "option": "typed" if text is not None else str(number)})], []
+    if qid in (pipefix.DIRTY_ID, pipefix.CHECKOUT_ID, pipefix.LOCAL_ID) + TYPED:
+        lines = _before_answer(root, branch, data, qid, number, text)
+        if data.get("state_end"):  # Stop: the stage ends with the state of the last start
+            data.pop("state_end")
+            sent.append(_answer_end(root, data, data.get("head")))
+    elif qid == HEAD_ID:
         if number == 1:
             data["head"], data["continue"] = data.pop("new_head", data.get("head")), True
         else:
@@ -658,6 +737,93 @@ def answer(root, qid, number):
     save(root, branch, data)
     write_report(root, branch, data)
     return "\n".join(["Temper: the answer to %s is recorded." % qid] + lines + ([warn] if warn else []))
+
+
+def _before_answer(root, branch, data, qid, number, text):
+    """The answers of the questions before a repair (before_repair). Returns the lines to print."""
+    def log(answer):
+        data.setdefault("log", []).append({"at": store.now(), "question": qid, "answer": answer})
+
+    if number == (2 if qid == pipefix.CHECKOUT_ID else 3) and text is None and qid != pipequality.GATE_ID:  # Stop
+        log("stop")
+        for key in ("dirty_paths", "checkout", "local"):
+            data.pop(key, None)
+        data["state_end"] = True
+        return ["Commit or stash them yourself, then run /temper:temper pipeline again." if qid == pipefix.DIRTY_ID
+                else "Run /temper:temper pipeline again when you are ready."]
+    if qid == pipefix.DIRTY_ID:
+        paths = data.pop("dirty_paths", None) or []
+        if number == 1:
+            ok, last = pipefix.stash(root, paths)
+            log("stash")
+            data["continue"] = ok
+            return ["Temper stashed %d files. git stash pop brings them back." % len(paths) if ok else
+                    "git stash failed: %s. Stash or commit them yourself, then run /temper:temper pipeline again." % last]
+        ids = run_ids(root, data.get("base"))
+        log("commit and push")
+        short, output = repo.commit(root, paths, pipefix.message(
+            "chore(%s): the changes of the work tree" % label(branch, data.get("slug")), ids[0] if ids else None,
+            "The person added them to the request in the Pipeline stage of Temper."))
+        if short is None:
+            return ["The commit failed: %s. Commit them yourself, then run /temper:temper pipeline again." % (
+                ([x.strip() for x in output.splitlines() if x.strip()] or ["no output"])[-1])]
+        return _push_line(root, branch, data, "the commit %s" % short)
+    if qid == pipefix.CHECKOUT_ID:
+        where = data.pop("checkout", None) or {}
+        if where.get("kind") == "ahead":
+            log("push")
+            return _push_line(root, branch, data, "the commits of the checkout")
+        ok, last = pipefix.to_head(root, branch, where.get("head") or data.get("head"))
+        log("update")
+        data["continue"] = ok
+        return ["The checkout is at the head of the request now." if ok else
+                "git could not update the checkout with no merge (%s). Run git pull origin %s, end any conflict, "
+                "then run /temper:temper pipeline again." % (last, branch)]
+    if qid == pipefix.LOCAL_ID:
+        local = data.pop("local", None) or {}
+        data["continue"] = True
+        if number == 1:
+            log("accept")
+            data.setdefault("accepted", {})[local.get("name")] = local.get("why", "").rstrip(".")
+            return ["Item 10 counts %s as accepted for this request, never as a pass: %s" % (local.get("name"),
+                                                                                           local.get("why"))]
+        log("run again")
+        row = pipefix.run(root, local.get("name"), local.get("command"))
+        kept = data.get("checks") or {}
+        kept["rows"] = [row if r["name"] == row["name"] else r for r in kept.get("rows") or []]
+        return ["%s passes now." % row["name"] if row["exit"] == 0 else
+                "%s fails again on this computer (exit %s)." % (row["name"], row["exit"])]
+    job = data.pop("gate_ask", None)
+    job = data.pop("gate_key_ask", None) or job
+    value = text.strip() if text is not None else None
+    data["continue"] = True
+    if value and value.lower() == "back":
+        data["gate_ask"] = job
+        return []
+    if value or number == 1:
+        log("auto" if not value else "key")
+        data["gate"] = {"value": value or pipequality.AUTO, "job": job}
+        return ["Temper reads the quality gate of %s for this request now. %s" % (
+            job, pipequality.keep_line(value or pipequality.AUTO))]
+    if number == 2:
+        log("type the key")
+        data["gate_key_ask"] = job
+        return []
+    log("leave")
+    data.setdefault("gate_left", []).append(job)
+    return ["Item 3 stays failed because of %s. Temper goes on with the other items." % job]
+
+
+def _push_line(root, branch, data, what):
+    """Push the branch after the answer of the person, then wait for CI of the new head. Returns the lines."""
+    sha = pipefix.local_head(root)
+    data.setdefault("own_heads", []).append(sha)  # the new head is not a change of the head outside Temper
+    ok, output = repo.push(root, branch)
+    if not ok:
+        return ["The push of %s failed: %s. Push it yourself, then run /temper:temper pipeline again." % (
+            what, ([x.strip() for x in output.splitlines() if x.strip()] or ["no output"])[-1])]
+    data["watch_offer"] = True
+    return ["Temper pushed %s (%s). Temper waits for CI of the new head." % (what, sha[:12])]
 
 
 def _answer_end(root, data, head):

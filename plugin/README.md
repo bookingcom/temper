@@ -30,7 +30,7 @@ only in git and in the request. Delete the lines if you do not want them.
 **Programs that the CLI starts:**
 
 - `python3` (the CLI and the hooks, standard library only).
-- `git`: to find the root and the branch, to make the branch and the commits. Only `git fetch origin` (after your approval with a new branch, or for a merge of the base by the Pipeline stage) and `git push -u origin <branch>` (after "Finish and push", or "Push the repair" of the Pipeline stage) use the network. The
+- `git`: to find the root and the branch, to make the branch and the commits. Only `git fetch origin` (after your approval with a new branch, for a merge of the base by the Pipeline stage, or after "Update the checkout and go on") and `git push -u origin <branch>` (after "Finish and push", or "Push the repair", "Commit and push them to the request" or "Push them and go on" of the Pipeline stage) use the network. The
   push asks the server to open the request as a draft (`-o merge_request.create -o merge_request.draft ...`); if
   that push fails, the same push runs with no options. With stacked parts, the CLI first builds each part alone
   in a temporary `git worktree`, and puts each repair into the part of its group.

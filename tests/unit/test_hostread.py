@@ -158,6 +158,43 @@ class Reads(unittest.TestCase):
         self.assertEqual(f["checks"], [{"name": "api_pipeline", "state": "pending"}])
         self.assertIn("api projects/:id/pipelines/55/bridges?per_page=100 --paginate", self.calls())
 
+    def test_lab_skipped_jobs_after_a_failed_job_name_the_failed_job(self):
+        """A real request (2026-12-24): the job of the quality gate failed, and the trigger jobs of a later stage were
+        skipped only because of it. A failed job that is allowed to fail is no cause."""
+        jobs = [{"name": "test", "status": "success", "allow_failure": False, "stage": "test"},
+                {"name": "code-quality", "status": "failed", "allow_failure": False, "stage": "quality"},
+                {"name": "contract-check", "status": "failed", "allow_failure": True, "stage": "test"}]
+        bridges = [{"name": "schema-publish", "status": "skipped", "allow_failure": False, "stage": "publish"},
+                   {"name": "schema-check", "status": "skipped", "allow_failure": False, "stage": "publish"},
+                   {"name": "deploy-review", "status": "skipped", "allow_failure": True, "stage": "deploy"}]
+        f = self.lab(jobs=(jobs, 0), bridges=(bridges, 0))
+        self.assertEqual(f["checks"], [
+            {"name": "test", "state": "pass"}, {"name": "code-quality", "state": "fail"},
+            {"name": "schema-publish", "state": "skip", "after": ["code-quality"]},
+            {"name": "schema-check", "state": "skip", "after": ["code-quality"]}])
+        got = ready.host_items(f, 1)
+        self.assertEqual(got[3], ("fail", "failed: code-quality"))
+        self.assertEqual(got[4], ("not measured", "schema-publish, schema-check skipped because code-quality failed; "
+                                                  "they run after it passes"))
+
+    def test_lab_a_failed_trigger_job_is_the_cause_and_a_manual_job_is_no_skip(self):
+        """Another pipeline: no job failed, a trigger job failed with its child pipeline, and the next one skipped."""
+        jobs = [{"name": "test", "status": "success", "allow_failure": False},
+                {"name": "deploy", "status": "manual", "allow_failure": False}]
+        bridges = [{"name": "schema-check", "status": "failed", "allow_failure": False},
+                   {"name": "schema-publish", "status": "skipped", "allow_failure": False}]
+        got = ready.host_items(self.lab(jobs=(jobs, 0), bridges=(bridges, 0)), 1)
+        self.assertEqual(got[3], ("fail", "failed: schema-check"))
+        self.assertEqual(got[4], ("fail", "deploy waits for a person to start it; schema-publish skipped because "
+                                          "schema-check failed; they run after it passes"))
+
+    def test_lab_a_skipped_job_with_no_failed_job_stays_a_fault(self):
+        jobs = [{"name": "test", "status": "success", "allow_failure": False},
+                {"name": "lint", "status": "failed", "allow_failure": True},
+                {"name": "docs", "status": "skipped", "allow_failure": False}]
+        got = ready.host_items(self.lab(jobs=(jobs, 0)), 1)
+        self.assertEqual(got[4], ("fail", "docs was skipped"))
+
     def test_lab_trigger_jobs_that_do_not_read_are_none(self):
         self.assertIsNone(self.lab(bridges=("404 not found", 1))["checks"])
 

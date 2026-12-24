@@ -276,6 +276,32 @@ class DiffStat(unittest.TestCase):
         self.assertEqual(repo.diff_stat(self.p.path, "a.txt"), "deleted")
 
 
+class Dirty(unittest.TestCase):
+    """A real run (2026-12-24): Temper wrote .claude/temper.config.yaml, git did not track it, and the Pipeline stage
+    saw a work tree with changes at each start."""
+
+    def setUp(self):
+        self.p = Project()
+        with open(os.path.join(self.p.path, "a.txt"), "w") as f:
+            f.write("a")
+        git(self.p.path, "add", ".")
+        git(self.p.path, "-c", "user.name=T", "-c", "user.email=t@example.invalid", "commit", "-qm", "start")
+
+    def tearDown(self):
+        self.p.remove()
+
+    def test_an_untracked_config_of_temper_is_no_change_and_a_tracked_one_is(self):
+        os.makedirs(os.path.join(self.p.path, ".claude"), exist_ok=True)
+        with open(os.path.join(self.p.path, ".claude", "temper.config.yaml"), "w") as f:
+            f.write("check.commands:\n  test: true\n")
+        self.assertEqual(repo.dirty(self.p.path), {})
+        git(self.p.path, "add", ".claude")
+        git(self.p.path, "-c", "user.name=T", "-c", "user.email=t@example.invalid", "commit", "-qm", "config")
+        with open(os.path.join(self.p.path, ".claude", "temper.config.yaml"), "a") as f:
+            f.write("  lint: true\n")
+        self.assertEqual(list(repo.dirty(self.p.path)), [".claude/temper.config.yaml"])
+
+
 class Commits(unittest.TestCase):
     """A real run (2026-12-10): an agent ran `git rm`, and each commit of the CLI then failed."""
 

@@ -3,6 +3,7 @@ import os
 import re
 import subprocess
 
+from temper_lib.config import REL as CONFIG_REL
 from temper_lib.store import Stop, digest, run_id, version
 
 
@@ -163,8 +164,13 @@ def decision_line(root):
 
 # The work tree
 
+CONFIG = CONFIG_REL.replace(os.sep, "/")
+
+
 def dirty(root):
-    """{path: digest or None} for each changed or new path that git does not ignore, outside .temper/."""
+    """{path: digest or None} for each changed or new path that git does not ignore, outside .temper/. The config
+    .claude/temper.config.yaml that git does not track is not a change: Temper can write it (a real run, 2026-12-24:
+    the untracked config stopped each repair of the Pipeline stage). A tracked config that changed is a change."""
     out = git(root, "status", "--porcelain", "-z", "--untracked-files=all")
     parts, found, i = out.stdout.split("\0"), {}, 0
     while i < len(parts):
@@ -174,6 +180,8 @@ def dirty(root):
         if entry[0] in "RC":
             i += 1  # the old path of a rename follows
         path = entry[3:]
+        if entry[:2] == "??" and path == CONFIG:
+            continue
         if path != ".temper" and not path.startswith(".temper/"):
             found[path] = digest(os.path.join(root, path))
     return found
@@ -377,6 +385,13 @@ def push(root, branch, options=()):
     except OSError:
         raise Stop("Temper needs git, and git is not installed.")
     return out.returncode == 0, out.stdout.strip()
+
+
+def fast_forward(root, branch, head):
+    """`git fetch origin <branch>`, then `git merge --ff-only <head>`: the answer Update the checkout and go on of the
+    Pipeline stage, only after the choice of the person. Returns the result of the merge."""
+    git(root, "fetch", "origin", branch)
+    return git(root, "merge", "--ff-only", head)
 
 
 def update_from(root, base, message):

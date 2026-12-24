@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+- 0.2.1 Pipeline: a change in the work tree no longer stops each repair with no word. A config of Temper that git
+  does not track is no change. Other changes ask `pipeline-dirty` with each file and the size of its change: Stash
+  them and go on, Commit and push them to the request, or Stop. A checkout that is only behind or only ahead of the
+  head asks `pipeline-checkout` (Update the checkout and go on, or Push them and go on); one that diverged gets the
+  git command to run.
+- 0.2.1 Pipeline: an item shows one time in the output: an item in Next is not in Not known again.
+- 0.2.1 Pipeline: on `glab`, a job that the host skipped because a job that may not fail failed is not a fault of
+  item 4 of its own: "skipped because <job> failed; they run after it passes". A failed job that may fail is no
+  cause.
+- 0.2.1 Pipeline: when no repair can start, one failed required job and no `pipeline.quality-gate` ask
+  `pipeline-gate`: Find it (auto), Type the project key, or Leave it. With a gate, its issues are a repair also
+  while that job fails item 3.
+- 0.2.1 Pipeline: a check command that fails only on this computer (the check of the host with the same name passes
+  on the same head, and no failed test is in a file of the request) starts no fix agent: `pipeline-local` asks
+  Accept for this request (item 10 accepted, never pass), Run it again, or Stop. The baseline question after exit
+  127 says to install the dependencies and offers Run it again.
+
 - 0.2.1 See it: in place of Share it, each approval of a document has See it. The new picture agent (`sonnet`)
   draws how the change works in the architecture of the repository (today, after the change, and the steps of the
   plan) as mermaid views and one page in `.temper/specs/<slug>/pictures/`, and Temper opens it (the action `open`).

@@ -35,8 +35,10 @@ class Start(unittest.TestCase):
         subprocess.run(["git", "init", "-q", "-b", "feature/x", self.root], check=True)
 
     def start(self, found, accept=False):
+        # this folder has no commit: the checkout counts as at the head (tests/unit/test_pipefix.py has the real one)
         with mock.patch.object(hostread, "facts", return_value=found), \
-                mock.patch.object(hostread, "head_time", return_value=100):
+                mock.patch.object(hostread, "head_time", return_value=100), \
+                mock.patch.object(pipefix, "head_problem", return_value=None):
             return pipeline.start(self.root, accept)
 
     def test_a_check_that_runs_gives_waiting_and_waits_for_it(self):
@@ -84,6 +86,15 @@ class Start(unittest.TestCase):
     def test_no_quality_gate_in_the_config_is_item_12_not_applicable(self):
         self.start(facts())
         self.assertEqual(pipeline.load(self.root, "feature/x")["items"]["12"][0], ready.NOT_APPLICABLE)
+
+    def test_an_item_in_next_is_not_in_not_known_again(self):
+        """A real run (2026-12-24): item 10 was in Next and again in Not known, with the same text."""
+        found = pipeline.items(self.root, facts(), None)
+        state, lines = pipeline.decide(facts(), found)
+        self.assertIn("Item 10, %s: %s." % (ready.NAMES[10], found[10][1]), lines)
+        show = pipeline.summary(facts(), found, state, lines, None)
+        self.assertEqual(show.count("item 10,") + show.count("Item 10,"), 1, show)
+        self.assertNotIn("Not known", show)
 
     def test_the_thread_text_has_no_markup(self):
         t = {"id": "1", "author": "someone", "resolved": False, "path": "a.py", "line": 3,
@@ -207,7 +218,8 @@ class Events(unittest.TestCase):
             with mock.patch("temper_lib.repo.current_branch", return_value="feature/x"):
                 pipeline.answer(self.root, "pipeline-head", 1)
             self.assertEqual(direct.call_args[0][2], [("answer", "pipeline", {"question": "pipeline-head", "option": "1"})])
-            with mock.patch.object(hostread, "facts", return_value=facts(head="b" * 40)):
+            with mock.patch.object(hostread, "facts", return_value=facts(head="b" * 40)), \
+                    mock.patch.object(pipefix, "head_problem", return_value=None):
                 pipeline.start(self.root)
             self.assertEqual([e for e, _, _ in direct.call_args[0][2]], ["stage_end"])
 
