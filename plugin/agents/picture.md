@@ -19,7 +19,9 @@ picture before an approval or a merge.
 
 ## What you write
 
-- The views that the prompt names, as mermaid flowcharts. The first line of each `.mmd` file is `flowchart` and a
+- The views that the prompt names, as mermaid flowcharts: the parts and the calls or messages between them, at
+  most about 12 boxes, each arrow named with what moves on it. No group, task or criterion of the plan as a box.
+  The first line of each `.mmd` file is `flowchart` and a
   direction, for example `flowchart LR`. Mark what changes and what is new, for example with a class.
 - One page `index.html` that opens from the disk, with no server: the summary, the views, and the status band
   that the prompt asks for.

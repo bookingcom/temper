@@ -442,7 +442,12 @@ class IntentRun(unittest.TestCase):
                      "Write mermaid flowcharts to %s/today.mmd, %s/after.mmd, and one page %s/index.html" % (
                          folder, folder, folder),
                      "a status band (Draft, or Approved with the date when the document is approved)",
-                     "Do not ask the person a question.", "Write only in %s." % folder):
+                     "Do not ask the person a question.", "Write only in %s." % folder,
+                     # a real test (2026-12-24): the steps view drew groups, tasks and criteria; the owner wants the
+                     # architecture. The level and the size of a view are rules of the prompt
+                     "Draw the parts and the calls or messages between them, and name each arrow with what moves on it",
+                     "Draw the logic inside one function only when the whole change is inside it.",
+                     "at most about 12 boxes", "never a group, a task or a criterion as a box"):
             self.assertIn(line, prompt)
         self.assertNotIn("steps.mmd", prompt)  # no plan.md yet
         self.draw()
@@ -517,6 +522,7 @@ class IntentRun(unittest.TestCase):
                      "architecture of this repo. Assume the viewer has no context and will only watch the video "
                      "quickly once. Stick to 2-3 ideas and explain them like you're talking to a friend. Save any "
                      "punchy lines for a few big moments. Use the pictures in", "Aim for 15 seconds or so.",
+                     "Show the real example of the intent: its input and its result.",
                      "Write it to %s/explainer.mp4, and add it to %s/index.html." % (folder, folder),
                      "Use a video skill or tool of this session. If there is none, or it fails, write one line with "
                      "the reason to %s/no-video.txt and stop." % folder):

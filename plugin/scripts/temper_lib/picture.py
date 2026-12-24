@@ -19,7 +19,11 @@ VIEWER = ("Assume the viewer has no context and will only watch the video quickl
 GOAL = ("Draw how this change works in the architecture of this repository: the services, calls, APIs, events, "
         "topics and data stores that a reader needs to understand it. Make two views, today and after the change, "
         "and mark what changes and what is new. When plan.md exists, add a third view that shows which step of the "
-        "plan changes which part. Use the documents below and the code.")
+        "plan changes which part. Use the documents below and the code. Draw the parts and the calls or messages "
+        "between them, and name each arrow with what moves on it (the call, the event, the data). Draw the logic "
+        "inside one function only when the whole change is inside it. Keep each view readable at once: at most "
+        "about 12 boxes. In the third view, mark each part with the step of the plan that changes it, and draw "
+        "never a group, a task or a criterion as a box: the reader wants the architecture.")
 
 
 def folder(root, state):
@@ -91,7 +95,7 @@ def prompt(root, state, head, kind, note=None):
     docs = documents(root, state)
     if kind == "video":
         lines = ["Make an explanatory video with audio narration explaining how this change works in the "
-                 "architecture of this repo. " + VIEWER + " Use the pictures in %s, intent.md and plan.md. Make a new video for the documents of now. Aim for 15 seconds or so. "
+                 "architecture of this repo. " + VIEWER + " Use the pictures in %s, intent.md and plan.md. Make a new video for the documents of now. Show the real example of the intent: its input and its result. Keep something on the screen in each scene. Aim for 15 seconds or so. "
                  "Write it to %s, and add it to %s. Use a video skill or tool of this session. If there is none, or "
                  "it fails, write one line with the reason to %s and stop." % (
                      where, video(root, state), page(root, state), os.path.join(where, NO_VIDEO))]
