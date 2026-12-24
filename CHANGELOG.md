@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- 0.2.1 The principles of Temper are in the repository: `PRODUCT.md` (the product and the design rules), and the
+  threat model as the section "Threat model" of `SECURITY.md`. `CONTRIBUTING.md` links them.
 - 0.2.1 Faster runs: the full test suite runs three times in a run (the baseline, the end of Build, Check), not
   after each acceptance record, at the end of each group and after each repair. A repair runs its acceptance and
   proof tests; a repair that breaks a test fails at Check, which gives the first repair by rule. In a real run of

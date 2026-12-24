@@ -2,6 +2,7 @@
 
 Only people of Booking.com contribute code to this repository. Other people can open an issue.
 
+- Obey the principles of Temper in `PRODUCT.md`, and its threat model in `SECURITY.md`.
 - Write the test first. Then write the code.
 - `python3 tests/run.py` must pass before each commit. It runs the Maven, Gradle and TypeScript copies of the
   end-to-end tests only where the build tool matters (`JAVA_TESTS` in `tests/run.py`). `--quick` leaves out each
