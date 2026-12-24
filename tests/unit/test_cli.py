@@ -518,6 +518,19 @@ class IntentRun(unittest.TestCase):
         self.p.write(self.PICTURES + "explainer.mp4", "video")
         self.p.run("agent-done", "picture")
         self.assertEqual(self.p.next()["show"], "The video: %s" % self.p.file(self.PICTURES + "explainer.mp4"))
+        # a real test (2026-12-24): the video of an earlier document stayed, and the agent took it as done. A new
+        # video agent starts with no old video, and the line says so when no new file comes
+        self.say("see", "Make a video (15 s)")
+        out = self.p.next()
+        self.assertFalse(os.path.exists(self.p.file(self.PICTURES + "explainer.mp4")))  # the old video goes
+        self.assertIn("Make a new video for the documents of now", out["agent"]["prompt"])
+        self.p.run("agent-done", "picture")
+        self.assertEqual(self.p.next()["show"], "No video: the agent made no new video file")
+        self.say("see", "Make a video (15 s)")
+        self.p.next()
+        self.p.write(self.PICTURES + "explainer.mp4", "video 2")
+        self.p.run("agent-done", "picture")
+        self.assertEqual(self.p.next()["show"], "The video: %s" % self.p.file(self.PICTURES + "explainer.mp4"))
         self.say("see", "Publish it")
         ask = self.p.next()["ask"]
         self.assertEqual(ask["id"], "see")

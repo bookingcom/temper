@@ -447,11 +447,11 @@ def _picture_action(root, state):
     if not pic.get("started"):
         pic["started"] = True
         store.stamp(state, "picture-start")
-        if pic["kind"] == "video":  # an old reason does not count, and a video counts only when it is new
-            path = os.path.join(picture.folder(root, state), picture.NO_VIDEO)
-            if os.path.isfile(path) and not os.path.islink(path):
-                os.remove(path)
-            pic["video"] = store.stamps([picture.video(root, state)]).get(picture.video(root, state))
+        if pic["kind"] == "video":  # an old reason and an old video do not count: the video of an earlier document
+            for path in (os.path.join(picture.folder(root, state), picture.NO_VIDEO), picture.video(root, state)):
+                if os.path.isfile(path) and not os.path.islink(path):  # stayed, and the agent took it as done
+                    os.remove(path)  # (a real test, 2026-12-24)
+            pic["video"] = None
         store.save_state(root, state)
     title = "%s · the %s of the change" % ("Finish" if pic["back"] == "check-done" else TITLE[state["stage"]],
                                            pic["kind"])
@@ -470,6 +470,7 @@ def _picture_done(root, state):
         path = picture.video(root, state)
         new = os.path.isfile(path) and store.stamps([path]).get(path) != pic.get("video")
         state["note"] = "The video: %s" % path if new else "No video: %s" % picture.no_video(root, state)
+        state["note"] = state["note"].replace("No video: no file", "No video: the agent made no new video file")
         state["step"] = "see"
         store.save_state(root, state)
         return "Temper: %s" % state["note"]

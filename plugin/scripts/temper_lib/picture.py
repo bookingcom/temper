@@ -91,7 +91,7 @@ def prompt(root, state, head, kind, note=None):
     docs = documents(root, state)
     if kind == "video":
         lines = ["Make an explanatory video with audio narration explaining how this change works in the "
-                 "architecture of this repo. " + VIEWER + " Use the pictures in %s, intent.md and plan.md. Aim for 15 seconds or so. "
+                 "architecture of this repo. " + VIEWER + " Use the pictures in %s, intent.md and plan.md. Make a new video for the documents of now. Aim for 15 seconds or so. "
                  "Write it to %s, and add it to %s. Use a video skill or tool of this session. If there is none, or "
                  "it fails, write one line with the reason to %s and stop." % (
                      where, video(root, state), page(root, state), os.path.join(where, NO_VIDEO))]

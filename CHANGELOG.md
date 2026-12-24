@@ -28,6 +28,8 @@
   that you type, or Stop. A change that is not simple asks you to open the picture before you approve. Each merge
   request has the section How it works with `after.mmd`; Finish draws it one time when no picture is new. The copy
   of the document and the HTML page that the model wrote for Share it are gone.
+  Make a video removes an old video first, so the video of the plan is new; "No video" then says that the agent made
+  no new video file.
 - 0.2.1 Project documents: each agent also reads the product, design and security documents of the project
   (`PRODUCT.md`, `DESIGN.md`, at the root or in `docs/`, and `docs/SECURITY.md`), at the rank of `AGENTS.md`. A
   security finding still blocks as before. A root `SECURITY.md` is not read: on GitHub it is the report policy.
