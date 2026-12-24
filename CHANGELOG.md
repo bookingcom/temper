@@ -12,8 +12,9 @@
   item 4 of its own: "skipped because <job> failed; they run after it passes". A failed job that may fail is no
   cause.
 - 0.2.1 Pipeline: when no repair can start, one failed required job and no `pipeline.quality-gate` ask
-  `pipeline-gate`: Find it (auto), Type the project key, or Leave it. With a gate, its issues are a repair also
-  while that job fails item 3.
+  `pipeline-gate`, in plain words for each host: is it a code quality check? Yes: read its problems and repair them, Yes: I paste the link of its page, or No: leave it failed. When
+  Temper finds no project by itself, it asks for the link of the page. With a gate, its issues are a repair also
+  while that check fails. The Pipeline screen names what each line is about, never an item number.
 - 0.2.1 Pipeline: a check command that fails only on this computer (the check of the host with the same name passes
   on the same head, and no failed test is in a file of the request) starts no fix agent: `pipeline-local` asks
   Accept for this request (item 10 accepted, never pass), Run it again, or Stop. The baseline question after exit

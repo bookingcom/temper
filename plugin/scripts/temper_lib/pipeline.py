@@ -278,8 +278,9 @@ def write_report(root, branch, data):
 
 
 def item_line(n, why):
-    """The line of Next for an item: the text of Temper, so the summary can compare it as text."""
-    return "Item %d, %s: %s." % (n, ready.NAMES[n], why)
+    """The line of Next for an item, in plain words (what it is about, then why): the text of Temper, so the summary
+    can compare it as text."""
+    return "%s: %s." % (ready.TOPICS[n], why)
 
 
 def causes(facts, found, names=()):
@@ -338,12 +339,12 @@ def summary(facts, found, state, lines, slug, ids=(), names=(), details=None):
     if passed:
         rows += terminal.row("Passes", terminal.wrap(" · ".join(passed), 2))
     rows += terminal.row("Accepted", [p for n, (st, why) in sorted(found.items()) if st == ready.ACCEPTED
-                                      for p in terminal.wrap("item %d, %s: %s" % (n, ready.NAMES[n], why), 2)])
+                                      for p in terminal.wrap("%s: %s" % (ready.TOPICS[n], why), 2)])
     if found.get(2, (None,))[0] == ready.FAIL:
         rows += terminal.row("Draft", terminal.wrap("Temper asks to mark it ready when nothing else blocks", 2))
     rows += terminal.row("Not known", [p for n, (st, why) in sorted(found.items()) if st == ready.NOT_MEASURED
                                        and item_line(n, why) not in lines  # one item, one time (a real run, 2026-12-24)
-                                       for p in terminal.wrap("item %d, %s: %s" % (n, ready.NAMES[n], why), 2)])
+                                       for p in terminal.wrap("%s: %s" % (ready.TOPICS[n], why), 2)])
     rows.append(" State     %s" % state)
     if details:
         rows.append(" Details   the items: %s" % details)
@@ -459,10 +460,17 @@ def start(root, accept_head=False):
     if left and found[3][0] == ready.FAIL:  # the answer Leave it: the reason stays in the report
         found[3] = (ready.FAIL, "%s; you left %s: Temper reads no quality gate with no pipeline.quality-gate" % (
             found[3][1], ", ".join(left)))
+    mine = data.get("gate") or {}  # the answer Yes of the question pipeline-gate, with no config value
+    if (mine.get("value") == pipequality.AUTO and not config.load(root)["pipeline.quality-gate"]
+            and (data.get("quality") or {}).get("gate") == "no-project" and not mine.get("link_asked")):
+        mine["link_asked"], data["asked"], data["gate_key_ask"] = True, pipequality.KEY_ID, mine.get("job")
+        save(root, branch, data)  # Temper found no project by itself: the person pastes the link of its page
+        warn = _events(root, branch, facts, [("question", "pipeline", {"question": pipequality.KEY_ID})])
+        return {"show": warn or "", "action": "ask", "ask": pipequality.key_ask(mine.get("job"), missing=True)}
     resumed = bool(data.get("continue"))  # the stage started at a question of the pipeline
     pstate, lines = decide(facts, found, names)
     if found[12][0] == ready.FAIL:  # what fails, and the first issues, in place of the line of the item
-        lines = pipequality.lines(data) + [l for l in lines if not l.startswith("Item 12,")]
+        lines = pipequality.lines(data) + [l for l in lines if not l.startswith(ready.TOPICS[12] + ":")]
     data.update({"host": facts["tool"], "id": facts["id"], "url": facts.get("url"), "head": new,
                  "base": facts.get("base"), "pipeline": facts.get("pipeline"), "slug": slug, "state": pstate,
                  "attempts": data.get("attempts") or {},
@@ -640,8 +648,11 @@ def answer(root, qid, number, text=None):
         len((data.get("proposal") or {}).get("options") or [1, 2]) if qid == pipepropose.DECIDE_ID else 2
     if text is None and number not in range(1, count + 1):
         raise store.Stop("Give an option from 1 to %d." % count, 2)
-    if text is not None and text.strip().lower() != "back" and pipequality.form_problem(text.strip()):
-        raise store.Stop("Temper: %s. The question waits." % pipequality.form_problem(text.strip()), 2)
+    if text is not None and text.strip().lower() != "back":  # a link of the page, or the name of the project
+        text, why = pipequality.from_link(text)
+        why = why or pipequality.form_problem(text)
+        if why:
+            raise store.Stop("Temper: %s. The question waits." % why, 2)
     data.pop("asked", None)
     sent, lines = [("answer", "pipeline", {"question": qid, "option": "typed" if text is not None else str(number)})], []
     if qid in (pipefix.DIRTY_ID, pipefix.CHECKOUT_ID, pipefix.LOCAL_ID) + TYPED:
@@ -785,8 +796,8 @@ def _before_answer(root, branch, data, qid, number, text):
         if number == 1:
             log("accept")
             data.setdefault("accepted", {})[local.get("name")] = local.get("why", "").rstrip(".")
-            return ["Item 10 counts %s as accepted for this request, never as a pass: %s" % (local.get("name"),
-                                                                                           local.get("why"))]
+            return ["Temper counts %s as accepted for this request, never as a pass: %s" % (local.get("name"),
+                                                                                             local.get("why"))]
         log("run again")
         row = pipefix.run(root, local.get("name"), local.get("command"))
         kept = data.get("checks") or {}
@@ -811,7 +822,8 @@ def _before_answer(root, branch, data, qid, number, text):
         return []
     log("leave")
     data.setdefault("gate_left", []).append(job)
-    return ["Item 3 stays failed because of %s. Temper goes on with the other items." % job]
+    return ["The check %s stays failed, and Temper does not read its problems. Temper goes on with the other "
+            "things." % job]
 
 
 def _push_line(root, branch, data, what):

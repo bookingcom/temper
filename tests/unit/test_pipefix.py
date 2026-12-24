@@ -12,7 +12,7 @@ from unittest import mock
 from clihelp import ROOT
 
 sys.path.insert(0, os.path.join(ROOT, "plugin", "scripts"))
-from temper_lib import hostread, pipefix, pipeline, ready  # noqa: E402
+from temper_lib import hostread, pipefix, pipeline, ready, store  # noqa: E402
 
 BRANCH = "feature/ABC-7-limit"
 
@@ -121,7 +121,7 @@ class Item10(Repo):
         action = self.start(checks=self.failed())
         self.assertEqual(action["ask"]["id"], "pipeline-gate")  # the forward option: is it the job of a quality gate
         self.assertIn("A check fails on the host and each check command passes on this computer", action["show"])
-        self.assertIn("Item 3 stays failed", self.answer("pipeline-gate", 3))
+        self.assertIn("tests stays failed", self.answer("pipeline-gate", 3))
         action = self.start(checks=self.failed())  # Leave it: asked one time, the reason is in the report
         self.assertEqual(action["action"], "done")
         self.assertIn("you left tests", self.data()["items"]["3"][1])
@@ -1351,9 +1351,9 @@ class OnlyHere(Repo):
         self.assertEqual(item[0], ready.ACCEPTED)
         self.assertIn("accepted by you: test (test fails only on this computer", item[1])
         self.assertEqual(self.data()["state"], pipeline.READY)
-        self.assertIn(" Accepted  item 10", action["show"])
+        self.assertIn(" Accepted  Your check commands on this computer:", action["show"])
         with open(os.path.join(self.root, ".temper", "pipeline", BRANCH + ".md")) as f:
-            self.assertIn("Item 10, The check commands pass on the head commit: accepted, ", f.read())
+            self.assertIn("Item 10, The check commands pass on the head commit: accepted, ", f.read())  # the report keeps the list
 
     def test_run_it_again_runs_the_check_once_more(self):
         self.config(test="test -f .temper/again")
@@ -1404,7 +1404,12 @@ class GateQuestion(Repo):
         action = self.start(checks=self.host())
         self.assertEqual(action["ask"]["id"], "pipeline-gate")
         self.assertEqual([o["label"] for o in action["ask"]["options"]],
-                         ["Find it (auto)", "Type the project key", "Leave it"])
+                         ["Yes: read its problems and repair them", "Yes: I paste the link of its page",
+                          "No: leave it failed"])
+        text = action["ask"]["question"]
+        self.assertIn("The check code-quality of the request fails", text)
+        for word in ("Item", "job", "key", "gate", "pipeline.quality-gate"):  # plain words, for each host
+            self.assertNotIn(word, text)
         self.assertIn("pipeline.quality-gate: auto", self.answer("pipeline-gate", 1))
         action = self.start(checks=self.host())
         self.assertEqual((action["action"], action["agent"]["name"]), ("agent", "review"))
@@ -1426,11 +1431,31 @@ class GateQuestion(Repo):
         self.answer("pipeline-gate", 2)
         action = self.start(checks=self.host())
         self.assertEqual((action["ask"]["id"], action["ask"]["free_text"]), ("pipeline-gate-key", True))
+        self.assertIn("Paste the link", action["ask"]["question"])
         with mock.patch("temper_lib.repo.current_branch", return_value=BRANCH):
-            self.assertIn("pipeline.quality-gate: team:service", pipeline.answer(self.root, "pipeline-gate-key", None,
-                                                                             "team:service"))
+            self.assertIn("pipeline.quality-gate: team:service", pipeline.answer(
+                self.root, "pipeline-gate-key", None, "https://quality.example.com/dashboard?id=team%3Aservice&x=1"))
         action = self.start(checks=self.host())
         self.assertIn("project team:service", action["agent"]["prompt"])
+
+    def test_a_link_with_no_project_is_refused_and_the_question_waits(self):
+        self.start(checks=self.host())
+        self.answer("pipeline-gate", 2)
+        self.start(checks=self.host())
+        with mock.patch("temper_lib.repo.current_branch", return_value=BRANCH):
+            with self.assertRaises(store.Stop) as stop:
+                pipeline.answer(self.root, "pipeline-gate-key", None, "https://quality.example.com/projects")
+        self.assertIn("no project in the link", str(stop.exception))
+
+    def test_auto_that_finds_no_project_asks_for_the_link(self):
+        self.start(checks=self.host())
+        self.answer("pipeline-gate", 1)
+        data = self.data()
+        data["quality"] = {"head": self.head(), "gate": "no-project", "conditions": [], "issues": []}
+        pipeline.save(self.root, BRANCH, data)
+        action = self.start(checks=self.host())
+        self.assertEqual(action["ask"]["id"], "pipeline-gate-key")
+        self.assertIn("Temper did not find this repository in the quality service", action["ask"]["question"])
 
 
 if __name__ == "__main__":

@@ -367,8 +367,10 @@ command to run. A check command that fails here, while the check of the host wit
 same head, and whose failed tests are only in files that the request does not change (or Temper cannot read which
 tests failed: no report), starts no fix agent: `pipeline-local` asks Accept for this request, Run it again, or Stop.
 With no check of the host of the same name, a line says so. When no repair can start, one failed required job, no
-check command of that name and no `pipeline.quality-gate` ask `pipeline-gate`: Find it (auto), Type the project
-key, or Leave it (item 3 stays failed, with the reason in the report). With a gate, the review agent reads it, and
+check command of that name and no `pipeline.quality-gate` ask `pipeline-gate`, in plain words with no word of
+the config or of one host: "Is it a code quality check?" Yes: read its problems and repair them, Yes: I paste the link of its page (then the link, as typed text; Temper takes the
+project from its `?id=`), or No: leave it failed (the check stays failed, with the reason in the report). When Temper finds no project
+by itself, it asks for the link of the page. With a gate, the review agent reads it, and
 its issues are a repair also while that job fails item 3.
 
 **One repair for each start**, in this order: a merge of the base with no conflict (never a rebase); the
@@ -428,7 +430,7 @@ in the text of `[temper show]`. The hook of the question compares the short ques
 | `pipeline-dirty` | Pipeline: before a repair, the work tree has changes that are not in a commit | Stash them and go on / Commit and push them to the request / Stop |
 | `pipeline-checkout` | Pipeline: before a repair, the checkout is only behind or only ahead of the head of the request | Update the checkout and go on, or Push them and go on / Stop |
 | `pipeline-local` | Pipeline: a check command fails only on this computer; the check of the host with its name passes on the same head | Accept for this request / Run it again / Stop |
-| `pipeline-gate` | Pipeline: no repair can start, one required job fails, and `pipeline.quality-gate` is not set | Find it (auto) / Type the project key (then the key, as typed text) / Leave it |
+| `pipeline-gate` | Pipeline: no repair can start, one required job fails, and `pipeline.quality-gate` is not set | Yes: read its problems and repair them / Yes: I paste the link of its page (then the link, as typed text) / No: leave it failed |
 | `pipeline-push` | Pipeline: a repair is committed and each check command passes on it | Push the repair / Keep it on this computer / Stop |
 | `pipeline-reset` | Pipeline: the repairs reached a bound | Reset the counters / Stop |
 | `pipeline-ready` | Pipeline: each item except the draft passes | Mark the request ready for review / Keep the draft / Stop |

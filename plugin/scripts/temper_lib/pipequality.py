@@ -9,6 +9,7 @@ pipefix), with no test that must fail first.
 """
 import json
 import os
+import re
 
 from temper_lib import acceptance, ready, store, terminal
 
@@ -170,16 +171,38 @@ def keep_line(value):
 
 
 def gate_ask(job):
+    """Plain words, for each host: no word of the config or of one host in the text of the question."""
     return terminal.ask(GATE_ID, terminal.question_text(
-        "Item 3 fails only because of the job %s, and pipeline.quality-gate is not set.\nWhat to do: when %s is "
-        "the job of a code quality service, let Temper find its project: the review agent reads the gate and its "
-        "issues, and the fix agent repairs them." % (job, job)),
-        [("Find it (auto)", "Temper goes on as with pipeline.quality-gate: auto for this request. %s" % keep_line(AUTO)),
-         ("Type the project key", "You type the key of the project in the quality service. Temper uses it for this "
-                                  "request"),
-         ("Leave it", "It is not such a job, or you repair it yourself: item 3 stays failed, with this reason in "
-                      "the report. Temper goes on with the other items")])
+        "The check %s of the request fails, and Temper cannot repair it by itself. Is it a code quality check (a "
+        "service that reports problems such as duplicated code or bugs)?\nWhat to do: when it is, Temper reads its "
+        "list of problems and repairs them." % job),
+        [("Yes: read its problems and repair them", "Temper finds this repository in the quality service by "
+                                                    "itself. %s" % keep_line(AUTO)),
+         ("Yes: I paste the link of its page", "You paste the link of the page of this repository in the quality "
+                                              "service. Temper uses it for this request"),
+         ("No: leave it failed", "It is not a code quality check, or you repair it yourself: it stays failed, with "
+                                 "this reason in the report. Temper goes on with the other things")])
 
 
-def key_ask(job):
-    return terminal.ask(KEY_ID, "Type the key of the project of %s in the code quality service (no space)." % job)
+def key_ask(job, missing=False):
+    """The link of the page of the project: the log of the failed check names it, near its end."""
+    head = "Temper did not find this repository in the quality service. " if missing else ""
+    return terminal.ask(KEY_ID, "%sPaste the link of the page of this repository in the quality service. To find it, "
+                                "open the log of the failed check %s on the host: near its end there is a link to the "
+                                "quality service." % (head, job))
+
+
+def from_link(text):
+    """(the project of a link or of a typed name, the reason when a link names no project). A link gives its query
+    value id, project or projectKey (a structured part of the address); a text with no address is the name itself."""
+    text = text.strip()
+    if not text.lower().startswith(("http://", "https://")):
+        return text, None
+    query = text.split("#", 1)[0].split("?", 1)[1] if "?" in text.split("#", 1)[0] else ""
+    pairs = dict(p.split("=", 1) for p in query.split("&") if "=" in p)  # no urllib: the rule of no network module
+    for name in ("id", "project", "projectKey"):
+        value = re.sub(r"%([0-9A-Fa-f]{2})", lambda m: chr(int(m.group(1), 16)), pairs.get(name, "").replace("+", " "))
+        if value.strip():
+            return value.strip(), None
+    return None, ("Temper found no project in the link (it names none with ?id=). Paste the link of the page of "
+                  "the project, or type its name")

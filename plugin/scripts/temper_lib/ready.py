@@ -15,6 +15,11 @@ NAMES = {1: "The request is open", 2: "The request is not a draft", 3: "Each req
          8: "No comment thread is open", 9: "The description holds the report summary and the run id",
          10: "The check commands pass on the head commit", 11: "The newest overview of each review bot is for the head",
          12: "The quality gate passes"}
+# What each item is about, in plain words for the screen: the person never sees an item number there.
+TOPICS = {1: "The request", 2: "Draft", 3: "The checks of the request on the host",
+          4: "Checks of the request that did not end", 5: "Conflicts with the base", 6: "Update from the base",
+          7: "The findings of Temper", 8: "Comment threads", 9: "The description of the request",
+          10: "Your check commands on this computer", 11: "The review bots", 12: "The code quality check"}
 NO_FACT = "the host did not give this fact"
 STOPPED = {hostread.PENDING: "waits", hostread.CANCEL: "was cancelled", hostread.SKIP: "was skipped",
            hostread.MANUAL: "waits for a person to start it"}

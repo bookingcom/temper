@@ -180,8 +180,8 @@ pipeline.bot-authors: [review-bot]
   agent reads the quality gate of the request with the tools of a code quality service in its session (an MCP
   server; a pack can name the tools) and writes `quality.json`; item 12
   of Pipeline reads that file. An issue with a file goes to the fix agent like a thread of a bot. The default is
-  no gate: then one failed job of the request asks `pipeline-gate` (Find it (auto), Type the project key, Leave
-  it) for that request.
+  no gate: then one failed check of the request asks `pipeline-gate`, in plain words: is it a code quality check? (Yes: read its problems and repair them, Yes: I paste the link of its page,
+  No: leave it failed). When Temper finds no project by itself, it asks for the link of the page.
 
 Your own file `~/.config/temper/config.yaml` can hold `events.command`, `guard.skills`, `packs` and
 `pipeline.quality-gate` for each repository on your computer. The file of the repository wins for `events.command`

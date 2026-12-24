@@ -91,10 +91,12 @@ class Start(unittest.TestCase):
         """A real run (2026-12-24): item 10 was in Next and again in Not known, with the same text."""
         found = pipeline.items(self.root, facts(), None)
         state, lines = pipeline.decide(facts(), found)
-        self.assertIn("Item 10, %s: %s." % (ready.NAMES[10], found[10][1]), lines)
+        self.assertIn("%s: %s." % (ready.TOPICS[10], found[10][1]), lines)
         show = pipeline.summary(facts(), found, state, lines, None)
-        self.assertEqual(show.count("item 10,") + show.count("Item 10,"), 1, show)
+        self.assertEqual(" ".join(show.split()).count(ready.TOPICS[10]), 1, show)
         self.assertNotIn("Not known", show)
+        # plain words: the screen names what each line is about, never an item number (a real test, 2026-12-24)
+        self.assertIsNone(re.search(r"\b[Ii]tem \d", show), show)
 
     def test_the_thread_text_has_no_markup(self):
         t = {"id": "1", "author": "someone", "resolved": False, "path": "a.py", "line": 3,

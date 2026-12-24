@@ -156,8 +156,8 @@ def local_ask(row, line):
     return terminal.ask(LOCAL_ID, terminal.question_text(
         "%s\nWhat to do: accept it for this request when the cause is this computer (its tools, its services or its "
         "data). Temper changes no code for it." % line),
-        [("Accept for this request", "Item 10 counts %s as accepted, with this reason in the report: never as a "
-                                     "pass" % row["name"]),
+        [("Accept for this request", "Temper counts %s as accepted for this request, with this reason in the report: "
+                                     "never as a pass" % row["name"]),
          ("Run it again", "Temper runs %s once more. When it passes, Temper goes on" % row["command"]),
          ("Stop", "Temper stops here. Repair the cause on this computer, then run /temper:temper pipeline again")])
 
