@@ -31,6 +31,13 @@ INTERNAL_WORDS = [
     re.compile(r"[a-z0-9-]+\.book" + r"ing\.(com|net|io)"),
     re.compile(r"\b(GEN" + r"ENJ|GEN" + r"CNV)-?\d*\b"),
     re.compile("so" + "nar", re.I),  # the owner (2026-12-23): no product name of a quality service
+    # the owner (2026-12-24): Temper stays open source; the internal profile names its own skills and tools
+    re.compile("make-it-a-" + "video", re.I),
+    re.compile("hyper" + "frames", re.I),
+    re.compile(r"\bfab" + r"ric\b", re.I),
+    re.compile("sdlc-" + "metrics", re.I),
+    re.compile(r"\bba" + r"am\b", re.I),
+    re.compile("Tool" + "box", re.I),
 ]
 THIS_FILE = os.path.relpath(os.path.abspath(__file__), ROOT)
 
