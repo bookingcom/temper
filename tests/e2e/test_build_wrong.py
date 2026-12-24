@@ -469,7 +469,7 @@ class BuildWrong(object):
         work = dict(WORK, T4=[("cart/limit.txt", "10 max\n")])
         t = play(self.path, fixtures(builder(work=work), CHANGED), [("approval-2", "More"), ("approval-2", "Grill me, Teach me or Stop"),
                                                                    ("approval-2", "Stop")])
-        self.assertEqual(self.asks(t), [("approval-2", ["Approve the changed plan", "Share it", "More"]),
+        self.assertEqual(self.asks(t), [("approval-2", ["Approve the changed plan", "See it", "More"]),
                                         ("approval-2", ["Change the plan", "Review the plan", "Grill me, Teach me or Stop",
                                                         "Back to the approval"]),
                                         ("approval-2", ["Grill me", "Teach me", "Back to the approval", "Stop"])])  # a changed plan is not reviewed by itself

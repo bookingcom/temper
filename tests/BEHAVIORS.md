@@ -58,7 +58,7 @@ is `built`.
 | B055 | Intent checks: each section, each criterion with an id and a validation, no open question | unit/test_intent.py::IntentChecks.test_each_row | built |
 | B056 | Each open question is asked one at a time; the CLI writes the answer into `intent.md` | e2e/test_intent_run.py::Intent.test_open_questions | built |
 | B057 | Approval 1 of the full route; lite only when Complexity is simple | e2e/test_lite_run.py::Lite.test_option_lite_at_approval_1 | built |
-| B058 | "Share it" makes a page and the same approval comes again | e2e/test_start_run.py::StartRun.test_share_then_the_same_approval_comes_again | built |
+| B058 | "See it" at an approval: the picture agent draws the change, the CLI gives the action `open`, then the question `see`; Back goes to the same approval; a change that is not simple asks to open it before the approval | e2e/test_start_run.py::StartRun.test_see_it_then_the_same_approval_comes_again | built |
 | B059 | Grill me and Teach me change no file, then the same approval comes again | e2e/test_intent_run.py::Intent.test_skills_come_back | built |
 | B060 | Before the approval that lifts the hold, no project file, branch or commit changes | e2e/test_start_run.py::StartRun.test_approve_the_intent | built |
 | B061 | The plan: groups, tasks with files and a test command, scenarios for each criterion | unit/test_plan.py::PlanChecks.test_each_row | built |
@@ -136,15 +136,15 @@ is `built`.
 | B137 | The section Other repositories may be left out, and that is not a fail | unit/test_intent.py::IntentChecks.test_no_search_tool_is_not_a_fail | built |
 | B138 | The lines `missing` of the section "Sources" of `plan.md` are the row "Missing" of the summary of Plan, with no question and no check | e2e/test_plan_run.py::Plan.test_sources_in_the_summary | built |
 | B139 | The open questions are asked together, one tab each, at most four; a typed answer in a tab is the answer | e2e/test_intent_run.py::Intent.test_a_typed_answer_in_a_tab_is_the_answer | built |
-| B140 | "Share it": the main conversation makes an HTML page outside the project, then asks how to share it | plugin/test_pages.py::CommandPage.test_share_makes_a_page_outside_the_project_then_asks_how | built |
+| B140 | The command page opens the page of `open` with the opener of the system, and publishes the page and the files of its folder to the place of the text with a skill or tool of the session | plugin/test_pages.py::CommandPage.test_open_and_publish_the_picture | built |
 | B142 | `intent.md` has each section: Problem with an example, Users, Scope, criteria with a source, Decisions | unit/test_intent.py::IntentChecks.test_a_missing_section_fails | built |
 | B143 | The CLI moves each answered question, with its answer, from Open questions to Decisions | unit/test_intent.py::OpenQuestions.test_the_cli_moves_the_question_and_its_answer_to_decisions | built |
 | B144 | A validation is a test level (unit, integration, end-to-end) or "by hand" with a reason | unit/test_intent.py::IntentChecks.test_by_hand_needs_a_reason | built |
 | B145 | After the answers, the intent agent starts again to make each section follow the decisions, with no new question | e2e/test_intent_run.py::Intent.test_the_agent_updates_the_document_after_the_answers | built |
-| B146 | "Share it": the CLI gives a copy with no Complexity and the path of the page, and prints the path after it | unit/test_cli.py::IntentRun.test_share_then_the_same_question | built |
-| B147 | "Share it" asks the question `share` (Publish it, then typed where / Keep the file); the action carries where | unit/test_cli.py::IntentRun.test_publish_it_takes_where_as_typed_text | built |
-| B148 | Typed "Share it <where>" at an approval shares at once; typed text at `share` is where | unit/test_cli.py::IntentRun.test_typed_share_it_at_the_approval_shares_at_once | built |
-| B149 | Approval 2 has Share it and More -> Change the plan / Grill me / Teach me / Stop; typed text counts as Change | e2e/test_plan_run.py::Plan.test_change_the_plan | built |
+| B146 | "See it" opens the picture with no agent when after.mmd and index.html are newer than each document of the run; else the picture agent draws it again | unit/test_cli.py::IntentRun.test_see_it_reuses_a_picture_newer_than_each_document | built |
+| B147 | agent-done picture checks only the form (the views, a first line `flowchart`, steps.mmd with a plan, index.html); a fail starts the agent again one time with the reasons, then "No picture: <reason>" and the question before, never a stop | unit/test_cli.py::IntentRun.test_a_picture_of_the_wrong_form_starts_again_one_time_then_the_approval | built |
+| B148 | `see`: Make a video starts the picture agent with the video goal and shows the path of the video or "No video: <reason>"; Publish it takes the place as typed text and the action `share` carries the page, its folder and the place | unit/test_cli.py::IntentRun.test_make_a_video_then_publish_the_page | built |
+| B149 | Approval 2 has See it and More -> Change the plan / Grill me / Teach me / Stop; typed text counts as Change | e2e/test_plan_run.py::Plan.test_change_the_plan | built |
 | B150 | The approval of the plan makes the branch, lifts the write hold and installs the commit gate | e2e/test_plan_run.py::Plan.test_no_file_changes_before_the_click | built |
 | B153 | The CLI draws the flow of the plan: rows Flow, Proves, Design and After in the summary, and ASCII and Mermaid with the tasks in `plan.md` | e2e/test_plan_run.py::Plan.test_the_overview_in_plan_md | built |
 | B154 | The hook denies a question whose words are not those of the CLI, and gives the exact question | unit/test_guard_hold.py::Words.test_a_changed_question_or_label_is_denied_with_the_exact_question | built |
@@ -668,3 +668,4 @@ is `built`.
 | B740 | Pipeline: a host that never answers the read of CI ends the wait at once | unit/test_pipefix.py::Watch.test_a_host_that_never_answers_ends_the_wait_at_once | built |
 | B741 | Pipeline: with auto, a repository that the quality service has no project of makes item 12 not applicable | unit/test_pipequality.py::Gate.test_no_project_of_a_repository_does_not_block_a_gate_of_the_user_file | built |
 | B725 | Pipeline: the screen says working while an agent works; the bound shows one line and the report has each attempt | unit/test_pipefix.py::Handed.test_the_screen_says_working_while_an_agent_works | built |
+| B742 | The merge request has the section "How it works" with after.mmd as it is, before the footer; Finish starts the picture agent one time when the picture is missing or older than the documents; with no picture, no section and "No picture: <reason>" in report.md | e2e/test_finish.py::Finish.test_the_request_shows_how_it_works | built |

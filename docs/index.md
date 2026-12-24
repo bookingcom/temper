@@ -55,7 +55,9 @@ review guidelines of your project (`REVIEW.md`), it asks before the review reads
   you change the files yourself.
 - **You see each step.** A summary with a fixed form after each stage. Each finding, each repair and each
   decision of yours is shown, and is in the report. The report and the request text end with a Risk section.
-  Before a step that runs your commands, the screen shows what runs and about how long.
+  Before a step that runs your commands, the screen shows what runs and about how long. See it, at each approval
+  of a document, draws how the change works in the architecture of your repository and opens the picture; the
+  request text has it in its section How it works.
 - **Two reviews, and a proof.** A second agent reviews the change before you approve the result. It also
   reviews a large plan before you approve it; for a small plan, you start that review when you want it
   (`plan.review`). Both reviews read your own review guidelines with the packs (`review.guidelines`). Each blocking finding names its file and its line. Before the first repair, the verify agent

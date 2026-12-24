@@ -7,7 +7,8 @@ import subprocess
 import sys
 import unittest
 
-from conversation import SAMPLES, changed_paths, cli, git_log, make_sample, play, prompt_list, remove, write
+from conversation import (AFTER_MMD, SAMPLES, changed_paths, cli, git_log, make_sample, picture_fixture, play,
+                          prompt_list, remove, write)
 from test_review_run import TO_REVIEW, builder, fixtures, git, reviewer
 from test_start_run import REQUEST, SLUG
 
@@ -346,6 +347,34 @@ class Finish(object):
                       "it)" % SLUG, self.read(self.spec("report.md")))
         self.assertNotIn("merge-request.md", git(self.path, "ls-files", ".temper"))
 
+    def test_the_request_shows_how_it_works(self):
+        """No picture before Finish: the picture agent starts one time, and the request has after.mmd as it is."""
+        prompts = []
+
+        def picture(path, prompt):
+            prompts.append(prompt)
+            picture_fixture(path, prompt)
+        t = play(self.path, dict(fixtures(reviewer()), picture=picture), TO_REVIEW + FINISH, request=REQUEST)
+        self.assertEqual(t[-1], ("done",))
+        self.assertEqual([e for e in t if e[0] in ("agent", "agent-done") and e[1] == "picture"],
+                         [("agent", "picture"), ("agent-done", "picture", 0)])
+        self.assertIn(("show", "Temper · Finish · the picture of the change · agent: picture (sonnet) · started"), t)
+        self.assertIn("When plan.md exists, add a third view", prompts[0])
+        text = self.read(self.spec("merge-request.md"))
+        self.assertIn("\n## How it works\n\n```mermaid\n%s```\n\n---\n" % AFTER_MMD, text)
+        self.assertEqual(text.count("## How it works"), 1)
+
+    def test_no_picture_leaves_out_the_section_and_the_report_says_why(self):
+        def picture(path, prompt):
+            picture_fixture(path, prompt, views=["today.mmd"])
+        t = play(self.path, dict(fixtures(reviewer()), picture=picture), TO_REVIEW + FINISH, request=REQUEST)
+        self.assertEqual(t[-1], ("done",))  # no stop
+        self.assertEqual([e for e in t if e[0] == "agent-done" and e[1] == "picture"],
+                         [("agent-done", "picture", 1), ("agent-done", "picture", 0)])
+        self.assertNotIn("## How it works", self.read(self.spec("merge-request.md")))
+        self.assertIn("\n- No picture: pictures/after.mmd does not exist; pictures/steps.mmd does not exist\n",
+                      self.read(self.spec("report.md")))
+
     def template(self):
         write(self.path, ".github/pull_request_template.md", TEMPLATE)
         git(self.path, "add", ".github")
@@ -371,7 +400,8 @@ class Finish(object):
         self.assertIn("The text of the request: .temper/specs/%s/merge-request.md (in the form of "
                       ".github/pull_request_template.md)" % SLUG, question)
         text = self.read(self.spec("merge-request.md"))
-        self.assertTrue(text.startswith(FILLED.rstrip("\n") + "\n\n---\n"), text)
+        self.assertTrue(text.startswith(FILLED.rstrip("\n") + "\n\n## How it works\n\n```mermaid\n" + AFTER_MMD
+                                        + "```\n\n---\n"), text)
         self.assertEqual(text.count("Made with [Temper]"), 1)
         self.assertTrue(text.rstrip("\n").splitlines()[-1].startswith("<!-- temper format="), text)
 

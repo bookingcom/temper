@@ -8,13 +8,14 @@ import json
 import os
 import unittest
 
+import conversation
 from conversation import SAMPLES, changed_paths, cli, file_in_prompt, git_log, make_sample, play, remove
 
 REQUEST = ("Limit the quantity of one item in a cart to 10. To add more than 10 of one item must fail "
            "with a clear error, and the cart must stay as it was.")
 SLUG = "limit-the-quantity-of-one-item"
 START_LINE = "Temper · Intent · agent: intent (opus) · started"
-APPROVAL_1 = ["Approve the intent", "Share it", "More"]
+APPROVAL_1 = ["Approve the intent", "See it", "More"]
 LEARN = "Grill me, Teach me or Stop"
 MORE_1 = ["Change", LEARN, "Back to the approval"]
 STOP_1 = [("approval-1", "More"), ("approval-1", LEARN), ("approval-1", "Stop")]  # Stop is in the second menu
@@ -169,11 +170,19 @@ class StartRun(object):
         play(self.path, recording(prompts), [("approval-1", TYPED), ("approval-1", 1), ("approval-2", 2)], request=REQUEST)
         self.assertIn(TYPED, prompts[1])
 
-    def test_share_then_the_same_approval_comes_again(self):
-        t = play(self.path, FIXTURES, [("approval-1", 2), ("share", 2), ("approval-1", 1), ("approval-2", 2)], request=REQUEST)
-        share = t.index(("share", ".temper/saved/share/%s-intent.md" % SLUG))
-        self.assertIn("The page of the intent: ", t[share + 1][1])
-        self.assertEqual(t[share + 2], ("ask", "approval-1", APPROVAL_1))
+    def test_see_it_then_the_same_approval_comes_again(self):
+        questions = []
+        t = play(self.path, dict(FIXTURES, picture=conversation.picture_fixture),
+                 [("approval-1", "See it"), ("see", "Back to the approval"), ("approval-1", 1), ("approval-2", 2)],
+                 request=REQUEST, questions=questions)
+        page = ".temper/specs/%s/pictures/index.html" % SLUG
+        at = t.index(("open", page))
+        self.assertEqual(t[at - 3:at], [("show", "Temper · Intent · the picture of the change · agent: picture "
+                                                 "(sonnet) · started"), ("agent", "picture"), ("agent-done", "picture", 0)])
+        self.assertEqual(t[at + 1:at + 3], [("ask", "see", ["Back to the approval", "Make a video (15 s)", "Publish it",
+                                                            "Stop"]), ("ask", "approval-1", APPROVAL_1)])
+        self.assertEqual(questions[0].splitlines()[-1], "What to do: open the picture of the change (See it) before "
+                                                        "you approve.")  # the change is not simple
 
     def test_stop_then_continue_at_the_same_question(self):
         t = play(self.path, FIXTURES, STOP_1, request=REQUEST)

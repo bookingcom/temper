@@ -52,12 +52,12 @@ only in git and in the request. Delete the lines if you do not want them.
 
 **The agents.** Each agent file names its model (the CLI reads it there): `agents/intent.md` (`opus`), `agents/plan.md`
 (`opus`), `agents/acceptance.md` (`sonnet`), `agents/build.md` (`sonnet`), `agents/review.md` (`opus`), `agents/rca.md`
-(`opus`), `agents/fix.md` (`sonnet`), `agents/verify.md` (`sonnet`), `agents/request.md` (`sonnet`).
+(`opus`), `agents/fix.md` (`sonnet`), `agents/verify.md` (`sonnet`), `agents/request.md` (`sonnet`), `agents/picture.md` (`sonnet`).
 
 - Before your approval: intent writes only `intent.md`, plan only `plan.md`, rca only `rca.md`.
 - After it: acceptance writes new test files from the intent, when each group starts; build and fix write the test and the code of
   one task; review writes only `review.json`, and also reads the files of `review.guidelines` of the config;
-  request writes only `merge-request.md` in the form of the request template of your project, after Check.
+  request writes only `merge-request.md` in the form of the request template of your project, after Check; picture writes only in `.temper/specs/<slug>/pictures/` (views of the change and `index.html`, which the main conversation opens with `open` or `xdg-open`), after See it and at Finish; Make a video uses a video tool of your session; Publish it sends the page only to the place that you type.
 - verify writes, for each new blocking finding, one test file that must fail on an assertion with its `expect`
   message, and `verify.json`. A proven test goes into the repair commit; a test that is not a red is removed.
 - Before your approval of the plan, review also reads `plan.md` and writes only `plan-review.json`: for a large

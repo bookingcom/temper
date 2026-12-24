@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- 0.2.1 See it: in place of Share it, each approval of a document has See it. The new picture agent (`sonnet`)
+  draws how the change works in the architecture of the repository (today, after the change, and the steps of the
+  plan) as mermaid views and one page in `.temper/specs/<slug>/pictures/`, and Temper opens it (the action `open`).
+  The CLI checks only the form, with one start again; a fail shows "No picture" and the approval comes again. The
+  question `see`: Back to the approval, Make a video (15 s) with a video tool of the session, Publish it to a place
+  that you type, or Stop. A change that is not simple asks you to open the picture before you approve. Each merge
+  request has the section How it works with `after.mmd`; Finish draws it one time when no picture is new. The copy
+  of the document and the HTML page that the model wrote for Share it are gone.
 - 0.2.1 Project documents: each agent also reads the product, design and security documents of the project
   (`PRODUCT.md`, `DESIGN.md`, at the root or in `docs/`, and `docs/SECURITY.md`), at the rank of `AGENTS.md`. A
   security finding still blocks as before. A root `SECURITY.md` is not read: on GitHub it is the report policy.

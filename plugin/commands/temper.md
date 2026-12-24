@@ -57,19 +57,20 @@ with that object.
 | `ask` with `questions` | After step 2, ask all of `ask.questions` in one call of your tool for questions, one tab for each: its `header`, its `question`, and its `options` with their `label` and `description`, in the same order. If each answer is an option, run `python3 -I "${CLAUDE_PLUGIN_ROOT}/scripts/temper.py" answer <ask.id> <n1> <n2> ...` with one option number for each question, in order. If the person typed an answer in a tab, send all the answers as typed text, one line `Q<k>: <option number or the typed text>` for each question | Step 1 |
 | `ask`, `free_text` true | Print `ask.question` and end your turn. The next message of the person is the text. Send it unchanged, as below | Step 1 |
 | `skill` | Run the skill `temper:<skill.name>` on the file `skill.document`, as a talk with the person | Step 1 |
+| `open` | Open the file `open.path` with the opener of the system (`open` on macOS, `xdg-open` on Linux), and print its path | Step 1 |
 | `share` | See "To share a page" below | Step 1 |
 | `show` | Nothing more: step 2 wrote the line `[temper show]` | Step 1 |
 | `done` | Stop. Add no text of your own after the line of step 2 | Nothing |
 
 To share a page:
 
-1. Read the file `share.document`. Write it as one HTML page at the path `share.page`, exactly that path.
-2. If `share.where` is empty, stop here: the person keeps the file.
-3. Else `share.where` is the text of the person: where the page must go. Find the skill or the tool of this
-   session that fits that text, and use it. Do not choose a place or a tool that the text does not name.
-4. If no skill or tool fits, a detail is missing (for example who can see the page), or the tool fails:
-   ask the person in this same step, as typed text. Try again with the answer. Go on only after a link, or when the person says to keep the file.
-5. Print the link when there is one. Then go to step 1 of the loop: the CLI prints the path of the page.
+1. Publish the page `share.page` and the files of the folder `share.folder` that it uses (the video) to the place
+   of the text `share.where`. Find the skill or the tool of this session that fits that text, and use it. Do not
+   choose a place or a tool that the text does not name.
+2. If no skill or tool fits, a detail is missing (for example who can see the page), or the tool fails: ask the
+   person in this same step, as typed text. Try again with the answer. Go on only after a link, or when the person
+   says to stop.
+3. Print the link. Then go to step 1 of the loop.
 
 To send typed text:
 

@@ -29,7 +29,12 @@ Claude Code again, so that it loads the hooks of the plugin.
    that repository. When `REVIEW.md` or `.claude/review-profiles/` exists, one more question asks if the review
    gets these guidelines (see "Review guidelines" below). Then Temper runs the tests of your project in the background, and the intent agent writes
    `intent.md`. Answer
-   its open questions, then read the summary and approve the intent. The intent tags each fact that Temper
+   its open questions, then read the summary and approve the intent. See it, at each approval of a document,
+   starts the picture agent: it draws how the change works in the architecture of your repository (today, after
+   the change, and the steps of the plan), and Temper opens the page `.temper/specs/<slug>/pictures/index.html`.
+   From there you can go back to the approval, make a short narrated video (it costs many more tokens), or publish
+   the page to a place that you name. When the change is not simple, the approval asks you to open the picture
+   first. The intent tags each fact that Temper
    checks: each decision record is `[obeys]`, `[changes]` or `[supersedes]`, each source is `[confirmed]` or
    `[unconfirmed]`, and each criterion with a test gives an `Example:` line with its source. The title has at most six words. The
    folder of the run (`.temper/specs/abc-1-<title words>`) and the branch name come from it; the branch keeps the
@@ -56,7 +61,8 @@ Claude Code again, so that it loads the hooks of the plugin.
    undo it or change the plan.
 7. At approval 3, read the summary, `report.md` with its section Risk, and `merge-request.md`. When your
    project has a request template (for example `.github/pull_request_template.md`), the request agent writes
-   `merge-request.md` in its form before approval 3. Choose "Finish" or "Finish and push". With "Finish and
+   `merge-request.md` in its form before approval 3. The text has the section How it works: the view after the
+   change, as a mermaid flowchart (the picture agent draws it at Finish when no picture is new). Choose "Finish" or "Finish and push". With "Finish and
    push", each request is a draft. When `gh` (GitHub) or `glab` is installed and logged in, Temper writes the
    description of the draft from `merge-request.md`, then reads it back to verify it. Else it prints the text
    for you to copy. When the server opens the draft a moment after the push, Temper asks for it again, up to 5

@@ -43,7 +43,7 @@ https://github.com/user-attachments/assets/b2807b93-c5ab-4f12-8c98-cd6a7bdcc1af
            AC-02 a refused add leaves the cart as it was (unit test)
  Next      Your approval of the intent
 ━━━━━━
-  Approve the intent?   > Approve the intent   Share it   More
+  Approve the intent?   > Approve the intent   See it   More
 
 ━━ Temper · Plan · done ━━              the plan agent wrote groups and tasks
  Flow      G1 the limit
@@ -52,7 +52,7 @@ https://github.com/user-attachments/assets/b2807b93-c5ab-4f12-8c98-cd6a7bdcc1af
            To start it: More > Review the plan.     a plan of 3 tasks or 2 groups gets a second agent by itself
  Next      Your approval of the plan
 ━━━━━━
-  Approve the plan?     > Approve: new branch   Approve: current branch   Share it   More
+  Approve the plan?     > Approve: new branch   Approve: current branch   See it   More
                           (More: Change the plan   Review the plan   Grill me, Teach me or Stop   Back to the approval)
                           (until here, Temper changed none of your files; from here, it may change them and commit)
 

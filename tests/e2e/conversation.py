@@ -276,6 +276,27 @@ def verify_fixture(path, prompt, result="confirmed"):
                                           "evidence": "the claim matches the code"} for n in numbers]}))
 
 
+AFTER_MMD = "flowchart LR\n  cart[Cart] -->|add| limit[the limit of 10]:::new\n"
+
+
+def picture_fixture(path, prompt, views=None):
+    """A picture agent: the views that the prompt names (each with a first line `flowchart`) and the page. A video
+    prompt gets the line of no-video.txt, as in a session with no video tool."""
+    folder = re.search(r"^Write only in (\S+?)\.$|in the project only in (\S+?)\.$", prompt, re.M)
+    folder = folder.group(1) or folder.group(2)
+    os.makedirs(folder, exist_ok=True)
+    if "explainer.mp4" in prompt:
+        with open(os.path.join(folder, "no-video.txt"), "w", encoding="utf-8") as f:
+            f.write("no video tool in this session\n")
+        return
+    names = views if views is not None else [n for n in ("today.mmd", "after.mmd", "steps.mmd") if "/" + n in prompt]
+    for name in names:
+        with open(os.path.join(folder, name), "w", encoding="utf-8") as f:
+            f.write(AFTER_MMD if name == "after.mmd" else "flowchart LR\n  cart[Cart] --> store[Store]\n")
+    with open(os.path.join(folder, "index.html"), "w", encoding="utf-8") as f:
+        f.write("<html><p>Draft</p></html>\n")
+
+
 DEFAULT_FIXTURES = {"plan": plan_fixture, "acceptance": acceptance_fixture, "build": build_fixture,
                     "review": review_fixture}
 
@@ -345,6 +366,13 @@ def play(path, fixtures, answers, request=None, limit=60, until=None, questions=
             done = cli(path, "agent-done", "verify")
             if done.returncode != 0:
                 raise Unexpected("agent-done verify failed: %s" % done.stdout)
+        elif action == "agent" and obj["agent"]["name"] == "picture" and "picture" not in fixtures:
+            if transcript[-1:] == [("show", obj["show"])]:  # the picture at Finish, of a scenario that does not test it
+                transcript.pop()
+            picture_fixture(path, obj["agent"]["prompt"])
+            done = cli(path, "agent-done", "picture")
+            if done.returncode != 0:
+                raise Unexpected("agent-done picture failed: %s" % done.stdout)
         elif action == "agent":
             name = obj["agent"]["name"]
             if is_plan_review(obj):
@@ -399,8 +427,10 @@ def play(path, fixtures, answers, request=None, limit=60, until=None, questions=
             transcript.append(("skill", obj["skill"]["name"]))
         elif action == "show":
             pass
+        elif action == "open":
+            transcript.append(("open", os.path.relpath(obj["open"]["path"], path)))
         elif action == "share":
-            transcript.append(("share", os.path.relpath(obj["share"]["document"], path)))
+            transcript.append(("share", os.path.relpath(obj["share"]["page"], path), obj["share"]["where"]))
         else:
             raise Unexpected("Unknown action: %s" % action)
         result = cli(path, "next")

@@ -13,8 +13,8 @@ from test_start_run import INTENT, REQUEST, SLUG, STOP_1
 INTENT_LINE = "Temper · Intent · agent: intent (opus) · started"
 BUILD_LINE = "Temper · Build · T1 · agent: build (sonnet) · started"
 NEW, CURRENT = "Approve: new branch", "Approve: current branch"
-LITE_APPROVAL_1 = [NEW, CURRENT, "Share it", "More"]
-FULL_APPROVAL_1 = ["Approve the intent", "Approve: no plan (lite)", "Share it", "More"]
+LITE_APPROVAL_1 = [NEW, CURRENT, "See it", "More"]
+FULL_APPROVAL_1 = ["Approve the intent", "Approve: no plan (lite)", "See it", "More"]
 BRANCH = ["Build: new branch", "Build: current branch"]
 SIMPLE = "## Complexity\n- Level: simple\n- Why: one file and two criteria; no rule needs a plan.\n"
 NOT_SIMPLE = "## Complexity\n- Level: not simple\n- Why: four files and a new rule for the cart.\n"
@@ -274,7 +274,7 @@ class Lite(object):
             self.assertIn(rel, plan.prompts[0])
         self.assertIn("each path that is changed already is in one group", plan.prompts[1])
         self.assertIn("cart/f11.txt", plan.prompts[1])
-        self.assertEqual(self.asks(t)[2], ("approval-2", ["Approve the changed plan", "Share it", "More"]))
+        self.assertEqual(self.asks(t)[2], ("approval-2", ["Approve the changed plan", "See it", "More"]))
         group = self.box(t, "Build · G1")
         self.assertIn(" Stage 3 of 6 ", group)
         self.assertIn("T1 an 11th unit fails: done before the plan", group)
@@ -332,7 +332,7 @@ class Lite(object):
 
     def test_no_lite_option_when_not_simple(self):
         t = self.play(STOP_1, request=REQUEST, complexity=NOT_SIMPLE)
-        self.assertEqual(self.asks(t)[0], ("approval-1", ["Approve the intent", "Share it", "More"]))
+        self.assertEqual(self.asks(t)[0], ("approval-1", ["Approve the intent", "See it", "More"]))
 
     def test_one_branch_only_no_branch_question(self):
         with open(os.path.join(self.path, "REQUESTS.md"), "a", encoding="utf-8") as f:

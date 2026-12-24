@@ -241,6 +241,20 @@ and commit.
   `findings`. A lost test of the baseline gets no repair by rule: only you know if it went on purpose, so
   `findings` comes at once. The row Check and `findings` say "row" for a failed row of git and the reports, not
   "command".
+- **See it.** Each approval of a document (the intent, the plan, the root cause) has the option See it. The
+  picture agent (`sonnet`) reads the documents of the run and the code, and draws how the change works in the
+  architecture of the repository: the services, calls, APIs, events, topics and data stores. It writes mermaid
+  flowcharts in `.temper/specs/<slug>/pictures/`: `today.mmd`, `after.mmd` and, with a plan, `steps.mmd` (which step
+  changes which part), and one page `index.html` with the summary, the views and a status band (Draft, or Approved
+  with the date). The CLI checks only the form: the files are there, and the first line of each view starts with
+  `flowchart`. A fail starts the agent one more time with the reasons; a second fail shows "No picture: <reason>"
+  and the approval comes again. When the picture is newer than each document, See it opens it with no agent. The
+  CLI gives the action `open`, the main conversation opens the page with the opener of the system, and the question
+  `see` comes: Back to the approval, Make a video (15 s), Publish it or Stop. Make a video asks the picture agent for
+  a narrated video of about 15 seconds with a video skill or tool of the session; with none, the screen shows "No
+  video: <reason>", and the run goes on. Publish it asks where, as typed text, and the main conversation sends the
+  page and the files of its folder there. When the change is not simple, the approval says: open the picture
+  (See it) before you approve.
 - **Finish.** The CLI writes `report.md`: each criterion, each check, the risk, each finding with its result of
   verify, each repair, each answer of yours, the commits, the times (the section Time: for each stage, the agents, the
   commands and the wait for you), and the loops: each start of an agent again after a failed check, each
@@ -261,7 +275,10 @@ and commit.
   `.github/pull_request_template.md`, `.github/PULL_REQUEST_TEMPLATE.md` or `docs/pull_request_template.md`. The
   agent takes each fact from the report, the intent (`rca.md` in a bug run) and the text of Temper. The CLI checks
   that each heading of the template is there in its order, and that no other line of the template stays as it
-  is. Then it adds its own footer. When the agent fails two times, `agent-failed` offers Use the text of Temper.
+  is. Then it adds its own footer. Each text of the request has the section How it works: `after.mmd` as it is, in
+  a `mermaid` block, before the footer. When the picture is missing or older than the documents, the picture agent
+  starts one time before the text is written; when it fails, the request has no such section and `report.md` says
+  "No picture: <reason>". When the agent fails two times, `agent-failed` offers Use the text of Temper.
   Approval 3 names the text of the request, so that you read it before you approve.
   "Finish and push" pushes the branch and asks the server to open the request as a draft. A server that
   supports push options for requests opens it; when that push fails, the same push runs with no options, and you
@@ -362,8 +379,8 @@ ready with `gh pr ready` or `glab mr update --ready` and reads the draft field b
 Each question has two to four options. The first option repairs the cause. An option that cannot work is not
 offered. Each question has at least one option that goes on with no agent start: there is no dead end. You can
 also type text: text that names an option counts as that option. At an approval, other text counts as "Change",
-text that starts with "Share it" shares the document, and the word Stop stops. At a question of typed text, the
-word Back returns to the question before, and nothing changes.
+and the word Stop stops. At a question of typed text, the word Back returns to the question before, and nothing
+changes.
 
 A question has at most 1,500 characters, because the question tool of a host refuses more than about 2,000. A
 longer question, for example the output of many failed tests or many findings, keeps its first line, the line
@@ -376,11 +393,11 @@ in the text of `[temper show]`. The hook of the question compares the short ques
 | `guidelines` | The first run in a repository: the config has no `review.guidelines`, and `REVIEW.md` or `.claude/review-profiles/` exists | Use them / No / Stop |
 | `intent-question` | The intent has open questions | One tab for each question, with two or three ready answers |
 | `baseline` | The baseline is red, or there is no test command | Go on / Stop, or type the test command |
-| `approval-1` | The intent passed its checks | Approve the intent / Approve: no plan (lite) / Share it / More: Change, Grill me, Teach me or Stop, Back to the approval |
+| `approval-1` | The intent passed its checks | Approve the intent / Approve: no plan (lite) / See it / More: Change, Grill me, Teach me or Stop, Back to the approval |
 | `branch` | Lite, after approval 1 | Approve: new branch / Approve: current branch |
-| `approval-2` | The plan passed its checks | Approve: new branch / Approve: current branch / Share it / More: Change the plan, (Review the plan, when it did not run), Grill me, Teach me or Stop, Back to the approval |
+| `approval-2` | The plan passed its checks | Approve: new branch / Approve: current branch / See it / More: Change the plan, (Review the plan, when it did not run), Grill me, Teach me or Stop, Back to the approval |
 | `plan-decide` | A blocking finding of the review of the plan that only you can settle, or a blocking finding still open after the second review | Change the intent (then type the change) / Let the plan agent choose (not after its one more start) / Go to my approval / Stop. With choices of the review: A: and B: (each choice), then Change the intent (with one choice) / Go to my approval / Stop |
-| `share` | "Share it" | Publish it (then where) / Keep the file |
+| `see` | "See it": the picture is open | Back to the approval / Make a video (15 s) / Publish it (then where, as typed text) / Stop |
 | `file-other-group` | A task needs a file of a different group | Allow / Change the plan / Stop |
 | `file-no-group` | A task changed a file that is in no group | Allow / Remove the change and go on / Change the plan / Stop |
 | `build-failed` | A step failed after its one repair | Repair again / Change the plan (Write the test again, when an acceptance test failed or changed) / Check again (you changed the files; no agent starts) / Stop (and Accept the task as done, when its red run passed). In lite: Repair again / Make a plan / Check again / Stop |
@@ -444,6 +461,7 @@ in the text of `[temper show]`. The hook of the question compares the short ques
 | `.temper/specs/<slug>/verify.json` | agent verify | No |
 | `.temper/logs/`, `.temper/reports/` | the CLI: the full output of each failed run, the reports of pytest | No |
 | `.temper/prompts/` | the CLI: the prompt of each agent (the agent gets only its path) | No |
+| `.temper/specs/<slug>/pictures/` | agent picture: `today.mmd`, `after.mmd`, `steps.mmd`, `index.html`, and `explainer.mp4` or `no-video.txt` | No |
 | `.temper/specs/<slug>/merge-request.md` | the CLI, or agent request in the form of your template (the CLI adds the footer) | No |
 | `.temper/state.json`, `ledger.jsonl`, `gates.json`, `baseline.json`, `lock`, `runs.jsonl` | the CLI | No |
 | The acceptance tests | agent acceptance | Yes, in the test folders of your project |
