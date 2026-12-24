@@ -332,59 +332,19 @@ def record_digests(root, entry):
                                     for rel in entry.get("support_digests") or {})
 
 
-def renames(root, tree, entries):
-    """(moves, reasons, news) of Write the test again, from git and the manifest. tree: repo.dirty() when the agent
-    started. A file of the rewrite that is deleted, with one new file in its folder that the acceptance agent declares
-    in the manifest (its new path and its command), is a rename. Temper does not guess a test from a file name: the
-    manifest declares it. moves: {the old path: the test of the manifest}; news: each new file of a rename. A deleted
-    file with no declared new file is a reason."""
-    now = repo.dirty(root)
-    new = [p for p, d in now.items() if p not in tree and d is not None and not repo.tracked(root, p)]
-    declared = read_manifest(root)[0]
-    moves, reasons, news = {}, [], []
-    for e in entries:
-        if os.path.isfile(os.path.join(root, e["path"])):
-            continue  # the file is there: a rewrite in place
-        found = [p for p in new if os.path.dirname(p) == os.path.dirname(e["path"])]
-        named = [t for t in declared if t["path"] in found]
-        if len(named) == 1:
-            news.append(named[0]["path"])
-            moves[e["path"]] = named[0]
-        elif len(found) == 1:
-            news.append(found[0])
-            reasons.append("%s is deleted and %s is new: for a rename, write %s with the new path and its command, "
-                           "in the form %s" % (e["path"], found[0], MANIFEST, FORM))
-        else:
-            reasons.append("%s is deleted: write it again at its path, or rename it to one new test file in its "
-                           "folder and declare it in %s" % (e["path"], MANIFEST))
-    return moves, reasons, news
-
-
 def rewrite(root, tree, entries):
-    """(reasons, moves) of Write the test again: each test changed (or has a new name in its folder), and no path
-    changed that is not a test of the rewrite or one of its support files. With no reason, the caller applies the
-    moves (apply_rewrite)."""
-    moves, reasons, news = renames(root, tree, entries)
+    """The reasons of Write the test again: each test changed at its path, and no path changed that is not a test of
+    the rewrite or one of its support files. With no reason, the caller records the digests of now."""
+    reasons = ["%s is deleted: write it again at its path" % e["path"] for e in entries
+               if not os.path.isfile(os.path.join(root, e["path"]))]
     reasons = ["%s did not change" % e["path"] for e in entries
-               if e["path"] not in moves and unchanged(root, e)] + reasons
-    allowed = set(e["path"] for e in entries) | set(support_of(entries)) | set(news)
+               if os.path.isfile(os.path.join(root, e["path"])) and unchanged(root, e)] + reasons
+    allowed = set(e["path"] for e in entries) | set(support_of(entries))
     others = [p for p in repo.changed_since(root, tree) if p not in allowed]
     others += sorted(p for p in repo.dirty(root) if p not in tree and p not in allowed and p not in others)
     if others:
         reasons.append("only the acceptance tests may change; these changed too: %s" % ", ".join(others))
-    return reasons, moves
-
-
-def apply_rewrite(root, entries, moves):
-    """The new path and command of each renamed test, then the digests of now. Returns {old path: new path}."""
-    renamed = {}
-    for e in entries:
-        test = moves.get(e["path"])
-        if test:
-            renamed[e["path"]] = test["path"]
-            e.update(path=test["path"], command=test["command"], renamed_from=e["path"])
-        record_digests(root, e)
-    return renamed
+    return reasons
 
 
 def due_group(entry, found):

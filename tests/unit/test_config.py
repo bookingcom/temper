@@ -29,6 +29,9 @@ check.commands:
 """
 
 
+
+VITEST = "npm test -- --reporter=default --reporter=junit --outputFile.junit=.temper/reports/vitest.xml"  # one call of Vitest: the command adds its report
+
 class Parse(unittest.TestCase):
     def test_no_file_gives_the_defaults(self):
         self.assertEqual(config.parse(""), DEFAULTS)
@@ -154,11 +157,11 @@ class FirstRun(unittest.TestCase):
         ask = self.p.next()["ask"]
         self.assertEqual(ask["id"], "commands")
         self.assertEqual(ask["question"].splitlines()[:3], ["Temper found these commands. Use them?",
-                                                            "  test: npm test", "  lint: npm run lint"])
-        self.assertIn("Add --reporter=junit --outputFile=<path>", ask["question"])
+                                                            "  test: " + VITEST, "  lint: npm run lint"])
+        self.assertNotIn("Add --reporter=junit", ask["question"])
         self.assertFalse(os.path.exists(self.p.file(".temper/baseline.json")))  # no command ran before the answer
         self.assertEqual(self.p.run("answer", "commands", "1").returncode, 0)
-        self.assertEqual(config.load(self.p.path)["check.commands"]["test"], "npm test")
+        self.assertEqual(config.load(self.p.path)["check.commands"]["test"], VITEST)
         self.assertEqual(self.p.next()["agent"]["name"], "intent")
         self.assertIn(config.REL, self.state()["start_dirty"])  # the config is not a file of the run
 

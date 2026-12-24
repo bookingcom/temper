@@ -65,8 +65,10 @@ def begin(root, request, route="full"):
              "default_branch": repo.default_branch(root),
              "test_command": commands.get("test") or baseline.find_command(root),
              "start_dirty": repo.dirty(root)}
-    state = store.begin_run(root, request, repo.unique_slug(root, request), facts, route)
+    key = repo.ticket_key(request)
+    state = store.begin_run(root, request, repo.unique_slug(root, request, key=key), facts, route)
     state["slug_from_title"] = True  # the first check of the document gives the slug from its title
+    state["branch_slug"] = repo.make_slug(request)
     store.save_state(root, state)
     if not commands.get("test") and facts["test_command"]:  # the first run here: the person sees the commands first
         state["step"] = "commands-question"
@@ -1338,7 +1340,6 @@ def answer(root, state, qid, numbers=None, text=None):
 def _back(state, step):
     """The menu that a sub-menu or a question of typed text comes from: Back goes there with no agent start."""
     if step == "build-change":
-        state.pop("correct_tests", None)  # a run saved before the typed step of Write the test again went away
         return state.pop("change_id", None) or "build-failed"
     return {"share-where": "share-question", planreview.DECIDE_ID + "-intent": planreview.DECIDE_ID,
             "findings-reason": "findings", "findings-number": "findings"}.get(step, "-".join(step.split("-")[:2]))
@@ -1442,7 +1443,10 @@ def _title_slug(root, state):
     doc = _read(doc_path(root, state, "rca" if state.get("route") == "bug" else "intent")) or ""
     title = next((re.sub(r"^(intent|bug|root cause|rca)\s*:\s*", "", line[2:].strip(), flags=re.I)
                   for line in doc.splitlines() if line.startswith("# ")), "")
-    return None if repo.make_slug(title) == "run" else repo.unique_slug(root, title, own=state["slug"])
+    if repo.make_slug(title) == "run":
+        return None
+    state["branch_slug"] = repo.make_slug(title)
+    return repo.unique_slug(root, title, own=state["slug"], key=repo.ticket_key(repo.run_key(state) or ""))
 
 
 def _rename_slug(root, state):

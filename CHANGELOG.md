@@ -2,6 +2,26 @@
 
 ## Unreleased
 
+- 0.2.1 Faster runs: the full test suite runs three times in a run (the baseline, the end of Build, Check), not
+  after each acceptance record, at the end of each group and after each repair. A repair runs its acceptance and
+  proof tests; a repair that breaks a test fails at Check, which gives the first repair by rule. In a real run of
+  3 groups, the suite ran 15 times, about 45 of 63 minutes of commands.
+- 0.2.1 Names: the intent title has at most six words, and the slug takes six words, cut between words. The folder
+  of a run with a ticket key starts with the key (`.temper/specs/abc-1-<slug>`). The number that makes a folder name
+  unique (`-2`) no longer goes into the branch name.
+- 0.2.1 TypeScript and Node: the commands use the tool of the lockfile (pnpm, yarn, bun, else npm). When the script
+  test is one call of Vitest, Jest or `node --test`, the test command adds its report option, so Temper reads each
+  test. The type check (the script typecheck, else `tsc --noEmit` with `tsconfig.json`) joins the lint command.
+  Temper makes the folder of each report path of a command before it runs. The tests of Temper have a TypeScript
+  sample (`make_sample.py --ts`, Node 22.18 or later) with a copy of the end-to-end tests, and the release has the
+  job `tests-typescript`.
+- 0.2.1 Simpler: Temper no longer stops on files of Temper 9 in `.temper/`, and no longer reads the typed step of
+  Write the test again of a run saved before 0.2.0. Write the test again keeps the path of the test: a finding that
+  asks for a new name of the file stays open. `tests/BEHAVIORS.md` merges the rows that share one test: 661 rows,
+  not 697.
+- 0.2.1 Acceptance tests: each criterion with a test has an `Example:` line, and an acceptance test never computes
+  its expected value with the logic that it tests.
+
 ## 0.2.0 (2026-12-23)
 
 - 0.2.0 Pipeline quality gate: with `pipeline.quality-gate: auto` (as a user file sets it for each repository), a

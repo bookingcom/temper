@@ -45,7 +45,8 @@ def find_command(root):
     """The test command from the root of the project, or None. The CLI does not search below the root."""
     has = lambda name: os.path.exists(os.path.join(root, name))  # noqa: E731
     if _npm_test(root):
-        return "npm test"
+        from temper_lib import detect  # detect reads the baseline: no import at the top
+        return detect.node_test_command(root)
     if has("pom.xml"):
         return "mvn -q verify" if _failsafe(root) else "mvn -q test"
     if has("build.gradle") or has("build.gradle.kts"):

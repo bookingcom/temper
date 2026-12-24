@@ -395,14 +395,14 @@ class Plan(object):
     def test_a_ticket_key_names_the_branch(self):
         request = "ABC-123 " + REQUEST
         play(self.path, FIXTURES, TO_PLAN + [("approval-2", 1)], request=request)
-        self.assertEqual(git(self.path, "branch", "--show-current"), "feature/ABC-123-limit-the-quantity-of-one")
+        self.assertEqual(git(self.path, "branch", "--show-current"), "feature/ABC-123-limit-the-quantity-of-one-item")
 
     def test_the_slug_and_the_branch_come_from_the_title(self):
         """The words of the request give no slug (a real run, 2026-12-15): the title of intent.md gives it at the
         first check, before approval 1. The branch keeps the ticket key."""
         play(self.path, FIXTURES, TO_PLAN + [("approval-2", 1)],
              request="implement ABC-1 (don't look at the other branch)")
-        self.assertEqual(os.listdir(os.path.join(self.path, ".temper", "specs")), [SLUG])
+        self.assertEqual(os.listdir(os.path.join(self.path, ".temper", "specs")), ["abc-1-" + SLUG])  # the key first
         self.assertEqual(git(self.path, "branch", "--show-current"), "feature/ABC-1-" + SLUG)
 
     def test_a_typed_branch_name(self):

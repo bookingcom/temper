@@ -3,6 +3,7 @@
     python3 tests/make_sample.py <folder>                  Python, unittest, make test
     python3 tests/make_sample.py <folder> --java maven     Java 11, JUnit 5, mvn -q test
     python3 tests/make_sample.py <folder> --java gradle    Java 11, JUnit 5, gradle test
+    python3 tests/make_sample.py <folder> --ts             TypeScript, node --test (Node 22.18 or later), npm test
 
 The project is a shopping cart with a test suite of seconds, one commit, and REQUESTS.md with three requests:
 one bug, one clear feature and one vague feature.
@@ -303,11 +304,107 @@ test {
 '''
 
 
+TS_CART = """// A shopping cart. Prices are in cents. Node runs this file as it is: types only, no build step.
+export const CODES: Record<string, number> = { SAVE10: 10, SAVE25: 25 };
+
+export class Cart {
+  items: Map<string, [number, number]> = new Map();
+  codes: string[] = [];
+
+  add(name: string, price: number, quantity: number = 1): void {
+    if (quantity < 1) throw new Error("the quantity must be 1 or more");
+    if (price < 0) throw new Error("the price must not be below 0");
+    const old = this.items.get(name);
+    this.items.set(name, [price, (old ? old[1] : 0) + quantity]);
+  }
+
+  remove(name: string): void {
+    if (!this.items.delete(name)) throw new Error("no item " + name);
+  }
+
+  applyCode(code: string): void {
+    if (!(code in CODES)) throw new Error("unknown code: " + code);
+    this.codes.push(code);
+  }
+
+  subtotal(): number {
+    let sum = 0;
+    for (const [price, quantity] of this.items.values()) sum += price * quantity;
+    return sum;
+  }
+
+  total(): number {
+    let total = this.subtotal();
+    for (const code of this.codes) total -= Math.floor((this.subtotal() * CODES[code]) / 100);
+    return Math.max(total, 0);
+  }
+}
+"""
+
+TS_TEST = """import { test } from "node:test";
+import assert from "node:assert/strict";
+import { Cart } from "../src/cart.ts";
+
+test("an empty cart costs nothing", () => {
+  assert.equal(new Cart().total(), 0);
+});
+
+test("the total adds each item", () => {
+  const cart = new Cart();
+  cart.add("pen", 150, 2);
+  cart.add("book", 1200);
+  assert.equal(cart.total(), 1500);
+});
+
+test("the same item two times adds the quantity", () => {
+  const cart = new Cart();
+  cart.add("pen", 150);
+  cart.add("pen", 150, 3);
+  assert.deepEqual(cart.items.get("pen"), [150, 4]);
+});
+
+test("remove an item", () => {
+  const cart = new Cart();
+  cart.add("pen", 150);
+  cart.remove("pen");
+  assert.equal(cart.total(), 0);
+});
+
+test("a code lowers the total", () => {
+  const cart = new Cart();
+  cart.add("book", 1000);
+  cart.applyCode("SAVE10");
+  assert.equal(cart.total(), 900);
+});
+
+test("an unknown code is refused", () => {
+  assert.throws(() => new Cart().applyCode("FREE"));
+});
+
+test("a quantity below one is refused", () => {
+  assert.throws(() => new Cart().add("pen", 150, 0));
+});
+"""
+
+PACKAGE = """{
+  "name": "cart",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test"
+  }
+}
+"""
+
+
 def files_for(kind):
     if kind == "python":
         return {"cart/__init__.py": "", "cart/cart.py": PY_CART, "tests/__init__.py": "",
                 "tests/test_cart.py": PY_TEST, "Makefile": "test:\n\tpython3 -m unittest discover -s tests -q\n",
                 ".gitignore": "__pycache__/\n", "README.md": README % "make test"}
+    if kind == "typescript":
+        return {"package.json": PACKAGE, "src/cart.ts": TS_CART, "test/cart.test.ts": TS_TEST,
+                ".gitignore": "node_modules/\n", "README.md": README % "npm test"}
     java = {"src/main/java/sample/Cart.java": JAVA_CART, "src/test/java/sample/CartTest.java": JAVA_TEST}
     if kind == "maven":
         java.update({"pom.xml": POM, ".gitignore": "target/\n", "README.md": README % "mvn -q test"})
@@ -326,8 +423,10 @@ def main(argv):
         folder, kind = argv[0], "python"
     elif len(argv) == 3 and argv[1] == "--java" and argv[2] in ("maven", "gradle"):
         folder, kind = argv[0], argv[2]
+    elif len(argv) == 2 and argv[1] == "--ts":
+        folder, kind = argv[0], "typescript"
     else:
-        print("Usage: make_sample.py <folder> [--java maven | --java gradle]")
+        print("Usage: make_sample.py <folder> [--java maven | --java gradle | --ts]")
         return 2
     folder = os.path.abspath(folder)
     if os.path.exists(folder) and os.listdir(folder):

@@ -11,7 +11,7 @@ from conversation import (SAMPLES, changed_paths, cli, file_in_prompt, git_log, 
 
 BUG = ("The code SAVE10 can be applied two times to one cart, and then the total is 20% lower. A code must "
        "count one time only.")
-SLUG = "the-code-save10-counts-two"  # the slug comes from the title of rca.md
+SLUG = "the-code-save10-counts-two-times"  # the slug comes from the title of rca.md
 TITLE = "The code SAVE10 counts two times"
 RCA_LINE = "Temper · Root cause · agent: rca (opus) · started"
 FIX_LINE = "Temper · Fix · agent: fix (sonnet) · started"
@@ -135,8 +135,8 @@ class Fix(object):
         self.assertEqual(self.asks(t)[0], ("approval-1", APPROVAL_1))
         root_cause = self.box(t, "Root cause")
         self.assertIn(" Stage 1 of 5      agent: rca (opus)", root_cause)
-        self.assertIn(" Made      .temper/specs/%s/rca.md: 1 file,\n             test: %s\n" % (
-            SLUG, self.command()), root_cause)
+        self.assertIn("Made .temper/specs/%s/rca.md: 1 file, test: %s " % (SLUG, self.command()),
+                      " ".join(root_cause.split()) + " ")  # the box wraps the line where it fits
         self.assertIn("[pass] rca.md has each section and a title", root_cause)
         self.assertIn("[pass] rca.md names the files and one test command", root_cause)
         self.assertIn(" Cause     cart/cart.py appends the code", root_cause)

@@ -38,9 +38,9 @@ only in git and in the request. Delete the lines if you do not want them.
   after the push, to open the draft or to write its description from `merge-request.md` (it asks for the request
   up to 5 times, as the server can open it a moment after the push), then to add the labels of `request.labels`
   (a missing label is a warning); for `/temper:temper pipeline`, to read the request, close the thread of a bot after your push, post a reply that you approved, and mark the draft ready after your answer. Else Temper prints the text to copy.
-- The test command of your project: `check.commands.test`, else the first that fits the root (`npm test`,
-  `mvn -q test`, `./gradlew test` or `gradle test`, `python3 -m pytest -q`, `make test`); the first run in a
-  repository asks before it runs one (`commands`). It runs at the baseline, for each test of a task, and at Check. With it, the other commands
+- The test command of your project: `check.commands.test`, else the first that fits the root (`npm test`, or
+  the `pnpm`, `yarn` or `bun` form of the lockfile, with the report option of Vitest or Jest, `mvn -q test`, `./gradlew test` or `gradle test`, `python3 -m pytest -q`, `make test`); the first run in a
+  repository asks before it runs one (`commands`). It runs at the baseline, for each test of a task, once at the end of Build, and at Check. With it, the other commands
   of `check.commands` that you set. A coverage, lint or security command that Temper finds in the build files
   runs at the baseline too: when it passes there, Check runs it; when it fails, the report names it and how to
   set another. Your config always wins. Each runs with your environment and the variables of `check.env`.

@@ -59,7 +59,8 @@ For each rule, find the answer in the request, the code or a source.
 
 ## What to write
 
-Use the template and the sections of the prompt, each as a level 2 heading, in that order. Use plain words. Put
+The title (the level 1 heading) has at most six words that name the change. It names the folder and the branch
+of the run. Use the template and the sections of the prompt, each as a level 2 heading, in that order. Use plain words. Put
 a code name in backticks only when the reader needs it. Leave the header as the template gives it: the CLI
 writes Created, Author, Ticket and Status.
 
@@ -92,8 +93,9 @@ writes Created, Author, Ticket and Status.
     `running it with fakes` (the same, with a fake for each outside tool: the network, a cloud service, a CI
     runner), `reading the file` (only when the criterion is about the text of a file, for example a line that a
     person reads), or `by hand` (a `[by hand]` criterion, and only such a criterion). Another value fails the check.
-  - A criterion that checks a value (an amount, a count, a status, a text) has at least one line
+  - Each criterion with a test tag has at least one line
     `  - Example: <the input> -> <the expected value> (source: <the file, the rule or the ticket that gives it>)`.
+    A criterion about all values (for example "exact for every amount") gives examples of the hard values.
     Read the code of the rule that gives the value (for example the policy that computes an amount), and write
     the value that it gives. The acceptance tests use these values, so a value with no source is a guess.
   - When the example of the intent has an end result (a verdict, an amount, a status that the user sees), one

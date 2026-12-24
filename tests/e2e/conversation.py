@@ -17,7 +17,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 CLI = os.path.join(ROOT, "plugin", "scripts", "temper.py")
 MAKE = os.path.join(ROOT, "tests", "make_sample.py")
-SAMPLES = {"python": [], "maven": ["--java", "maven"], "gradle": ["--java", "gradle"]}
+SAMPLES = {"python": [], "maven": ["--java", "maven"], "gradle": ["--java", "gradle"], "typescript": ["--ts"]}
+REPORTING = ("maven", "gradle", "typescript")  # the samples whose test command writes reports
 sys.path.insert(0, os.path.join(ROOT, "tests", "unit"))
 import forward  # noqa: E402
 
@@ -152,27 +153,30 @@ exit $code
 
 
 def sample_command(path):
-    """The test command of the sample. In the Maven and Gradle samples it also runs the shell acceptance tests of
+    """The test command of the sample. In the samples that write reports it also runs the shell acceptance tests of
     the fixtures and writes their report, as the CI of a real project runs its acceptance tests."""
     from temper_lib import baseline
     command = baseline.find_command(path)
     # through $E2E, the folder of the sample (make_sample sets it): the runner is in no commit, and a part of a stacked
     # push builds alone in a copy of its commits (a real project commits its runner). A short name keeps the
     # command short in the boxes and the questions.
-    return command + " && sh $E2E/.acceptance.sh" if os.path.basename(path) in ("maven", "gradle") else command
+    kind = os.path.basename(path)
+    if kind == "typescript":  # a report path that Temper reads: the file of an --outputFile option of the command
+        return command + " && sh $E2E/.acceptance.sh --outputFile=.temper/reports/acceptance.xml"
+    return command + " && sh $E2E/.acceptance.sh" if kind in REPORTING else command
 
 
 def reported(path, text):
     """For the Maven and Gradle samples: each task test command and check command of a plan or rca.md also writes
     its report (the tests of these samples write reports, so a run that must pass must write one)."""
-    if os.path.basename(path) not in ("maven", "gradle"):
+    if os.path.basename(path) not in REPORTING:
         return text
     return re.sub(r"(- Test: |- Check: |## Test command\n)`([^`]+)`", r"\1`( \2 ); sh .report.sh $?`", text)
 
 
 def reported_body(path, text):
     """For the Maven and Gradle samples: the text of a shell acceptance test that also writes its report."""
-    if os.path.basename(path) not in ("maven", "gradle"):
+    if os.path.basename(path) not in REPORTING:
         return text
     # through $E2E, as the runner of sample_command: a part of a stacked push builds alone
     return "( %s\n); sh $E2E/.report.sh $?\n" % text.rstrip("\n")

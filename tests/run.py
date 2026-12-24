@@ -1,16 +1,16 @@
-"""Run the tests of Temper: python3 tests/run.py [--serial] [--quick | --all] [--only python|maven|gradle]
+"""Run the tests of Temper: python3 tests/run.py [--serial] [--quick | --all] [--only python|maven|gradle|typescript]
 
 The tests use the standard library only, and run on Python 3.9 or later. Each test runs in a process of its own,
 several at the same time: most of them wait on git, on the samples and on their baselines.
 With --serial, all the tests run in this process, one after the other.
-The end-to-end classes of the Maven and Gradle samples repeat the scenarios of the Python sample, and each one
-starts JVMs. With no flag, they run only where the build tool matters (JAVA_TESTS: the reports of a task run,
+The end-to-end classes of the Maven, Gradle and TypeScript samples repeat the scenarios of the Python sample (the
+Maven and Gradle ones start JVMs). With no flag, they run only where the build tool matters (JAVA_TESTS: the reports of a task run,
 Check, the test command after a repair, the baseline, the bug run). With --all, each copy runs (a release).
 With --quick, none runs; test_samples still builds both samples. A pull request runs --quick. TEMPER_TEST_WORKERS
 sets the number of tests at the same time. After a merge, main runs the default suite.
 With --only, the run keeps the tests of one build tool: maven (the Maven copies and the Maven sample), gradle (the
-same for Gradle) or python (each other test). The three sets together are the set of the mode: the release runs
-them as three jobs at the same time.
+same for Gradle), typescript (the same for TypeScript) or python (each other test). The four sets together are the
+set of the mode: the release runs them as four jobs at the same time.
 """
 import os
 import subprocess
@@ -50,18 +50,20 @@ JAVA_TESTS = {"test_build_run", "test_check_run", "test_review_run.test_the_firs
 def skips(case, mode):
     """True for a Maven or Gradle copy of an end-to-end test that this mode (quick, default, all) does not run."""
     module = type(case).__module__
-    if mode == "all" or not type(case).__name__.endswith(("Maven", "Gradle")) or module == "test_samples":
+    if mode == "all" or not type(case).__name__.endswith(tuple(t.capitalize() for t in COPIES)) or \
+            module == "test_samples":
         return False
     return mode == "quick" or not ({module, "%s.%s" % (module, case._testMethodName)} & JAVA_TESTS)
 
 
-KINDS = ("python", "maven", "gradle")
+KINDS = ("python", "maven", "gradle", "typescript")
+COPIES = ("maven", "gradle", "typescript")  # the build tools of the copies of the end-to-end tests
 
 
 def kind(case):
     """The build tool of a test: maven, gradle or python (each test that is not a Maven or Gradle copy)."""
     name = type(case).__name__
-    for tool in ("maven", "gradle"):
+    for tool in COPIES:
         if name.endswith(tool.capitalize()):
             return tool
         if type(case).__module__ == "test_samples" and getattr(case, "_testMethodName", "") == "test_" + tool:
@@ -139,7 +141,7 @@ def parallel(mode="default", only=None):
 
 
 def only_option(args):
-    """The value of --only, or None. A value that is not a build tool stops with the three values."""
+    """The value of --only, or None. A value that is not a build tool stops with the four values."""
     if "--only" not in args:
         return None
     index = args.index("--only")

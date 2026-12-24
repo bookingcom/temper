@@ -54,19 +54,20 @@ class Workflows(unittest.TestCase):
 
     def test_release_has_a_time_limit(self):
         text = read("release.yml")
-        self.assertEqual(text.count("timeout-minutes:"), 5)  # each job
+        self.assertEqual(text.count("timeout-minutes:"), 6)  # each job
 
-    def test_release_runs_four_jobs_at_the_same_time_then_the_release(self):
+    def test_release_runs_five_jobs_at_the_same_time_then_the_release(self):
         text = read("release.yml")
         jobs = re.findall(r"^  ([\w-]+):$", text.split("\njobs:\n")[1], re.M)
-        self.assertEqual(jobs, ["check-tag", "tests-python", "tests-maven", "tests-gradle", "release"])
-        self.assertIn("needs: [check-tag, tests-python, tests-maven, tests-gradle]", text)
-        self.assertEqual(text.count("needs:"), 1)  # the four jobs wait for nothing
-        for tool in ("python", "maven", "gradle"):
+        self.assertEqual(jobs, ["check-tag", "tests-python", "tests-maven", "tests-gradle", "tests-typescript",
+                                "release"])
+        self.assertIn("needs: [check-tag, tests-python, tests-maven, tests-gradle, tests-typescript]", text)
+        self.assertEqual(text.count("needs:"), 1)  # the five jobs wait for nothing
+        for tool in ("python", "maven", "gradle", "typescript"):
             self.assertIn("python3 tests/run.py --all --only %s" % tool, text)
         # The first failed job cancels the run: fail-fast works only in a matrix.
-        self.assertEqual(text.count("if: failure()"), 4)
-        self.assertEqual(text.count("gh run cancel ${{ github.run_id }}"), 4)
+        self.assertEqual(text.count("if: failure()"), 5)
+        self.assertEqual(text.count("gh run cancel ${{ github.run_id }}"), 5)
         self.assertIn("actions: write", text)
 
     def test_each_java_job_warms_only_its_own_tool(self):

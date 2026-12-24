@@ -135,6 +135,9 @@ class BranchFor(unittest.TestCase):
             self.assertEqual(rules.branch_for(root, state), "feature/ana.b/ABC-1_limit-the-cart")
             self.assertEqual(rules.branch_for(root, dict(state, key=None)), "feature/ana.b/limit-the-cart")
             self.assertEqual(rules.form_of(root, dict(state, route="bug"))[1], config.REL)
+            # the folder abc-1-limit-the-cart-2 exists because of another run: the branch has no -2
+            named = dict(state, slug="abc-1-limit-the-cart-2", branch_slug="limit-the-cart")
+            self.assertEqual(rules.branch_for(root, named), "feature/ana.b/ABC-1_limit-the-cart")
         finally:
             shutil.rmtree(root)
 

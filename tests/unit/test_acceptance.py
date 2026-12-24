@@ -298,29 +298,24 @@ class Places(unittest.TestCase):
         self.assertEqual(acceptance.needed(found, NEEDED, [], "G2"), ["AC-02"])  # AC-03 is by hand
         self.assertEqual(acceptance.needed(found, NEEDED, [{"criteria": ["AC-01", "AC-02"]}], "G2"), [])
 
-    def test_write_the_test_again_in_place_and_by_a_rename(self):
+    def test_write_the_test_again_in_place(self):
         git(self.p.path, "init", "-q")
         git(self.p.path, "add", "-A")
         git(self.p.path, "commit", "-q", "-m", "x")
         tree = repo.dirty(self.p.path)
-        self.assertEqual(acceptance.rewrite(self.p.path, tree, [self.entry])[0],
+        self.assertEqual(acceptance.rewrite(self.p.path, tree, [self.entry]),
                          ["tests/acceptance/ac01.sh did not change"])
         self.p.write(TESTS[0]["path"], "exit 0\n")
         self.p.write("src/code.py", "x\n")
-        self.assertEqual(acceptance.rewrite(self.p.path, tree, [self.entry])[0],
+        self.assertEqual(acceptance.rewrite(self.p.path, tree, [self.entry]),
                          ["only the acceptance tests may change; these changed too: src/code.py"])
         os.remove(self.p.file("src/code.py"))
-        os.remove(self.p.file(TESTS[0]["path"]))
-        self.p.write("tests/acceptance/limit.sh", "exit 0\n")
-        self.p.write(acceptance.MANIFEST, json.dumps({"tests": [{"path": "tests/acceptance/limit.sh",
-                                                                  "criteria": ["AC-01"], "command": "sh limit"}]}))
-        reasons, moves = acceptance.rewrite(self.p.path, tree, [self.entry])
-        self.assertEqual(reasons, [])
-        self.assertEqual(acceptance.apply_rewrite(self.p.path, [self.entry], moves),
-                         {TESTS[0]["path"]: "tests/acceptance/limit.sh"})
-        self.assertEqual((self.entry["path"], self.entry["command"], self.entry["renamed_from"]),
-                         ("tests/acceptance/limit.sh", "sh limit", TESTS[0]["path"]))
+        self.assertEqual(acceptance.rewrite(self.p.path, tree, [self.entry]), [])
+        acceptance.record_digests(self.p.path, self.entry)
         self.assertTrue(acceptance.unchanged(self.p.path, self.entry))
+        os.remove(self.p.file(TESTS[0]["path"]))  # a new name is not offered: the test keeps its path
+        self.assertEqual(acceptance.rewrite(self.p.path, tree, [self.entry]),
+                         ["tests/acceptance/ac01.sh is deleted: write it again at its path"])
 
 
 class FullNames(unittest.TestCase):

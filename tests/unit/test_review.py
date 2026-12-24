@@ -395,60 +395,6 @@ class RepairProofs(unittest.TestCase):
         self.assertIn("#3 comes from #2: a repair does not take it.", question)
 
 
-class RewriteRename(unittest.TestCase):
-    """A real run (2026-12-15): the finding asked to rename the acceptance test A_IT.java to A_PactTest.java, and
-    Write the test again refused the new file. A deleted file of the rewrite with one new test file in its folder is
-    a rename, from git; the manifest gives the new path and command."""
-
-    def setUp(self):
-        import shutil
-        self.root = root = git_project()
-        self.addCleanup(shutil.rmtree, root, True)
-        self.old, self.new = "src/test/java/a/A_IT.java", "src/test/java/a/A_PactTest.java"
-        put(root, self.old, "class A_IT {}\n")
-        git(root, "add", "-A")
-        git(root, "commit", "-q", "-m", "start")
-        self.entry = {"path": self.old, "criteria": ["AC-01"], "command": "mvn -q verify -Dit.test=A_IT",
-                      "where": "project", "digest": store.digest(os.path.join(root, self.old))}
-        self.state = {"slug": "run", "stage": "review", "step": "findings", "acceptance": [self.entry],
-                      "review_repairs": [], "findings": [dict(finding(1), file=self.old)]}
-        review.choose(root, self.state, review.WRITE)
-
-    def manifest(self, path):
-        put(self.root, review.acceptance.MANIFEST, json.dumps({"tests": [
-            {"path": path, "criteria": ["AC-01"], "command": "mvn -q test -Dtest=A_PactTest"}]}))
-
-    def test_a_rename_with_a_manifest_line_moves_the_entry(self):
-        os.remove(os.path.join(self.root, self.old))
-        put(self.root, self.new, "class A_PactTest {}\n")
-        self.manifest(self.new)
-        with mock.patch.object(review.testguard, "is_test", side_effect=AssertionError("a guess from a name")):
-            self.assertEqual(review.agent_done(self.root, self.state, "acceptance")[0], [])  # git + the manifest
-        self.assertEqual((self.entry["path"], self.entry["command"]), (self.new, "mvn -q test -Dtest=A_PactTest"))
-        self.assertEqual(self.entry["digest"], store.digest(os.path.join(self.root, self.new)))
-        self.assertEqual(self.state["findings"][0]["file"], self.new)
-        self.assertEqual(self.state["step"], "repair-after")
-
-    def test_a_rename_with_no_manifest_line_fails_with_its_reason(self):
-        os.remove(os.path.join(self.root, self.old))
-        put(self.root, self.new, "class A_PactTest {}\n")
-        reasons = review.agent_done(self.root, self.state, "acceptance")[0]
-        self.assertEqual(len(reasons), 1)
-        self.assertTrue(reasons[0].startswith("%s is deleted and %s is new: for a rename, write " % (
-            self.old, self.new)), reasons)
-        self.assertEqual(self.entry["path"], self.old)
-
-    def test_a_new_file_in_another_folder_is_no_rename(self):
-        os.remove(os.path.join(self.root, self.old))
-        put(self.root, "src/test/java/b/A_PactTest.java", "class A_PactTest {}\n")
-        self.manifest("src/test/java/b/A_PactTest.java")
-        reasons = review.agent_done(self.root, self.state, "acceptance")[0]
-        self.assertIn("%s is deleted: write it again at its path, or rename it to one new test file in its folder "
-                      "and declare it in .temper/acceptance/manifest.json" % self.old, reasons)
-        self.assertIn("only the acceptance tests may change; these changed too: src/test/java/b/A_PactTest.java",
-                      reasons)
-
-
 class Decisions(unittest.TestCase):
     """The first review says, for each decision record of the intent, if the change obeys it."""
 

@@ -71,8 +71,10 @@ and commit.
   it is needed. Before it ends, the agent runs `check intent`: the checks of the CLI,
   with no write. Then the agent makes the document follow your answers. The CLI writes the
   author and the date, and sets the status `accepted` at your approval. The section Decisions names you by
-  `git config user.name`. The slug of the run and the branch name come from the title of the intent, not from the
-  words of the request; the branch keeps the ticket key (`feature/ABC-1-<slug of the title>`). The config key
+  `git config user.name`. The slug of the run and the branch name come from the title of the intent (at most six
+  words), not from the words of the request; the folder of the run starts with the ticket key
+  (`.temper/specs/abc-1-<slug of the title>`), and the branch keeps it (`feature/ABC-1-<slug of the title>`). A number
+  that makes the folder name unique (`-2`) never goes into the branch name. The config key
   `branch.name` (or a declared project rule) sets another form, with `{user}`, `{key}` and `{slug}`. The box of approval
   1 has the rows Answers (your answers) and Records (each record that the intent changes, supersedes or adds). The answer "Not known yet" to a
   blocking question shows as a failed check that you accepted, and the report and the request list it to confirm
@@ -132,7 +134,7 @@ and commit.
   same agent in the stage when it took a minute or more. Before a long command of the CLI (a group check, a test
   of a task, the baseline again on a new branch), the screen shows its line: "G3 · group check · <command> ·
   started 08:37". Before a step that runs
-  commands of your project (the end of a group, the checks after a repair, Check), the screen first shows what
+  commands of your project (the end of a group, the tests after a repair, Check), the screen first shows what
   runs and about how long, from the last run of each command. While a question waits, the screen shows the row
   Path and a wait line. The model gets the start
   line only. The stage time is the time of Temper; when you took a minute or more, the box also gives the time
@@ -155,16 +157,8 @@ and commit.
   the list `cases` that no failed test name has. With no such report, each listed case runs alone with the task
   test command that names it, and a pass is refused. A file that is already true as a whole keeps its path. A
   shell harness with no report and no task test command for a case is a gap: the record says so, and Temper proves
-  only that the whole file is red. After `acceptance record`, the CLI runs the test command
-  of the project (again when the acceptance files change, or when its last run failed). A failed test of its
-  reports that is not an acceptance test that may still be red, and that did not fail in the baseline, goes back to the acceptance agent:
-  its files break another test or a guard of the project. When the reports name no failed test, the failure counts
-  only when the test command of the project writes reports (the baseline wrote reports) and each acceptance test
-  that may still be red writes a report; else Temper cannot tell, and the run goes on.
-  When the reports of that run name tests, and none of them is a test of a new acceptance file (a name with the
-  file name as one part), the test command does not run that file, so CI will not run it: the record is refused.
-  When the reports name no test, or the tests failed in the baseline, Temper cannot tell; the record says so and
-  goes on.
+  only that the whole file is red. `acceptance record` runs no full test suite: the acceptance files are new
+  files, and the full suite of Build runs once, at the end of the last group.
   The acceptance agent also gets the Choices of the plan and the test command of each task of the group. A task
   test command that names an acceptance file and words after it (`sh harness.sh record`, `file.py::test_one`,
   `-Dtest=LimitIT#ac01`) must name one case of the list `cases` of that file in the manifest, and each listed case
@@ -176,10 +170,13 @@ and commit.
   counts), and again at each `task red` and `task green`. A red run does not count when a code file that the task
   changed was not in its final content at that red run and was in it before: at an earlier run of the task, or by
   its time of change (a file moved aside and back keeps it). `task green` then fails, and the task fails with the
-  steps for a new red run; a stub that the test fails on is fine. At the end of each group, the CLI runs the check of the group, the test command of the
-  project (with the same split: the acceptance tests of later groups may still be red; a failure that no report
-  names counts here only when the tests of the project write reports, else Check judges it), and the due
-  acceptance tests of the group, then makes one commit. Its subject has the title of the group, with no group id; its body says
+  steps for a new red run; a stub that the test fails on is fine. At the end of each group, the CLI runs the check of the group and the due
+  acceptance tests of the group, then makes one commit. The full test suite (the test command of the project) runs
+  once in Build, at the end of the last group: a failure that no report names counts there only when the tests of
+  the project write reports, else Check judges it. A group that breaks a test outside its own tests thus shows at
+  the end of Build. When that suite passes and its reports name tests, an acceptance file that no report names
+  fails the end of Build: the test command does not run it, so CI will not run it (Write the test again).
+  The subject of each group commit has the title of the group, with no group id; its body says
   "Part 1 of 3 of the plan.". Each new helper file of the acceptance tests is in the manifest, and
   goes into the commit with its test. A helper file has the protection of its test: the build agent may not
   change it, and its file question offers no Allow. A file that the run made and that is in no group asks `file-no-group`;
@@ -225,9 +222,8 @@ and commit.
   its evidence. A test that is not a red is removed. No proof test on a path of `autonomy.park-on-touch`. When
   the agent fails two times, each finding goes on as before and `report.md` says that verify did not run. When
   you accept a proven finding, its test is removed and `report.md` names it. A repair runs and commits only the
-  proof tests of its own findings; the other proof tests stay out of the work tree until their repair. A rename
-  of an acceptance test (one file deleted, one new file in its folder) is allowed when the acceptance agent
-  declares the new path and its command in the manifest.
+  proof tests of its own findings; the other proof tests stay out of the work tree until their repair. Write the test
+  again keeps the path of the acceptance test: a finding that asks for a new name of the file stays open.
 - **Check.** The CLI runs each command of `check.commands`: `test`, `coverage`, `lint`, `security`. A command
   passes when it exits 0. Against a red baseline, the failed tests of the reports decide `test`: a test that did
   not fail in the baseline fails it, and with no failed test named in the reports it is not measured. Coverage
@@ -422,8 +418,9 @@ in the text of `[temper show]`. The hook of the question compares the short ques
   the fault can be in the approach of its task, not only in its code. In a full run, with a blocking finding of
   Review open, `findings` then offers Change the plan: each open finding closes, the plan agent changes the plan for them, and after your approval
   of the plan, Build, Review and Check run again with no old finding. A repair is one start of the build agent, then one commit `fix(<slug>): repair of: <title>` (or "repair of 5
-  review findings", with each title in the body). Then the checks of Build, Review and Check
-  run again. Before it ends, the build agent of a repair declares its design: `repair design same`, or `repair design changed` with the reason (a new setting or flag, a new public behavior, a new class). A repair that changes files with no declaration fails its check. With `changed`, Temper does not commit: the question `repair-design` shows the reason and the changed files. Keep this repair commits it as before; Undo the repair puts the files back as they were before the agent, and the findings come again with no agent start; Change the plan puts the files back, closes each open finding and gives the reason to the plan agent, then your approval of the plan. When a repair puts a file back as it was before an earlier repair, the repairs go back and forth:
+  review findings", with each title in the body). Then the acceptance tests and the proof tests run, Review runs
+  again, and Check runs the full test suite. A repair that breaks a test thus fails at Check, which gives the first
+  repair by rule, with no question. Before it ends, the build agent of a repair declares its design: `repair design same`, or `repair design changed` with the reason (a new setting or flag, a new public behavior, a new class). A repair that changes files with no declaration fails its check. With `changed`, Temper does not commit: the question `repair-design` shows the reason and the changed files. Keep this repair commits it as before; Undo the repair puts the files back as they were before the agent, and the findings come again with no agent start; Change the plan puts the files back, closes each open finding and gives the reason to the plan agent, then your approval of the plan. When a repair puts a file back as it was before an earlier repair, the repairs go back and forth:
   Temper stops the repairs of that finding and asks you.
   A finding on an acceptance test file is not repaired by the build agent: Write the test again starts the
   acceptance agent, which may change only that test. Its new test can fail until the code is repaired; that failure

@@ -140,7 +140,7 @@ def guards(root, state):
     if "start_dirty" in state:
         left = left_over(root, state)
         out.append({"name": "committed", "command": None, "guard": True, "exit": None, "seconds": None,
-                    "reused": None, "result": "fail" if left else "pass",
+                    "result": "fail" if left else "pass",
                     "detail": ("the run changed these files and no commit holds them: %s. Each part of the push "
                                "holds only its commits, so it does not build without them. Commit them in the "
                                "group that needs them, or remove them" % ", ".join(left)) if left else
@@ -151,7 +151,7 @@ def guards(root, state):
         declared = replaces(root, state)
         lost, measured = testguard.lost(root, state["base"], "HEAD", removes(root, state), baseline.load(root),
                                         last[-1] if last else None, [name for _, name, _ in declared])
-        out.append({"name": "tests", "command": None, "guard": True, "exit": None, "seconds": None, "reused": None,
+        out.append({"name": "tests", "command": None, "guard": True, "exit": None, "seconds": None,
                     "result": "fail" if lost else "pass" if measured else "not measured",
                     "detail": ("a test of the project is gone: %s. A test can pin a decision record: put it back. "
                                "Do not give another test its name. When a task replaced it on purpose, the plan "
@@ -165,22 +165,18 @@ def guards(root, state):
     if state.get("base") and state.get("route") != "bug":
         found = record_problems(root, state)
         out.append({"name": "records", "command": None, "guard": True, "exit": None, "seconds": None,
-                    "reused": None, "result": "fail" if found else "pass",
+                    "result": "fail" if found else "pass",
                     "detail": "; ".join(found) if found else "each changed decision record has its tag"})
     return out
 
 
 def run(root, state, record):
     """Run each command, record the rows, and keep a finding for each failed command."""
-    results, green = [], state.get("green_test")
-    head = repo.head_commit(root) if green else None
-    clean = "start_dirty" not in state or not left_over(root, state)  # a pass on a work tree with files that no commit holds proves nothing
+    results = []
     test_run = None  # (command, exit, output, start) of a test command that ran in this Check
     for name, command in commands(root, state):
-        code, seconds, output, reused, number, shared, done = None, None, "", None, None, False, None
-        if name == "test" and command and green and green["commit"] == head and clean:  # passed on this commit
-            code, seconds, reused = green["exit"], green["seconds"], green["after"]
-        elif name == "coverage" and command and test_run and test_run[0] == command:  # one run gives the two
+        code, seconds, output, number, shared, done = None, None, "", None, False, None
+        if name == "coverage" and command and test_run and test_run[0] == command:  # one run gives the two
             code, seconds, output, shared = test_run[1], 0, test_run[2], True
             number = detect.report_coverage(root, test_run[3])
         elif command and not (name == "test" and baseline.counts_as_none(record)):
@@ -194,10 +190,8 @@ def run(root, state, record):
         result, detail = judge(name, command, code, output, record, number, done)
         if shared:
             detail += "; from the test run, the same command"
-        if reused:
-            result, detail = "pass", "exit 0" if code == 0 else "each failed test failed in the baseline"
         results.append({"name": name, "command": command, "exit": code, "seconds": seconds, "result": result,
-                        "detail": detail, "reused": reused})
+                        "detail": detail})
     results += guards(root, state)
     state["check_results"] = results
     mine = [f for f in state["findings"] if f["source"] == "check"]
@@ -255,9 +249,8 @@ def summary(root, state):
         rows.append((r["result"], ROW[r["name"]] + note + (" (accepted by you)" if ROW[r["name"]] in accepted else "")))
         if r["exit"] is not None:
             extra = "" if r["result"] != "pass" or r["detail"] == "exit 0" else ": " + r["detail"]
-            again = " (after %s, on this commit: not run again)" % r["reused"] if r.get("reused") else ""
-            ran.append("%s: %s, exit %s, %s%s%s" % (r["name"], r["command"], r["exit"],
-                                                    terminal.duration(r["seconds"]), extra, again))
+            ran.append("%s: %s, exit %s, %s%s" % (r["name"], r["command"], r["exit"],
+                                                    terminal.duration(r["seconds"]), extra))
     unset = unset_names(state)
     if unset:
         rows.append(("not measured", "%s: not run, because .claude/temper.config.yaml has no such command "

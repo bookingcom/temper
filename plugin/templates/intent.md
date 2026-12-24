@@ -1,4 +1,4 @@
-# Intent: <a short title that names the problem>
+# Intent: <at most six words that name the change>
 
 - Request: <the first line of the request>
 - Created: <the CLI writes it>

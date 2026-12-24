@@ -676,25 +676,15 @@ def agent_done(root, state, name):
     return [], "Temper: review.json has the lists in the correct form."
 
 
-def renames(root, state, entries):
-    """(moves, reasons, news) of Write the test again: acceptance.renames with the work tree at the start of the
-    agent."""
-    return acceptance.renames(root, state.get("rewrite_tree") or {}, entries)
-
-
 def _rewrite_done(root, state):
-    """Each file of Write the test again changed (or has a new name in its folder), and no other path. Then its new
-    path, command and digest, and the commit."""
+    """Each file of Write the test again changed at its path, and no other path. Then its digest, and the commit."""
     last = state["review_repairs"][-1]
     entries = [e for e in state.get("acceptance", []) if e["path"] in last["rewrite"]]
-    reasons, moves = acceptance.rewrite(root, state.get("rewrite_tree") or {}, entries)
+    reasons = acceptance.rewrite(root, state.get("rewrite_tree") or {}, entries)
     if reasons:
         return reasons, None
-    for old, new in acceptance.apply_rewrite(root, entries, moves).items():
-        last["rewrite"] = sorted(new if p == old else p for p in last["rewrite"])  # the files of the rewrite and
-        for f in state["findings"]:  # its findings follow the new name
-            if f.get("file") == old and f["status"] == "open":
-                f["file"] = new
+    for e in entries:
+        acceptance.record_digests(root, e)
     state.update({"step": "repair-after", "attempts": 0})
     return [], "Temper: the CLI commits the acceptance test and runs the checks again."
 
@@ -810,26 +800,6 @@ def repair_message(slug, n, findings):
     return (head + claim).rstrip(": ") + "\n\n" + "\n".join(lines)
 
 
-SUITE_FAILED = "the test command of the run failed"
-
-
-def _tests_after(root, state, problems, notes):
-    """The test command of the run after a repair or a change. Its pass is kept for Check."""
-    from temper_lib import baseline, check  # check reads the rows of this module
-    command, record = state.get("test_command"), baseline.load(root)
-    if not command or baseline.counts_as_none(record):
-        return
-    run, output = ledger.run(root, "repair-test", fix_words(state), command, passing=True)
-    result, _ = check.judge("test", command, run["exit"], output, record, run=run)
-    if result == "fail":
-        problems.append((None, "%s (%s)" % (SUITE_FAILED, command)))
-        state["suite_claim"] = problems[-1][1]  # the claim of this failure: its effect is suite, not read from text
-        notes += ["%s, exit %s:" % (command, run["exit"])] + ledger.failed_text(run)
-    elif result == "pass":
-        state["green_test"] = {"commit": repo.head_commit(root), "exit": run["exit"], "seconds": run["seconds"],
-                               "after": fix_words(state)}
-
-
 def _to_findings(root, state, last):
     """The question findings again, at the stage of the repair, after its summary."""
     state.update({"stage": last.get("stage", "review"), "step": "findings", "agent_started": False,
@@ -930,7 +900,6 @@ def repair_after(root, state):
         if run["exit"] != 0:
             problems.append((e["path"], "%s failed (%s, exit %s)" % (what(e), e["command"], run["exit"])))
             notes += ["%s, exit %s:" % (e["command"], run["exit"])] + ledger.failed_text(run)
-    _tests_after(root, state, problems, notes)
     step = retry_step(kind, last)
     if problems and not last.get("retried") and step:  # one more start of the build agent by rule, no question
         last["retried"] = True
@@ -946,8 +915,7 @@ def repair_after(root, state):
     proof_paths = [e["path"] for e in proofs]
     for file, claim in problems:
         if not [f for f in olds if (f["file"], f["claim"]) == (file, claim) and f["status"] != "repaired"]:
-            effect = "proof" if file in proof_paths else "acceptance" if file else "suite" if claim == state.get(
-                "suite_claim") else "commit"
+            effect = "proof" if file in proof_paths else "acceptance" if file else "commit"
             _add(state, "high", file, None, claim, source="build", effect=effect,
                  **({"proof_of": owner[file]} if effect == "proof" and file in owner else {}))
     link(root, state)

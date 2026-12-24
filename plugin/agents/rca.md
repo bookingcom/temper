@@ -27,7 +27,7 @@ path of `rca.md`, the template, and the packs to obey.
 
 ## What to write
 
-- **The title** (the level 1 heading): what goes wrong, in a few words. It is the title of the commit of the fix.
+- **The title** (the level 1 heading): what goes wrong, in at most six words. It is the title of the commit of the fix.
 - **Symptom:** what the person sees, with real values: the input, what happens, what must happen.
 - **Root cause:** a file, a line and a condition (not a module), and why; each other place with the same fault.
   Then the evidence: what you read or ran, and what it showed. Mark what is a fact and what is an assumption.

@@ -7,8 +7,6 @@ check command, its acceptance tests, then one commit. No task changes an accepta
 Write the test again, with the reason of the person. A summary after each group, and the summary of Build after the
 last one.
 """
-import hashlib
-import json
 import os
 import re
 import shutil
@@ -445,18 +443,17 @@ def _rewrite_done(root, state):
     the change for the report, and the end of the group again, with one repair by rule."""
     r = state["build_rewrite"]
     entries = [e for e in state.get("acceptance", []) if e["path"] in r["tests"]]
-    reasons, moves = acceptance.rewrite(root, r["tree"], entries)
+    reasons = acceptance.rewrite(root, r["tree"], entries)
     if reasons:
         return reasons, None
-    renamed = acceptance.apply_rewrite(root, entries, moves)
     for e in entries:
+        acceptance.record_digests(root, e)
         state.setdefault("acceptance_changes", []).append({"group": r["group"], "path": e["path"], "why": r["why"]})
     state.pop("build_rewrite")
     state["failure"] = None
     _next_agent(state, "group-end" if r.get("unit", "G").startswith("G") else "task-start")
-    state["show_next"] = ["Temper · Build · %s · %s written again (your reason)%s" % (
-        r["group"], ", ".join(e["path"] for e in entries),
-        "".join(" · %s is now %s" % (o, n) for o, n in renamed.items()))]
+    state["show_next"] = ["Temper · Build · %s · %s written again (your reason)" % (
+        r["group"], ", ".join(e["path"] for e in entries))]
     return [], "Temper: the acceptance test is written again. The CLI goes on with %s." % r.get("unit", r["group"])
 
 
@@ -737,10 +734,6 @@ def current_ask(root, state):
     q, step, gid = state.get("file_question") or {}, state["step"], state["group"]
     if step == "build-failed":
         return _failed_ask(state)
-    if step == "build-change" and state.get("correct_tests"):  # a run saved before the typed step went away
-        return {"id": state["change_id"], "header": "Temper", "free_text": True,
-                "question": "What is wrong in the acceptance test? Type it, or type ok to give the reason of the build "
-                            "agent. The acceptance agent writes the test again."}
     if step == "build-change":
         return {"id": state["change_id"], "header": "Temper", "free_text": True,
                 "question": "What must change in the plan of %s? Type it. The plan agent changes the plan; the "
@@ -800,7 +793,6 @@ def choose(root, state, label):
         return
     if label == CHANGE:
         state.pop("file_question", None)
-        state.pop("correct_tests", None)
         state["change_id"], state["step"] = state["step"], "build-change"
         return
     if state["step"] == "build-failed":
@@ -849,13 +841,7 @@ def replan_note(state):
 
 
 def typed(root, state, text):
-    """The typed text of build-change: Change the plan. A run saved before the typed step of Write the test again went
-    away still has correct_tests: its text goes to the acceptance agent, and a bare ok gives the reason of the agent."""
-    if state.pop("correct_tests", None):
-        if text.strip().lower() != "ok":
-            state["failure"]["person_reason"] = text.strip()
-        rewrite(root, state)
-        return
+    """The typed text of build-change: Change the plan."""
     replan(state, text)
 
 
@@ -863,8 +849,6 @@ def rewrite_reason(state):
     """The reason that Write the test again gives to the acceptance agent: the reason of the build agent from task
     wrong, or else the facts of Temper (the failed tests, the command and its exit, the failure)."""
     f = state.get("failure") or {}
-    if f.get("person_reason"):
-        return "The person says: %s" % f["person_reason"]
     if f.get("agent_reason"):
         return "The build agent says: %s" % f["agent_reason"]
     entries = [e for e in state.get("acceptance", []) if e["path"] in f.get("acceptance", [])]
@@ -937,9 +921,6 @@ def acceptance_problems(root, state, tests, entries):
     out = acceptance.problems(root, tests, entries, needed, state["acceptance_before"])
     if mine is not None and state.get("group"):  # the full route: each case that a task test command names exists
         out += acceptance.case_problems(root, tests, _group_tests(root, state))
-    suite = state.get("acceptance_suite") or {}
-    if not out and suite.get("key") == _suite_key(entries) and suite.get("problem"):
-        out.append(suite["problem"])
     return out
 
 
@@ -950,13 +931,6 @@ def _group_tests(root, state):
     except store.Stop:
         return []
     return [(t["id"], t["test"]) for t in g["tasks"] if t.get("test") and t["test"] != plan.BY_HAND]
-
-
-def _suite_key(entries):
-    """One digest of the acceptance files of the agent of now, as recorded: the run of the project test command
-    after acceptance record stands while they do not change."""
-    return hashlib.sha256(json.dumps(sorted([e["path"], e.get("digest"), e.get("support_digests")]
-                                               for e in entries)).encode("utf-8")).hexdigest() if entries else None
 
 
 def _of_tests(name, entries, root):
@@ -1063,26 +1037,6 @@ def cmd_record(root, state):
     state["acceptance"] = [e for e in state.get("acceptance") or [] if e.get("group") != state.get("group")] + entries
     store.save_state(root, state)
     form = acceptance.problems(root, tests, entries, [], state["acceptance_before"])
-    key, suite = _suite_key(entries), state.get("acceptance_suite") or {}
-    # the files changed, or the last run failed (a cause can be outside the acceptance files): run it again
-    if not form and entries and (suite.get("key") != key or suite.get("problem")):
-        got = {}
-        lines_ = project_test(root, state, state.get("group") or "acceptance", _waiting(root, state),
-                              "Build · %s · project test" % (state.get("group") or "acceptance"), out=got)
-        problem = (lines_[0] + ". Repair your files so that it passes, then run acceptance record again") \
-            if lines_ else None
-        missed = not_reached(root, got["run"], entries) if got else []
-        if missed:  # CI runs the test command of the project: a file that it does not reach never runs in CI
-            problem = "; ".join(([problem] if problem else []) + [
-                "the test command of the project does not run %s; CI will not run it. Write the test in a form "
-                "that the test command runs, then run acceptance record again" % ", ".join(missed)])
-        elif missed is None:
-            lines.append("Temper cannot tell whether the test command of the project runs the new acceptance "
-                         "tests: its reports name no test, or the tests failed in the baseline.")
-        state = store.load_state(root)
-        state["acceptance_suite"] = {"key": key, "problem": problem}
-        store.save_state(root, state)
-        lines += ["  " + line for line in lines_[1:]] if lines_ else []
     form = acceptance_problems(root, state, tests, entries)
     lines += (["The checks of agent-done acceptance fail now. Repair each one, then run this command again:"]
               + ["- " + r for r in form]) if form else ["The checks of agent-done acceptance pass."]
@@ -1431,6 +1385,11 @@ def checks_problems(root, state, found, g):
     return problems, gap
 
 
+def last_group(state, g):
+    """True when each other group of the run is done: the end of g is the end of Build."""
+    return all(x.get("status") == "done" for x in state.get("groups") or [] if x["id"] != g["id"])
+
+
 def group_end(root, state):
     """The check command of the group, the acceptance tests that are due, then one commit."""
     _, found = _plan(root, state)
@@ -1440,10 +1399,17 @@ def group_end(root, state):
     if check["exit"] != 0:
         problems += ["the check command of %s failed (%s, exit %s)" % (g["id"], g["check"], check["exit"])] + \
             ledger.failed_text(check)
-    suite = project_test(root, state, g["id"], _waiting(root, state, at_end=True),
-                         "Build · %s · project test" % g["id"], at_end=True) if check["exit"] == 0 else None
+    suite, got = None, {}  # the full test suite runs once in Build: at the end of the last group
+    if check["exit"] == 0 and last_group(state, g):
+        suite = project_test(root, state, g["id"], _waiting(root, state, at_end=True),
+                             "Build · %s · project test" % g["id"], at_end=True, out=got)
     if suite:
         problems += suite
+    # after a pass only: a failed suite can stop before it reaches a file (the failure is the problem then)
+    missed = not_reached(root, got["run"], state.get("acceptance") or []) if got.get("run") and not suite else []
+    if missed:  # CI runs the test command of the project: a file that it does not reach never runs in CI
+        problems.append("the test command of the project does not run %s; CI will not run it. Write the test again "
+                        "in a form that the test command runs" % ", ".join(missed))
     changed, changed_tests_now = changed_acceptance(root, state)
     failed_tests = []  # the acceptance tests that failed: the row of the acceptance tests
     if changed:
@@ -1464,6 +1430,7 @@ def group_end(root, state):
             ("fail" if changed or failed_tests else "pass", ROW_ACCEPTANCE), ("pass", ROW_FILES)]
     gates.record(root, "build " + g["id"], rows, state)
     if problems:
+        failed_tests += [p for p in missed or [] if p not in failed_tests]
         fail(root, state, "\n".join(problems), "changed" if changed else "other",
              changed_tests_now + [p for p in failed_tests if p not in changed_tests_now])
         return
@@ -1471,7 +1438,7 @@ def group_end(root, state):
     dirty = repo.dirty(root)  # the tests of the group, and each test that the group wrote again
     again = set(c["path"] for c in state.get("acceptance_changes") or [] if c["group"] == g["id"])
     tests = [p for e in state["acceptance"] if acceptance.due_group(e, found) == g["id"] or e["path"] in again
-             for p in [e["path"], e.get("renamed_from")] + list(e.get("support") or []) if p and p in dirty]
+             for p in [e["path"]] + list(e.get("support") or []) if p in dirty]
     paths = [p for p in dirty if p in mine] + [p for p in dict.fromkeys(tests) if p not in mine]
     stray = _stray(root, state, found, set(paths))
     if stray:  # a file that the run made and that no group holds: the commit would not build without it

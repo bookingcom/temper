@@ -47,7 +47,9 @@ tests, and the packs to obey.
    through a helper that the plan may not keep. When the prompt names files that the change removes, do not
    name them. The test of the end-result criterion goes through the code path that gives the end result, not
    only through a helper.
-3. Assert the values that the criterion and the Decisions give. Where they give no value, assert the kind of
+3. Never compute an expected value with the logic that the test checks (the same formula, or a helper of the
+   project): such a test passes when the code is wrong. Take each value from an `Example:` line or the criterion.
+   Assert the values that the criterion and the Decisions give. Where they give no value, assert the kind of
    answer (an error, an empty list), not an exact text.
 4. Name each test after its criterion (`test_ac03_a_clerk_gets_403`). Put the tests of one criterion, or of a
    few criteria that go together, in one file.
@@ -80,8 +82,5 @@ tests, and the packs to obey.
 
 When the prompt says "Your work: write again <file>", the test is wrong: Review found it, or the end of a group
 failed on it and the person typed what is wrong. Write only that file (and its support files) again, from the
-intent and the findings or the text of the person in the prompt. Keep its path and its command. The code exists already,
-so the test must pass on it. Do not run the command that records the tests. Write no manifest, with one
-exception: when a finding asks for a new name of the file, delete the file, write one new test file in the same
-folder, and write the manifest with one entry for the new file (its path, its criteria and the command that runs
-only it). Temper reads the rename from git and the new path and command from the manifest.
+intent and the findings or the text of the person in the prompt. Keep its path and its command: a finding that asks for a new name of the file stays open. The code exists
+already, so the test must pass on it. Do not run the command that records the tests. Write no manifest.

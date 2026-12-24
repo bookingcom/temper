@@ -58,33 +58,6 @@ class Stops(unittest.TestCase):
         finally:
             other.remove()
 
-    def test_files_of_temper_9(self):
-        for name in repo.OLD_TEMPER:
-            self.p.remove()
-            self.p = Project()
-            if name.endswith("/"):
-                os.makedirs(self.p.file(".temper/" + name))
-            else:
-                self.p.write(".temper/" + name, "{}")
-            result = self.start()
-            self.assertEqual(result.returncode, 1, name)
-            self.assertIn("Temper 9", result.stdout)
-            self.assertIn(name.rstrip("/"), result.stdout)
-            self.assertIn("mv .temper .temper-9x", result.stdout)
-            self.assertFalse(os.path.exists(self.p.file(".temper/state.json")))
-
-    def test_files_of_temper_9_are_not_changed(self):
-        self.p.write(".temper/gates.json", '{"old": true}')
-        self.p.write(".temper/build-state.json", "{}")
-        self.start()
-        with open(self.p.file(".temper/gates.json")) as f:
-            self.assertEqual(f.read(), '{"old": true}')
-        self.assertFalse(os.path.exists(self.p.file(".temper/.gitignore")))
-
-    def test_a_gates_file_alone_is_not_temper_9(self):
-        self.p.write(".temper/gates.json", "{}")
-        self.assertEqual(self.start().returncode, 0)
-
     def test_the_home_folder(self):
         result = self.p.run("start", "--stdin", stdin="x", env={"HOME": self.p.path})
         self.assertEqual(result.returncode, 1)
@@ -110,13 +83,13 @@ class Stops(unittest.TestCase):
         self.assertEqual((out.returncode, out.stdout), (1, "Temper needs Python 3.9 or later. This Python is 3.8.\n"))
 
 class Slug(unittest.TestCase):
-    def test_lower_case_first_five_words_with_hyphens(self):
-        self.assertEqual(repo.make_slug("Add a Login LOCKOUT after five tries"), "add-a-login-lockout-after")
+    def test_lower_case_first_six_words_with_hyphens(self):
+        self.assertEqual(repo.make_slug("Add a Login LOCKOUT after five tries now"), "add-a-login-lockout-after-five")
 
-    def test_at_most_40_characters(self):
+    def test_at_most_50_characters_cut_between_words(self):
         slug = repo.make_slug("internationalization localization configuration administration x")
-        self.assertLessEqual(len(slug), 40)
-        self.assertFalse(slug.endswith("-"))
+        self.assertEqual(slug, "internationalization-localization-configuration")
+        self.assertEqual(repo.make_slug("a" * 60), "a" * 50)  # one long word: cut, the only case in a word
 
     def test_signs_are_not_words(self):
         self.assertEqual(repo.make_slug('"Fix: the $(cart) total!"'), "fix-the-cart-total")
@@ -149,6 +122,17 @@ class Slug(unittest.TestCase):
             os.makedirs(p.file(".temper/specs/add-a-thing-2"))
             self.assertEqual(repo.unique_slug(p.path, "add a thing"), "add-a-thing-3")
             self.assertEqual(repo.unique_slug(p.path, "other"), "other")
+        finally:
+            p.remove()
+
+    def test_the_folder_starts_with_the_ticket_key(self):
+        p = Project()
+        try:
+            self.assertEqual(repo.unique_slug(p.path, "ABC-435 usage events carry order", key="ABC-435"),
+                             "abc-435-usage-events-carry-order")
+            self.assertEqual(repo.unique_slug(p.path, "https://tickets.example.com/browse/ABC-1", key="ABC-1"), "abc-1")
+            os.makedirs(p.file(".temper/specs/abc-1-the-cart"))
+            self.assertEqual(repo.unique_slug(p.path, "the cart", key="ABC-1"), "abc-1-the-cart-2")
         finally:
             p.remove()
 

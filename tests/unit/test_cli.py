@@ -82,21 +82,21 @@ class UrlRequest(unittest.TestCase):
 
     def test_the_slug_comes_from_the_title_before_approval_1(self):
         out = self.p.next()
-        self.assertIn(".temper/specs/run/intent.md", out["agent"]["prompt"])
+        self.assertIn(".temper/specs/abc-7/intent.md", out["agent"]["prompt"])
         text = INTENT.replace("# Intent: hello", "# Intent: Limit the cart to ten items").replace(
             "## Complexity", "## Source Traceability\n- Request: the ticket ABC-7, its description.\n\n## Complexity")
-        self.p.write(".temper/specs/run/intent.md", text)
+        self.p.write(".temper/specs/abc-7/intent.md", text)
         self.assertEqual(self.p.run("agent-done", "intent").returncode, 0)
         ask = self.p.next()["ask"]
         self.assertEqual((ask["id"], ask["question"].splitlines()[0]),
-                         ("approval-1", "Approve the intent of limit-the-cart-to-ten?"))
-        self.assertTrue(os.path.exists(self.p.file(".temper/specs/limit-the-cart-to-ten/intent.md")))
+                         ("approval-1", "Approve the intent of abc-7-limit-the-cart-to-ten-items?"))
+        self.assertTrue(os.path.exists(self.p.file(".temper/specs/abc-7-limit-the-cart-to-ten-items/intent.md")))
         self.assertEqual(self.p.run("answer", "approval-1", "1").returncode, 0)
-        self.assertTrue(os.path.exists(self.p.file(".temper/specs/limit-the-cart-to-ten/intent.md")))
-        self.assertFalse(os.path.exists(self.p.file(".temper/specs/run")))
+        self.assertTrue(os.path.exists(self.p.file(".temper/specs/abc-7-limit-the-cart-to-ten-items/intent.md")))
+        self.assertFalse(os.path.exists(self.p.file(".temper/specs/abc-7")))
         with open(self.p.file(".temper/state.json"), encoding="utf-8") as f:
-            self.assertEqual(json.load(f)["slug"], "limit-the-cart-to-ten")
-        self.assertIn(".temper/specs/limit-the-cart-to-ten/plan.md", self.p.next()["agent"]["prompt"])
+            self.assertEqual(json.load(f)["slug"], "abc-7-limit-the-cart-to-ten-items")
+        self.assertIn(".temper/specs/abc-7-limit-the-cart-to-ten-items/plan.md", self.p.next()["agent"]["prompt"])
 
 
 class WordsRequest(unittest.TestCase):
@@ -112,14 +112,14 @@ class WordsRequest(unittest.TestCase):
         self.p.remove()
 
     def test_the_slug_comes_from_the_title_not_the_words(self):
-        self.assertIn(".temper/specs/implement-don-t-look-at/intent.md", self.p.next()["agent"]["prompt"])
+        self.assertIn(".temper/specs/abc-1-implement-don-t-look-at-the/intent.md", self.p.next()["agent"]["prompt"])
         text = INTENT.replace("# Intent: hello", "# Intent: Limit the cart to ten items")
-        self.p.write(".temper/specs/implement-don-t-look-at/intent.md", text)
+        self.p.write(".temper/specs/abc-1-implement-don-t-look-at-the/intent.md", text)
         self.assertEqual(self.p.run("agent-done", "intent").returncode, 0)
         ask = self.p.next()["ask"]
         self.assertEqual((ask["id"], ask["question"].splitlines()[0]),
-                         ("approval-1", "Approve the intent of limit-the-cart-to-ten?"))
-        self.assertFalse(os.path.exists(self.p.file(".temper/specs/implement-don-t-look-at")))
+                         ("approval-1", "Approve the intent of abc-1-limit-the-cart-to-ten-items?"))
+        self.assertFalse(os.path.exists(self.p.file(".temper/specs/abc-1-implement-don-t-look-at-the")))
 
 
 class IntentRun(unittest.TestCase):

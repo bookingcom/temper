@@ -52,7 +52,7 @@ class Check(object):
         # when its test task is up to date (the tests ran on this code before); Maven writes them each time.
         passed = "           [pass] no test of the project was deleted or lost a test\n"
         unmeasured = "           [not measured] no test of the project was deleted or lost a\n             test\n"
-        guard = passed if self.kind == "maven" else unmeasured
+        guard = passed if self.kind in ("maven", "typescript") else unmeasured  # node --test writes its report
         if self.kind == "gradle" and passed in box:
             guard = passed
         for part in (" Stage 5 of 6      the CLI, no model      ",
@@ -65,7 +65,7 @@ class Check(object):
                      "             (check.commands)\n",
                      " To set    Temper did not run coverage, lint, security:",
                      " Baseline  your project's tests passed before any change"):
-            self.assertIn(part, box)
+            self.assertIn(" ".join(part.split()), " ".join(box.split()))  # a long command wraps where it fits
         self.assertTrue(all(len(line) <= 74 for line in box.splitlines()), box)
         self.assertEqual([(r["id"], r["command"], r["exit"]) for r in self.ledger() if r["kind"] == "check"],
                          [("test", command, 0)])

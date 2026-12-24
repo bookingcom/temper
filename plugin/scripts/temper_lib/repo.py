@@ -5,8 +5,6 @@ import subprocess
 
 from temper_lib.store import Stop, digest, run_id, version
 
-OLD_TEMPER = ("build-state.json", "groups.json", "evidence/", ".lock", "pending-stage.json", "view.json")
-
 
 def git(root, *args):
     try:
@@ -45,11 +43,6 @@ def default_branch(root):
     return "main"
 
 
-def old_temper_files(root):
-    temper = os.path.join(root, ".temper")
-    return [name for name in OLD_TEMPER if os.path.lexists(os.path.join(temper, name.rstrip("/")))]
-
-
 def preflight(root):
     """The stops before a run starts, except an active run (the caller knows the run)."""
     home = os.path.realpath(os.path.expanduser("~"))
@@ -60,10 +53,6 @@ def preflight(root):
     temper = os.path.join(root, ".temper")
     if os.path.islink(temper):
         raise Stop("The folder .temper is a symlink. Temper does not write through a symlink. Remove it.")
-    old = old_temper_files(root)
-    if old:
-        raise Stop("The folder .temper holds files of Temper 9 (%s). Move the folder away, then start again: "
-                   "mv .temper .temper-9x" % ", ".join(n.rstrip("/") for n in old))
 
 
 URL = re.compile(r"https?://\S+|www\.\S+")
@@ -75,8 +64,11 @@ def _plain(text):
 
 
 def make_slug(text):
-    words = re.findall(r"[a-z0-9]+", _plain(text).lower())[:5]
-    return "-".join(words)[:40].strip("-") or "run"
+    """The first six words, with hyphens, at most 50 characters. A cut is between words; only one long word is cut."""
+    words = re.findall(r"[a-z0-9]+", _plain(text).lower())[:6]
+    while len(words) > 1 and len("-".join(words)) > 50:
+        words.pop()
+    return "-".join(words)[:50] or "run"
 
 
 def only_url(text):
@@ -95,9 +87,11 @@ def run_key(state):
     return state["key"] if "key" in state else key_of(state.get("request") or "")
 
 
-def unique_slug(root, text, own=None):
-    """A slug that no folder of .temper/specs has, except the folder `own` of this run."""
-    base = make_slug(text)
+def unique_slug(root, text, own=None, key=None):
+    """The name of the folder of the run: the ticket key (lower case), then the slug. A number makes it unique
+    among the folders of .temper/specs, except the folder `own` of this run. The branch takes no such number."""
+    words = make_slug(text)
+    base = "-".join([key.lower()] + ([words] if words != "run" else [])) if key else words
     slug, n = base, 1
     while slug != own and os.path.exists(os.path.join(root, ".temper", "specs", slug)):
         n += 1

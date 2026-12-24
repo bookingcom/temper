@@ -31,8 +31,9 @@ Claude Code again, so that it loads the hooks of the plugin.
    `intent.md`. Answer
    its open questions, then read the summary and approve the intent. The intent tags each fact that Temper
    checks: each decision record is `[obeys]`, `[changes]` or `[supersedes]`, each source is `[confirmed]` or
-   `[unconfirmed]`, and a criterion that checks a value gives an `Example:` line with its source. The slug and
-   the branch name come from the title of the intent; the branch keeps the ticket key (`feature/ABC-1-...`).
+   `[unconfirmed]`, and each criterion with a test gives an `Example:` line with its source. The title has at most six words. The
+   folder of the run (`.temper/specs/abc-1-<title words>`) and the branch name come from it; the branch keeps the
+   ticket key (`feature/ABC-1-...`).
 5. The plan agent writes `plan.md`. For a large plan, a second agent reviews it before you see it (see
    `plan.review` below). A finding that blocks gives the plan agent one more start. Read the flow and the
    Review row in the summary. For a small plan, choose More > Review the plan when you want a review. A task
@@ -42,7 +43,7 @@ Claude Code again, so that it loads the hooks of the plugin.
 6. Temper builds the change group after group, then reviews it and runs your checks. When your project has
    `AGENTS.md`, `CLAUDE.md` or `CONTRIBUTING.md` at the root, each agent reads them whole: the build agent obeys
    their rules, and the review gives a finding for each broken rule. Before a step that runs your commands (the
-   end of a group, the checks after a repair, Check), the screen shows what runs and about how long. Temper reads each test
+   end of a group, the tests after a repair, Check), the screen shows what runs and about how long. Temper reads each test
    result from the reports that the run wrote, not from the console; a failed run names its failed tests and the
    path of its full output in `.temper/logs`. Each blocking finding of the review names its file and its line,
    and the verify agent tries to prove it with a new test that fails on an assertion with the expected message.

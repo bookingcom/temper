@@ -12,7 +12,7 @@ from conversation import SAMPLES, changed_paths, cli, file_in_prompt, git_log, m
 
 REQUEST = ("Limit the quantity of one item in a cart to 10. To add more than 10 of one item must fail "
            "with a clear error, and the cart must stay as it was.")
-SLUG = "limit-the-quantity-of-one"
+SLUG = "limit-the-quantity-of-one-item"
 START_LINE = "Temper · Intent · agent: intent (opus) · started"
 APPROVAL_1 = ["Approve the intent", "Share it", "More"]
 LEARN = "Grill me, Teach me or Stop"

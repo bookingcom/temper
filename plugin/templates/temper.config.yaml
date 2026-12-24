@@ -49,8 +49,10 @@ plan.review: auto
 #           lint: mvn -q checkstyle:check or mvn -q spotless:check
 #           security: mvn -q org.owasp:dependency-check-maven:check
 #   Gradle: test: ./gradlew test | coverage: ./gradlew jacocoTestReport | lint: ./gradlew check
-#   npm:    test: npm test | coverage: npm run coverage | lint: npm run lint
-#           security: npm audit --audit-level=high
+#   Node:   the tool of the lockfile (npm, pnpm, yarn, bun). test: npm test (with the report option of
+#           Vitest or Jest when the script test is one call of it) | coverage: npm run coverage
+#           lint: npm run lint && npm run typecheck (or npx tsc --noEmit with tsconfig.json)
+#           security: npm audit --audit-level=high (pnpm audit --audit-level high; none for yarn and bun)
 #   Python: test: python3 -m pytest -q | coverage: python3 -m pytest -q --cov --cov-report=term
 #           lint: ruff check . | security: bandit -q -r .
 #   Go:     test: go test ./... | coverage: go test -cover ./... | lint: go vet ./...
