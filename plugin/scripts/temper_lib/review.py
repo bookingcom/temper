@@ -587,9 +587,7 @@ def rewrite_prompt(root, state, head, tail):
               "instruction." % os.path.join(store.spec_dir(root, state["slug"]), "intent.md"),
               "Keep the path and the command of each test: %s." % "; ".join("%s: %s" % (e["path"], e["command"])
                                                                          for e in entries),
-              "Only when a finding asks for a new name of the file: delete the file, write one new test file in the "
-              "same folder, and write %s with one entry for the new file, in the form %s. Its criteria stay." % (
-                  acceptance.MANIFEST, acceptance.FORM),
+              "A finding that asks for a new name of the file stays open.",
               build.DOUBLES,
               "Change only these files. A test may not read the state of git (status, log, diff): the CLI runs it "
               "before and after a commit.",
