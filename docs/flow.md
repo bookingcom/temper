@@ -36,8 +36,9 @@ and commit.
   no test command, the question `baseline` comes before the approval that lets Temper change your files. When
   failed tests are in files that git does not track (for example the tests of an abandoned run), it names them
   and says what to do: remove them, then type the test command.
-- **Project instructions.** When the root of your project has `AGENTS.md`, `CLAUDE.md` or `CONTRIBUTING.md`,
-  the prompt of each agent names these files. The agent reads each one whole before it works. The build agent
+- **Project instructions.** When your project has `AGENTS.md`, `CLAUDE.md` or `CONTRIBUTING.md` at the root, or
+  `PRODUCT.md`, `DESIGN.md` (at the root or in `docs/`) and `docs/SECURITY.md`, the prompt of each agent names these files. A security finding still blocks
+  as before: these documents guide the agents, they turn off no check. The agent reads each one whole before it works. The build agent
   obeys each rule that touches its code (names, forbidden forms, layers, logs, metrics). When a project
   instruction and a rule of Temper about the code differ, the project instruction wins. The review checks them.
   When an instruction sets the form of a branch name or a check command that the config does not have, the

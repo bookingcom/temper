@@ -37,8 +37,9 @@ stages are `intent`, `plan`, `build`, `review`, `rca`, `fix`, `finish` (the requ
 
 ## EP4. The rule files
 
-Each agent reads `AGENTS.md`, `CLAUDE.md` and `CONTRIBUTING.md` of the root and each `.md` file of
-`.claude/rules/`, whole, at the same rank. When rules disagree, these files win over a pack file, and a pack file
+Each agent reads `AGENTS.md`, `CLAUDE.md` and `CONTRIBUTING.md` of the root, `PRODUCT.md`, `DESIGN.md`, `docs/PRODUCT.md`, `docs/DESIGN.md`, `docs/SECURITY.md`,
+and each `.md` file of `.claude/rules/`, whole, at the same rank. A root `SECURITY.md` is not read: on GitHub it is the vulnerability
+report policy. When rules disagree, these files win over a pack file, and a pack file
 wins over a built-in pack. No rule changes or skips a check of Temper. The intent declares a rule that changes a
 branch form or a check command in its section Project rules, with its source `<file>:<line>`.
 

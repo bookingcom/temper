@@ -41,7 +41,8 @@ Claude Code again, so that it loads the hooks of the plugin.
    the plan on a new branch or on the current branch. From here, Temper writes project files and makes local
    commits. Nothing is pushed.
 6. Temper builds the change group after group, then reviews it and runs your checks. When your project has
-   `AGENTS.md`, `CLAUDE.md` or `CONTRIBUTING.md` at the root, each agent reads them whole: the build agent obeys
+   `AGENTS.md`, `CLAUDE.md` or `CONTRIBUTING.md` at the root (or `PRODUCT.md`, `DESIGN.md` (at the root or in `docs/`) and `docs/SECURITY.md`), each agent reads
+   them whole: the build agent obeys
    their rules, and the review gives a finding for each broken rule. Before a step that runs your commands (the
    end of a group, the tests after a repair, Check), the screen shows what runs and about how long. Temper reads each test
    result from the reports that the run wrote, not from the console; a failed run names its failed tests and the

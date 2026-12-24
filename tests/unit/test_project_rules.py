@@ -69,6 +69,15 @@ class Sources(unittest.TestCase):
                 f.write("# Git\n\nBranch: team/<key>-<slug>\n")
         self.assertEqual(repo.instruction_files(self.root),
                          ["AGENTS.md", ".claude/rules/git.md", ".claude/rules/java/style.md"])
+        # the product, design and security documents of the project: each agent reads them; a root SECURITY.md is
+        # the vulnerability report policy of the host, not a threat model
+        for rel in ("PRODUCT.md", "docs/DESIGN.md", "docs/SECURITY.md", "SECURITY.md"):
+            os.makedirs(os.path.dirname(os.path.join(self.root, rel)), exist_ok=True)
+            with open(os.path.join(self.root, rel), "w") as f:
+                f.write("# %s\n" % rel)
+        self.assertEqual(repo.instruction_files(self.root),
+                         ["AGENTS.md", "PRODUCT.md", "docs/DESIGN.md", "docs/SECURITY.md", ".claude/rules/git.md",
+                          ".claude/rules/java/style.md"])
         self.assertIn(".claude/rules/git.md", repo.instruction_line(self.root))
         found = intent.project_rules("## Project rules\n- Branch: `team/{key}-{slug}` (source: .claude/rules/git.md:3)\n")[0]
         self.assertEqual(rules.source_problems(self.root, found), [])

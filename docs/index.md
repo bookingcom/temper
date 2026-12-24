@@ -60,7 +60,7 @@ review guidelines of your project (`REVIEW.md`), it asks before the review reads
   reviews a large plan before you approve it; for a small plan, you start that review when you want it
   (`plan.review`). Both reviews read your own review guidelines with the packs (`review.guidelines`). Each blocking finding names its file and its line. Before the first repair, the verify agent
   tries to prove each one with a test that fails: a proven finding leaves a regression test in the repair commit.
-- **Your project instructions.** Each agent reads `AGENTS.md`, `CLAUDE.md` and `CONTRIBUTING.md` of your project whole.
+- **Your project instructions.** Each agent reads `AGENTS.md`, `CLAUDE.md` and `CONTRIBUTING.md` of your project whole, and its product, design and security documents (`PRODUCT.md`, `DESIGN.md` (at the root or in `docs/`) and `docs/SECURITY.md`).
   The build agent obeys their rules, and the review gives a finding for each broken rule. A repair that changes
   the design waits for you.
 - **Tests first.** The acceptance tests of each group come from the intent, before the code of that group, and no

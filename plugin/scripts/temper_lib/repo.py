@@ -128,7 +128,9 @@ def decision_records(root, rev=None):
     return out
 
 
-INSTRUCTIONS = ("AGENTS.md", "CLAUDE.md", "CONTRIBUTING.md")  # the project instructions, at the root
+INSTRUCTIONS = ("AGENTS.md", "CLAUDE.md", "CONTRIBUTING.md",  # the project instructions, at the root
+                "PRODUCT.md", "DESIGN.md", "docs/PRODUCT.md", "docs/DESIGN.md", "docs/SECURITY.md")  # its principles
+# No root SECURITY.md: on GitHub it is the vulnerability report policy, not a threat model.
 RULES_DIR = os.path.join(".claude", "rules")  # each .md file in it is a project instruction too, of the same rank
 
 

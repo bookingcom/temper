@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- 0.2.1 Project documents: each agent also reads the product, design and security documents of the project
+  (`PRODUCT.md`, `DESIGN.md`, at the root or in `docs/`, and `docs/SECURITY.md`), at the rank of `AGENTS.md`. A
+  security finding still blocks as before. A root `SECURITY.md` is not read: on GitHub it is the report policy.
 - 0.2.1 Shorter prompts: the agent files and the two commands go from 951 to 756 lines: they lose the rules that repeated the prompt
   of the CLI, the templates or a pack, or only told the model how to work. Each tag that the CLI checks, each safety
   rule and each guard of a real run stays. Four conflicts with the CLI are repaired: acceptance record runs no full
