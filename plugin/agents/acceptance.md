@@ -61,4 +61,6 @@ tests.
 ## Write a test again
 
 When the prompt says "Your work: write again <file>", the test is wrong. The code exists already, so the test
-must pass on it. Write no manifest.
+must pass on it. Keep its path and its command, and write no manifest. Only when the reason needs a new path or a
+new command (for example the test command of the project does not run the file): write the test at the new path,
+delete the old file, and write the manifest with the new path, its command and the same criteria.

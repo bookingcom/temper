@@ -59,7 +59,7 @@ make a task of one value, one record or one signature alone. Put it into the tas
   because the behavior changes (for example a test that asserts the old behavior), one line for each test.
 - Do not name an acceptance test on a `- Files:` line. An acceptance test has a name of its own: a folder named `acceptance`, or the
   word acceptance as one part of the file name (`tests/acceptance/<name>.sh`, `tests/test_<name>_acceptance.py`,
-  `<name>_acceptance.sh`, `<name>.acceptance.test.ts`, `<Name>AcceptanceTest.java`, `<Name>AcceptanceIT.java`).
+  `<name>_acceptance.sh`, `<name>.acceptance.test.ts`, `<Name>AcceptanceTest.java`).
   No file of a task has such a name: the plan check fails it.
 - No test of a task reads the state of git (status, log, diff) or runs the test suite of the project: the CLI
   checks that the tests still pass and that no other file changed.
@@ -99,7 +99,10 @@ end-result criterion goes through the code path that gives the end result, not o
 use an acceptance test. Do not add a task that only repeats an acceptance test.
 
 **Choices** (optional): one line ``- [design|record|cost|note]: <the choice and its reason>`` for each choice that
-the intent does not make. Do not hide such a choice in Design only.
+the intent does not make: `design` (one of two designs), `record` (a change to a decision record that the intent
+only obeys), `cost` (a cost that the intent does not name), `note` (the order of the build, a hint). The person
+sees design, record and cost before approval; a note stays in plan.md, so never tag a design, record or cost
+choice as a note. Do not hide such a choice in Design only.
 
 **Decision records** (when a group edits a record, or the plan changes or supersedes one): one line
 ``- `<path>` [obeys|changes|supersedes]: <how>`` for each such record, as in the intent. A record that a group

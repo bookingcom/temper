@@ -8,7 +8,7 @@ import unittest
 from helpers import ROOT, plugin_files, read
 
 MAX_FILES = 100
-MAX_CLI_LINES = 15500  # 0.2.1: the questions of the Pipeline before a repair (the checkout, a check that fails only here, a quality job). 0.2.1: See it (the picture agent and its checks). 0.2.0: plan-decide choices, compile reds, a moved base, the Pipeline loop and quality gate
+MAX_CLI_LINES = 15800  # 0.2.1: the Pipeline reads the host with no false green and drops a question left with no answer. 0.2.1: Write the test again at a new path, Back of the Build rewrite. 0.2.1: the questions of the Pipeline before a repair (the checkout, a check that fails only here, a quality job). 0.2.1: See it (the picture agent and its checks). 0.2.0: plan-decide choices, compile reds, a moved base, the Pipeline loop and quality gate
 # the review guidelines, the way back to the plan from Review, and the question plan-decide with the rows of where
 MAX_AGENTS = 10  # 0.1.1: verify proves a blocking finding; request writes the text in the form of the template
 # 0.2.1: picture draws the change in the architecture of the repository (See it)

@@ -90,12 +90,14 @@ class Reads(unittest.TestCase):
         answers = {"view": (GH_VIEW, 0), "required": ([{"name": "tests", "state": "FAILURE", "bucket": "fail"}], 8),
                    "checks": ([{"name": "tests", "state": "FAILURE", "bucket": "fail"},
                                {"name": "extra", "state": "PENDING", "bucket": "pending"}], 8),
-                   "repo": ({"owner": {"login": "o"}, "name": "r"}, 0), "graphql": (GH_THREADS, 0)}
+                   "repo": ({"owner": {"login": "o"}, "name": "r"}, 0), "graphql": (GH_THREADS, 0),
+                   "runs": ({"total_count": 0, "check_runs": []}, 0), "status": ({"total_count": 0, "statuses": []}, 0)}
         answers.update(change)
         self.tool("gh", "https://github.com/o/r.git",
                   [("pr view", ) + answers["view"], ("--required", ) + answers["required"],
                    ("pr checks", ) + answers["checks"], ("repo view", ) + answers["repo"],
-                   ("api graphql", ) + answers["graphql"]])
+                   ("api graphql", ) + answers["graphql"], ("/check-runs", ) + answers["runs"],
+                   ("/status", ) + answers["status"]])
         return hostread.facts(self.p.path, "b")
 
     def lab(self, **change):
@@ -126,6 +128,23 @@ class Reads(unittest.TestCase):
     def test_hub_with_no_check_gives_an_empty_list(self):
         f = self.hub(required=("no required checks reported", 1), checks=("no checks reported on the 'b' branch", 1))
         self.assertEqual(f["checks"], [])
+
+    def test_hub_a_read_of_the_checks_that_fails_is_none_never_an_empty_list(self):
+        """A timeout, a network error or an expired login prints no list: it is not a head with no check."""
+        f = self.hub(required=("error connecting to api.github.com", 1), checks=("error connecting", 1),
+                     runs=("error connecting", 1))
+        self.assertIsNone(f["checks"])
+        items = ready.host_items(f, 1)
+        self.assertEqual((items[3][0], items[4][0]), ("not measured", "not measured"))
+        subprocess.run(["git", "-C", self.p.path, "remote", "remove", "origin"], check=True)
+        f = self.hub(required=("none", 1), checks=("none", 1), runs=({"total_count": 2, "check_runs": []}, 0))
+        self.assertIsNone(f["checks"])  # the host counts checks that the list did not show
+
+    def test_hub_a_skipped_check_is_a_pass(self):
+        """The host counts a skipped check (a job whose if: is false) as a pass for the merge."""
+        f = self.hub(required=([{"name": "tests", "bucket": "pass"}, {"name": "deploy", "bucket": "skipping"}], 0))
+        self.assertEqual(f["checks"], [{"name": "tests", "state": "pass"}, {"name": "deploy", "state": "pass"}])
+        self.assertEqual(ready.host_items(f, 1)[4], ("pass", "none"))
 
     def test_hub_that_does_not_say_is_none(self):
         f = self.hub(view=(dict(GH_VIEW, mergeable="UNKNOWN", mergeStateStatus="UNKNOWN"), 0),
@@ -188,12 +207,13 @@ class Reads(unittest.TestCase):
         self.assertEqual(got[4], ("fail", "deploy waits for a person to start it; schema-publish skipped because "
                                           "schema-check failed; they run after it passes"))
 
-    def test_lab_a_skipped_job_with_no_failed_job_stays_a_fault(self):
+    def test_lab_a_skipped_job_with_no_failed_job_is_a_pass(self):
+        """A job of when: on_failure is skipped when each job passes: the host counts it as a pass."""
         jobs = [{"name": "test", "status": "success", "allow_failure": False},
                 {"name": "lint", "status": "failed", "allow_failure": True},
                 {"name": "docs", "status": "skipped", "allow_failure": False}]
         got = ready.host_items(self.lab(jobs=(jobs, 0)), 1)
-        self.assertEqual(got[4], ("fail", "docs was skipped"))
+        self.assertEqual((got[3], got[4]), (("pass", "2 of 2"), ("pass", "none")))
 
     def test_lab_trigger_jobs_that_do_not_read_are_none(self):
         self.assertIsNone(self.lab(bridges=("404 not found", 1))["checks"])

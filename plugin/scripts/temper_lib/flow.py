@@ -429,13 +429,16 @@ def _plan_review_done(root, state):
 def _see(root, state, back):
     """See it: the picture when it is newer than each document, else the picture agent draws it."""
     state["picture"] = {"back": back, "kind": "picture", "attempts": 0}
+    state["picture_seen"] = True  # Finish draws it again when a document changed since
     state["step"] = "picture-open" if picture.fresh(root, state) else "picture-agent"
 
 
 def _check_done(root, state):
-    """Before the text of the request: the picture agent, one time, when the picture is missing or older than the
-    documents. Then report.md and merge-request.md."""
-    if not state.get("picture_tried") and not picture.fresh(root, state, ("after.mmd",)):
+    """Before the text of the request: after See it in this run, the picture agent one time, when the picture is
+    older than the documents (the section How it works). With no See it, no agent starts. Then report.md and
+    merge-request.md."""
+    if state.get("picture_seen") and not state.get("picture_tried") and \
+            not picture.fresh(root, state, ("after.mmd",)):
         state["picture_tried"] = True
         state["picture"], state["step"] = {"back": "check-done", "kind": "picture", "attempts": 0}, "picture-agent"
         return
@@ -900,7 +903,10 @@ def current_ask(root, state):
                 (review.DECIDE, "No agent starts. Temper shows you the repair, and you keep it, undo it or change "
                                 "the plan.")] if agent == "repair" else [
                 (finish.OWN, "Temper writes merge-request.md in its own form, as with no template. Then your "
-                             "approval of the result. No agent starts.")] if agent == "request" else []
+                             "approval of the result. No agent starts.")] if agent == "request" else [
+                (build.BACK, "Temper puts back the files that the acceptance agent changed, as they were before it. "
+                             "Then the failed step comes again.")] if agent == "acceptance" and \
+            state.get("build_rewrite") else []
         what = state.get("failed_what") or DOCS.get(agent, "the files")
         agent = {"rewrite": "acceptance", "plan-review": "review", "repair": "build"}.get(agent, agent)
         return _ask("agent-failed", "The %s agent failed two times:\n%s"
@@ -1228,7 +1234,7 @@ def _next_action(root, state):
                 "action": "done"}
     if step == "end":
         store.end_run(root)
-        if state.get("watch_offer"):  # after Finish and push: the next start asks pipeline-watch
+        if state.get("watch_offer"):  # after Finish and push: the next start waits for CI
             pipeline.offer(root, state["branch"], state.get("default_branch"))
             return {"show": state["end_text"], "action": "show"}
         return {"show": state["end_text"], "action": "done"}
@@ -1661,6 +1667,8 @@ def _choose(root, state, label, frozen):
             _passed(state, "plan-ready")
     elif step == "agent-failed" and label == review.BACK:
         review.back_to_findings(root, state)
+    elif step == "agent-failed" and label == build.BACK:  # Write the test again of Build
+        build.rewrite_back(root, state)
     elif step == "agent-failed" and label == finish.OWN:
         finish.use_own(root, state)
     elif step == "agent-failed" and label == review.DECIDE:

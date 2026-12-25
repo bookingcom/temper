@@ -58,11 +58,14 @@ def begin(root, state, lines):
 
 
 def start_step(root, state):
-    """After the acceptance agent. Each acceptance test already true: Build is done with no agent start."""
+    """After the acceptance agent. Each acceptance test already true: Build is done with no agent start. Only when
+    each pass ran tests (its reports name them), or when the tests of the project write no report (the exit code is
+    all there is): a pass that ran no test proves nothing."""
     entries, t = state["acceptance"], state["tasks"][0]
     t["test"], t["mark"] = _command(state), len(ledger.records(root))
     store.stamp(state, "T1-start")
-    if entries and all(e["result"] == acceptance.ALREADY for e in entries):
+    reports = (baseline.load(root) or {}).get("reports")
+    if entries and all(e["result"] == acceptance.ALREADY and (e.get("built") or not reports) for e in entries):
         t["how"], state["step"] = "already-true", "lite-end"
         return
     state["step"] = "lite-task"
@@ -205,8 +208,14 @@ def current_ask(root, state):
         lines.append("Nothing is committed. The work stays in the files.")
         return terminal.ask("lite-limit", "\n".join(lines), [MAKE_PLAN, failure.CHECK, failure.STOP])
     f = state["failure"]
-    return failure.ask(f, failure.head(f, "Build (T1)"), [failure.REPAIR, MAKE_PLAN, failure.CHECK, failure.STOP],
-                       MAKE_PLAN[0])
+    # lite has no Write the test again: its own advice, not the one of the full route
+    ask = failure.ask(dict(f, kind="other", agent_reason=None), failure.head(f, "Build (T1)"),
+                      [failure.REPAIR, MAKE_PLAN, failure.CHECK, failure.STOP])
+    ask["question"] += "\n  What to do: read the output. When the code is wrong, choose %s%s. When the acceptance " \
+        "test is wrong, choose %s: the work goes on in groups, and the end of a group offers Write the test again." % (
+            failure.REPAIR[0], ": the agent puts the test back and repairs the code" if f.get("kind") == "changed"
+            else "", MAKE_PLAN[0])
+    return ask
 
 
 def choose(root, state, label):

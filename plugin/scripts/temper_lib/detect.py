@@ -151,13 +151,16 @@ def script_command(tool, name):
 def node_test_command(root):
     """The test command of a Node project, or None with no script test. When the script is one call of Vitest,
     Jest or `node --test`, the command adds the report option of the tool, so Temper reads the result of each test. A script with
-    more than one command gets no option: the option would go to its last command."""
+    more than one command gets no option: the option would go to its last command. `node --test` with a path or a
+    pattern gets none: after a path, node gives the options to the tests, and writes no report."""
     script = _npm_scripts(root).get("test")
     if not isinstance(script, str):
         return None
     tool = package_manager(root)
     command, words = script_command(tool, "test"), _words(script)
     tool_name = words[0] if words and (words[0] != "node" or "--test" in words) else None
+    if tool_name == "node" and [w for w in words[1:] if not w.startswith("-")]:
+        tool_name = None
     if tool_name in TEST_REPORTS and not re.search(r"[;&|<>`$]", script):
         command += (" -- " if tool == "npm" else " ") + TEST_REPORTS[tool_name]
     return command

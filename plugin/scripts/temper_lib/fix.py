@@ -89,7 +89,7 @@ def rca_prompt(root, state, head, template):
         "Find the root cause. Read the code and its tests; run a test of the project to see the bug when that "
         "helps. Change no file of the project.",
         "Write the file %s." % path(root, state),
-        "Use the form of the template %s: a title (a level 1 heading: what goes wrong, in a few words; it is the "
+        "Use the form of the template %s: a title (a level 1 heading: what goes wrong, in at most six words; it is the "
         "title of the commit of the fix), the request, the date, the status, then these sections, each as a level "
         "2 heading (## ...), in this order: %s." % (template, ", ".join(SECTIONS)),
         "In Files, one list item for each file that the fix changes, the new test included. In Test command, one "

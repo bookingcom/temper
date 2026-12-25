@@ -33,7 +33,7 @@ intent, the plan and the result.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/flow-dark.svg">
-  <img alt="The routes of Temper: Intent, Plan, Build, Review, Check and Finish, with three approvals; the review agent reads a large plan before approval 2, or a plan that you ask it to read; the verify agent proves each blocking finding with a test that fails; with a request template, the request agent writes the text of the request before approval 3; the lite route has no plan; the bug route starts with the root cause; after Finish, the Pipeline stage takes the request to ready for review; at an approval of a document, See it draws a picture of the change; the full test suite runs three times: at the baseline, at the end of Build and at Check" src="assets/flow-light.svg" width="960">
+  <img alt="The routes of Temper: Intent, Plan, Build, Review, Check and Finish, with three approvals; the review agent reads a large plan before approval 2, or a plan that you ask it to read; the verify agent proves each blocking finding with a test that fails; with a request template, the request agent writes the text of the request before approval 3; the lite route has no plan; the bug route starts with the root cause; after Finish, the Pipeline stage takes the request to ready for review; at an approval of a document, See it draws a picture of the change; the full test suite runs three times in a feature run: at the baseline, in Build and at Check" src="assets/flow-light.svg" width="960">
 </picture>
 
 ## Install
@@ -56,8 +56,8 @@ review guidelines of your project (`REVIEW.md`), it asks before the review reads
 - **You see each step.** A summary with a fixed form after each stage. Each finding, each repair and each
   decision of yours is shown, and is in the report. The report and the request text end with a Risk section.
   Before a step that runs your commands, the screen shows what runs and about how long. See it, at each approval
-  of a document, draws how the change works in the architecture of your repository and opens the picture; the
-  request text has it in its section How it works.
+  of a document, draws how the change works in the architecture of your repository and opens the picture; then
+  the request text has it in its section How it works.
 - **Two reviews, and a proof.** A second agent reviews the change before you approve the result. It also
   reviews a large plan before you approve it; for a small plan, you start that review when you want it
   (`plan.review`). Both reviews read your own review guidelines with the packs (`review.guidelines`). Each blocking finding names its file and its line. Before the first repair, the verify agent

@@ -63,6 +63,16 @@ class Picture(unittest.TestCase):
         self.put("intent.md", "# Intent", at=3000)  # an old picture is not the change of now
         self.assertEqual(picture.section(self.root, self.state), [])
 
+    def test_a_fence_in_a_view_is_refused_and_never_reaches_the_request(self):
+        """The merge request holds after.mmd in a fence: a fence in the file would end the block, and the rest of the
+        file would be text of the request."""
+        self.put("intent.md", "# Intent", at=1000)
+        self.put("pictures/today.mmd", "flowchart TD\n")
+        self.put("pictures/after.mmd", "flowchart TD\n```\n@team see this\n", at=2000)
+        self.put("pictures/index.html", "<html></html>")
+        self.assertEqual(picture.problems(self.root, self.state), ["pictures/after.mmd holds ```: write no fence in a view"])
+        self.assertEqual(picture.section(self.root, self.state), [])
+
 
 if __name__ == "__main__":
     unittest.main()

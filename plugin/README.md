@@ -39,8 +39,8 @@ only in git and in the request. Delete the lines if you do not want them.
   up to 5 times, as the server can open it a moment after the push), then to add the labels of `request.labels`
   (a missing label is a warning); for `/temper:temper pipeline`, to read the request, close the thread of a bot after your push, post a reply that you approved, and mark the draft ready after your answer. Else Temper prints the text to copy.
 - The test command of your project: `check.commands.test`, else the first that fits the root (`npm test`, or
-  the `pnpm`, `yarn` or `bun` form of the lockfile, with the report option of Vitest or Jest, `mvn -q test`, `./gradlew test` or `gradle test`, `python3 -m pytest -q`, `make test`); the first run in a
-  repository asks before it runs one (`commands`). It runs at the baseline, for each test of a task, once at the end of Build, and at Check. With it, the other commands
+  the `pnpm`, `yarn` or `bun` form of the lockfile; `mvn -q test`; `./gradlew test` or `gradle test`; `python3 -m pytest -q`; `make test`). In a Node project, Temper adds the report option of Vitest, Jest or `node --test` with no path, and the type check of TypeScript joins the lint command. The first run in a
+  repository asks before it runs one (`commands`). It runs at the baseline, for each test of a task, once in Build (at the end of the last group; in a lite run, at `acceptance record`), and at Check. With it, the other commands
   of `check.commands` that you set. A coverage, lint or security command that Temper finds in the build files
   runs at the baseline too: when it passes there, Check runs it; when it fails, the report names it and how to
   set another. Your config always wins. Each runs with your environment and the variables of `check.env`.
@@ -57,7 +57,7 @@ only in git and in the request. Delete the lines if you do not want them.
 - Before your approval: intent writes only `intent.md`, plan only `plan.md`, rca only `rca.md`.
 - After it: acceptance writes new test files from the intent, when each group starts; build and fix write the test and the code of
   one task; review writes only `review.json`, and also reads the files of `review.guidelines` of the config;
-  request writes only `merge-request.md` in the form of the request template of your project, after Check; picture writes only in `.temper/specs/<slug>/pictures/` (views of the change and `index.html`, which the main conversation opens with `open` or `xdg-open`), after See it and at Finish; Make a video uses a video tool of your session; Publish it sends the page only to the place that you type.
+  request writes only `merge-request.md` in the form of the request template of your project, after Check; picture writes only in `.temper/specs/<slug>/pictures/` (views of the change and `index.html`, which the main conversation opens with `open` or `xdg-open`), after See it, and at Finish again when you used See it and a document is newer; Make a video uses a video tool of your session; Publish it sends the page only to the place that you type.
 - verify writes, for each new blocking finding, one test file that must fail on an assertion with its `expect`
   message, and `verify.json`. A proven test goes into the repair commit; a test that is not a red is removed.
 - Before your approval of the plan, review also reads `plan.md` and writes only `plan-review.json`: for a large

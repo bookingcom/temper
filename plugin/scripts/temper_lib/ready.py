@@ -12,7 +12,7 @@ HOST_ITEMS = (1, 2, 3, 4, 5, 6, 8, 11)
 NAMES = {1: "The request is open", 2: "The request is not a draft", 3: "Each required check is green",
          4: "No required check waits, is cancelled, is skipped or is missing", 5: "No conflict with the base",
          6: "No update from the base is necessary", 7: "No blocking finding of Temper is open",
-         8: "No comment thread is open", 9: "The description holds the report summary and the run id",
+         8: "No comment thread is open", 9: "The description holds the run id of Temper",
          10: "The check commands pass on the head commit", 11: "The newest overview of each review bot is for the head",
          12: "The quality gate passes"}
 # What each item is about, in plain words for the screen: the person never sees an item number there.
@@ -21,6 +21,8 @@ TOPICS = {1: "The request", 2: "Draft", 3: "The checks of the request on the hos
           7: "The findings of Temper", 8: "Comment threads", 9: "The description of the request",
           10: "Your check commands on this computer", 11: "The review bots", 12: "The code quality check"}
 NO_FACT = "the host did not give this fact"
+NO_CHECKS = ("Temper could not read the checks from the host (no answer, or the login ended). Run gh auth status or "
+             "glab auth status, then /temper:temper pipeline again")
 STOPPED = {hostread.PENDING: "waits", hostread.CANCEL: "was cancelled", hostread.SKIP: "was skipped",
            hostread.MANUAL: "waits for a person to start it"}
 
@@ -61,7 +63,7 @@ def host_items(facts, head_at, names=(), now=None):
     out[2] = (FAIL, "the request is a draft") if facts.get("draft") else (PASS, "not a draft")
     checks = facts.get("checks")
     if checks is None:
-        out[3] = out[4] = (NOT_MEASURED, NO_FACT)
+        out[3] = out[4] = (NOT_MEASURED, NO_CHECKS)
     else:
         failed = [c["name"] for c in checks if c["state"] == hostread.FAIL]
         running = [c["name"] for c in checks if c["state"] == hostread.PENDING]
@@ -101,12 +103,19 @@ def host_items(facts, head_at, names=(), now=None):
     return out
 
 
+MERGE = "the host computes the merge state of the request"  # the condition of a wait for items 5 and 6
+
+
 def waits(facts, items):
     """The condition to wait for, in one line, when only time can change the list; else None. A check that waits
-    or a pipeline that runs, or an overview that is older than the head."""
+    or a pipeline that runs, an overview that is older than the head, or no conflict and update fact yet while
+    nothing fails (the host computes them after CI: the merge state of gh is UNKNOWN for a while)."""
     pending = [c["name"] for c in (facts or {}).get("checks") or [] if c["state"] == hostread.PENDING]
     if pending:
         return "the checks end: %s" % ", ".join(map(str, pending))
     if items.get(11, (None,))[0] == FAIL:
         return "the review bot reads the head commit"
+    if any((facts or {}).get(k) is None for k in ("conflict", "update")) and \
+            not any(s == FAIL for n, (s, _) in items.items() if n != 2):  # a draft waits too: Mark comes after
+        return MERGE
     return None

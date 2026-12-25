@@ -171,13 +171,15 @@ def keep_line(value):
 
 
 def gate_ask(job):
-    """Plain words, for each host: no word of the config or of one host in the text of the question."""
+    """Plain words, for each host: no word of the config or of one host in the question or its options. The line
+    of the answer says how to keep it (keep_line)."""
     return terminal.ask(GATE_ID, terminal.question_text(
         "The check %s of the request fails, and Temper cannot repair it by itself. Is it a code quality check (a "
         "service that reports problems such as duplicated code or bugs)?\nWhat to do: when it is, Temper reads its "
         "list of problems and repairs them." % job),
         [("Yes: read its problems and repair them", "Temper finds this repository in the quality service by "
-                                                    "itself. %s" % keep_line(AUTO)),
+                                                    "itself, for this request. After the answer, Temper says how to "
+                                                    "keep it for the next requests"),
          ("Yes: I paste the link of its page", "You paste the link of the page of this repository in the quality "
                                               "service. Temper uses it for this request"),
          ("No: leave it failed", "It is not a code quality check, or you repair it yourself: it stays failed, with "

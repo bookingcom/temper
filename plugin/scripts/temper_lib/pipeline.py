@@ -1,6 +1,6 @@
 """The Pipeline stage (SPEC section 20): one start reads the request of the branch, gives the list of "ready",
-writes the state file, and stops in one state. It waits for CI only when the person chose it after Finish and push
-(the question pipeline-watch), and then for at most WATCH_TOTAL seconds.
+writes the state file, and stops in one state. After Finish and push, or after a push of the stage, it waits for CI
+with no question, for at most WATCH_TOTAL seconds.
 
 The state file .temper/pipeline/<branch>.json stays after a run ends: it is not a file of store.RUN_FILES.
 """
@@ -19,9 +19,13 @@ WAIT_LINE = ("Temper waits for %s and reads it each %d s, then runs the Pipeline
              "/temper:temper pipeline later to go on.")
 
 
+WAIT_FOR = {"ci": "CI of the request", "bot": "the review bot to read the head",
+            "merge": "the host to compute the merge state"}
+
+
 def wait_line(cause="ci"):
-    """The line of a wait: what Temper waits for (cause ci or bot)."""
-    return WAIT_LINE % ("the review bot to read the head" if cause == "bot" else "CI of the request", WATCH_POLL)
+    """The line of a wait: what Temper waits for (cause ci, bot or merge)."""
+    return WAIT_LINE % (WAIT_FOR.get(cause, WAIT_FOR["ci"]), WATCH_POLL)
 WORKING = "working"  # only on the screen, while an agent of the stage works: the state file keeps the last state
 BOUND_SIGNATURE, BOUND_REQUEST = pipefix.BOUND_SIGNATURE, pipefix.BOUND_REQUEST
 HEAD_ID = "pipeline-head"
@@ -41,12 +45,14 @@ WATCH_POLL, WATCH_CALL, WATCH_TOTAL, WATCH_SETTLE = 30, 480, 3600, 300  # s: one
 
 
 def with_packs(root, agent):
-    """The agent of the Pipeline stage with the packs whose stages hold `pipeline` (EP3), as the agents of a run."""
+    """The agent of the Pipeline stage with the project instructions (PRODUCT.md, DESIGN.md, docs/SECURITY.md, ...)
+    and the packs whose stages hold `pipeline` (EP3), as the agents of a run."""
     found = packs.for_stage("pipeline", config.load(root)["packs"], config.pack_files(root))
-    if not found:
-        return agent
-    return dict(agent, prompt=agent["prompt"] + "\nRead these packs, and obey their rules for the Pipeline stage: "
-                "%s. %s" % (", ".join(found), packs.ORDER))
+    more = [line for line in (repo.instruction_line(root),) if line]
+    if found:
+        more.append("Read these packs, and obey their rules for the Pipeline stage: %s. %s" % (", ".join(found),
+                                                                                          packs.ORDER))
+    return dict(agent, prompt="\n".join([agent["prompt"]] + more)) if more else agent
 
 def path(root, branch):
     return os.path.join(store.temper_dir(root), "pipeline", branch + ".json")
@@ -217,8 +223,8 @@ def run_record(root, slug):
 
 def run_items(root, facts, slug):
     """Items 7 and 9 with a run of Temper: the open blocking findings of run.json, and the description that the
-    host reads back. It must hold the run id and each summary line that Temper wrote: the text of Temper, compared
-    as text, never read for its meaning."""
+    host reads back. It must hold the run id, the mark of Temper: a template of the request or an edit of a person
+    can change each other line."""
     record = run_record(root, slug)
     if record is None:
         why = OLD_RUN % slug
@@ -230,12 +236,8 @@ def run_items(root, facts, slug):
     if back is None:
         out[9] = (ready.NOT_MEASURED, "Temper could not read the description back")
     else:
-        text = "\n".join(line.strip() for line in back.splitlines())
-        missing = [l for l in record.get("summary") or [] if l.strip() not in text]
         out[9] = (ready.FAIL, "the description does not hold the run id %s" % record["run_id"]) \
-            if record["run_id"] not in back else \
-            (ready.FAIL, "the description does not hold the summary line: %s" % missing[0][:80]) if missing else \
-            (ready.PASS, "the run id and the summary")
+            if record["run_id"] not in back else (ready.PASS, "the run id")
     return out
 
 
@@ -278,17 +280,20 @@ def write_report(root, branch, data):
 
 
 def item_line(n, why):
-    """The line of Next for an item, in plain words (what it is about, then why): the text of Temper, so the summary
-    can compare it as text."""
+    """The line of Next for an item, in plain words (what it is about, then why)."""
     return "%s: %s." % (ready.TOPICS[n], why)
 
 
-def causes(facts, found, names=()):
-    """What the person does next, one line for each cause of needs-human."""
+def causes(facts, found, names=(), numbers=None):
+    """What the person does next, one line for each cause of needs-human. numbers: a dict that gets {number: line}
+    for each item with its own line here, so the summary shows each item once."""
     lines = []
-    if found[3][0] == ready.FAIL and found[10][0] in (ready.PASS, ready.ACCEPTED):
+    if found[3][0] == ready.FAIL and found[10][0] == ready.PASS:
         lines.append("A check fails on the host and each check command passes on this computer. Read the log of the "
                      "check on the host.")
+    elif found[3][0] == ready.FAIL and found[10][0] == ready.ACCEPTED:
+        lines.append("A check fails on the host, and you accepted the check commands that fail on this computer for "
+                     "this request. Read the log of the check on the host.")
     if found[5][0] == ready.FAIL:
         lines.append("Merge or rebase %s into the branch and end the conflict, then push." % facts.get("base"))
     people = [t for t in facts.get("threads") or [] if not t["resolved"] and not ready.is_bot(t, names)]
@@ -306,26 +311,29 @@ def causes(facts, found, names=()):
         if n == 11 or (n == 4 and manual):
             continue
         lines.append(item_line(n, found[n][1]))
+        if numbers is not None:
+            numbers[n] = lines[-1]
     if not lines and found[2][0] == ready.FAIL:
         lines.append("Each other item passes, and the request is a draft. Run /temper:temper pipeline in the "
                      "checkout of its head: Temper asks to mark it ready.")
     return lines
 
 
-def decide(facts, found, names=()):
+def decide(facts, found, names=(), numbers=None):
     """(state, lines): the state of this start and what to do next, before a repair. The bound comes only with a
-    repair (pipefix.begin): a request that is ready is ready, also after many attempts."""
+    repair (pipefix.begin): a request that is ready is ready, also after many attempts. numbers: see causes."""
     condition = ready.waits(facts, found)
     if condition:
         return WAITING, ["Waits until %s." % condition]
     if all(s in ready.GOOD for n, (s, _) in found.items()):
         return READY, ["The request is ready for review. Temper does not merge it."]
-    return NEEDS_HUMAN, causes(facts, found, names)
+    return NEEDS_HUMAN, causes(facts, found, names, numbers)
 
 
-def summary(facts, found, state, lines, slug, ids=(), names=(), details=None):
+def summary(facts, found, state, lines, slug, ids=(), names=(), details=None, covered=()):
     """The output of one start: the state and its cause first, each open thread with its text, what to do, then the
-    items in short. The list of the 12 items is in the section Pipeline of the report (details)."""
+    items in short. The list of the 12 items is in the section Pipeline of the report (details). covered: the numbers
+    of the items that Next already shows: Not known does not show them again."""
     run = slug or (ids[0] if ids else "none: Temper did not make this request")
     rows = ["━━ Temper · Pipeline · %s ━━" % state,
             " Request   %s" % ((facts or {}).get("url") or "no request"), " Run       %s" % run]
@@ -343,7 +351,7 @@ def summary(facts, found, state, lines, slug, ids=(), names=(), details=None):
     if found.get(2, (None,))[0] == ready.FAIL:
         rows += terminal.row("Draft", terminal.wrap("Temper asks to mark it ready when nothing else blocks", 2))
     rows += terminal.row("Not known", [p for n, (st, why) in sorted(found.items()) if st == ready.NOT_MEASURED
-                                       and item_line(n, why) not in lines  # one item, one time (a real run, 2026-12-24)
+                                       and n not in covered  # one item, one time (a real run, 2026-12-24)
                                        for p in terminal.wrap("%s: %s" % (ready.TOPICS[n], why), 2)])
     rows.append(" State     %s" % state)
     if details:
@@ -384,7 +392,8 @@ def start(root, accept_head=False):
     if first.get("watch_offer"):  # after Finish and push, or the push of a repair: the wait, with no question
         first.pop("watch_offer")
         start = [] if first.get("continue") else [("stage_start", "pipeline", {})]
-        first["watch"], first["continue"] = {"since": time.time()}, True
+        first["watch"], first["continue"] = {"since": time.time(), "head": pipefix.local_head(root)}, True
+        first["empty_head"] = first["watch"]["head"]  # this wait gives a new head the time to show its checks
         save(root, branch, first)
         warn = _events(root, branch, {"base": first.get("base")}, start)
         return {"show": "\n".join([wait_line()] + ([warn] if warn else [])), "action": "show"}
@@ -401,6 +410,7 @@ def start(root, accept_head=False):
         return {"show": "The request of %s is %s. Temper has nothing to do." % (branch, facts["state"]),
                 "action": "done"}
     data = load(root, branch)
+    drop_question(data)
     slug, ids = run_slug(root, facts.get("base")), run_ids(root, facts.get("base"))
     if (data.get("repair") or {}).get("step") == "after":  # the fix agent is done
         act = pipefix.after_agent(root, data, scope(root, facts.get("base"), slug)[0], ids[0] if ids else None,
@@ -431,11 +441,9 @@ def start(root, accept_head=False):
         data.pop("quality_step")
         note = "; ".join(x for x in (note, qnote) if x) or None
     data["base"] = facts.get("base")  # before each question: its answer sends its event with the run of the base
-    if data.get("gate_key_ask"):  # the answer Type the project key: the question of typed text
-        data["asked"] = pipequality.KEY_ID
-        save(root, branch, data)
-        warn = _events(root, branch, facts, [("question", "pipeline", {"question": pipequality.KEY_ID})])
-        return {"show": warn or "", "action": "ask", "ask": pipequality.key_ask(data["gate_key_ask"])}
+    ask = (data.get("gate") or {}).pop("ask", None)
+    if ask:  # the answer Type the project key, or Back at it: the question of typed text, or pipeline-gate again
+        return gate_question(root, branch, data, facts, ask == "key")
     old, new = data.get("head"), facts.get("head")
     if old and new and old != new and new not in (data.get("own_heads") or []) and not accept_head:
         data["asked"] = HEAD_ID
@@ -463,14 +471,19 @@ def start(root, accept_head=False):
     mine = data.get("gate") or {}  # the answer Yes of the question pipeline-gate, with no config value
     if (mine.get("value") == pipequality.AUTO and not config.load(root)["pipeline.quality-gate"]
             and (data.get("quality") or {}).get("gate") == "no-project" and not mine.get("link_asked")):
-        mine["link_asked"], data["asked"], data["gate_key_ask"] = True, pipequality.KEY_ID, mine.get("job")
-        save(root, branch, data)  # Temper found no project by itself: the person pastes the link of its page
-        warn = _events(root, branch, facts, [("question", "pipeline", {"question": pipequality.KEY_ID})])
-        return {"show": warn or "", "action": "ask", "ask": pipequality.key_ask(mine.get("job"), missing=True)}
+        mine["link_asked"] = True  # Temper found no project by itself: the person pastes the link of its page
+        return gate_question(root, branch, data, facts, True, missing=True)
     resumed = bool(data.get("continue"))  # the stage started at a question of the pipeline
-    pstate, lines = decide(facts, found, names)
+    covered = {}  # {number: line} of the items that Next shows
+    no_check = facts.get("checks") == [] and data.get("empty_head") != new  # a new head can show its checks late
+    if no_check:  # one wait of at most WATCH_SETTLE s for this head; with no check after it, the project has no CI
+        data["empty_head"] = new
+        found[3] = found[4] = (ready.NOT_MEASURED, "the host shows no check of this head yet")
+        pstate, lines, covered = WAITING, ["Waits until the host shows the checks of the head."], {3: None, 4: None}
+    else:
+        pstate, lines = decide(facts, found, names, covered)
     if found[12][0] == ready.FAIL:  # what fails, and the first issues, in place of the line of the item
-        lines = pipequality.lines(data) + [l for l in lines if not l.startswith(ready.TOPICS[12] + ":")]
+        lines = pipequality.lines(data) + [l for l in lines if l != covered.get(12)]
     data.update({"host": facts["tool"], "id": facts["id"], "url": facts.get("url"), "head": new,
                  "base": facts.get("base"), "pipeline": facts.get("pipeline"), "slug": slug, "state": pstate,
                  "attempts": data.get("attempts") or {},
@@ -495,7 +508,9 @@ def start(root, accept_head=False):
             found, slug, ids, sent)
     notes = []
     if pstate == NEEDS_HUMAN:  # before a repair: the checkout, a check that fails only here, a quality job
-        act, notes = before_repair(root, branch, data, facts, found, rows, lines, gate)
+        act, notes = before_repair(root, branch, data, facts, found, rows, lines, covered.get(10))
+        if act is not None:  # its first line says why item 10 is not known
+            covered[10] = None
     if act is None and pstate == NEEDS_HUMAN and pipefix.at_head(root, new) is None:
         job = (data.get("gate") or {}).get("job") or (left[0] if left else None)
         act = pipefix.begin(root, data, dict(facts, threads=(facts.get("threads") or []) + pipeready.threads(data) +
@@ -525,7 +540,8 @@ def start(root, accept_head=False):
     else:
         data.pop("waiting_since", None)
     if act is None and pstate == WAITING:  # only time changes the list: Temper waits (no dead end, no question)
-        cause = "ci" if any(c.get("state") == hostread.PENDING for c in facts.get("checks") or []) else "bot"
+        cause = "ci" if no_check or any(c.get("state") == hostread.PENDING for c in facts.get("checks") or []) else \
+            "bot" if found[11][0] == ready.FAIL else "merge"
         data["watch"], data["continue"] = {"since": data["waiting_since"], "cause": cause}, True
         act = {"state": pstate, "lines": lines + [wait_line(cause)], "entry": None, "again": True}
     if act is None:
@@ -533,32 +549,26 @@ def start(root, accept_head=False):
                "entry": None}
     elif not act["lines"] and not act.get("ask") and not act.get("agent"):
         act["lines"] = lines
-    if note:
-        act["lines"] = act["lines"] + ["Note: %s. Read the overview on the host." % note]
-    if notes:
-        act["lines"] = (act["lines"] or ([] if act.get("ask") or not act.get("agent") else [
-            "The fix agent repairs %s now (P%d)." % (act["entry"]["check"], act["entry"]["attempt"])])) + notes
-    return _close(root, branch, facts, data, act, found, slug, ids, sent)
+    notes = (["Note: %s. Read the overview on the host." % note] if note else []) + notes
+    return _close(root, branch, facts, data, act, found, slug, ids, sent, notes, covered)
 
 
-def before_repair(root, branch, data, facts, found, rows, lines, gate):
+def before_repair(root, branch, data, facts, found, rows, lines, ten):
     """(the action of a question before a repair, or None; the lines to add). The checkout must be at the head of the
     request with no change (pipeline-dirty, pipeline-checkout), and a check command that fails only on this computer
-    starts no fix agent (pipeline-local)."""
-    head, rest = facts.get("head"), [l for l in lines if l != item_line(10, found[10][1])]
+    starts no fix agent (pipeline-local). ten: the line of item 10 in lines, or None: the line of the question says
+    it in its place."""
+    head, rest = facts.get("head"), [l for l in lines if l != ten]
     problem = pipefix.head_problem(root, head)
     if problem and problem[0] == "dirty":
         data["asked"], data["dirty_paths"] = pipefix.DIRTY_ID, problem[1]
         return {"state": NEEDS_HUMAN, "entry": None, "lines": [pipefix.dirty_line(problem[1])] + rest,
                 "ask": pipefix.dirty_ask(root, problem[1])}, []
     if problem:
-        ask = pipefix.checkout_ask(problem[0], problem[1], head, branch)
-        act = {"state": NEEDS_HUMAN, "entry": None,
-               "lines": [pipefix.checkout_line(problem[0], problem[1], head, branch)] + rest}
-        if ask:
-            data["asked"], data["checkout"] = pipefix.CHECKOUT_ID, {"kind": problem[0], "head": head}
-            act["ask"] = ask
-        return act, []
+        data["asked"], data["checkout"] = pipefix.CHECKOUT_ID, {"kind": problem[0], "head": head}
+        return {"state": NEEDS_HUMAN, "entry": None,
+                "lines": [pipefix.checkout_line(problem[0], problem[1], head, branch)] + rest,
+                "ask": pipefix.checkout_ask(problem[0], problem[1], head, branch)}, []
     first, notes = pipefix.local_only(root, rows, facts, scope(root, facts.get("base"), None)[0], data)
     if first:
         row, line = first
@@ -574,13 +584,47 @@ def gate_act(root, data, facts, found, lines, gate):
     job = pipequality.candidate(facts, found, gate, [n for n, _ in pipefix.commands(root)], data.get("gate_left") or [])
     if not job:
         return None
-    data["asked"], data["gate_ask"] = pipequality.GATE_ID, job
+    data["asked"], data["gate"] = pipequality.GATE_ID, {"job": job}
     return {"state": NEEDS_HUMAN, "entry": None, "lines": lines, "ask": pipequality.gate_ask(job)}
 
 
-def _close(root, branch, facts, data, act, found, slug, ids, sent):
+def gate_question(root, branch, data, facts, key, missing=False):
+    """Ask pipeline-gate, or the question of typed text pipeline-gate-key (missing: Temper found no project)."""
+    job = (data.get("gate") or {}).get("job")
+    data["asked"] = pipequality.KEY_ID if key else pipequality.GATE_ID
+    save(root, branch, data)
+    warn = _events(root, branch, facts, [("question", "pipeline", {"question": data["asked"]})])
+    return {"show": warn or "", "action": "ask",
+            "ask": pipequality.key_ask(job, missing=missing) if key else pipequality.gate_ask(job)}
+
+
+# The payload of each question: a question with no answer takes it away (drop_question)
+PAYLOAD = {HEAD_ID: ("new_head",), AUTHOR_ID: ("author",), pipefix.PUSH_ID: ("after_push",),
+           pipepropose.THREAD_ID: ("asked_thread",), pipepropose.ANSWERED_ID: ("asked_thread",),
+           pipefix.DIRTY_ID: ("dirty_paths",), pipefix.CHECKOUT_ID: ("checkout",), pipefix.LOCAL_ID: ("local",)}
+
+
+def drop_question(data):
+    """A start while a question waits: the person left it with no answer. The question and its payload go, so no
+    later answer uses them (an old reply of a proposal went out with a later push). The start asks again what is
+    still true for the head."""
+    qid = data.pop("asked", None)
+    for key in PAYLOAD.get(qid, ()):
+        data.pop(key, None)
+    if qid == pipefix.PUSH_ID and (data.get("repair") or {}).get("step") == "push":
+        data.pop("repair")  # the commit stays: the next start sees a checkout ahead of the request
+    if qid == pipepropose.DECIDE_ID and (data.get("proposal") or {}).get("step") == "asked":
+        data.pop("proposal")
+    if qid in (pipequality.GATE_ID, pipequality.KEY_ID) and data.get("gate"):
+        for key in ("ask", "link_asked"):
+            data["gate"].pop(key, None)
+        if "value" not in data["gate"]:
+            data.pop("gate")
+
+
+def _close(root, branch, facts, data, act, found, slug, ids, sent, notes=(), covered=()):
     """Save the state file, send the events of this start, and give the action: a question, the fix agent, or
-    the end of the start with stage_end."""
+    the end of the start with stage_end. notes: lines after the lines of the action; covered: see summary."""
     pstate, entry = act["state"], act.get("entry")
     data["state"] = pstate
     save(root, branch, data)
@@ -593,6 +637,7 @@ def _close(root, branch, facts, data, act, found, slug, ids, sent):
     lines = act["lines"] or (["Answer the question below."] if act.get("ask") else
                              ["The fix agent repairs %s now (P%d)." % (entry["check"], entry["attempt"])]
                              if act.get("agent") else ["Run /temper:temper pipeline again."])
+    lines = lines + list(notes)
     if act.get("ask"):
         sent.append(("question", "pipeline", {"question": act["ask"]["id"]}))
     elif not act.get("agent") and not act.get("again"):
@@ -605,7 +650,7 @@ def _close(root, branch, facts, data, act, found, slug, ids, sent):
     details = os.path.relpath(os.path.join(store.spec_dir(root, slug), "report.md") if slug else
                               os.path.join(store.temper_dir(root), "pipeline", branch + ".md"), root)
     shown = WORKING if act.get("agent") else pstate  # an agent works: the person waits for nothing
-    show = "\n".join([summary(facts, found, shown, lines, slug, ids, bot_names(root), details)] +
+    show = "\n".join([summary(facts, found, shown, lines, slug, ids, bot_names(root), details, covered)] +
                      ([warn] if warn else []))
     if act.get("ask"):
         return {"show": show, "action": "ask", "ask": act["ask"]}
@@ -629,7 +674,7 @@ def _events(root, branch, facts, items):
 QUESTIONS = (HEAD_ID, pipefix.PUSH_ID, pipefix.RESET_ID, pipeready.READY_ID, WATCH_ID, AUTHOR_ID,
              pipepropose.THREAD_ID, pipepropose.DECIDE_ID, pipepropose.ANSWERED_ID, pipefix.DIRTY_ID,
              pipefix.CHECKOUT_ID, pipefix.LOCAL_ID, pipequality.GATE_ID, pipequality.KEY_ID)
-TYPED = (pipequality.GATE_ID, pipequality.KEY_ID)  # the questions that take typed text: the project key
+TYPED = (pipequality.KEY_ID,)  # the question that takes typed text: the link of the project, or its name
 
 
 def answer(root, qid, number, text=None):
@@ -655,7 +700,7 @@ def answer(root, qid, number, text=None):
             raise store.Stop("Temper: %s. The question waits." % why, 2)
     data.pop("asked", None)
     sent, lines = [("answer", "pipeline", {"question": qid, "option": "typed" if text is not None else str(number)})], []
-    if qid in (pipefix.DIRTY_ID, pipefix.CHECKOUT_ID, pipefix.LOCAL_ID) + TYPED:
+    if qid in (pipefix.DIRTY_ID, pipefix.CHECKOUT_ID, pipefix.LOCAL_ID, pipequality.GATE_ID) + TYPED:
         lines = _before_answer(root, branch, data, qid, number, text)
         if data.get("state_end"):  # Stop: the stage ends with the state of the last start
             data.pop("state_end")
@@ -702,7 +747,7 @@ def answer(root, qid, number, text=None):
                           ".claude/temper.config.yaml for your team." if number == 1 else
                           "%s is a person: Temper leaves the threads of %s to you.") % ((who,) * (1 if number == 1 else 2)))
         data["continue"] = True
-    elif qid == WATCH_ID:
+    elif qid == WATCH_ID:  # a state file of an older version, which asked pipeline-watch
         data.pop("watch_offer", None)
         data.setdefault("log", []).append({"at": store.now(), "question": qid, "answer": ("wait", "end")[number - 1]})
         if number == 1:
@@ -784,6 +829,10 @@ def _before_answer(root, branch, data, qid, number, text):
         if where.get("kind") == "ahead":
             log("push")
             return _push_line(root, branch, data, "the commits of the checkout")
+        if where.get("kind") in ("diverged", "no-head"):  # the person repaired it: Temper reads the request again
+            log("read again")
+            data["continue"] = True
+            return ["Temper reads the request again."]
         ok, last = pipefix.to_head(root, branch, where.get("head") or data.get("head"))
         log("update")
         data["continue"] = ok
@@ -795,32 +844,34 @@ def _before_answer(root, branch, data, qid, number, text):
         data["continue"] = True
         if number == 1:
             log("accept")
-            data.setdefault("accepted", {})[local.get("name")] = local.get("why", "").rstrip(".")
-            return ["Temper counts %s as accepted for this request, never as a pass: %s" % (local.get("name"),
-                                                                                             local.get("why"))]
+            data.setdefault("accepted", {})[local.get("name")] = {"head": data.get("head"),
+                                                                  "why": local.get("why", "").rstrip(".")}
+            return ["Temper counts %s as accepted for this head of the request, never as a pass: %s" % (
+                local.get("name"), local.get("why"))]
         log("run again")
         row = pipefix.run(root, local.get("name"), local.get("command"))
         kept = data.get("checks") or {}
         kept["rows"] = [row if r["name"] == row["name"] else r for r in kept.get("rows") or []]
         return ["%s passes now." % row["name"] if row["exit"] == 0 else
                 "%s fails again on this computer (exit %s)." % (row["name"], row["exit"])]
-    job = data.pop("gate_ask", None)
-    job = data.pop("gate_key_ask", None) or job
-    value = text.strip() if text is not None else None
+    gate = data.get("gate") or {}
+    job, value = gate.get("job"), text.strip() if text is not None else None
     data["continue"] = True
-    if value and value.lower() == "back":
-        data["gate_ask"] = job
+    if value and value.lower() == "back":  # the question before: pipeline-gate
+        data["gate"] = dict(gate, ask="gate")
         return []
     if value or number == 1:
         log("auto" if not value else "key")
         data["gate"] = {"value": value or pipequality.AUTO, "job": job}
+        data.pop("quality", None)  # the gate of this head is read again, with the new value
         return ["Temper reads the quality gate of %s for this request now. %s" % (
             job, pipequality.keep_line(value or pipequality.AUTO))]
     if number == 2:
         log("type the key")
-        data["gate_key_ask"] = job
+        data["gate"] = dict(gate, ask="key")
         return []
     log("leave")
+    data.pop("gate", None)
     data.setdefault("gate_left", []).append(job)
     return ["The check %s stays failed, and Temper does not read its problems. Temper goes on with the other "
             "things." % job]
@@ -944,7 +995,8 @@ def watch(root, branch, data, clock=time.time, sleep=time.sleep):
     goes on and gives the list of ready. Else the action: show (the loop calls next again), or done after
     WATCH_TOTAL s."""
     since, stop = data["watch"].setdefault("since", clock()), clock() + WATCH_CALL
-    if data["watch"].get("cause") == "bot":  # CI ended, a review bot has not read the head: one poll, then a start
+    cause = data["watch"].get("cause")
+    if cause in ("bot", "merge"):  # CI ended, a review bot or the merge state is late: one poll, then a start
         if clock() - since < WATCH_TOTAL:
             sleep(WATCH_POLL)
             data.pop("watch", None)
@@ -953,15 +1005,18 @@ def watch(root, branch, data, clock=time.time, sleep=time.sleep):
         data.pop("watch", None)
         data.pop("waiting_since", None)
         save(root, branch, data)
-        return {"show": "Temper · Pipeline · the review bot did not read the head after %d min.\nRun "
-                        "/temper:temper pipeline when it wrote its review." % int((clock() - since) // 60),
-                "action": "done"}
+        return {"show": "Temper · Pipeline · %s after %d min.\nRun /temper:temper pipeline later to go on." % (
+            "the review bot did not read the head" if cause == "bot" else "the host did not compute the merge "
+            "state", int((clock() - since) // 60)), "action": "done"}
     while True:
         facts = hostread.facts(root, branch)
         if facts is not None:
             data["watch"]["read"] = True
-        # a failed read after a good one: read again; a host that never answers ends the wait at once
+        # a failed read after a good one: read again; a host that never answers ends the wait at once. The host
+        # shows an older head than the push for a while: its checks are not the checks of the push
+        pushed = data["watch"].get("head")
         left = (["no answer of the host"] if data["watch"].get("read") else None) if facts is None else \
+            ["the pushed commit %s" % pushed[:12]] if pushed and facts.get("head") != pushed else \
             _running(facts, clock() - since)
         if not left:
             data.pop("watch", None)

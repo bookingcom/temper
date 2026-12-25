@@ -17,7 +17,7 @@ FORM = '{"tests": [{"path": "<path>", "criteria": ["AC-01"], "command": "<the co
 # file name. A task file never has such a name, so a task cannot own the path of an acceptance test by chance.
 NAME_RULE = ("a folder named acceptance, or the word acceptance as one part of the file name: "
              "tests/acceptance/<name>.sh, tests/test_<name>_acceptance.py, <name>_acceptance.sh, "
-             "<name>.acceptance.test.ts, <Name>AcceptanceTest.java or <Name>AcceptanceIT.java")
+             "<name>.acceptance.test.ts or <Name>AcceptanceTest.java")
 _LOWER = re.compile(r"(^|[_.-])acceptance([_.-]|$)")
 _CAMEL = re.compile(r"Acceptance(Test|Tests|IT|Spec)?$")
 
@@ -98,6 +98,30 @@ def _words(command):
         return shlex.split(command)
     except ValueError:
         return command.split()
+
+
+def command_names(command, path):
+    """Whether a word of the command names the file: its path, its name, its stem (FooTest, com.x.FooTest#case) or
+    a folder that holds it, from the project root. Temper reads tokens, not meaning (`true` names no file)."""
+    folders = path.replace(os.sep, "/").split("/")[:-1]
+    parents = set("/".join(folders[:n]) for n in range(1, len(folders) + 1))
+    for w in _words(re.sub(r"\\(?![\"'])", "/", command)):
+        for piece in re.split(r"[=,]", w.strip("'\"")):
+            head = re.split(r"::|#", piece.strip("'\""), maxsplit=1)[0]
+            head = (head[2:] if head.startswith("./") else head).rstrip("/")
+            if head and (("/" + path).endswith("/" + head) or head in parents or stem(path) in head.split(".")):
+                return True
+    return False
+
+
+def _ran_nothing(result, command):
+    """Exit 127 (the shell found no such command or file), or pytest exit 5 (it collected no test): the command did
+    not run the test."""
+    return result["exit"] == 127 or (result["exit"] == 5 and not result["tests"] and
+                                     "pytest" in [os.path.basename(w) for w in _words(command)])
+
+
+RAN_NOTHING = "its command ran no test (exit %s: a wrong path, a missing command or no test collected)"
 
 
 def named_cases(command, path):
@@ -208,6 +232,11 @@ def weak_checks(root, t, result, tests, commands):
     return reasons, gaps
 
 
+def digests(root, paths):
+    """{path: its digest of now} of each path."""
+    return dict((p, digest(os.path.join(root, p))) for p in paths)
+
+
 def record(root, tests, earlier=(), commands=()):
     """Run each test, as `temper acceptance record` does. Returns the entries and a text for the agent. A test
     whose file, support files and command did not change since its entry in earlier is not run again (a real
@@ -225,8 +254,8 @@ def record(root, tests, earlier=(), commands=()):
                          % (t["path"], NAME_RULE))
             continue
         if e and e.get("command") == t["command"] and e.get("digest") == digest(os.path.join(root, t["path"])) \
-                and (e.get("support") or []) == (t.get("support") or []) and e.get("support_digests") == dict(
-                    (p, digest(os.path.join(root, p))) for p in t.get("support") or []):
+                and (e.get("support") or []) == (t.get("support") or []) and \
+                e.get("support_digests") == digests(root, t.get("support") or []):
             entries.append(dict(e, criteria=t["criteria"]))
             lines.append("%s: unchanged since its last record, so it did not run again: %s." % (t["path"], e["result"]))
             continue
@@ -238,16 +267,21 @@ def record(root, tests, earlier=(), commands=()):
         result, _ = ledger.run(root, "acceptance", t["path"], t["command"], judge=keep)
         state = {None: RED, "no-test": NO_TEST, "same": SAME, "passed": ALREADY}[
             ledger.not_red(result, compile_error_is_red=True)]
+        nothing = state == RED and _ran_nothing(result, t["command"])
+        state = NO_TEST if nothing else state
         weak, gaps = weak_checks(root, t, result, seen, commands) if state == RED else ([], [])
+        # built: the run wrote reports with tests, so a later pass of it must write them too (ledger passing)
         entry = dict(t, result=state, digest=digest(os.path.join(root, t["path"])), built=bool(result["tests"]),
-                     support_digests=dict((p, digest(os.path.join(root, p))) for p in t.get("support") or []))
-        entries.append(dict(entry, weak=weak) if weak else entry)
+                     support_digests=digests(root, t.get("support") or []))
+        entry.update({"weak": weak} if weak else {}, **({"ran_nothing": result["exit"]} if nothing else {}))
+        entries.append(entry)
         lines.append("%s: exit %s, %s (%s)." % (t["path"], result["exit"], state, t["command"]))
         lines += ["  It cannot go red: %s. Make each check fail while the code is not there." % w for w in weak]
         lines += ["  The case %s has no report and no task test command that runs it alone: Temper proves only that "
                   "the whole file is red." % g for g in gaps]
-        if state == SAME:
-            lines.append("  It is not a red: %s. Repair the cause, then run it again." % ledger.WHY_NOT_RED["same"])
+        if state == SAME or nothing:
+            lines.append("  It is not a red: %s. Repair the cause, then run it again." % (
+                RAN_NOTHING % result["exit"] if nothing else ledger.WHY_NOT_RED["same"]))
         if state != ALREADY:
             lines += ["  " + line for line in ledger.failed_text(result)]
     return entries, lines
@@ -264,13 +298,18 @@ def problems(root, tests, recorded, needed, before):
             out.append("%s does not exist" % t["path"])
         elif t["path"] not in runs and not is_acceptance_name(t["path"]):
             out.append("%s is not the name of an acceptance test. Rename it: %s" % (t["path"], NAME_RULE))
+        elif not command_names(t["command"], t["path"]):
+            out.append("the command of %s (%s) names neither the file nor a folder that holds it, so it may not run "
+                       "it: give a command that runs this file" % (t["path"], t["command"]))
         elif t["path"] not in runs or runs[t["path"]]["command"] != t["command"]:
             out.append("%s has no recorded run: run acceptance record" % t["path"])
         elif runs[t["path"]]["digest"] != digest(path):
             out.append("%s changed after its recorded run: run acceptance record" % t["path"])
         elif runs[t["path"]]["result"] in (SAME, NO_TEST):
+            run = runs[t["path"]]
             out.append("%s is not a red: %s. Make it run here, then run acceptance record" % (
-                t["path"], ledger.WHY_NOT_RED["same" if runs[t["path"]]["result"] == SAME else "no-test"]))
+                t["path"], RAN_NOTHING % run["ran_nothing"] if run.get("ran_nothing") else
+                ledger.WHY_NOT_RED["same" if run["result"] == SAME else "no-test"]))
         elif runs[t["path"]].get("weak"):
             out.append("%s has a check that cannot go red: %s. Make each check fail while the code is not there, "
                        "then run acceptance record" % (t["path"], "; ".join(runs[t["path"]]["weak"])))
@@ -326,32 +365,64 @@ def unchanged(root, entry):
 
 
 def record_digests(root, entry):
-    """The digests of now become the recorded digests: after Write the test again."""
+    """The digests of now become the recorded digests: after Write the test again, or after the group check (a
+    formatter) changed the file."""
     entry["digest"] = digest(os.path.join(root, entry["path"]))
-    entry["support_digests"] = dict((rel, digest(os.path.join(root, rel)))
-                                    for rel in entry.get("support_digests") or {})
+    entry["support_digests"] = digests(root, entry.get("support_digests") or {})
 
 
-def rewrite(root, tree, entries):
-    """The reasons of Write the test again: each test changed at its path, and no path changed that is not a test of
-    the rewrite or one of its support files. With no reason, the caller records the digests of now."""
-    reasons = ["%s is deleted: write it again at its path" % e["path"] for e in entries
-               if not os.path.isfile(os.path.join(root, e["path"]))]
-    reasons = ["%s did not change" % e["path"] for e in entries
-               if os.path.isfile(os.path.join(root, e["path"])) and unchanged(root, e)] + reasons
-    allowed = set(e["path"] for e in entries) | set(support_of(entries))
-    others = [p for p in repo.changed_since(root, tree) if p not in allowed]
-    others += sorted(p for p in repo.dirty(root) if p not in tree and p not in allowed and p not in others)
+def rewrite_done(root, tree, entries):
+    """(reasons, moves) of Write the test again. Each test changed at its path, or the manifest declares it with the
+    same criteria at a new path or with a new command (a command of the project that does not run the file); no
+    other path changed. With no reason, each entry gets its path and command, and the digests of now. moves: {the
+    old path: the new path}. Only the agent of the rewrite writes the manifest: the caller removed the old one."""
+    declared, paths = read_manifest(root)[0], set(e["path"] for e in entries)
+    allowed, reasons, news = set(paths) | set(support_of(entries)), [], []
+    for e in entries:
+        same = [t for t in declared if t["path"] == e["path"]] or [
+            t for t in declared if sorted(t["criteria"]) == sorted(e["criteria"]) and t["path"] not in paths]
+        new = same[0] if len(same) == 1 else e
+        path, moved = new["path"], new["path"] != e["path"]
+        allowed.add(path)
+        news.append((e, path, new["command"]))
+        if not os.path.isfile(os.path.join(root, path)):
+            reasons.append("the manifest declares %s, and it does not exist" % path if moved else
+                           "%s is deleted: write it again at its path, or at a new path that you declare in %s, in the "
+                           "form %s" % (path, MANIFEST, FORM))
+        elif not moved and new["command"] == e["command"] and unchanged(root, e):
+            reasons.append("%s did not change" % path)
+        elif moved and not is_acceptance_name(path):
+            reasons.append("%s is not the name of an acceptance test. Rename it: %s" % (path, NAME_RULE))
+        elif moved and (path in tree or repo.tracked(root, path)):
+            reasons.append("%s was there before: write the test in a new file" % path)
+        elif moved and os.path.isfile(os.path.join(root, e["path"])):
+            reasons.append("%s is still there: delete it, its test is %s now" % (e["path"], path))
+        elif new is not e and not command_names(new["command"], path):
+            reasons.append("the command of %s (%s) names neither the file nor a folder that holds it: give a command "
+                           "that runs this file" % (path, new["command"]))
+    others = []
+    for p in repo.changed_since(root, tree) + sorted(p for p in repo.dirty(root) if p not in tree):
+        if p not in allowed and p not in others and not repo.is_output(p):  # build output is no file of the agent
+            others.append(p)
     if others:
         reasons.append("only the acceptance tests may change; these changed too: %s" % ", ".join(others))
-    return reasons
+    if reasons:
+        return reasons, {}
+    moves = dict((e["path"], path) for e, path, _ in news if path != e["path"])
+    for e, path, command in news:
+        if command != e["command"]:  # no run of the new command yet: its exit code decides (built)
+            e["built"] = False
+        e.update(path=path, command=command)
+        record_digests(root, e)
+    return [], moves
 
 
 def due_group(entry, found):
-    """The group that completes the criteria of a file: the later one in the plan of now. With none, the group whose
-    start wrote it."""
+    """The group whose end runs a file: the later one in the plan of now of the groups of its criteria and the group
+    whose start wrote it (a changed plan can move a criterion to a group that is done: the file still runs and goes
+    into a commit). With none of them in the plan, the group whose start wrote it."""
     order = [g["id"] for g in found["groups"]]
-    groups = [found["criteria"].get(c, {}).get("group") for c in entry["criteria"]]
+    groups = [found["criteria"].get(c, {}).get("group") for c in entry["criteria"]] + [entry.get("group")]
     known = [order.index(g) for g in groups if g in order]
     return order[max(known)] if known else entry.get("group")
 

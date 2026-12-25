@@ -61,8 +61,9 @@ Claude Code again, so that it loads the hooks of the plugin.
    undo it or change the plan.
 7. At approval 3, read the summary, `report.md` with its section Risk, and `merge-request.md`. When your
    project has a request template (for example `.github/pull_request_template.md`), the request agent writes
-   `merge-request.md` in its form before approval 3. The text has the section How it works: the view after the
-   change, as a mermaid flowchart (the picture agent draws it at Finish when no picture is new). Choose "Finish" or "Finish and push". With "Finish and
+   `merge-request.md` in its form before approval 3. When you used See it, the text has the section How it works:
+   the view after the change, as a mermaid flowchart (the picture agent draws it again at Finish when a document is
+   newer than the picture). Choose "Finish" or "Finish and push". With "Finish and
    push", each request is a draft. When `gh` (GitHub) or `glab` is installed and logged in, Temper writes the
    description of the draft from `merge-request.md`, then reads it back to verify it. Else it prints the text
    for you to copy. When the server opens the draft a moment after the push, Temper asks for it again, up to 5
@@ -158,7 +159,10 @@ pipeline.bot-authors: [review-bot]
   say so, and give the line to add. Each repository has its own file, so a Java repository and a Python repository have their own commands.
   Temper reads the test results from the reports: the JUnit XML of Maven and Gradle, the report of pytest (it
   adds `--junitxml` to `PYTEST_ADDOPTS`), and for Jest, Vitest or node:test the report file of a flag in your
-  test command (for example `--reporter=junit --outputFile=reports/vitest.xml`). With no report, the exit code
+  test command (for example `--reporter=junit --outputFile=reports/vitest.xml`). When Temper finds the command
+  itself and the script `test` is one call of Vitest, Jest or `node --test` with no path, Temper adds that flag.
+  The type check of TypeScript (the script `typecheck`, else `tsc --noEmit` with a `tsconfig.json`) joins the lint
+  command. With no report, the exit code
   decides only when the baseline wrote no report either.
   For coverage, Temper reads only a report file that the command wrote (`jacoco.xml`, `coverage.xml`,
   `lcov.info`, `coverage-summary.json`); with no report file, coverage is not measured.

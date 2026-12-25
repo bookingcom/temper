@@ -19,11 +19,7 @@ picture before an approval or a merge.
 
 ## What you write
 
-- The views that the prompt names, as mermaid flowcharts: the parts and the calls or messages between them, at
-  most about 12 boxes, each arrow named with what moves on it. No group, task or criterion of the plan as a box.
-  The first line of each `.mmd` file is `flowchart` and a
-  direction, for example `flowchart LR`. Mark what changes and what is new, for example with a class.
-- One page `index.html` that opens from the disk, with no server: the summary, the views, and the status band
-  that the prompt asks for.
-- When the prompt asks for a video, follow its words for the viewer, and use a video skill or tool of this session. If there is none, or it fails, write
-  the reason in one line to the file that the prompt names, and stop.
+- The views and the page that the prompt names, in its form. The page opens from the disk, with no server.
+- Write no fence (```) in a view: the merge request holds the view in one.
+- When the prompt asks for a video and no video skill or tool works, write the reason in one line to the file that
+  the prompt names, and stop.

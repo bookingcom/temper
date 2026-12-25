@@ -39,6 +39,28 @@ class Rules(unittest.TestCase):
     def test_red_text(self):
         self.assertIn("2 red", lite.red_text({"acceptance": ENTRIES}))
 
+    def test_already_true_needs_a_pass_that_ran_tests(self):
+        """A command that runs no test passes before the code: in a project whose tests write reports, Build is done
+        with no agent start only when each pass ran tests."""
+        from unittest import mock
+        true = [dict(e, result="already true", built=False) for e in ENTRIES]
+        for reports, built, step in ((True, False, "lite-task"), (True, True, "lite-end"), (False, False, "lite-end")):
+            state = {"acceptance": [dict(e, built=built) for e in true], "tasks": [{"id": "T1"}]}
+            with mock.patch.object(lite.baseline, "load", return_value={"reports": reports}), \
+                    mock.patch.object(lite.ledger, "records", return_value=[]):
+                lite.start_step("/nowhere", state)
+            self.assertEqual(state["step"], step, (reports, built))
+
+    def test_the_advice_of_a_changed_test_names_what_lite_offers(self):
+        """Lite has no Write the test again: the question does not say that Make a plan writes the test again."""
+        f = {"unit": "T1", "repairs": 1, "reason": "an acceptance test changed: src/accept_limit.sh", "kind": "changed"}
+        ask = lite.current_ask("/nowhere", {"step": "build-failed", "failure": f})
+        text = " ".join(ask["question"].split())
+        self.assertNotIn("writes it again at once", text)
+        self.assertIn("What to do: read the output. When the code is wrong, choose Repair again: the agent puts the "
+                      "test back and repairs the code. When the acceptance test is wrong, choose Make a plan: the "
+                      "work goes on in groups, and the end of a group offers Write the test again.", text)
+
 
 class Limits(unittest.TestCase):
     def setUp(self):

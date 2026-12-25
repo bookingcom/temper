@@ -92,6 +92,12 @@ class Waits(unittest.TestCase):
         f = facts(comments=[{"id": "1", "author": "b", "bot": True, "at": 5}])
         self.assertEqual(ready.waits(f, ready.host_items(f, 9)), "the review bot reads the head commit")
 
+    def test_a_merge_state_that_the_host_does_not_give_yet_is_a_wait_while_nothing_fails(self):
+        f = facts(conflict=None, update=None, draft=True)
+        self.assertEqual(ready.waits(f, ready.host_items(f, 1)), ready.MERGE)
+        f = facts(conflict=None, checks=[{"name": "tests", "state": "fail"}])
+        self.assertIsNone(ready.waits(f, ready.host_items(f, 1)))  # a repair can start: no wait
+
     def test_a_failed_check_is_no_wait(self):
         f = facts(checks=[{"name": "tests", "state": "fail"}])
         self.assertIsNone(ready.waits(f, ready.host_items(f, 1)))

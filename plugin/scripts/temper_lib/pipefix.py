@@ -1,7 +1,8 @@
 """The repairs of the Pipeline stage (SPEC 20.5): item 10, and at most one repair for each start.
 
 Item 10: the CLI runs the check commands (test, lint, security) on the head of the request, in the checkout. The
-rows of one head are kept in the state file, so a second start on the same head does not run them again.
+rows of one head and its commands are kept in the state file, so a second start on the same head with the same
+commands does not run them again.
 
 The kinds of a repair, in this order:
 - base: item 6 fails and item 5 passes. git merges the base with no conflict. No agent.
@@ -44,18 +45,21 @@ def local_head(root):
 
 def head_problem(root, head):
     """None when the checkout is at the head of the request with no change, else (kind, detail): (dirty, the changed
-    paths); behind or ahead (the checkout is only behind or only ahead of the head); diverged; unknown (this
-    computer does not have the head commit). The kind comes from git, never from a text."""
+    paths); behind or ahead (the checkout is only behind or only ahead of the head); diverged; no-head (the host
+    gave no head commit); unknown (this computer does not have the head commit). The kind comes from git, never
+    from a text."""
     sha = local_head(root)
-    if not head or sha != head:
-        if not head or not sha or repo.git(root, "cat-file", "-e", head + "^{commit}").returncode != 0:
+    if not head:
+        return "no-head", sha
+    if sha != head:
+        if not sha or repo.git(root, "cat-file", "-e", head + "^{commit}").returncode != 0:
             return "unknown", sha
         if repo.git(root, "merge-base", "--is-ancestor", sha, head).returncode == 0:
             return "behind", sha
         if repo.git(root, "merge-base", "--is-ancestor", head, sha).returncode == 0:
             return "ahead", sha
         return "diverged", sha
-    paths = sorted(repo.dirty(root))
+    paths = sorted(repo.changes(root))
     return ("dirty", paths) if paths else None
 
 
@@ -86,15 +90,14 @@ def item10(root, data, head, facts=None):
     reason = at_head(root, head)
     if reason:
         return (ready.NOT_MEASURED, reason), []
-    kept = data.get("checks") or {}
-    if kept.get("head") == head:
+    kept, cmds = data.get("checks") or {}, commands(root)
+    if kept.get("head") == head and kept.get("commands") == [list(c) for c in cmds]:  # a new command runs again
         rows = kept["rows"]
     else:
-        cmds = commands(root)
         if not cmds:
             return (ready.NOT_MEASURED, "no check command is set (check.commands)"), []
         rows = [run(root, n, c) for n, c in cmds]
-        data["checks"] = {"head": head, "rows": rows}
+        data["checks"] = {"head": head, "commands": [list(c) for c in cmds], "rows": rows}
     failed = [r for r in rows if r["exit"] != 0]
     ok = accepted(data, facts)
     left = [r for r in failed if r["name"] not in ok]
@@ -104,7 +107,7 @@ def item10(root, data, head, facts=None):
     if failed:
         return (ready.ACCEPTED, "%d of %d check commands pass on the head; accepted by you: %s (%s)" % (
             len(rows) - len(failed), len(rows), ", ".join(r["name"] for r in failed),
-            "; ".join(data["accepted"][r["name"]] for r in failed))), rows
+            "; ".join(data["accepted"][r["name"]]["why"] for r in failed))), rows
     return (ready.PASS, "%d check commands pass on the head" % len(rows)), rows
 
 
@@ -117,9 +120,11 @@ def host_state(facts, name):
 
 
 def accepted(data, facts):
-    """The names of the check commands that the person accepted for this request, while the check of the host with
-    the same name passes on the head."""
-    return set(n for n in (data or {}).get("accepted") or {} if host_state(facts, n) == hostread.PASS)
+    """The names of the check commands that the person accepted for this request on this head, while the check of
+    the host with the same name passes on the head. A new head asks again: its failure can be a new one."""
+    head = (facts or {}).get("head")
+    return set(n for n, a in ((data or {}).get("accepted") or {}).items()
+               if isinstance(a, dict) and head and a.get("head") == head and host_state(facts, n) == hostread.PASS)
 
 
 def local_only(root, rows, facts, request_files, data):
@@ -138,13 +143,12 @@ def local_only(root, rows, facts, request_files, data):
             continue
         names = r.get("failed") or []
         files, count = baseline.files_of(names, repo.git(root, "ls-files").stdout.splitlines())
-        if set(files) & set(request_files or []):
-            continue
+        known = count == len(names) or bool(r.get("files"))
         if count < len(names):  # a name with no path (a test of Jest): each test file of the reports
-            files = sorted(set(files) | set(r.get("files") or [])) if r.get("files") else None
-        if files is not None and set(files) & set(request_files or []):
+            files = sorted(set(files) | set(r.get("files") or []))
+        if set(files) & set(request_files or []):
             continue  # a failed test in a file of the request: a repair
-        why = "failed here: %s" % ", ".join(files) if files and names else \
+        why = "failed here: %s" % ", ".join(files) if files and names and known else \
             "Temper could not read which tests failed here (the %s command writes no report)" % r["name"] \
             if not names else "Temper could not read which files hold the failed tests"
         first = (r, "%s fails only on this computer; the host passes on the same commit (%s)." % (r["name"], why))
@@ -207,12 +211,13 @@ def choose(root, found, rows, facts=None, names=(), data=None):
         if fmt:
             out.append((FORMAT, {"name": "format", "command": fmt}))
         out += [(CHECK, r) for r in rows if r["exit"] != 0 and r["name"] not in accepted(data, facts)][:1]
-    elif found[10][0] in (ready.PASS, ready.ACCEPTED):  # the checks pass: a thread of a bot can be proved against them
-        found_issues = issues(facts or {})
+    if found[10][0] in (ready.PASS, ready.ACCEPTED):  # the checks pass: an issue or a thread of a bot can be proved
+        found_issues = issues(facts or {})  # with a gate of the config, the failed job of the gate is in item 3
         if found_issues:
             out.append((QUALITY, {"name": "quality", "check": "quality", "issues": found_issues,
                                   "id": found_issues[0]["id"].rsplit(":", 1)[0]}))
-        out += [(THREAD, dict(t, name="thread", check="thread")) for t in bot_threads(facts or {}, names, data)]
+        if found[3][0] != ready.FAIL or gate_only:
+            out += [(THREAD, dict(t, name="thread", check="thread")) for t in bot_threads(facts or {}, names, data)]
     return out
 
 
@@ -415,7 +420,7 @@ def begin(root, data, facts, found, rows, allowed, run_id, label, names=()):
             return _base(root, data, facts, sig, rows, allowed, run_id, label)
         if kind == FORMAT:
             record, _ = ledger.run(root, "pipeline", "format", row["command"], show="Pipeline · format")
-            paths = sorted(repo.dirty(root))
+            paths = sorted(repo.changes(root))
             if not paths:
                 continue  # no change of the format command: no repair of this kind
             entry = _count(data, kind, sig, dict(row, log=record.get("log")))
@@ -435,7 +440,7 @@ def begin(root, data, facts, found, rows, allowed, run_id, label, names=()):
                 continue  # no issue on a file of the scope: the person reads them in the lines of item 12
             data.setdefault("tried", []).extend(i["id"] for i in row["issues"])
             entry = _count(data, kind, sig, row)
-            data["repair"] = {"step": "agent", "kind": kind, "before": local_head(root), "attempt": entry["attempt"],
+            data["repair"] = {"step": "agent", "kind": kind, "before": local_head(root), "config": _config(root), "attempt": entry["attempt"],
                               "row": {"name": "quality", "id": sig, "issues": len(row["issues"])}, "allowed": wide}
             return {"state": "needs-human", "lines": [], "entry": entry, "agent": {
                 "name": "fix", "prompt": quality_prompt(root, entry["attempt"], facts.get("url"), row["issues"],
@@ -445,7 +450,7 @@ def begin(root, data, facts, found, rows, allowed, run_id, label, names=()):
                 "A thread of the bot %s is on %s, outside the scope of a repair. Repair it yourself, or close it on "
                 "the host." % (row.get("author"), row["path"])]}
         entry = _count(data, kind, sig, row)
-        data["repair"] = {"step": "agent", "kind": kind, "before": local_head(root), "attempt": entry["attempt"],
+        data["repair"] = {"step": "agent", "kind": kind, "before": local_head(root), "config": _config(root), "attempt": entry["attempt"],
                           "row": {k: row.get(k) for k in ("name", "command", "exit", "log", "id", "path", "author")}}
         prompt = thread_prompt(entry["attempt"], facts.get("url"), row, allowed,
                                plan_test_commands(root, data.get("slug"))) if kind == THREAD else \
@@ -499,16 +504,26 @@ def finish(root, data, entry, paths, before_rows, allowed, run_id, label, merged
         sha = local_head(root)
     entry.update(result="committed", commit=sha, commands=[r["command"] for r in after])
     data.setdefault("own_heads", []).append(sha)
-    data["checks"] = {"head": sha, "rows": after}
+    data["checks"] = {"head": sha, "commands": [list(c) for c in commands(root)], "rows": after}
     data["asked"], data["repair"] = PUSH_ID, {"step": "push", "commit": sha, "thread": thread}
     return {"state": "needs-human", "entry": entry, "lines": [], "ask": push_ask(sha, entry["check"])}
+
+
+def _config(root):
+    """The digest of .claude/temper.config.yaml, or None."""
+    return store.digest(os.path.join(root, repo.CONFIG))
 
 
 def after_agent(root, data, allowed, run_id, label):
     """The fix agent is done: its change, the same command again, then finish."""
     rep = data.pop("repair")
     entry = [a for a in data.get("log") or [] if a.get("attempt") == rep["attempt"] and "kind" in a][-1]
-    paths = sorted(repo.dirty(root))
+    paths = sorted(repo.changes(root))
+    if _config(root) != rep.get("config", _config(root)):  # the commands of the checks are in it
+        entry["result"] = "the fix agent changed %s" % repo.CONFIG
+        return {"state": "needs-human", "entry": entry, "lines": [
+            "The fix agent changed %s, and a repair may not change the commands of the checks. Read the change with "
+            "git diff, put the file back, then start the Pipeline stage again." % repo.CONFIG]}
     if local_head(root) != rep["before"]:
         entry["result"] = "the fix agent made a commit"
         return {"state": "needs-human", "entry": entry, "lines": [
@@ -610,25 +625,35 @@ def checkout_line(kind, sha, head, branch):
         return "The checkout has commits that the request does not have: here %s, the request %s." % (here, there)
     if kind == "diverged":
         return ("The checkout and the request each have commits that the other does not have: here %s, the request "
-                "%s. Run git pull --no-rebase origin %s, end any conflict, and push. Then run /temper:temper pipeline "
-                "again." % (here, there, branch))
+                "%s." % (here, there))
+    if kind == "no-head":
+        return "The host gave no head commit of the request: here %s." % here
     return ("The checkout is not at the head of the request: here %s, the request %s, which is not on this "
             "computer." % (here, there))
 
 
+AGAIN = "Read the request again"  # the option of pipeline-checkout when only the person can repair the checkout
+
+
 def checkout_ask(kind, sha, head, branch):
-    """The question pipeline-checkout: update a checkout that is behind, or push the commits of one that is
-    ahead. None for a checkout that diverged: only the person can join the two."""
-    if kind == "diverged":
-        return None
-    go = ("Push them and go on", "git push of %s. Then Temper waits for CI and goes on" % branch) if kind == "ahead" \
-        else ("Update the checkout and go on", "git fetch, then git merge --ff-only of the head of the request. "
+    """The question pipeline-checkout: update a checkout that is behind, or push the commits of one that is ahead.
+    A checkout that diverged, or a request with no head: only the person can repair it, then Temper reads again."""
+    if kind in ("diverged", "no-head"):
+        go = (AGAIN, "After you repaired it, Temper reads the request on the host again and goes on")
+        todo = ("join the two: run git pull --no-rebase origin %s, end any conflict, and push. Then read the request "
+                "again" % branch) if kind == "diverged" else \
+            "open the request on the host and check that it has commits. Then read the request again"
+    elif kind == "ahead":
+        go = ("Push them and go on", "git push of %s. Then Temper waits for CI and goes on" % branch)
+        todo = "push them, so that the request has them"
+    else:
+        go = ("Update the checkout and go on", "git fetch, then git merge --ff-only of the head of the request. "
                                                "Temper goes on")
+        todo = "update the checkout"
     return terminal.ask(CHECKOUT_ID, terminal.question_text(
         "%s\nWhat to do: %s. Temper runs the check commands only on the head of the request." % (
-            checkout_line(kind, sha, head, branch),
-            "push them, so that the request has them" if kind == "ahead" else "update the checkout")),
-        [go, ("Stop", "Temper stops here. Run /temper:temper pipeline again after you update the checkout")])
+            checkout_line(kind, sha, head, branch), todo)),
+        [go, ("Stop", "Temper stops here. Run /temper:temper pipeline again after you repair the checkout")])
 
 
 def stash(root, paths):
@@ -641,6 +666,8 @@ def stash(root, paths):
 def to_head(root, branch, head):
     """The checkout goes to the head of the request: git fetch of the branch, then a fast-forward. Returns (ok, the
     last line of git)."""
+    if not head:
+        return False, "the host gave no head commit"
     out = repo.fast_forward(root, branch, head)
     last = ([x.strip() for x in (out.stdout + out.stderr).splitlines() if x.strip()] or ["no output"])[-1]
     return out.returncode == 0 and local_head(root) == head, last

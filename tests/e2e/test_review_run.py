@@ -403,8 +403,8 @@ class Review(object):
         self.assertIn("Your work: write again tests/acceptance/ac01.sh.", prompt)
         self.assertIn("#1 [high, confirmed]  tests/acceptance/ac01.sh:1   the test reads git status", prompt)
         self.assertIn("The criteria of tests/acceptance/ac01.sh: AC-01.", prompt)
-        self.assertNotIn("delete the file", prompt)  # no rename: the test keeps its path
-        self.assertIn("A finding that asks for a new name of the file stays open.", prompt)
+        self.assertIn("Keep the path and the command of each test: tests/acceptance/ac01.sh: sh "
+                      "tests/acceptance/ac01.sh. Only when the finding needs a new one", prompt)  # then the manifest
         self.assertIn("never mock a type of the project, for example mock(SomeProvider.class)", prompt)
         self.assertIn("Temper · Review · repair 1 · the acceptance test again · agent: acceptance (sonnet) · started",
                       self.shows(t))

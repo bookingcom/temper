@@ -21,7 +21,8 @@ THREADS = """query($owner: String!, $name: String!, $number: Int!, $after: Strin
 THREAD_PAGES = 20  # the most pages of 100 review threads: with more, the threads are not measured
 BODY = 4000  # the most characters of the first note of a thread that Temper keeps: the fix agent reads it
 GH_STATES = {"OPEN": OPEN, "CLOSED": CLOSED, "MERGED": MERGED}
-GH_BUCKETS = {"pass": PASS, "fail": FAIL, "pending": PENDING, "skipping": SKIP, "cancel": CANCEL}
+GH_BUCKETS = {"pass": PASS, "fail": FAIL, "pending": PENDING, "skipping": PASS, "cancel": CANCEL}  # the host counts
+# a skipped check as a pass for the merge (a job with an if: that is false)
 GLAB_STATES = {"opened": OPEN, "closed": CLOSED, "merged": MERGED, "locked": CLOSED}
 GLAB_JOBS = {"success": PASS, "failed": FAIL, "canceled": CANCEL, "skipped": SKIP, "manual": MANUAL}  # else: pending
 
@@ -88,8 +89,8 @@ def facts(root, branch):
 
     tool, id, url, state (open, closed, merged), draft, head (commit), base (branch), pipeline (the id of the
     pipeline of the head on glab; None on gh, which has checks and no one pipeline), conflict and update (True,
-    False, or None when the host does not say), checks ([{name, state}], or None; on glab a skipped job has after:
-    the failed jobs that block, when there are any), threads ([{id, resolved,
+    False, or None when the host does not say), checks ([{name, state}], or None; a skipped job is a pass, and on
+    glab a skipped job after a failed job has after: the failed jobs that block), threads ([{id, resolved,
     author, bot, path, body}], or None), comments ([{id, author, bot, at, body}], or None).
     """
     tool = host.program(root)
@@ -111,23 +112,31 @@ def _hub(root, branch):
              "conflict": {"CONFLICTING": True, "MERGEABLE": False}.get(data.get("mergeable")),
              "update": None if data.get("mergeStateStatus") in (None, "UNKNOWN")
              else data.get("mergeStateStatus") == "BEHIND"}
-    found["checks"] = _hub_checks(root, branch)
+    found["checks"] = _hub_checks(root, branch, data.get("headRefOid"))
     found["threads"], found["comments"] = _hub_threads(root, data["number"])
     return found
 
 
-def _hub_checks(root, branch):
-    """The required checks of the branch rule; with no rule, each check of the head."""
+def _hub_checks(root, branch, head):
+    """The required checks of the branch rule; with no rule, each check of the head. None when Temper cannot read
+    them: never an empty list for a read that failed (a timeout or an expired login prints no list)."""
     fields = "name,state,bucket"
     rows = _json(root, ["gh", "pr", "checks", branch, "--required", "--json", fields])
     if not isinstance(rows, list) or not rows:
         rows = _json(root, ["gh", "pr", "checks", branch, "--json", fields])
-    if rows is None:  # the program prints a line and no list when the head has no check
-        return []
+    if rows is None:  # no list: the head has no check, or the read failed. The counts of the host say which
+        return [] if head and _no_check(root, head) else None
     if not isinstance(rows, list):
         return None
     return [{"name": r.get("name"), "state": GH_BUCKETS.get(r.get("bucket"), PENDING)}
             for r in rows if isinstance(r, dict)]
+
+
+def _no_check(root, head):
+    """True when the host counts no check run and no status on the head commit: two JSON numbers, never a text."""
+    counts = [_json(root, ["gh", "api", "repos/{owner}/{repo}/commits/%s/%s" % (head, name)])
+              for name in ("check-runs", "status")]
+    return all(isinstance(c, dict) and c.get("total_count") == 0 for c in counts)
 
 
 def _hub_threads(root, number):
@@ -208,17 +217,18 @@ def _lab_checks(root, pipeline, head):
     if rows is None or bridges is None:
         return None
     rows = rows + bridges
-    # the host gives a job of the pipeline the status skipped only when an earlier job failed: a job that the rules of
-    # the project leave out is not in the pipeline. A failed job that is allowed to fail skips nothing (a real run,
-    # 2026-12-24). The REST calls give no order of the stages, so each failed job that blocks is the cause.
+    # a job is skipped after an earlier job failed, or when it runs only on a failure (when: on_failure) and each job
+    # passed. A job that the rules of the project leave out is not in the pipeline. A failed job that is allowed to
+    # fail skips nothing (a real run, 2026-12-24). The REST calls give no order of the stages, so each failed job that
+    # blocks is the cause. With no failed job that blocks, a skipped job is a pass, as the host counts it.
     causes = [r.get("name") for r in rows if r.get("status") == "failed" and not r.get("allow_failure")]
     out = []
     for r in rows:
         if r.get("allow_failure"):
             continue
         check = {"name": r.get("name"), "state": GLAB_JOBS.get(r.get("status"), PENDING)}
-        if check["state"] == SKIP and causes:
-            check["after"] = causes
+        if check["state"] == SKIP:
+            check.update({"after": causes} if causes else {"state": PASS})
         out.append(check)
     return out
 

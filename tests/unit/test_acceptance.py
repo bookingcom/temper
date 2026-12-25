@@ -101,7 +101,7 @@ class Form(unittest.TestCase):
     def test_a_test_that_skips_each_case_is_not_a_red(self):
         """Testcontainers with no Docker skips each test and exits 0 (a real run, 2026-12-10)."""
         xml = '<testsuite><testcase classname="a" name="b"><skipped/></testcase></testsuite>'
-        tests = [dict(TESTS[0], command="echo '%s' > r.xml # --outputFile=r.xml" % xml)]
+        tests = [dict(TESTS[0], command="echo '%s' > r.xml # tests/acceptance/ac01.sh --outputFile=r.xml" % xml)]
         entries, lines = acceptance.record(self.p.path, tests)
         self.assertEqual(entries[0]["result"], acceptance.NO_TEST)
         self.assertIn("  No test ran: each test of the reports of this run was skipped", "\n".join(lines))
@@ -175,6 +175,42 @@ class Form(unittest.TestCase):
         self.assertIn("README.md is a file that was there before you started: write new files only",
                       self.problems(tests, self.recorded(tests)))
 
+    def test_a_command_that_names_neither_the_file_nor_its_folder_is_refused(self):
+        """`true` passes with no test, and a typo runs nothing: a command must name its file (tokens only)."""
+        for command in ("true", "sh tests/acceptance/ac0l.sh"):
+            tests = [dict(TESTS[0], command=command), TESTS[1]]
+            self.assertIn("the command of tests/acceptance/ac01.sh (%s) names neither the file nor a folder that "
+                          "holds it, so it may not run it: give a command that runs this file" % command,
+                          self.problems(tests, self.recorded(tests)))
+
+    def test_the_words_that_name_a_file(self):
+        java, py = "src/test/java/a/CartAcceptanceTest.java", "tests/acceptance/test_cart.py"
+        for command in ("mvn -q test -Dtest=CartAcceptanceTest", "./gradlew test --tests a.CartAcceptanceTest",
+                        "mvn test -Dtest=CartAcceptanceTest#ac01_limit", "cd src && mvn test"):
+            self.assertTrue(acceptance.command_names(command, java), command)
+        for command in ("pytest tests/acceptance", "pytest ./tests/acceptance/test_cart.py::test_one",
+                        "python -m pytest 'tests/acceptance/'", "pytest acceptance/test_cart.py"):
+            self.assertTrue(acceptance.command_names(command, py), command)
+        for command in ("mvn test", "true", "pytest .", "pytest tests/acceptance/test_kart.py"):
+            self.assertFalse(acceptance.command_names(command, java if command == "mvn test" else py), command)
+
+    def test_a_command_that_runs_no_test_is_not_a_red(self):
+        """Exit 127 (a wrong path) and pytest exit 5 (no test collected) fail before the code, and prove nothing."""
+        for command, code in (("sh tests/acceptance/ac01.sh missing; exit 127", 127),
+                              ("exit 5 # pytest tests/acceptance/ac01.sh", 5)):
+            tests = [dict(TESTS[0], command=command), TESTS[1]]
+            entries, lines = acceptance.record(self.p.path, tests)
+            self.assertEqual((entries[0]["result"], entries[0]["ran_nothing"]), (acceptance.NO_TEST, code))
+            self.assertIn("It is not a red: its command ran no test (exit %d" % code, "\n".join(lines))
+            self.assertIn("tests/acceptance/ac01.sh is not a red: its command ran no test (exit %d: a wrong path, a "
+                          "missing command or no test collected). Make it run here, then run acceptance record" % code,
+                          self.problems(tests, entries))
+        entries, _ = acceptance.record(self.p.path, [dict(TESTS[0], command="sh tests/acceptance/ac01.sh; exit 5")])
+        self.assertEqual(entries[0]["result"], acceptance.RED)  # exit 5 of a script that is no pytest is a red
+
+    def test_the_name_rule_offers_no_name_that_mvn_test_skips(self):
+        self.assertNotIn("IT.java", acceptance.NAME_RULE)
+
     def test_no_file_that_exists_changed(self):
         self.p.write("README.md", "changed\n")
         self.assertIn("you changed files that were there before you started: README.md. Put them back as they "
@@ -199,7 +235,7 @@ class EachCaseRed(unittest.TestCase):
     def report(self, cases):
         xml = "<testsuite>%s</testsuite>" % "".join(
             '<testcase classname="ac01" name="%s">%s</testcase>' % (n, "<failure/>" if bad else "") for n, bad in cases)
-        return "echo '%s' > r.xml; exit 1 # --outputFile=r.xml" % xml
+        return "echo '%s' > r.xml; exit 1 # tests/acceptance/ac01.sh --outputFile=r.xml" % xml
 
     def test_a_reported_check_that_passes_before_the_code_is_refused(self):
         tests = [dict(TESTS[0], command=self.report([("ac01_limit", True), ("ac01_always", False)]))]
@@ -238,7 +274,7 @@ class EachCaseRed(unittest.TestCase):
         pass by now: they do not make the new file weak."""
         xml = ('<testsuite><testcase classname="ac01" name="ac01_limit"><failure/></testcase>'
                '<testcase classname="ac00" name="ac00_old"/></testsuite>')
-        tests = [dict(TESTS[0], command="echo '%s' > r.xml; exit 1 # --outputFile=r.xml" % xml)]
+        tests = [dict(TESTS[0], command="echo '%s' > r.xml; exit 1 # tests/acceptance/ac01.sh --outputFile=r.xml" % xml)]
         entries, _ = acceptance.record(self.p.path, tests)
         self.assertEqual(entries[0]["result"], acceptance.RED)
         self.assertFalse(any("cannot go red" in r for r in self.problems(tests, entries)),
@@ -290,6 +326,8 @@ class Places(unittest.TestCase):
         self.assertEqual(acceptance.due_group({"criteria": ["AC-01", "AC-02"]}, found), "G2")
         self.assertIsNone(acceptance.due_group({"criteria": ["AC-09"]}, found))
         self.assertEqual(acceptance.due_group({"criteria": ["AC-09"], "group": "G1"}, found), "G1")
+        # a changed plan moved AC-02 to G1, which is done: the file still runs at the end of G2, which wrote it
+        self.assertEqual(acceptance.due_group({"criteria": ["AC-02"], "group": "G2"}, found), "G2")
 
     def test_a_group_needs_the_tests_of_its_criteria_that_no_test_proves(self):
         found = {"groups": [{"id": "G1"}, {"id": "G2"}],
@@ -298,24 +336,57 @@ class Places(unittest.TestCase):
         self.assertEqual(acceptance.needed(found, NEEDED, [], "G2"), ["AC-02"])  # AC-03 is by hand
         self.assertEqual(acceptance.needed(found, NEEDED, [{"criteria": ["AC-01", "AC-02"]}], "G2"), [])
 
-    def test_write_the_test_again_in_place(self):
+    def rewrite(self):
         git(self.p.path, "init", "-q")
         git(self.p.path, "add", "-A")
         git(self.p.path, "commit", "-q", "-m", "x")
-        tree = repo.dirty(self.p.path)
-        self.assertEqual(acceptance.rewrite(self.p.path, tree, [self.entry]),
-                         ["tests/acceptance/ac01.sh did not change"])
+        return repo.dirty(self.p.path)
+
+    def test_write_the_test_again_in_place(self):
+        tree = self.rewrite()
+        self.assertEqual(acceptance.rewrite_done(self.p.path, tree, [self.entry]),
+                         (["tests/acceptance/ac01.sh did not change"], {}))
         self.p.write(TESTS[0]["path"], "exit 0\n")
         self.p.write("src/code.py", "x\n")
-        self.assertEqual(acceptance.rewrite(self.p.path, tree, [self.entry]),
-                         ["only the acceptance tests may change; these changed too: src/code.py"])
+        self.p.write("target/surefire-reports/x.xml", "<testsuite/>\n")  # build output is no file of the agent
+        self.assertEqual(acceptance.rewrite_done(self.p.path, tree, [self.entry]),
+                         (["only the acceptance tests may change; these changed too: src/code.py"], {}))
         os.remove(self.p.file("src/code.py"))
-        self.assertEqual(acceptance.rewrite(self.p.path, tree, [self.entry]), [])
-        acceptance.record_digests(self.p.path, self.entry)
+        self.assertEqual(acceptance.rewrite_done(self.p.path, tree, [self.entry]), ([], {}))
         self.assertTrue(acceptance.unchanged(self.p.path, self.entry))
-        os.remove(self.p.file(TESTS[0]["path"]))  # a new name is not offered: the test keeps its path
-        self.assertEqual(acceptance.rewrite(self.p.path, tree, [self.entry]),
-                         ["tests/acceptance/ac01.sh is deleted: write it again at its path"])
+        os.remove(self.p.file(TESTS[0]["path"]))  # no new path in the manifest: the test keeps its path
+        self.assertIn("tests/acceptance/ac01.sh is deleted: write it again at its path, or at a new path that you "
+                      "declare in", acceptance.rewrite_done(self.p.path, tree, [self.entry])[0][0])
+
+    def test_write_the_test_again_at_a_new_path(self):
+        """The test command of the project does not run the file: the manifest declares the new path and command,
+        with the same criteria. The entry keeps its criteria and takes the path, the command and the digests."""
+        tree = self.rewrite()
+        new = "tests/acceptance/test_ac01_acceptance.py"
+        declared = {"path": new, "criteria": ["AC-01"], "command": "pytest " + new}
+        self.p.write(acceptance.MANIFEST, json.dumps({"tests": [declared]}))
+        self.p.write(new, "def test_one(): pass\n")
+        self.assertEqual(acceptance.rewrite_done(self.p.path, tree, [dict(self.entry)])[0],
+                         ["tests/acceptance/ac01.sh is still there: delete it, its test is %s now" % new])
+        os.remove(self.p.file(TESTS[0]["path"]))
+        entry = dict(self.entry)
+        self.assertEqual(acceptance.rewrite_done(self.p.path, tree, [entry]), ([], {TESTS[0]["path"]: new}))
+        self.assertEqual((entry["path"], entry["command"], entry["criteria"]), (new, "pytest " + new, ["AC-01"]))
+        self.assertTrue(acceptance.unchanged(self.p.path, entry))
+        for bad, why in (({"command": "pytest"}, "names neither the file"),
+                         ({"path": "tests/test_ac01.py", "command": "pytest tests/test_ac01.py"},
+                          "is not the name of an acceptance test")):
+            self.p.write(acceptance.MANIFEST, json.dumps({"tests": [dict(declared, **bad)]}))
+            self.p.write(bad.get("path", new), "def test_one(): pass\n")
+            reasons, _ = acceptance.rewrite_done(self.p.path, tree, [dict(self.entry)])
+            self.assertIn(why, reasons[0])
+
+    def test_write_the_test_again_with_a_new_command(self):
+        tree = self.rewrite()
+        self.p.write(acceptance.MANIFEST, json.dumps({"tests": [dict(TESTS[0], command="bash " + TESTS[0]["path"])]}))
+        entry = dict(self.entry)
+        self.assertEqual(acceptance.rewrite_done(self.p.path, tree, [entry]), ([], {}))
+        self.assertEqual(entry["command"], "bash tests/acceptance/ac01.sh")
 
 
 class FullNames(unittest.TestCase):

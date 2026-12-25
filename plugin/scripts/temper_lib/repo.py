@@ -169,8 +169,7 @@ CONFIG = CONFIG_REL.replace(os.sep, "/")
 
 def dirty(root):
     """{path: digest or None} for each changed or new path that git does not ignore, outside .temper/. The config
-    .claude/temper.config.yaml that git does not track is not a change: Temper can write it (a real run, 2026-12-24:
-    the untracked config stopped each repair of the Pipeline stage). A tracked config that changed is a change."""
+    of Temper is a path like each other: the file rule and the guards of a run must see an agent that changes it."""
     out = git(root, "status", "--porcelain", "-z", "--untracked-files=all")
     parts, found, i = out.stdout.split("\0"), {}, 0
     while i < len(parts):
@@ -180,10 +179,18 @@ def dirty(root):
         if entry[0] in "RC":
             i += 1  # the old path of a rename follows
         path = entry[3:]
-        if entry[:2] == "??" and path == CONFIG:
-            continue
         if path != ".temper" and not path.startswith(".temper/"):
             found[path] = digest(os.path.join(root, path))
+    return found
+
+
+def changes(root):
+    """repo.dirty with no untracked .claude/temper.config.yaml: the changes of the person, for the Pipeline stage
+    only. Temper can write that file itself (a real run, 2026-12-24: the untracked config stopped each repair of the
+    Pipeline stage). A tracked config that changed is a change."""
+    found = dirty(root)
+    if CONFIG in found and not tracked(root, CONFIG):
+        found.pop(CONFIG)
     return found
 
 

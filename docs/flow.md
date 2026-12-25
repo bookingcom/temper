@@ -149,17 +149,24 @@ and commit.
   wrote or changed (a snapshot of each report file before the command), never a report of an earlier run. A
   failed run with no report says only that: Temper names no cause that it did not read. When
   the baseline wrote reports, a failed run with no report is not a red; when the baseline wrote none (for
-  example `go test`), the exit code decides.
+  example `go test`), the exit code decides. The command of an acceptance test must name its file, its file name or
+  stem, or a folder of it (tokens only). Exit 127 (command not found) and pytest exit 5 (no test collected) ran no
+  test: never a red. A test whose red run wrote no report passes at the end of its group by its exit code. When the
+  check of a group (a formatter, `lint --fix`) changes an acceptance file, Temper records its digest again and says
+  so: no build agent is blamed. Lite skips Build for tests that are already true only when their runs wrote reports.
 - **Build.** When a group starts, the acceptance agent writes the acceptance tests of the criteria that the group
-  completes, in new files, from the intent and the code of the earlier groups: a test calls the real names. It
+  completes (a new start after Change the plan keeps the recorded tests that it does not write again), in new files, from the intent and the code of the earlier groups: a test calls the real names. It
   reads each decision record that the intent tags, and uses the values of the `Example:` lines. Each test stays
   in the project and fails before the code of its group. Each check of it must fail too, not only the whole file.
   When the reports of the red run name the tests of the file, a test that passed is refused, and so is a case of
   the list `cases` that no failed test name has. With no such report, each listed case runs alone with the task
   test command that names it, and a pass is refused. A file that is already true as a whole keeps its path. A
   shell harness with no report and no task test command for a case is a gap: the record says so, and Temper proves
-  only that the whole file is red. `acceptance record` runs no full test suite: the acceptance files are new
-  files, and the full suite of Build runs once, at the end of the last group.
+  only that the whole file is red. In a full run, `acceptance record` runs no full test suite: the acceptance files
+  are new files, and the full suite of Build runs once, at the end of the last group. A lite run has no end of a
+  group: its `acceptance record` runs the full suite one time for each form of the files, and an acceptance file
+  that the suite does not run is a check of agent-done acceptance (the acceptance agent repairs it). So a full or a
+  lite run has three runs of the full suite (the baseline, Build, Check); a bug run has two (the baseline, Check).
   The acceptance agent also gets the Choices of the plan and the test command of each task of the group. A task
   test command that names an acceptance file and words after it (`sh harness.sh record`, `file.py::test_one`,
   `-Dtest=LimitIT#ac01`) must name one case of the list `cases` of that file in the manifest, and each listed case
@@ -175,8 +182,11 @@ and commit.
   acceptance tests of the group, then makes one commit. The full test suite (the test command of the project) runs
   once in Build, at the end of the last group: a failure that no report names counts there only when the tests of
   the project write reports, else Check judges it. A group that breaks a test outside its own tests thus shows at
-  the end of Build. When that suite passes and its reports name tests, an acceptance file that no report names
-  fails the end of Build: the test command does not run it, so CI will not run it (Write the test again).
+  the end of Build. Its first repair by rule may change the files of each group of the plan, as the cause can be
+  in an earlier group; those files go into the commit of the last group. When that suite passes and its reports
+  name tests, an acceptance file that no report names fails the end of Build: the test command does not run it, so
+  CI will not run it. No build agent may change an acceptance test, so `build-failed` comes at once, with Write the
+  test again first.
   The subject of each group commit has the title of the group, with no group id; its body says
   "Part 1 of 3 of the plan.". Each new helper file of the acceptance tests is in the manifest, and
   goes into the commit with its test. A helper file has the protection of its test: the build agent may not
@@ -224,7 +234,12 @@ and commit.
   the agent fails two times, each finding goes on as before and `report.md` says that verify did not run. When
   you accept a proven finding, its test is removed and `report.md` names it. A repair runs and commits only the
   proof tests of its own findings; the other proof tests stay out of the work tree until their repair. Write the test
-  again keeps the path of the acceptance test: a finding that asks for a new name of the file stays open.
+  again keeps the path and the command of the acceptance test, unless the reason needs a new one (for example the
+  test command of the project does not run the file): then the acceptance agent declares the new path or command in
+  the manifest, with the same criteria. Temper records the test under the new path, the commit holds the new file
+  and the removal of the old, and the findings follow the new path. A declared file that is missing, a name that is
+  not an acceptance name, an old file still on disk, or a command that does not name the file is refused. When the
+  acceptance agent fails two times, Back to the failure puts its files back and asks `build-failed` again.
 - **Check.** The CLI runs each command of `check.commands`: `test`, `coverage`, `lint`, `security`. A command
   passes when it exits 0. Against a red baseline, the failed tests of the reports decide `test`: a test that did
   not fail in the baseline fails it, and with no failed test named in the reports it is not measured. Coverage
@@ -254,7 +269,7 @@ and commit.
   a narrated video of about 15 seconds with a video skill or tool of the session; with none, the screen shows "No
   video: <reason>", and the run goes on. Publish it asks where, as typed text, and the main conversation sends the
   page and the files of its folder there. When the change is not simple, the approval says: open the picture
-  (See it) before you approve.
+  (See it) before you approve. A view with a fence (```) fails the form: the request holds the view in a fence.
 - **Finish.** The CLI writes `report.md`: each criterion, each check, the risk, each finding with its result of
   verify, each repair, each answer of yours, the commits, the times (the section Time: for each stage, the agents, the
   commands and the wait for you), and the loops: each start of an agent again after a failed check, each
@@ -276,9 +291,10 @@ and commit.
   agent takes each fact from the report, the intent (`rca.md` in a bug run) and the text of Temper. The CLI checks
   that each heading of the template is there in its order, and that no other line of the template stays as it
   is. Then it adds its own footer. Each text of the request has the section How it works: `after.mmd` as it is, in
-  a `mermaid` block, before the footer. When the picture is missing or older than the documents, the picture agent
-  starts one time before the text is written; when it fails, the request has no such section and `report.md` says
-  "No picture: <reason>". When the agent fails two times, `agent-failed` offers Use the text of Temper.
+  a `mermaid` block, before the footer, when you used See it in the run. When the picture is older than the
+  documents, the picture agent starts one time before the text is written; when it fails, the request has no such
+  section and `report.md` says "No picture: <reason>". With no See it, no picture agent starts at Finish, and the
+  request has no section How it works. When the agent fails two times, `agent-failed` offers Use the text of Temper.
   Approval 3 names the text of the request, so that you read it before you approve.
   "Finish and push" pushes the branch and asks the server to open the request as a draft. A server that
   supports push options for requests opens it; when that push fails, the same push runs with no options, and you
@@ -334,12 +350,12 @@ Temper does not close a thread that a proposal answers, of a person or of a bot:
 | # | Item | From |
 |---|---|---|
 | 1, 2 | The request is open, and not a draft | the host |
-| 3, 4 | Each required check is green; none waits, is cancelled, skipped or missing. On `glab`, a job that the host skipped because a job that may not fail failed is not measured: "skipped because <job> failed; they run after it passes" | the checks of the head (GitHub), the pipeline of the head (another host, `glab`) |
+| 3, 4 | Each required check is green; none waits, is cancelled or missing. A check that the host skipped is a pass, as the host counts it (on `glab`, when no job that blocks failed). On `glab`, a job that the host skipped because a job that may not fail failed is not measured: "skipped because <job> failed; they run after it passes". A read of the checks that fails (a timeout, an expired login) is not measured, never green | the checks of the head (GitHub), the pipeline of the head (another host, `glab`) |
 | 5, 6 | No conflict with the base; no update from the base is necessary | the host |
 | 7 | No blocking finding of the run is open | `run.json` of the run |
 | 8 | No comment thread is open | the host |
-| 9 | The description holds the summary and the run id | the description that the host reads back |
-| 10 | The check commands pass on the head; a command that you accepted with `pipeline-local` is accepted, never pass | the CLI runs `check.commands` (test, lint, security) in the checkout |
+| 9 | The description holds the run id of the run (a template or a person can change the rest) | the description that the host reads back |
+| 10 | The check commands pass on the head (Temper runs them again when the head or a command changes); a command that you accepted with `pipeline-local` is accepted for that head, never pass | the CLI runs `check.commands` (test, lint, security) in the checkout |
 | 11 | The newest overview of each review bot is for the head | the host |
 | 12 | The quality gate passes (only with `pipeline.quality-gate`) | `quality.json`, from the review agent with the tools of a code quality service |
 
@@ -347,7 +363,9 @@ Items 7 and 9 are "not applicable" for a request that no run of Temper made. Eac
 measured or not applicable (item 10 also accepted), and only pass, not applicable and accepted count as ready. An
 item shows one time in the output: an item in Next is not in Not known again. The start ends in one state:
 
-- **waiting**: a check runs, or an overview is older than the head. The line says when to run it again.
+- **waiting**: a check runs, an overview is older than the head, the host shows a head older than the commit that
+  Temper pushed, a new head has no check yet (one wait; with no check after it, the project has no CI), or the
+  host computes the merge state. The line says when to run it again.
 - **needs-human**: one line for each cause and what you do: an open thread of a person (Temper never answers or
   closes it), a conflict, a check that fails on the host and passes here, a manual job, a repair that needs a
   file outside the scope.
@@ -362,16 +380,19 @@ While an agent of the stage works, the screen says **working**: you wait for not
 the size of its change: Stash them and go on (`git stash push --include-untracked`; `git stash pop` brings them
 back), Commit and push them to the request (one commit of only these files, then the wait for CI), or Stop. A
 checkout that is only behind the head asks `pipeline-checkout`: Update the checkout and go on (`git fetch`, then a
-fast-forward); one that is only ahead: Push them and go on. A checkout that diverged gets one line with the git
-command to run. A check command that fails here, while the check of the host with the same name passes on the
+fast-forward); one that is only ahead: Push them and go on. A checkout that diverged, or a request whose head the
+host does not give, asks `pipeline-checkout` with Read the request again or Stop; for a diverged checkout,
+"What to do" gives the git command. A start while a question waits drops that question and its data, so no later
+answer uses them. A check command that fails here, while the check of the host with the same name passes on the
 same head, and whose failed tests are only in files that the request does not change (or Temper cannot read which
 tests failed: no report), starts no fix agent: `pipeline-local` asks Accept for this request, Run it again, or Stop.
 With no check of the host of the same name, a line says so. When no repair can start, one failed required job, no
 check command of that name and no `pipeline.quality-gate` ask `pipeline-gate`, in plain words with no word of
 the config or of one host: "Is it a code quality check?" Yes: read its problems and repair them, Yes: I paste the link of its page (then the link, as typed text; Temper takes the
 project from its `?id=`), or No: leave it failed (the check stays failed, with the reason in the report). When Temper finds no project
-by itself, it asks for the link of the page. With a gate, the review agent reads it, and
-its issues are a repair also while that job fails item 3.
+by itself, it asks for the link of the page; Back there brings `pipeline-gate` again. With a gate (from the
+question or from the config), the review agent reads it, and its issues are a repair also while that job fails
+item 3.
 
 **One repair for each start**, in this order: a merge of the base with no conflict (never a rebase); the
 command `check.commands.format`; the fix agent for a check that fails here too (the same command must pass after);
@@ -417,18 +438,18 @@ in the text of `[temper show]`. The hook of the question compares the short ques
 | `see` | "See it": the picture is open | Back to the approval / Make a video (15 s) / Publish it (then where, as typed text) / Stop. After a new video, the page opens again and the menu is Back to the approval / Publish it / Make the video again / Stop |
 | `file-other-group` | A task needs a file of a different group | Allow / Change the plan / Stop |
 | `file-no-group` | A task changed a file that is in no group | Allow / Remove the change and go on / Change the plan / Stop |
-| `build-failed` | A step failed after its one repair | Repair again / Change the plan (Write the test again, when an acceptance test failed or changed) / Check again (you changed the files; no agent starts) / Stop (and Accept the task as done, when its red run passed). In lite: Repair again / Make a plan / Check again / Stop |
+| `build-failed` | A step failed after its one repair (an acceptance file that the test command does not run: at once) | Repair again / Change the plan (Write the test again, when an acceptance test failed or changed; when no build agent can repair it: Write the test again / Change the plan, with no Repair again) / Check again (you changed the files; no agent starts) / Stop (and Accept the task as done, when its red run passed). In lite: Repair again / Make a plan / Check again / Stop |
 | `findings` | Review or Check found a fault | Repair these findings / Accept a finding / Stop (and Write the test again, Go on, or Change the plan after a repair by rule left a finding open) |
 | `repair-design` | A repair declared that it changes the design (a new setting or flag, a new public behavior, a new class) | Change the plan (full run) / Keep this repair / Undo the repair (when it has no commit) / Stop |
 | `lite-limit` | Lite went above a limit | Make a plan / Check again / Stop |
 | `approval-3` | Check is done | Finish / Finish and push / Change / More: Teach me, Back to the approval, Stop |
-| `agent-failed` | An agent left work of the wrong form two times (a missing file counts; the line of `agent-done` then says that the agent may still run, so wait for its report) | Try again / Check my changed files (you correct the file; the same checks run, no agent starts) / Stop; for the review of the plan also Go on with no review; for Write the test again also Back to the findings (the files go back as before the agent); for a repair with no declaration of its design also I decide the design (the question `repair-design`); for the request agent also Use the text of Temper |
+| `agent-failed` | An agent left work of the wrong form two times (a missing file counts; the line of `agent-done` then says that the agent may still run, so wait for its report) | Try again / Check my changed files (you correct the file; the same checks run, no agent starts) / Stop; for the review of the plan also Go on with no review; for Write the test again also Back to the findings, or in Build Back to the failure (the files go back as before the agent); for a repair with no declaration of its design also I decide the design (the question `repair-design`); for the request agent also Use the text of Temper |
 | `second-start` | A start while a run is active | Continue the run / Abandon it and start the new one / Stop |
 | `abandon` | `/temper:temper abandon` | Yes / No |
 | `handoff` | `/temper:temper handoff` | Yes (write `report.md` with the open findings and the failed checks, end the run, open the lock and the commit gate) / No |
 | `pipeline-head` | Pipeline: the head of the request changed with no commit of Temper | Continue with the new head / Stop |
 | `pipeline-dirty` | Pipeline: before a repair, the work tree has changes that are not in a commit | Stash them and go on / Commit and push them to the request / Stop |
-| `pipeline-checkout` | Pipeline: before a repair, the checkout is only behind or only ahead of the head of the request | Update the checkout and go on, or Push them and go on / Stop |
+| `pipeline-checkout` | Pipeline: before a repair, the checkout is not at the head of the request | Only behind: Update the checkout and go on / Stop; only ahead: Push them and go on / Stop; diverged, or no head from the host: Read the request again / Stop |
 | `pipeline-local` | Pipeline: a check command fails only on this computer; the check of the host with its name passes on the same head | Accept for this request / Run it again / Stop |
 | `pipeline-gate` | Pipeline: no repair can start, one required job fails, and `pipeline.quality-gate` is not set | Yes: read its problems and repair them / Yes: I paste the link of its page (then the link, as typed text) / No: leave it failed |
 | `pipeline-push` | Pipeline: a repair is committed and each check command passes on it | Push the repair / Keep it on this computer / Stop |

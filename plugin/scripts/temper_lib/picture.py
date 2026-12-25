@@ -78,6 +78,8 @@ def problems(root, state):
             out.append("%s/%s does not exist" % (FOLDER, name))
         elif not next((line.strip() for line in text.splitlines() if line.strip()), "").startswith("flowchart"):
             out.append("the first line of %s/%s does not start with flowchart" % (FOLDER, name))
+        elif "```" in text:  # the merge request holds after.mmd in a fence: a fence in it would end that block
+            out.append("%s/%s holds ```: write no fence in a view" % (FOLDER, name))
     if not os.path.isfile(page(root, state)):
         out.append("%s/%s does not exist" % (FOLDER, PAGE))
     return out
@@ -118,8 +120,9 @@ def prompt(root, state, head, kind, note=None):
 
 
 def section(root, state):
-    """The section How it works of the merge request: after.mmd as it is, when it is newer than each document."""
+    """The section How it works of the merge request: after.mmd as it is, when it is newer than each document and
+    holds no fence."""
     text = _read(os.path.join(folder(root, state), "after.mmd")) if fresh(root, state, ("after.mmd",)) else None
-    if not text or not text.strip():
+    if not text or not text.strip() or "```" in text:
         return []
     return ["", "## How it works", "", "```mermaid"] + text.rstrip("\n").split("\n") + ["```"]

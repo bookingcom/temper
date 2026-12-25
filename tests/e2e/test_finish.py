@@ -13,6 +13,7 @@ from test_review_run import TO_REVIEW, builder, fixtures, git, reviewer
 from test_start_run import REQUEST, SLUG
 
 FINISH = [("approval-3", 1)]
+SEE_IT = [("approval-1", "See it"), ("see", "Back to the approval")]  # the picture of the intent, then approval 1
 CHANGE_TEXT = "The error must name the item, for example: pen: at most 10"
 
 
@@ -348,29 +349,39 @@ class Finish(object):
         self.assertNotIn("merge-request.md", git(self.path, "ls-files", ".temper"))
 
     def test_the_request_shows_how_it_works(self):
-        """No picture before Finish: the picture agent starts one time, and the request has after.mmd as it is."""
+        """See it at approval 1 drew the intent; the plan came after it, so Finish draws the picture again one time,
+        and the request has after.mmd as it is."""
         prompts = []
 
         def picture(path, prompt):
             prompts.append(prompt)
             picture_fixture(path, prompt)
-        t = play(self.path, dict(fixtures(reviewer()), picture=picture), TO_REVIEW + FINISH, request=REQUEST)
+        t = play(self.path, dict(fixtures(reviewer()), picture=picture), SEE_IT + TO_REVIEW + FINISH,
+                 request=REQUEST)
         self.assertEqual(t[-1], ("done",))
         self.assertEqual([e for e in t if e[0] in ("agent", "agent-done") and e[1] == "picture"],
-                         [("agent", "picture"), ("agent-done", "picture", 0)])
+                         [("agent", "picture"), ("agent-done", "picture", 0)] * 2)
         self.assertIn(("show", "Temper · Finish · the picture of the change · agent: picture (sonnet) · started"), t)
-        self.assertIn("When plan.md exists, add a third view", prompts[0])
+        self.assertIn("When plan.md exists, add a third view", prompts[1])
         text = self.read(self.spec("merge-request.md"))
         self.assertIn("\n## How it works\n\n```mermaid\n%s```\n\n---\n" % AFTER_MMD, text)
         self.assertEqual(text.count("## How it works"), 1)
 
+    def test_with_no_see_it_finish_starts_no_picture_agent(self):
+        """The section How it works costs one agent start: only a run that used See it gets it."""
+        t = play(self.path, fixtures(reviewer()), TO_REVIEW + FINISH, request=REQUEST)
+        self.assertEqual(t[-1], ("done",))
+        self.assertFalse([e for e in t if e[0] in ("agent", "agent-done") and e[1] == "picture"])
+        self.assertNotIn("## How it works", self.read(self.spec("merge-request.md")))
+
     def test_no_picture_leaves_out_the_section_and_the_report_says_why(self):
         def picture(path, prompt):
             picture_fixture(path, prompt, views=["today.mmd"])
-        t = play(self.path, dict(fixtures(reviewer()), picture=picture), TO_REVIEW + FINISH, request=REQUEST)
+        t = play(self.path, dict(fixtures(reviewer()), picture=picture), SEE_IT[:1] + TO_REVIEW + FINISH,
+                 request=REQUEST)  # No picture: the approval comes again at once
         self.assertEqual(t[-1], ("done",))  # no stop
         self.assertEqual([e for e in t if e[0] == "agent-done" and e[1] == "picture"],
-                         [("agent-done", "picture", 1), ("agent-done", "picture", 0)])
+                         [("agent-done", "picture", 1), ("agent-done", "picture", 0)] * 2)
         self.assertNotIn("## How it works", self.read(self.spec("merge-request.md")))
         self.assertIn("\n- No picture: pictures/after.mmd does not exist; pictures/steps.mmd does not exist\n",
                       self.read(self.spec("report.md")))
@@ -390,8 +401,8 @@ class Finish(object):
             prompts.append(prompt)
             write(path, os.path.join(".temper", "specs", SLUG, "merge-request.md"), FILLED + FOOTER)
         self.questions = []
-        t = play(self.path, dict(fixtures(reviewer()), request=request), TO_REVIEW + FINISH, request=REQUEST,
-                 questions=self.questions)
+        t = play(self.path, dict(fixtures(reviewer()), request=request), SEE_IT + TO_REVIEW + FINISH, request=REQUEST,
+                 questions=self.questions)  # See it: the text has How it works too
         self.assertEqual(t[-1], ("done",))
         self.assertIn("Temper · Finish · the text of the request in the form of .github/pull_request_template.md · "
                       "agent: request (sonnet) · started", " ".join(self.shows(t)))

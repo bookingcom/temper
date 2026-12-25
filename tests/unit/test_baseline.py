@@ -59,6 +59,9 @@ class FindCommand(unittest.TestCase):
         os.remove(self.p.file("bun.lock"))
         self.p.write("yarn.lock", "")
         self.assertEqual(baseline.find_command(self.p.path), "yarn run test --test-reporter=spec --test-reporter=junit --test-reporter-destination=stdout --test-reporter-destination=.temper/reports/node.xml")
+        # after a path or a pattern, node gives the options to the tests and writes no report: no option
+        self.p.write("package.json", json.dumps({"scripts": {"test": "node --test 'test/**/*.test.ts'"}}))
+        self.assertEqual(baseline.find_command(self.p.path), "yarn run test")
 
     def test_maven_with_failsafe_runs_verify(self):
         """A Maven project with the failsafe plugin runs verify, so that the integration tests run."""

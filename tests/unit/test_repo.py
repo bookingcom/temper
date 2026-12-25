@@ -290,15 +290,23 @@ class Dirty(unittest.TestCase):
     def tearDown(self):
         self.p.remove()
 
-    def test_an_untracked_config_of_temper_is_no_change_and_a_tracked_one_is(self):
+    def test_an_untracked_config_of_temper_is_no_change_of_the_person_and_a_tracked_one_is(self):
         os.makedirs(os.path.join(self.p.path, ".claude"), exist_ok=True)
         with open(os.path.join(self.p.path, ".claude", "temper.config.yaml"), "w") as f:
             f.write("check.commands:\n  test: true\n")
-        self.assertEqual(repo.dirty(self.p.path), {})
+        self.assertEqual(repo.changes(self.p.path), {})
         git(self.p.path, "add", ".claude")
         git(self.p.path, "-c", "user.name=T", "-c", "user.email=t@example.invalid", "commit", "-qm", "config")
         with open(os.path.join(self.p.path, ".claude", "temper.config.yaml"), "a") as f:
             f.write("  lint: true\n")
+        self.assertEqual(list(repo.changes(self.p.path)), [".claude/temper.config.yaml"])
+
+    def test_the_file_rule_sees_an_untracked_config(self):
+        """An agent that changes the untracked config can change the commands of Check: the file rule and the
+        guards of a run see it (repo.dirty), only the Pipeline stage does not (repo.changes)."""
+        os.makedirs(os.path.join(self.p.path, ".claude"), exist_ok=True)
+        with open(os.path.join(self.p.path, ".claude", "temper.config.yaml"), "w") as f:
+            f.write("check.commands:\n  lint: true\n")
         self.assertEqual(list(repo.dirty(self.p.path)), [".claude/temper.config.yaml"])
 
 
