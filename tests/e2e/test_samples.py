@@ -1,4 +1,4 @@
-"""tests/make_sample.py: the three sample projects."""
+"""tests/make_sample.py: the four sample projects."""
 import isolate  # noqa: F401  (first: no test reads the user file)
 import os
 import shutil
@@ -14,6 +14,7 @@ KINDS = {
     "python": ([], "make", ["make", "-s", "test"]),
     "maven": (["--java", "maven"], "mvn", ["mvn", "-q", "test"]),
     "gradle": (["--java", "gradle"], "gradle", ["gradle", "-q", "--no-daemon", "test"]),
+    "typescript": (["--ts"], "npm", ["npm", "test"]),
 }
 
 
@@ -55,6 +56,9 @@ class Samples(unittest.TestCase):
 
     def test_gradle(self):
         self.check("gradle")
+
+    def test_typescript(self):
+        self.check("typescript")
 
     def test_the_bug_of_the_request_is_real(self):
         folder = os.path.join(self.base, "bug")

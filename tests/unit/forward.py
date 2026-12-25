@@ -8,23 +8,27 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.join(ROOT, "plugin", "scripts"))
-from temper_lib import build, failure, finish, flow, lite, planreview, review  # noqa: E402
+from temper_lib import build, failure, finish, flow, lite, pipefix, planreview, review  # noqa: E402
 
 # The run goes on, and no agent starts: an approval, an accept, a check with no agent, a way back to a menu.
 FORWARD = {
     "Approve the intent", flow.LITE, flow.AGAIN, flow.NEW_BRANCH, flow.CURRENT_BRANCH, flow.BRANCH_NEW,
     flow.BRANCH_CURRENT, flow.CHECK_FILES, flow.NO_PLAN_REVIEW, flow.BACK, "Use them", "No", "Yes", "Go on",
-    "Publish it", "Keep the file", "Abandon it and start the new one", failure.CHECK[0], "Accept the task as done",
+    "Publish it", "Abandon it and start the new one", failure.CHECK[0], "Accept the task as done",
     build.REMOVE, review.ACCEPT, review.GO_ON, review.BACK, planreview.TO_APPROVAL, finish.FINISH, finish.PUSH,
     finish.ONE, finish.STACKED, finish.NO_PUSH, finish.BACK, flow.NOT_KNOWN, review.KEEP, review.UNDO,
     review.DECIDE, finish.OWN, "Wait for CI, then run Pipeline", "End here",
     "A review bot", "A person", "Let Temper propose an answer", "Do it", "Reply only", "Post the reply",
+    flow.RUN_AGAIN, build.BACK, "Stash them and go on", "Commit and push them to the request",
+    "Update the checkout and go on", "Push them and go on", pipefix.AGAIN, "Accept for this request",
+    "Yes: I paste the link of its page", "No: leave it failed",
 }
 # The rest: an agent starts, the run stops, or the same question comes again.
 OTHER = {
     "Try again", "Change them", failure.REPAIR[0], build.CHANGE, "Change", lite.MAKE_PLAN[0], "Stop", "More",
     "Grill me", "Teach me", flow.LEARN, planreview.ASK, planreview.INTENT, planreview.CHOOSE, review.REPAIR, review.WRITE,
-    review.REPLAN, "Share it", finish.AGAIN, finish.CHANGE, finish.TEACH, build.WRITE_AGAIN,
+    review.REPLAN, flow.SEE[0], flow.VIDEO, finish.AGAIN, finish.CHANGE, finish.TEACH, build.WRITE_AGAIN,
+    "Yes: read its problems and repair them",
 }
 # Labels with a part that changes: an Allow names the file, a pick names the finding, Continue names the run.
 FORWARD_HEADS = ("Allow: ", "#", "Continue the run ")

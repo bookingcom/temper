@@ -47,6 +47,20 @@ class Suggest(unittest.TestCase):
             self.assertNotIn("coverage", found)
         finally:
             other.remove()
+        # TypeScript: the tool of the lockfile; the type check joins the lint command (no check of its own)
+        for files, lint, security in (
+                ({"package.json": '{"scripts": {"lint": "eslint .", "typecheck": "tsc"}}', "pnpm-lock.yaml": ""},
+                 "pnpm run lint && pnpm run typecheck", "pnpm audit --audit-level high"),
+                ({"package.json": '{"scripts": {"test": "jest"}}', "tsconfig.json": "{}", "yarn.lock": ""},
+                 "yarn tsc --noEmit", None)):  # yarn: no security command, its audit differs by version
+            other = Project()
+            try:
+                for name, text in files.items():
+                    other.write(name, text)
+                found = detect.suggest(other.path)
+                self.assertEqual((found["lint"][0], found.get("security", (None,))[0]), (lint, security))
+            finally:
+                other.remove()
 
     def test_a_python_project_and_a_makefile_target_that_wins(self):
         self.p.write("pyproject.toml", "[tool.ruff]\n[tool.coverage.run]\n")
@@ -145,6 +159,9 @@ class Structured(unittest.TestCase):
         self.assertIn("Temper uses only its exit code", detect.report_hint(self.p.path, "./run-mvn-like-tests.sh"))
         self.p.write("package.json", '{"scripts": {"test": "vitest run"}}')
         self.assertIn("--reporter=junit", detect.report_hint(self.p.path, "npm test"))
+        self.assertIsNone(detect.report_hint(self.p.path, "npm test -- --reporter=default --reporter=junit "
+                                                          "--outputFile.junit=.temper/reports/vitest.xml"))
+
 
 
 class Coverage(unittest.TestCase):

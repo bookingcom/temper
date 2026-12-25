@@ -33,12 +33,13 @@ stages: [build, review]
 ```
 
 The agents of these stages read it. A pack file with no line `stages:` is read by the agents of each stage. The
-stages are `intent`, `plan`, `build`, `review`, `rca`, `fix`, `finish` (the request agent) and `pipeline` (the agents of the Pipeline stage). A path that does not exist stops the start.
+stages are `intent`, `plan`, `build`, `review`, `rca`, `fix`, `picture` (the picture agent of See it), `finish` (the request agent) and `pipeline` (the agents of the Pipeline stage). A path that does not exist stops the start.
 
 ## EP4. The rule files
 
-Each agent reads `AGENTS.md`, `CLAUDE.md` and `CONTRIBUTING.md` of the root and each `.md` file of
-`.claude/rules/`, whole, at the same rank. When rules disagree, these files win over a pack file, and a pack file
+Each agent reads `AGENTS.md`, `CLAUDE.md` and `CONTRIBUTING.md` of the root, `PRODUCT.md`, `DESIGN.md`, `docs/PRODUCT.md`, `docs/DESIGN.md`, `docs/SECURITY.md`,
+and each `.md` file of `.claude/rules/`, whole, at the same rank. A root `SECURITY.md` is not read: on GitHub it is the vulnerability
+report policy. When rules disagree, these files win over a pack file, and a pack file
 wins over a built-in pack. No rule changes or skips a check of Temper. The intent declares a rule that changes a
 branch form or a check command in its section Project rules, with its source `<file>:<line>`.
 
@@ -66,7 +67,7 @@ for each event, and waits up to 5 s. stdin holds one JSON line, `format: 1`:
 | `name` | `milestone` only: `spec-approved` (the first approval of the intent or the root cause) or `review-ready` (the request is open on the host) |
 | `doc` | `milestone` `spec-approved` only: `intent` or `rca` |
 | `reason` | `wait_start` and `wait_end` only: `baseline` (Temper waits for the tests of the project) |
-| `unit` | `unit_start` and `unit_end`: `T<n>` (a task), `G<n>` (a group), `acceptance` or `request` (an agent); `repair`, when known: the task or group that failed |
+| `unit` | `unit_start` and `unit_end`: `T<n>` (a task), `G<n>` (a group), `acceptance`, `request` or `picture` (an agent); `repair`, when known: the task or group that failed |
 | `request` | `repair` and `milestone` `review-ready`, optional: the number of the request on the host |
 | `why` | `repair` only, optional: `by rule`, `answer`, `checks` (an agent starts again after failed checks) or `findings` (a repair of review findings); in the stage `pipeline`: `check` (the fix agent repairs a failed check), `format` (the format command), `base` (a merge of the base) or `thread` (a thread of a review bot) |
 | `attempt` | `repair` of the stage `pipeline` only: the number of the attempt for the request (at most 5) |

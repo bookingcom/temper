@@ -1,6 +1,8 @@
 """The checks of Build: a red run then a green run for each task, and the acceptance tests."""
 import isolate  # noqa: F401  (first: no test reads the user file)
+import json
 import os
+import subprocess
 import sys
 import unittest
 
@@ -350,7 +352,8 @@ class NamedChecks(unittest.TestCase):
         from unittest import mock
         calls = []
         g = {"id": "G1", "check": "true", "tasks": [], "files": []}
-        state = {"group": "G1", "slug": "s", "acceptance": [{"path": "a.sh", "command": "sh a.sh", "criteria": []}],
+        state = {"group": "G1", "slug": "s", "acceptance": [{"path": "a.sh", "command": "sh a.sh", "criteria": [],
+                                                             "digest": None}],
                  "show_next": []}
         run = {"exit": 0}
         with mock.patch.object(build, "_plan", return_value=(None, {"groups": [g]})), \
@@ -367,45 +370,90 @@ class NamedChecks(unittest.TestCase):
             build.group_end("/nowhere", state)
         self.assertEqual(calls, ["group-check", "acceptance", "checks"])
 
+    def test_a_test_whose_red_wrote_no_report_passes_by_its_exit_code(self):
+        """A script test with no report, in a project whose baseline writes reports: a pass that must write reports
+        fails each time (no report). Only a test whose red run wrote reports must write them at the group end."""
+        from unittest import mock
+        g = {"id": "G1", "check": "true", "tasks": [], "files": []}
+        entries = [{"path": "a.sh", "command": "sh a.sh", "criteria": [], "digest": None, "built": False},
+                   {"path": "b.sh", "command": "sh b.sh", "criteria": [], "digest": None, "built": True},
+                   {"path": "c.sh", "command": "sh c.sh", "criteria": [], "digest": None}]  # a state of an earlier
+        passing = {}  # version: a pass writes reports
 
-class OldTypedStep(unittest.TestCase):
-    """A run saved before Write the test again lost its typed step waits at build-change with correct_tests. It asks
-    about the test, and its typed text goes to the acceptance agent, not to the plan agent."""
+        def run(root, kind, ident, command, **k):
+            passing[ident] = k.get("passing")
+            return {"exit": 0}, None
+        with mock.patch.object(build, "_plan", return_value=(None, {"groups": [g]})), \
+                mock.patch.object(build, "_group_of", return_value=g), \
+                mock.patch.object(build, "project_test", return_value=None), \
+                mock.patch.object(build.acceptance, "due_group", return_value="G1"), \
+                mock.patch.object(build.ledger, "run", side_effect=run), \
+                mock.patch.object(build, "checks_problems", return_value=(["stop"], None)), \
+                mock.patch.object(build.gates, "record"), mock.patch.object(build, "fail"):
+            build.group_end("/nowhere", {"group": "G1", "slug": "s", "acceptance": entries, "show_next": []})
+        self.assertEqual(passing, {"G1": None, "a.sh": False, "b.sh": True, "c.sh": True})
+
+
+class AcceptanceAgain(unittest.TestCase):
+    """The acceptance agent of a group after a changed plan, and Write the test again."""
 
     def setUp(self):
         self.p = Project()
         self.addCleanup(self.p.remove)
+        self.p.write("README.md", "a project\n")
+        subprocess.run(["git", "-C", self.p.path, "add", "-A"], check=True)
+        subprocess.run(["git", "-C", self.p.path, "-c", "user.name=T", "-c", "user.email=t@example.invalid", "commit",
+                        "-q", "-m", "start"], check=True)
+        self.p.write("tests/acceptance/ac01.sh", "exit 1\n")
+        self.old = {"path": "tests/acceptance/ac01.sh", "criteria": ["AC-01"], "group": "G2", "result": "red",
+                    "command": "sh tests/acceptance/ac01.sh", "digest": acceptance.digest(
+                        self.p.file("tests/acceptance/ac01.sh"))}
 
-    def state(self, root):
-        return {"slug": "s", "group": "G1", "unit": "G1", "step": "build-change", "change_id": "build-failed",
-                "correct_tests": ["tests/acceptance/ac01.sh"], "stage": "build", "groups": [{"id": "G1"}],
-                "acceptance": [{"path": "tests/acceptance/ac01.sh", "command": "sh tests/acceptance/ac01.sh"}],
-                "failure": {"unit": "G1", "acceptance": ["tests/acceptance/ac01.sh"], "reason": "exit 1",
-                            "agent_reason": "the agent reason"}}
+    def test_a_new_start_of_the_agent_keeps_the_tests_of_its_earlier_start(self):
+        """After Change the plan, the agent of G2 writes the test of a new criterion only. acceptance record and
+        agent-done replace the tests that it wrote, not each test of G2."""
+        from unittest import mock
+        from temper_lib import store
+        self.p.write("tests/acceptance/ac03.sh", "exit 1\n")
+        self.p.write(acceptance.MANIFEST, json.dumps({"tests": [
+            {"path": "tests/acceptance/ac03.sh", "criteria": ["AC-03"], "command": "sh tests/acceptance/ac03.sh"}]}))
+        state = {"step": "acceptance-agent", "group": "G2", "route": "full", "slug": "s", "acceptance": [self.old],
+                 "acceptance_for": ["AC-03"], "acceptance_before": {}, "acceptance_old": [self.old["path"]]}
+        store.save_state(self.p.path, state)
+        with mock.patch.object(build, "_intent", return_value=(None, [])), \
+                mock.patch.object(build, "_group_tests", return_value=[]):
+            build.cmd_record(self.p.path, state)
+            state = store.load_state(self.p.path)
+            self.assertEqual([e["path"] for e in state["acceptance"]], [self.old["path"], "tests/acceptance/ac03.sh"])
+            with mock.patch.object(build, "acceptance_problems", return_value=[]):
+                self.assertEqual(build.agent_done(self.p.path, state, "acceptance")[0], [])
+        self.assertEqual([e["path"] for e in state["acceptance"]], [self.old["path"], "tests/acceptance/ac03.sh"])
 
-    def test_it_asks_about_the_test(self):
-        ask = build.current_ask(self.p.path, self.state(self.p.path))
-        self.assertIn("acceptance agent", ask["question"])
-        self.assertNotIn("plan", ask["question"])
-
-    def test_typed_text_goes_to_the_acceptance_agent(self):
-        state = self.state(self.p.path)
-        build.typed(self.p.path, state, "the test checks Hi, the intent says Hello")
-        self.assertNotIn("correct_tests", state)
+    def test_back_puts_back_the_files_of_write_the_test_again(self):
+        """Write the test again failed two times: Back puts back the files of the agent, and the failure comes
+        again. The copy is its own: the copy of the file rule of the task stays."""
+        from temper_lib import filerule
+        filerule.snapshot(self.p.path)
+        self.p.write("src/a.py", "A = 1\n")  # the work of the task, before the question
+        self.p.write(acceptance.MANIFEST, "{}")
+        state = {"group": "G2", "unit": "G2", "acceptance": [self.old], "show_next": [], "step": "build-failed",
+                 "failure": {"unit": "G2", "reason": "the acceptance test failed", "acceptance": [self.old["path"]]}}
+        build.rewrite(self.p.path, state)
         self.assertEqual(state["step"], "acceptance-agent")
-        self.assertEqual(state["build_rewrite"]["why"], "The person says: the test checks Hi, the intent says Hello")
-
-    def test_ok_gives_the_reason_of_the_build_agent(self):
-        state = self.state(self.p.path)
-        build.typed(self.p.path, state, "ok")
-        self.assertEqual(state["build_rewrite"]["why"], "The build agent says: the agent reason")
-
-    def test_change_the_plan_drops_the_old_key(self):
-        state = self.state(self.p.path)
-        state["step"] = "build-failed"
-        build.choose(self.p.path, state, build.CHANGE)
-        self.assertNotIn("correct_tests", state)
-        self.assertIn("plan", build.current_ask(self.p.path, state)["question"])
+        self.assertFalse(os.path.exists(self.p.file(acceptance.MANIFEST)))  # only a manifest of the agent counts
+        self.assertIn("write the manifest", build.rewrite_prompt(self.p.path, dict(state, slug="s"), [], []))
+        self.p.write("tests/acceptance/ac01.sh", "exit 0\n")
+        self.p.write("tests/acceptance/extra.sh", "true\n")
+        state.update({"step": "agent-failed", "failed_agent": "acceptance", "failed_reasons": ["x"]})
+        build.rewrite_back(self.p.path, state)
+        with open(self.p.file("tests/acceptance/ac01.sh"), encoding="utf-8") as f:
+            self.assertEqual(f.read(), "exit 1\n")
+        self.assertFalse(os.path.exists(self.p.file("tests/acceptance/extra.sh")))
+        self.assertEqual((state["step"], state["failure"]["reason"]), ("build-failed", "the acceptance test failed"))
+        self.assertNotIn("build_rewrite", state)
+        self.assertNotIn("failed_agent", state)
+        self.assertIn("Temper put back the files that it changed", state["show_next"][0])
+        self.assertEqual(filerule.changed(self.p.path), ["src/a.py"])  # the copy of the task is as it was
 
 
 class OfTests(unittest.TestCase):

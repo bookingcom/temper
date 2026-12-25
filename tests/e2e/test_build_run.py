@@ -186,6 +186,9 @@ class Build(object):
         self.assertEqual(kinds, [("acceptance", AC01[0]), ("group-check", "G1"), ("acceptance", AC01[0]),
                                  ("acceptance", AC02[0]), ("group-check", "G2"), ("acceptance", AC02[0])])  # each
         # test is written (its red run) when its group starts
+        # the full test suite runs once in Build: at the end of the last group, not after acceptance record
+        self.assertEqual([(r["kind"], r["id"]) for r in ledger(self.path) if r["kind"] == "project-test"],
+                         [("project-test", "G2")])
 
     def test_the_build_agent_reads_a_pack_file_of_the_project(self):
         # B1: packs: [tdd, .claude/team-rules.md]. The file has no line stages:, so each agent reads it.
@@ -496,85 +499,108 @@ class Build(object):
         with open(config, "w", encoding="utf-8") as f:
             f.write("check.commands:\n  test: sh .guard.sh --outputFile=.temper/guard.xml && %s\n" % command)
 
-    def test_project_test_after_acceptance_record(self):
-        """A new acceptance file that breaks another test of the project goes back to the acceptance agent."""
-        self.guard()
-        calls = []
-        bad = acceptance_fixture(tests=(("tests/acceptance/ac01.sh", ["AC-01"],
-                                         "printf x >/dev/null; grep -q 10 cart/limit.txt\n"),))
-        good = acceptance_fixture()
-
-        def accept(path, prompt):
-            calls.append(prompt)
-            (bad if len(calls) == 1 else good)(path, prompt)
-        t = play(self.path, fixtures(accept=accept), TO_BUILD, request=REQUEST)
-        self.assertIn(("agent-done", "acceptance", 1), t)
-        self.assertEqual(t[-1], ("done",))
-        self.assertIn("guard.no_printf", bad.outputs[0])
-        self.assertIn("guard.no_printf", calls[1])
-        kinds = [r["kind"] for r in ledger(self.path)]
-        self.assertIn("project-test", kinds)
-
     def test_an_acceptance_test_that_the_test_command_does_not_run(self):
-        """The reports of the test command of the project name no test of a new acceptance file: CI will not run
-        it, so acceptance record refuses it. A file that the command runs passes."""
+        """The reports of the test command of the project name no test of an acceptance file: CI will not run it,
+        so the end of Build fails. Write the test again gives a file that the command runs."""
         config = os.path.join(self.path, ".claude", "temper.config.yaml")
         with open(config, encoding="utf-8") as f:
             command = f.read().split("test: ", 1)[1].strip()
         if ".acceptance.sh" not in command:  # the Maven and Gradle samples run it already
             with open(config, "w", encoding="utf-8") as f:
                 f.write("check.commands:\n  test: %s && sh .acceptance.sh --outputFile=.temper/acc.xml\n" % command)
-        calls = []
         bad = acceptance_fixture(tests=(("tests/other/ac01_acceptance.sh", ["AC-01"], AC01[2]),),
                                  support={"tests/other/ac01_acceptance.sh": {"tests/acceptance/extra.sh": "true\n"}})
-        good = acceptance_fixture()
-
-        def accept(path, prompt):
-            calls.append(prompt)
-            if len(calls) == 1:
-                return bad(path, prompt)
-            for rel in ("tests/other/ac01_acceptance.sh", "tests/acceptance/extra.sh"):
-                if os.path.exists(os.path.join(path, rel)):
-                    os.remove(os.path.join(path, rel))
-            good(path, prompt)
-        t = play(self.path, fixtures(accept=accept), TO_BUILD, request=REQUEST)
-        self.assertIn(("agent-done", "acceptance", 1), t)
-        self.assertEqual(t[-1], ("done",))
+        g2 = acceptance_fixture(tests=(("tests/other/ac01_acceptance.sh", ["AC-01"], AC01[2]), AC02))
+        questions = []
+        t = play(self.path, fixtures(accept=lambda path, prompt: (g2 if bad.outputs else bad)(path, prompt)),
+                 TO_BUILD + [("build-failed", "Stop")], request=REQUEST, questions=questions)
         wanted = "the test command of the project does not run tests/other/ac01_acceptance.sh; CI will not run it"
-        self.assertIn(wanted, bad.outputs[0])
-        self.assertIn(wanted, calls[1])
-        self.assertNotIn("does not run", good.outputs[0])
+        self.assertNotIn("does not run", " ".join(bad.outputs))  # acceptance record runs no full suite
+        asks = [e for e in t if e[:2] == ("ask", "build-failed")]
+        self.assertEqual(asks[0][2], ["Write the test again", "Change the plan", "Check again", "Stop"])
+        self.assertTrue(any(wanted in s for s in self.shows(t) + questions))
+        # no build agent may change an acceptance test: the question comes at once, with no repair by rule
+        self.assertFalse([e for e in t if e[:2] == ("agent", "build")][len(WORK):])  # one start for each task
 
-    def test_a_project_test_failure_outside_the_acceptance_files_runs_again(self):
-        """0.2.0 FK repair: the project test failed for a file that is not an acceptance file. The agent removes it
-        and runs acceptance record again with the same acceptance files: the test command runs again; the old failure
-        does not come back."""
-        self.guard()
-        with open(os.path.join(self.path, ".git", "info", "exclude"), "a", encoding="utf-8") as f:
-            f.write("cart/extra.txt\n")  # a file outside the run: only the project test reads it
-        calls = []
-        good = acceptance_fixture()
+    def test_write_the_test_again_at_a_path_that_the_test_command_runs(self):
+        """The only repair of a test that the test command does not run is a new path: Write the test again declares
+        it in the manifest. The test keeps its criteria, and the commit of the group holds the new file and the
+        removal of the old one."""
+        config = os.path.join(self.path, ".claude", "temper.config.yaml")
+        with open(config, encoding="utf-8") as f:
+            command = f.read().split("test: ", 1)[1].strip()
+        if ".acceptance.sh" not in command:  # the Maven and Gradle samples run it already
+            with open(config, "w", encoding="utf-8") as f:
+                f.write("check.commands:\n  test: %s && sh .acceptance.sh --outputFile=.temper/acc.xml\n" % command)
+        old, new = "tests/other/ac01_acceptance.sh", AC01[0]
+        bad = acceptance_fixture(tests=((old, ["AC-01"], AC01[2]),))
+        g2 = acceptance_fixture(tests=((old, ["AC-01"], AC01[2]), AC02))
+        prompts = []
 
         def accept(path, prompt):
-            calls.append(prompt)
-            if len(calls) == 1:
-                write(path, "cart/extra.txt", "printf\n")
-            elif os.path.exists(os.path.join(path, "cart", "extra.txt")):
-                os.remove(os.path.join(path, "cart", "extra.txt"))
-            good(path, prompt)
-        t = play(self.path, fixtures(accept=accept), TO_BUILD, request=REQUEST)
-        self.assertEqual(t[-1], ("done",))
-        self.assertIn("guard.no_printf", calls[1])
+            if prompt.startswith("Your work: write again") or "\nYour work: write again" in prompt:
+                prompts.append(prompt)
+                os.remove(os.path.join(path, old))
+                write(path, new, reported_body(path, AC01[2]))
+                write(path, ".temper/acceptance/manifest.json", json.dumps(
+                    {"tests": [{"path": new, "criteria": ["AC-01"], "command": "sh " + new}]}))
+                return
+            (g2 if bad.outputs else bad)(path, prompt)
+        t = play(self.path, fixtures(accept=accept), TO_BUILD + [("build-failed", "Write the test again")],
+                 request=REQUEST, until="review")
+        self.assertEqual(len(prompts), 1)
+        self.assertIn("write the manifest", prompts[0])
+        self.assertEqual([e[1] for e in t if e[0] == "ask"], ["approval-1", "approval-2", "build-failed"])
+        self.assertEqual(git_log(self.path), TITLES)
+        self.assertEqual(sorted(git(self.path, "show", "--name-only", "--no-renames", "--format=").splitlines()),
+                         sorted([AC02[0], "cart/error.txt", new, old]))
+        self.assertEqual(git(self.path, "ls-files", "tests/other", new), new)
+        with open(os.path.join(self.path, ".temper", "state.json"), encoding="utf-8") as f:
+            entries = json.load(f)["acceptance"]
+        self.assertEqual([(e["path"], e["command"], e["criteria"]) for e in entries][0], (new, "sh " + new, ["AC-01"]))
+
+    def test_a_formatter_in_the_group_check_changes_an_acceptance_file(self):
+        """A check command that formats the files (ruff format . && pytest) rewrites an acceptance file: no build
+        agent changed it, so Temper records it as it is now, with one line, and the group goes on."""
+        text = PLAN.replace("- Check: `test -f tests/limit_test.txt", "- Check: `printf '\\n' >> %s && test -f "
+                                                                       "tests/limit_test.txt" % AC01[0])
+        t = play(self.path, fixtures(text=text), TO_BUILD, request=REQUEST, until="review")
+        self.assertNotIn(("ask", "build-failed"), [e[:2] for e in t])
+        self.assertTrue(any("Temper · Build · G1 · the group check changed %s: Temper records it as it is now"
+                            % AC01[0] in s for s in self.shows(t)))
+        self.assertEqual(git_log(self.path), TITLES)
 
     def test_project_test_at_group_end(self):
-        """A group whose code breaks another test of the project fails at its end."""
+        """A group whose code breaks another test of the project fails at the end of Build, the end of the last
+        group: the full test suite runs there only."""
         self.guard()
         careless = build_fixture(work=dict(WORK, T1=[("cart/limit.txt", "10 printf\n"),
                                                      ("tests/limit_test.txt", "the limit is 10\n")]))
         t = play(self.path, fixtures(builder=careless), TO_BUILD + [("build-failed", "Stop")], request=REQUEST)
         self.assertIn(("ask", "build-failed", ["Repair again", "Change the plan", "Check again", "Stop"]), t)
         self.assertTrue(any("guard.no_printf" in s for s in self.shows(t)))
-        self.assertEqual(git_log(self.path), ["The sample project"])
+        self.assertEqual(git_log(self.path), TITLES[1:])  # G1 is committed; G2 fails at its end
+
+    def test_a_failed_suite_at_the_end_of_build_may_repair_an_earlier_group(self):
+        """G1 breaks a test of the project; the full test suite finds it at the end of G2, the end of Build. The
+        repair by rule may change the files of G1 too, and the commit of G2 holds them."""
+        self.guard()
+        careless = build_fixture(work=dict(WORK, T1=[("cart/limit.txt", "10 printf\n"),
+                                                     ("tests/limit_test.txt", "the limit is 10\n")]))
+        repairs = []
+
+        def builder(path, prompt):
+            if "the cause can be in the code of an earlier group" in prompt:
+                repairs.append(prompt)
+                write(path, "cart/limit.txt", "10\n")
+                return
+            careless(path, prompt)
+        t = play(self.path, fixtures(builder=builder), TO_BUILD, request=REQUEST, until="review")
+        self.assertEqual(len(repairs), 1)
+        self.assertNotIn("cart/limit.txt (files of other groups)", repairs[0])
+        self.assertNotIn(("ask", "build-failed"), [e[:2] for e in t])
+        self.assertEqual(git_log(self.path), TITLES)
+        self.assertIn("cart/limit.txt", git(self.path, "show", "--name-only", "--format=", "HEAD"))
 
     def test_acceptance_follows_the_plan(self):
         """The acceptance agent gets the Choices and the task test commands of the plan; a case that a task test

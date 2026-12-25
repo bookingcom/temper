@@ -45,7 +45,8 @@ def find_command(root):
     """The test command from the root of the project, or None. The CLI does not search below the root."""
     has = lambda name: os.path.exists(os.path.join(root, name))  # noqa: E731
     if _npm_test(root):
-        return "npm test"
+        from temper_lib import detect  # detect reads the baseline: no import at the top
+        return detect.node_test_command(root)
     if has("pom.xml"):
         return "mvn -q verify" if _failsafe(root) else "mvn -q test"
     if has("build.gradle") or has("build.gradle.kts"):
@@ -301,6 +302,16 @@ def again(root, command, commit, limit=WAIT_LIMIT):
     return record
 
 
+NOT_FOUND = ("The command was not found (exit 127): install the dependencies of the project (for example npm ci), "
+             "then choose Run it again.")
+
+
+def not_found(record):
+    """True when the shell did not find the command of the baseline (exit 127): a project with no dependencies yet
+    (a real run, 2026-12-24)."""
+    return bool(record) and record.get("status") == "failed" and record.get("exit") == 127
+
+
 def red_text(record):
     """The first line of the question `baseline`."""
     if record is None or record["status"] == "none":
@@ -321,8 +332,14 @@ def untracked_failed(root, record):
     2026-12-16: the test files of an abandoned run made the baseline red)."""
     from temper_lib import repo
     names = record.get("failed_tests") or [] if record else []
-    stems = dict((os.path.splitext(p)[0], p) for p, d in repo.dirty(root).items()
-                 if d is not None and not repo.tracked(root, p))
+    return files_of(names, [p for p, d in repo.dirty(root).items() if d is not None and not repo.tracked(root, p)])
+
+
+def files_of(names, paths):
+    """(files, count): the paths that hold the tests of these report names, and the count of the names that a path
+    holds. A report name (com.x.FeeTest.test_a, tests.test_fee.test_a) matches a path whose form with no extension
+    ends with its dotted part as folders."""
+    stems = dict((os.path.splitext(p)[0], p) for p in paths)
     files, count = set(), 0
     for name in names:
         parts = name.replace("/", ".").split(".")

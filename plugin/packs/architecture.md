@@ -1,5 +1,5 @@
 ---
-stages: [intent, plan, build, review, fix]
+stages: [intent, plan, build, review, fix, picture]
 ---
 
 # Pack: architecture

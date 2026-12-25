@@ -280,12 +280,12 @@ class Plan(object):
         self.config("plan.review: always\n")
         t = play(self.path, fixtures, TO_PLAN + [("agent-failed", "Go on with no review"), ("approval-2", 2)], request=REQUEST)
         self.assertIn(("ask", "agent-failed", ["Try again", "Go on with no review", "Check my changed files", "Stop"]), t)
-        self.assertIn(("ask", "approval-2", [NEW, CURRENT, "Share it", "More"]), t)
+        self.assertIn(("ask", "approval-2", [NEW, CURRENT, "See it", "More"]), t)
 
     def test_summary_and_approval_2(self):
         t = play(self.path, FIXTURES, TO_PLAN + [("approval-2", 2)], request=REQUEST)
         self.assertIn(("show", PLAN_LINE), t)
-        self.assertIn(("ask", "approval-2", [NEW, CURRENT, "Share it", "More"]), t)
+        self.assertIn(("ask", "approval-2", [NEW, CURRENT, "See it", "More"]), t)
         summary = self.summary(t)
         check = reported(self.path, "- Check: `true`")[len("- Check: `"):-1]  # Maven, Gradle: with a report
         for part in ("━━ Temper · Plan · done ━━\n", " Stage 2 of 6      agent: plan (opus) ",
@@ -359,7 +359,7 @@ class Plan(object):
     def test_branch_options_order(self):
         git(self.path, "checkout", "-q", "-b", "work")
         t = play(self.path, FIXTURES, TO_PLAN + [("approval-2", 2)], request=REQUEST)
-        self.assertIn(("ask", "approval-2", [CURRENT, NEW, "Share it", "More"]), t)
+        self.assertIn(("ask", "approval-2", [CURRENT, NEW, "See it", "More"]), t)
         self.assertIn("The branch: feature/%s, made from main (there is no remote origin)." % SLUG, tail(t))
         self.assertEqual(git(self.path, "branch", "--show-current"), "feature/" + SLUG)
         self.assertEqual(git(self.path, "rev-parse", "HEAD"), git(self.path, "rev-parse", "main"))
@@ -388,21 +388,21 @@ class Plan(object):
     def test_branch_that_exists(self):
         git(self.path, "branch", "feature/" + SLUG)
         t = play(self.path, FIXTURES, TO_PLAN + [("approval-2", 1)], request=REQUEST)
-        self.assertIn(("ask", "approval-2", [NEW, CURRENT, "Share it", "More"]), t)
+        self.assertIn(("ask", "approval-2", [NEW, CURRENT, "See it", "More"]), t)
         self.assertIn("feature/%s-2" % SLUG, tail(t))
         self.assertEqual(git(self.path, "branch", "--show-current"), "feature/%s-2" % SLUG)
 
     def test_a_ticket_key_names_the_branch(self):
         request = "ABC-123 " + REQUEST
         play(self.path, FIXTURES, TO_PLAN + [("approval-2", 1)], request=request)
-        self.assertEqual(git(self.path, "branch", "--show-current"), "feature/ABC-123-limit-the-quantity-of-one")
+        self.assertEqual(git(self.path, "branch", "--show-current"), "feature/ABC-123-limit-the-quantity-of-one-item")
 
     def test_the_slug_and_the_branch_come_from_the_title(self):
         """The words of the request give no slug (a real run, 2026-12-15): the title of intent.md gives it at the
         first check, before approval 1. The branch keeps the ticket key."""
         play(self.path, FIXTURES, TO_PLAN + [("approval-2", 1)],
              request="implement ABC-1 (don't look at the other branch)")
-        self.assertEqual(os.listdir(os.path.join(self.path, ".temper", "specs")), [SLUG])
+        self.assertEqual(os.listdir(os.path.join(self.path, ".temper", "specs")), ["abc-1-" + SLUG])  # the key first
         self.assertEqual(git(self.path, "branch", "--show-current"), "feature/ABC-1-" + SLUG)
 
     def test_a_typed_branch_name(self):
@@ -430,7 +430,7 @@ class Plan(object):
         with open(os.path.join(self.path, "REQUESTS.md"), "a", encoding="utf-8") as f:
             f.write("\nA change of the person.\n")
         _, ask = self.stopped_at_approval_2()
-        self.assertEqual(self.labels(ask), [CURRENT, "Share it", "More"])
+        self.assertEqual(self.labels(ask), [CURRENT, "See it", "More"])
         self.assertEqual(ask["options"][0]["description"],
                          "Build on the current branch main. Temper makes its commits on main.")
         self.assertIn("A new branch is not offered: tracked files have changes that are not committed "
@@ -488,7 +488,7 @@ class Plan(object):
         t = play(self.path, fixtures, TO_PLAN + [("approval-2", "More"), ("approval-2", "Change the plan"), ("approval-2", TYPED),
                                                  ("approval-2", 2)], request=REQUEST)
         asks = [e for e in t if e[0] == "ask"]
-        self.assertEqual(asks[1:4], [("ask", "approval-2", [NEW, CURRENT, "Share it", "More"]),
+        self.assertEqual(asks[1:4], [("ask", "approval-2", [NEW, CURRENT, "See it", "More"]),
                                      ("ask", "approval-2", MORE_REVIEW), ("ask", "approval-2", None)])
         self.assertEqual(len(prompts), 2)
         self.assertIn("<<<\n%s\n>>>" % TYPED, prompts[1])
@@ -500,13 +500,20 @@ class Plan(object):
              request=REQUEST)
         self.assertIn("Split G1 in two groups.", prompts[1])
 
-    def test_share_and_skills_then_the_same_approval(self):
-        t = play(self.path, FIXTURES, TO_PLAN + [("approval-2", "Share it"), ("share", 2), ("approval-2", "More"),
+    def test_see_it_and_skills_then_the_same_approval(self):
+        t = play(self.path, FIXTURES, TO_PLAN + [("approval-2", "See it"), ("see", "Publish it"),
+                                                 ("see", "the wiki of the team"), ("approval-2", "More"),
                                                  ("approval-2", LEARN), ("approval-2", "Grill me"), ("approval-2", 2)],
                  request=REQUEST)
-        share = t.index(("share", ".temper/saved/share/%s-plan.md" % SLUG))
-        self.assertIn("The page of the plan: ", t[share + 1][1])
+        page = ".temper/specs/%s/pictures/index.html" % SLUG
+        share = t.index(("share", page, "the wiki of the team"))
+        self.assertEqual(t[share - 3:share], [("open", page), ("ask", "see", ["Back to the approval",
+                                                                              "Make a video (15 s)", "Publish it",
+                                                                              "Stop"]), ("ask", "see", None)])
+        self.assertEqual(t[share + 1], ("show", "The page of the change: %s" % os.path.join(self.path, page)))
         self.assertIn(("skill", "grill-me"), t)
+        for name in ("today.mmd", "after.mmd", "steps.mmd"):  # plan.md exists: the view of the steps too
+            self.assertTrue(os.path.exists(os.path.join(self.path, ".temper", "specs", SLUG, "pictures", name)), name)
 
     def agents(self, t):
         return [e[1] for e in t if e[0] == "agent"]
@@ -554,9 +561,9 @@ class Plan(object):
         self.assertIn(SMALL, first)
         self.assertIn(" Review    [low] Sources: the docs folder is not named\n", second)
         asks = [e for e in t if e[0] == "ask"]
-        self.assertEqual(asks[1:4], [("ask", "approval-2", [NEW, CURRENT, "Share it", "More"]),
+        self.assertEqual(asks[1:4], [("ask", "approval-2", [NEW, CURRENT, "See it", "More"]),
                                      ("ask", "approval-2", MORE_REVIEW),
-                                     ("ask", "approval-2", [NEW, CURRENT, "Share it", "More"])])
+                                     ("ask", "approval-2", [NEW, CURRENT, "See it", "More"])])
 
     def test_grill_me_or_teach_me(self):
         t = play(self.path, self.counted(), TO_PLAN + [("approval-2", "More"), ("approval-2", LEARN),
@@ -597,11 +604,27 @@ class Plan(object):
         t = play(self.path, FIXTURES, TO_PLAN + [("baseline", 1), ("approval-2", 2)], request=REQUEST)
         asks = [e for e in t if e[0] == "ask"]
         self.assertEqual(asks[1:], [("ask", "baseline", ["Go on", "Stop"]),
-                                    ("ask", "approval-2", [NEW, CURRENT, "Share it", "More"])])
+                                    ("ask", "approval-2", [NEW, CURRENT, "See it", "More"])])
         summary = self.summary(t)
         self.assertEqual(t[t.index(asks[1]) - 1], ("show", summary))  # printed alone, before the question
         self.assertEqual(t[t.index(asks[2]) - 1][0], "ask")
         self.assertIn("You approved the plan", tail(t))
+
+    def test_a_command_that_was_not_found_offers_to_run_it_again(self):
+        """A real run (2026-12-24): the baseline ran before the dependencies were there (exit 127), and it was never
+        measured again."""
+        self.config("check.commands:\n  test: test -f .temper/deps && exit 0; touch .temper/deps; exit 127\n")
+        questions = []
+        t = play(self.path, FIXTURES, TO_PLAN + [("baseline", 1), ("approval-2", 2)], request=REQUEST,
+                 questions=questions)
+        asks = [e for e in t if e[0] == "ask"]
+        self.assertEqual([a[1:] for a in asks[1:3]], [("baseline", ["Run it again", "Go on", "Stop"]),
+                                                    ("approval-2", [NEW, CURRENT, "See it", "More"])])
+        self.assertTrue(questions[1].startswith("The command was not found (exit 127): install the dependencies of "
+                                                "the project (for example npm ci), then choose Run it again."),
+                        questions[1])
+        with open(os.path.join(self.path, ".temper", "baseline.json"), encoding="utf-8") as f:
+            self.assertEqual(json.load(f)["status"], "passed")
 
     def test_give_a_command(self):
         self.config("check.commands:\n  test: echo 'FAIL: one'; exit 1\n")
@@ -609,7 +632,7 @@ class Plan(object):
                  request=REQUEST)
         asks = [e for e in t if e[0] == "ask"]
         self.assertEqual([a[2] for a in asks[1:4]], [["Go on", "Stop"], ["Go on", "Stop"],
-                                                     [NEW, CURRENT, "Share it", "More"]])
+                                                     [NEW, CURRENT, "See it", "More"]])
         note = t[t.index(asks[3]) - 1][1]
         self.assertIn("Temper · Baseline · your project's tests passed before any change (true, 0 s)", note)
         self.assertIn("add these lines to .claude/temper.config.yaml:\ncheck.commands:\n  test: true", note)

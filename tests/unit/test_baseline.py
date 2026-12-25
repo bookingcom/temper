@@ -44,7 +44,24 @@ class FindCommand(unittest.TestCase):
         self.p.write("package.json", json.dumps({"scripts": {"build": "tsc"}}))
         self.assertEqual(baseline.find_command(self.p.path), "mvn -q test")
         self.p.write("package.json", json.dumps({"scripts": {"test": "jest"}}))
-        self.assertEqual(baseline.find_command(self.p.path), "npm test")
+        self.assertEqual(baseline.find_command(self.p.path), "npm test -- --json --outputFile=.temper/reports/jest.json")
+        # the tool of the lockfile; one call of Vitest or Jest gets its report option, more commands get none
+        self.p.write("package.json", json.dumps({"scripts": {"test": "vitest run"}}))
+        self.p.write("pnpm-lock.yaml", "")
+        self.assertEqual(baseline.find_command(self.p.path), "pnpm run test --reporter=default --reporter=junit "
+                                                             "--outputFile.junit=.temper/reports/vitest.xml")
+        self.p.write("package.json", json.dumps({"scripts": {"test": "jest && eslint ."}}))
+        self.assertEqual(baseline.find_command(self.p.path), "pnpm run test")
+        os.remove(self.p.file("pnpm-lock.yaml"))
+        self.p.write("bun.lock", "")
+        self.p.write("package.json", json.dumps({"scripts": {"test": "node --test"}}))
+        self.assertEqual(baseline.find_command(self.p.path), "bun run test --test-reporter=spec --test-reporter=junit --test-reporter-destination=stdout --test-reporter-destination=.temper/reports/node.xml")
+        os.remove(self.p.file("bun.lock"))
+        self.p.write("yarn.lock", "")
+        self.assertEqual(baseline.find_command(self.p.path), "yarn run test --test-reporter=spec --test-reporter=junit --test-reporter-destination=stdout --test-reporter-destination=.temper/reports/node.xml")
+        # after a path or a pattern, node gives the options to the tests and writes no report: no option
+        self.p.write("package.json", json.dumps({"scripts": {"test": "node --test 'test/**/*.test.ts'"}}))
+        self.assertEqual(baseline.find_command(self.p.path), "yarn run test")
 
     def test_maven_with_failsafe_runs_verify(self):
         """A Maven project with the failsafe plugin runs verify, so that the integration tests run."""

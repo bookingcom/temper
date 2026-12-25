@@ -75,6 +75,10 @@ class Ledger(unittest.TestCase):
             del os.environ["TEMPER_LEDGER_TEST"]
         self.assertIn(self.p.path, output)
         self.assertIn("kept", output)
+        # the folder of a report path of the command exists before it runs: node --test does not make it, and a
+        # part of a stacked push runs in a clean worktree with no .temper/
+        run, _ = ledger.run(self.p.path, "x", "2", "test -d out/reports  # --test-reporter-destination=out/reports/n.xml")
+        self.assertEqual(run["exit"], 0)
 
     def test_no_ledger_is_an_empty_list(self):
         self.assertEqual(ledger.records(self.p.path), [])

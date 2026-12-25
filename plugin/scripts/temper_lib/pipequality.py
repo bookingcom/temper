@@ -9,14 +9,16 @@ pipefix), with no test that must fail first.
 """
 import json
 import os
+import re
 
-from temper_lib import acceptance, ready, store
+from temper_lib import acceptance, ready, store, terminal
 
 AUTO = "auto"  # with no project key: the agent finds it (one value for the user file of each repository)
 GATES = ("passed", "failed", "none", "unknown", "no-project")  # none: no analysis of this head yet; unknown: no tool
 # or no answer; no-project: with auto, the quality service has no project of this repository
 ISSUE = "quality:"  # the id of an issue as a thread: never closed on the host
 SHOWN = 5  # the most issues in the lines of the screen
+GATE_ID, KEY_ID = "pipeline-gate", "pipeline-gate-key"
 
 
 def project(value):
@@ -147,3 +149,62 @@ def lines(data):
     if any(not i.get("file") for i in q["issues"]) or not q["issues"]:
         out.append("A condition with no issue of a file (coverage, for example) is yours: add the tests, then push.")
     return out
+
+
+# A failed job on the host and no pipeline.quality-gate (a real run, 2026-12-24: the job of the quality gate failed,
+# nothing read its issues, and no question came). The CLI cannot know from the host that a job is the job of a
+# quality gate: it asks when one required job fails, no check command of this computer has its name, and the
+# config names no gate. The person says if it is one.
+
+def candidate(facts, found, gate, local_names, left=()):
+    """The name of the one failed required check that can be the job of a quality gate, or None."""
+    failed = [c["name"] for c in (facts or {}).get("checks") or [] if c["state"] == "fail"]
+    if on(gate) or found[3][0] != ready.FAIL or found[10][0] == ready.FAIL or len(failed) != 1:
+        return None
+    return None if failed[0] in local_names or failed[0] in left else failed[0]
+
+
+def keep_line(value):
+    """How to keep the value for the next requests."""
+    return ("To keep it, add the line pipeline.quality-gate: %s to .claude/temper.config.yaml, or to "
+            "~/.config/temper/config.yaml for each repository." % value)
+
+
+def gate_ask(job):
+    """Plain words, for each host: no word of the config or of one host in the question or its options. The line
+    of the answer says how to keep it (keep_line)."""
+    return terminal.ask(GATE_ID, terminal.question_text(
+        "The check %s of the request fails, and Temper cannot repair it by itself. Is it a code quality check (a "
+        "service that reports problems such as duplicated code or bugs)?\nWhat to do: when it is, Temper reads its "
+        "list of problems and repairs them." % job),
+        [("Yes: read its problems and repair them", "Temper finds this repository in the quality service by "
+                                                    "itself, for this request. After the answer, Temper says how to "
+                                                    "keep it for the next requests"),
+         ("Yes: I paste the link of its page", "You paste the link of the page of this repository in the quality "
+                                              "service. Temper uses it for this request"),
+         ("No: leave it failed", "It is not a code quality check, or you repair it yourself: it stays failed, with "
+                                 "this reason in the report. Temper goes on with the other things")])
+
+
+def key_ask(job, missing=False):
+    """The link of the page of the project: the log of the failed check names it, near its end."""
+    head = "Temper did not find this repository in the quality service. " if missing else ""
+    return terminal.ask(KEY_ID, "%sPaste the link of the page of this repository in the quality service. To find it, "
+                                "open the log of the failed check %s on the host: near its end there is a link to the "
+                                "quality service." % (head, job))
+
+
+def from_link(text):
+    """(the project of a link or of a typed name, the reason when a link names no project). A link gives its query
+    value id, project or projectKey (a structured part of the address); a text with no address is the name itself."""
+    text = text.strip()
+    if not text.lower().startswith(("http://", "https://")):
+        return text, None
+    query = text.split("#", 1)[0].split("?", 1)[1] if "?" in text.split("#", 1)[0] else ""
+    pairs = dict(p.split("=", 1) for p in query.split("&") if "=" in p)  # no urllib: the rule of no network module
+    for name in ("id", "project", "projectKey"):
+        value = re.sub(r"%([0-9A-Fa-f]{2})", lambda m: chr(int(m.group(1), 16)), pairs.get(name, "").replace("+", " "))
+        if value.strip():
+            return value.strip(), None
+    return None, ("Temper found no project in the link (it names none with ?id=). Paste the link of the page of "
+                  "the project, or type its name")

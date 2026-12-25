@@ -37,6 +37,8 @@ def run(root, kind, ident, command, limit=None, judge=None, cwd=None, passing=Fa
     if os.path.exists(junit):  # only this run writes the report of this run
         os.remove(junit)
     before = store.stamps(_report_files(root, command, cwd or root, junit))  # a report of an earlier run stays out
+    for report in _flag_paths(command, cwd or root):  # node --test does not make the folder of its report
+        os.makedirs(os.path.dirname(report), exist_ok=True)
     child = subprocess.Popen(command, shell=True, cwd=cwd or root, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                              stdin=subprocess.DEVNULL, start_new_session=limit is not None, env=env)
     try:
@@ -162,10 +164,15 @@ def failed_text(record):
     return lines + ["The full output: %s" % record["log"]] if record.get("log") else lines
 
 
+def _flag_paths(command, cwd):
+    """The files of the report options of a command (--outputFile, --test-reporter-destination), from cwd."""
+    return [os.path.join(cwd, p) for p in re.findall(r"--(?:outputFile(?:\.junit)?|test-reporter-destination)[= ]"
+                                                     r"([^\s;&|'\"]+)", command) if p != "stdout"]
+
+
 def _report_files(root, command, cwd, junit):
     """The test reports of Maven and Gradle in each module, the report of pytest, and the file of a report flag."""
-    found = [junit] + [os.path.join(cwd, p) for p in re.findall(r"--(?:outputFile(?:\.junit)?|test-reporter-destination)[= ]"
-                                                      r"([^\s;&|'\"]+)", command)]
+    found = [junit] + _flag_paths(command, cwd)
     for folder, dirs, files in os.walk(root):
         dirs[:] = sorted(d for d in dirs if d not in (".git", ".temper", "node_modules", ".venv", "venv"))  # one order
         parts = folder.split(os.sep)

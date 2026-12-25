@@ -14,7 +14,7 @@ from forward import problems
 from test_cli import INTENT, PLAN
 
 sys.path.insert(0, os.path.join(ROOT, "plugin", "scripts"))
-from temper_lib import build, catalog, finish, lite, planreview, review  # noqa: E402
+from temper_lib import build, catalog, finish, lite, pipefix, pipequality, planreview, review, terminal  # noqa: E402
 
 FAILURE = {"unit": "T1", "reason": "the test of T1 failed (exit 1)", "repairs": 1, "red_passed": False,
            "protected": [], "stopped": None, "same": False, "leftover": []}
@@ -55,8 +55,8 @@ CASES = [
     ("approval-1-more", "approval-1", {"stage": "intent", "step": "approval-1-more"}),
     ("approval-1-learn", "approval-1", {"stage": "intent", "step": "approval-1-learn"}),
     ("approval-1-change", "approval-1", {"stage": "intent", "step": "approval-1-change"}),
-    ("share-question", "share", {"step": "share-question"}),
-    ("share-where", "share", {"step": "share-where"}),
+    ("see", "see", {"step": "see", "picture": {"back": "approval-2", "kind": "picture", "attempts": 0}}),
+    ("see-where", "see", {"step": "see-where", "picture": {"back": "approval-2", "kind": "picture", "attempts": 0}}),
     ("commands", "commands", {"step": "commands-question", "test_command": "python3 -m unittest"}),
     ("guidelines", "guidelines", {"step": "guidelines-question"}),
     ("baseline", "baseline", {"step": "baseline-question"}),
@@ -177,6 +177,12 @@ class NoDeadEnd(unittest.TestCase):
         labels = [o["label"] for o in self.ask(dict(agent_failed("rewrite"), stage="review"))["options"]]
         self.assertEqual(labels, ["Try again", review.BACK, "Check my changed files", "Stop"])
 
+    def test_a_failed_rewrite_of_build_goes_back_to_the_failure(self):
+        """Write the test again of Build failed two times: Back puts back its files and asks build-failed again."""
+        labels = [o["label"] for o in self.ask(dict(agent_failed("acceptance"), stage="build",
+                                                    build_rewrite={"tests": [], "group": "G1"}))["options"]]
+        self.assertEqual(labels, ["Try again", build.BACK, "Check my changed files", "Stop"])
+
     def test_a_support_file_of_an_acceptance_test_gets_no_allow(self):
         """A real run (2026-12-16): a repair changed the helper of two acceptance tests, and Allow was offered."""
         ask = self.ask(dict(file_question("file-no-group", ["t/Support.java"]),
@@ -215,6 +221,24 @@ class NoDeadEnd(unittest.TestCase):
         self.assertEqual(self.p.run("answer", "approval-2", "--stdin", stdin="Back").returncode, 0)
         with open(self.p.file(".temper/state.json"), encoding="utf-8") as f:
             self.assertEqual(json.load(f)["step"], "approval-2")
+
+
+class PipelineQuestions(unittest.TestCase):
+    """The questions of the Pipeline stage before a repair: each one has a way on and says what to do."""
+
+    def test_each_question_has_a_way_on_and_says_what_to_do(self):
+        row = {"name": "test", "command": "make test"}
+        asks = [pipefix.dirty_ask(ROOT, ["README.md"]), pipefix.local_ask(row, "test fails only on this computer.")]
+        asks += [pipefix.checkout_ask(kind, "a" * 40, "b" * 40, "feature/x")
+                 for kind in ("behind", "ahead", "diverged", "unknown", "no-head")]
+        asks.append(pipequality.gate_ask("code-quality"))
+        for ask in asks:
+            with self.subTest(ask["id"]):
+                self.assertEqual(problems(ask), [])
+                self.assertIn("What to do: ", ask["question"])
+        key = pipequality.key_ask("code-quality")
+        self.assertTrue(key["free_text"])
+        self.assertTrue(key["question"].endswith(terminal.BACK_LINE))  # typed text takes Back
 
 
 if __name__ == "__main__":

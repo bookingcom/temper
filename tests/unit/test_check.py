@@ -163,11 +163,9 @@ class Guards(unittest.TestCase):
     def test_a_file_of_the_run_that_no_commit_holds_fails(self):
         """A real run (2026-12-08): a shared test base was only in the work tree, and the test run passed there."""
         self.project.write("tests/base.py", "class Base: pass\n")
-        state = dict(self.state, green_test={"commit": self.git("rev-parse", "HEAD"), "exit": 0, "seconds": 1,
-                                              "after": "repair 1"})
-        results = check.run(self.project.path, state, PASSED)
+        state = dict(self.state)
+        check.run(self.project.path, state, PASSED)
         self.assertEqual(self.rows()[check.ROW["committed"]], "fail")
-        self.assertIsNone([r for r in results if r["name"] == "test"][0]["reused"])
         self.assertIn("tests/base.py", [f["claim"] for f in state["findings"] if f["check"] == "committed"][0])
 
     def test_a_deleted_test_fails_and_a_kept_one_passes(self):

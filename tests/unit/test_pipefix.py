@@ -12,7 +12,7 @@ from unittest import mock
 from clihelp import ROOT
 
 sys.path.insert(0, os.path.join(ROOT, "plugin", "scripts"))
-from temper_lib import hostread, pipefix, pipeline, ready  # noqa: E402
+from temper_lib import hostread, pipefix, pipeline, ready, store  # noqa: E402
 
 BRANCH = "feature/ABC-7-limit"
 
@@ -100,6 +100,15 @@ class Item10(Repo):
         with open(os.path.join(self.root, ".temper", "count")) as f:
             self.assertEqual(f.read().count("run"), 1)
 
+    def test_a_changed_check_command_runs_again_on_the_same_head(self):
+        """The rows of item 10 are kept for the head and its commands: a new command runs, an old row does not."""
+        self.write(".claude/temper.config.yaml", "check.commands:\n  test: echo one >> .temper/count\n")
+        self.start()
+        self.write(".claude/temper.config.yaml", "check.commands:\n  test: echo two >> .temper/count\n")
+        self.start()
+        with open(os.path.join(self.root, ".temper", "count")) as f:
+            self.assertEqual(f.read().split(), ["one", "two"])
+
     def test_a_checkout_that_is_not_at_the_head_is_not_measured(self):
         self.config(test="true")
         self.start(head="b" * 40)
@@ -119,8 +128,12 @@ class Item10(Repo):
     def test_a_failed_check_that_passes_here_needs_the_person(self):
         self.config(test="true")
         action = self.start(checks=self.failed())
-        self.assertEqual(action["action"], "done")
+        self.assertEqual(action["ask"]["id"], "pipeline-gate")  # the forward option: is it the job of a quality gate
         self.assertIn("A check fails on the host and each check command passes on this computer", action["show"])
+        self.assertIn("tests stays failed", self.answer("pipeline-gate", 3))
+        action = self.start(checks=self.failed())  # Leave it: asked one time, the reason is in the report
+        self.assertEqual(action["action"], "done")
+        self.assertIn("you left tests", self.data()["items"]["3"][1])
         self.assertEqual(self.data()["attempts"], {})
 
 
@@ -140,6 +153,15 @@ class AgentRepair(Repo):
         self.assertEqual(list(self.data()["attempts"].values()), [1])
         sent = self.direct.call_args[0][2]
         self.assertEqual(sent[-1], ("repair", "pipeline", {"why": "check", "attempt": 1, "check": "test", "request": 7}))
+
+    def test_the_prompt_of_the_fix_agent_names_the_project_instructions(self):
+        """As the agents of a run: the fix agent reads PRODUCT.md and the other project instructions."""
+        self.write("PRODUCT.md", "# Product\n")
+        git(self.root, "add", "PRODUCT.md")
+        git(self.root, "commit", "-q", "-m", "product")
+        git(self.root, "push", "-q")
+        prompt = self.start(checks=self.failed())["agent"]["prompt"]
+        self.assertIn("The project instructions: PRODUCT.md. Read each one whole", prompt)
 
     def test_a_proved_repair_is_one_commit_and_asks_to_push(self):
         self.start(checks=self.failed())
@@ -192,6 +214,17 @@ class AgentRepair(Repo):
         self.assertEqual(action["action"], "done")
         self.assertIn("README.md is outside the scope of a repair", action["show"])
         self.assertIn("Temper did not commit the change", action["show"])
+        self.assertEqual(self.head(), before)
+
+    def test_an_agent_that_changes_the_config_is_not_committed(self):
+        """The config holds the commands of the checks: a repair that changes it would judge itself."""
+        self.start(checks=self.failed())
+        self.write("src/a.py", "A = 3\n")
+        self.write(".claude/temper.config.yaml", "check.commands:\n  test: true\n")
+        self.agent_done()
+        before = self.head()
+        action = self.start(checks=self.failed())
+        self.assertIn("The fix agent changed .claude/temper.config.yaml", action["show"])
         self.assertEqual(self.head(), before)
 
     def test_an_agent_that_changed_no_file_needs_the_person(self):
@@ -531,10 +564,16 @@ class WithRun(Repo):
         self.assertEqual(self.items("Limit the cart to 10 items. run=t-00001234")["7"],
                          [ready.FAIL, "open blocking findings of the run: #3"])
 
-    def test_a_description_with_no_run_id_or_no_summary_fails_item_9(self):
+    def test_a_description_with_no_run_id_fails_item_9(self):
         self.record()
-        self.assertIn("run id", self.items("Limit the cart to 10 items.")["9"][1])
-        self.assertIn("summary line", self.items("run=t-00001234")["9"][1])
+        self.assertEqual(self.items("Limit the cart to 10 items.")["9"],
+                         [ready.FAIL, "the description does not hold the run id t-00001234"])
+
+    def test_a_description_that_a_person_or_a_template_changed_passes_with_the_run_id(self):
+        """The summary lines are text that a template or a person can change: only the mark of Temper counts."""
+        self.record()
+        self.assertEqual(self.items("## What\n\nThe cart takes at most 10 items now.\n\n<!-- temper format=1 "
+                                    "run=t-00001234 -->")["9"], [ready.PASS, "the run id"])
 
     def test_a_description_that_cannot_be_read_is_not_measured(self):
         self.record()
@@ -640,7 +679,7 @@ class Format(Repo):
     def test_a_format_command_that_changes_nothing_is_no_repair(self):
         self.config(test="true", format="true")
         action = self.start(checks=self.failed())
-        self.assertEqual(action["action"], "done")
+        self.assertEqual(action["ask"]["id"], "pipeline-gate")  # no repair: the failed job can be a quality gate
         self.assertEqual(self.data()["attempts"], {})
 
 
@@ -724,6 +763,19 @@ class Watch(Repo):
         self.assertNotIn("watch", self.data())
         act = self.start()
         self.assertIn("Pipeline", act["show"] or act.get("ask", {}).get("question", ""))
+
+    def test_the_wait_after_a_push_counts_an_older_head_of_the_host_as_running(self):
+        """The host shows the head before the push for a while: its checks that passed are not the checks of the
+        push."""
+        self.start()
+        self.assertEqual(self.data()["watch"]["head"], self.head())
+        old = self.facts(head="b" * 40)
+        reads = iter([old, old, self.facts()])
+        now = [self.data()["watch"]["since"]]
+        with mock.patch.object(hostread, "facts", side_effect=lambda root, branch: next(reads)):
+            self.assertIsNone(pipeline.watch(self.root, BRANCH, self.data(), clock=lambda: now[0],
+                                             sleep=lambda s: now.__setitem__(0, now[0] + s)))
+        self.assertRaises(StopIteration, next, reads)  # the two reads of the old head did not end the wait
 
     def test_one_call_ends_before_the_timeout_and_the_loop_reads_again(self):
         self.start()
@@ -1002,9 +1054,6 @@ class Messages(unittest.TestCase):
         self.assertTrue(text.endswith("\nTemper-Run: t-1"))
 
 
-if __name__ == "__main__":
-    unittest.main()
-
 
 class Handed(Repo):
     """A real request (2026-12-22): the fix agent could not answer a thread of a bot, the person had
@@ -1076,6 +1125,14 @@ class Quality(Repo):
         self.assertNotIn("task red", prompt)
         self.assertEqual(self.data()["repair"]["kind"], "quality")
         self.assertEqual(list(self.data()["attempts"]), ["quality:%s" % self.head()[:12]])
+
+    def test_the_failed_job_of_a_gate_of_the_config_is_a_repair_of_its_issues(self):
+        """With pipeline.quality-gate in the config, Temper does not know the name of the job of the gate: its
+        failure on the host must not hide the issues."""
+        action = self.start(checks=[{"name": "tests", "state": hostread.PASS},
+                                    {"name": "code-quality", "state": hostread.FAIL}])
+        self.assertEqual((action["action"], action["agent"]["name"]), ("agent", "fix"))
+        self.assertEqual(self.data()["repair"]["kind"], "quality")
 
     def test_a_change_that_passes_the_checks_is_committed_and_asks_to_push(self):
         self.start()
@@ -1171,6 +1228,20 @@ class WaitForBot(Repo):
         self.assertNotIn("CI", line)
         self.assertIn("Temper waits for CI of the request", pipeline.wait_line("ci"))
 
+    def test_a_merge_state_that_the_host_does_not_give_yet_is_a_bounded_wait(self):
+        """Right after CI, gh says UNKNOWN for the merge state: a wait, not needs-human with no advice."""
+        act = self.start(conflict=None, update=None)
+        self.assertEqual(act["action"], "show")
+        self.assertEqual(self.data()["watch"]["cause"], "merge")
+        self.assertIn("Temper waits for the host to compute the merge state", act["show"])
+        data = dict(self.data(), watch={"since": 0.0, "cause": "merge"}, waiting_since=0.0)
+        pipeline.save(self.root, BRANCH, data)
+        with mock.patch.object(hostread, "facts", return_value=self.facts()):
+            act = pipeline.watch(self.root, BRANCH, self.data(), clock=lambda: pipeline.WATCH_TOTAL + 1.0,
+                                 sleep=lambda s: None)
+        self.assertEqual(act["action"], "done")
+        self.assertIn("the host did not compute the merge state", act["show"])
+
     def test_a_start_that_does_not_wait_forgets_the_first_time(self):
         data = self.data()
         data["waiting_since"] = 5.0
@@ -1242,3 +1313,298 @@ class Answered(Repo):
         with mock.patch("temper_lib.host.reply_thread", return_value=(True, "ok")):
             pipepropose._post(self.root, BRANCH, data, "TH9", "Done.", "")
         self.assertEqual(data["replied"], ["TH9"])
+
+
+class Checkout(Repo):
+    """A real run (2026-12-24): a file in the work tree stopped each repair, with no question and no line."""
+
+    def test_an_untracked_config_of_temper_does_not_stop_the_repairs(self):
+        self.write(".claude/temper.config.yaml", "check.commands:\n  test: grep -q 'A = 3' src/a.py\n")
+        action = self.start(checks=self.failed())
+        self.assertEqual((action["action"], action["agent"]["name"]), ("agent", "fix"))
+        self.assertEqual(self.data()["items"]["10"][0], ready.FAIL)
+
+    def test_a_change_in_the_work_tree_asks_and_stash_goes_on(self):
+        self.config(test="grep -q 'A = 3' src/a.py")
+        self.write("src/a.py", "A = 9\n")
+        self.write("notes.txt", "mine\n")
+        action = self.start(checks=self.failed())
+        self.assertEqual(action["ask"]["id"], "pipeline-dirty")
+        self.assertEqual([o["label"] for o in action["ask"]["options"]],
+                         ["Stash them and go on", "Commit and push them to the request", "Stop"])
+        self.assertIn("  notes.txt (new file, +1)", action["ask"]["question"])
+        self.assertIn("  src/a.py (+1 -1)", action["ask"]["question"])
+        self.assertIn("The work tree has changes that are not in a commit: notes.txt, src/a.py. Temper repairs "
+                      "nothing until they are handled.", action["show"])
+        self.assertIn("git stash pop brings them back", self.answer("pipeline-dirty", 1))
+        self.assertFalse(os.path.exists(os.path.join(self.root, "notes.txt")))
+        with mock.patch("temper_lib.repo.current_branch", return_value=BRANCH):
+            self.assertTrue(pipeline.pending(self.root))
+        action = self.start(checks=self.failed())  # the same start goes on: the fix agent repairs the check
+        self.assertEqual((action["action"], action["agent"]["name"]), ("agent", "fix"))
+
+    def test_commit_and_push_puts_the_changes_in_the_request_and_waits(self):
+        self.write("notes.txt", "mine\n")
+        self.start(checks=self.failed())
+        line = self.answer("pipeline-dirty", 2)
+        self.assertIn("Temper pushed the commit", line)
+        self.assertEqual(git(self.root, "log", "-1", "--format=%s"), "chore(ABC-7): the changes of the work tree")
+        self.assertEqual(git(self.root, "show", "--name-only", "--format=", "HEAD"), "notes.txt")
+        self.assertEqual(git(self.root, "rev-parse", "origin/" + BRANCH), self.head())
+        self.assertIn(self.head(), self.data()["own_heads"])
+        self.assertTrue(self.data()["watch_offer"])
+
+    def test_stop_ends_the_stage_and_says_what_to_do(self):
+        self.write("notes.txt", "mine\n")
+        self.start(checks=self.failed())
+        self.assertIn("Commit or stash them yourself", self.answer("pipeline-dirty", 3))
+        self.assertTrue(os.path.exists(os.path.join(self.root, "notes.txt")))
+        self.assertEqual(self.direct.call_args[0][2][-1][0], "stage_end")
+
+    def test_a_checkout_behind_the_head_is_updated_and_goes_on(self):
+        self.config(test="true")
+        head = self.head()
+        git(self.root, "reset", "-q", "--hard", "HEAD~1")
+        action = self.start(head=head, checks=self.failed())
+        self.assertEqual(action["ask"]["id"], "pipeline-checkout")
+        self.assertEqual(action["ask"]["options"][0]["label"], "Update the checkout and go on")
+        self.assertIn("The checkout is behind the head of the request", action["show"])
+        self.assertIn("at the head of the request now", self.answer("pipeline-checkout", 1))
+        self.assertEqual(self.head(), head)
+
+    def test_a_checkout_ahead_of_the_head_pushes_and_goes_on(self):
+        head = self.head()
+        self.write("src/a.py", "A = 5\n")
+        git(self.root, "commit", "-q", "-am", "mine")
+        action = self.start(head=head, checks=self.failed())
+        self.assertEqual(action["ask"]["options"][0]["label"], "Push them and go on")
+        self.assertIn("Temper pushed the commits of the checkout", self.answer("pipeline-checkout", 1))
+        self.assertEqual(git(self.root, "rev-parse", "origin/" + BRANCH), self.head())
+        self.assertTrue(self.data()["watch_offer"])
+
+    def test_a_checkout_that_diverged_asks_with_the_git_command_and_reads_again(self):
+        head = self.head()
+        git(self.root, "reset", "-q", "--hard", "HEAD~1")
+        self.write("README.md", "other\n")
+        git(self.root, "commit", "-q", "-am", "other")
+        action = self.start(head=head, checks=self.failed())
+        self.assertEqual(action["ask"]["id"], "pipeline-checkout")
+        self.assertEqual([o["label"] for o in action["ask"]["options"]], ["Read the request again", "Stop"])
+        self.assertIn("What to do: join the two: run git pull --no-rebase origin %s" % BRANCH,
+                      " ".join(action["ask"]["question"].split()))
+        self.assertIn("Temper reads the request again", self.answer("pipeline-checkout", 1))
+        self.assertTrue(self.data()["continue"])
+        self.assertEqual(self.head(), git(self.root, "rev-parse", "HEAD"))
+
+    def test_a_request_with_no_head_asks_and_does_not_crash(self):
+        """The host gave no head commit: Update would run git merge with no commit."""
+        action = self.start(head=None, checks=self.failed())
+        self.assertEqual(action["ask"]["id"], "pipeline-checkout")
+        self.assertEqual(action["ask"]["options"][0]["label"], "Read the request again")
+        self.assertIn("Temper reads the request again", self.answer("pipeline-checkout", 1))
+
+    def test_the_screen_of_a_changed_work_tree_says_item_10_once(self):
+        """Each line shows once: the line of the question says why the check commands did not run."""
+        self.config(test="true")
+        self.write("notes.txt", "mine\n")
+        show = " ".join(self.start(checks=self.failed())["show"].split())
+        self.assertNotIn(ready.TOPICS[10], show)
+        self.assertEqual(show.count("changes that are not in a commit"), 1)
+
+
+class OnlyHere(Repo):
+    """A real run (2026-12-24): the test command failed on this computer in files that the request does not change,
+    the job test of the host passed on the same head, and Temper started the fix agent."""
+
+    REPORT = ("mkdir -p .temper/reports && printf '<testsuite><testcase classname=\"%s\" name=\"test_x\">"
+              "<failure message=\"no\"/></testcase></testsuite>' > .temper/reports/pipeline-test-test.xml; exit 1")
+
+    def host(self):
+        return [{"name": "test", "state": hostread.PASS}, {"name": "code-quality", "state": hostread.FAIL}]
+
+    def test_a_check_with_no_report_that_passes_on_the_host_asks_and_starts_no_agent(self):
+        self.config(test="exit 1")
+        action = self.start(checks=self.host())
+        self.assertEqual(action["ask"]["id"], "pipeline-local")
+        self.assertEqual([o["label"] for o in action["ask"]["options"]],
+                         ["Accept for this request", "Run it again", "Stop"])
+        self.assertIn("test fails only on this computer; the host passes on the same commit (Temper could not read "
+                      "which tests failed here (the test command writes no report)).", action["show"])
+        self.assertEqual(self.data()["attempts"], {})
+
+    def test_accept_counts_the_check_as_accepted_never_as_a_pass(self):
+        self.config(test="exit 1")
+        self.start(checks=[{"name": "test", "state": hostread.PASS}])
+        self.answer("pipeline-local", 1)
+        action = self.start(checks=[{"name": "test", "state": hostread.PASS}])
+        item = self.data()["items"]["10"]
+        self.assertEqual(item[0], ready.ACCEPTED)
+        self.assertIn("accepted by you: test (test fails only on this computer", item[1])
+        self.assertEqual(self.data()["state"], pipeline.READY)
+        self.assertIn(" Accepted  Your check commands on this computer:", action["show"])
+        with open(os.path.join(self.root, ".temper", "pipeline", BRANCH + ".md")) as f:
+            self.assertIn("Item 10, The check commands pass on the head commit: accepted, ", f.read())  # the report keeps the list
+
+    def test_an_accept_is_for_one_head_and_a_new_head_asks_again(self):
+        """A failure on a later head can be a new one: the accept of an older head does not hide it."""
+        self.config(test="exit 1")
+        passed = [{"name": "test", "state": hostread.PASS}]
+        self.start(checks=passed)
+        self.answer("pipeline-local", 1)
+        self.write("src/a.py", "A = 6\n")
+        git(self.root, "commit", "-q", "-am", "more")
+        git(self.root, "push", "-q")
+        data = self.data()
+        data["head"] = self.head()  # the new head is the head of the last start: no pipeline-head
+        pipeline.save(self.root, BRANCH, data)
+        action = self.start(checks=passed)
+        self.assertEqual(action["ask"]["id"], "pipeline-local")
+        self.assertEqual(self.data()["items"]["10"][0], ready.FAIL)
+
+    def test_run_it_again_runs_the_check_once_more(self):
+        self.config(test="test -f .temper/again")
+        self.start(checks=[{"name": "test", "state": hostread.PASS}])
+        open(os.path.join(self.root, ".temper", "again"), "w").close()
+        self.assertIn("test passes now", self.answer("pipeline-local", 2))
+        self.start(checks=[{"name": "test", "state": hostread.PASS}])
+        self.assertEqual(self.data()["items"]["10"][0], ready.PASS)
+
+    def test_failed_tests_in_files_that_the_request_does_not_change_name_them(self):
+        git(self.root, "checkout", "-q", "main")  # a test file of the base: the request does not change it
+        self.write("tests/test_other.py", "x = 1\n")
+        git(self.root, "add", ".")
+        git(self.root, "commit", "-q", "-m", "a test file")
+        git(self.root, "push", "-q", "origin", "main")
+        git(self.root, "checkout", "-q", BRANCH)
+        git(self.root, "merge", "-q", "--no-edit", "main")
+        git(self.root, "push", "-q")
+        self.config(test=self.REPORT % "tests.test_other")
+        action = self.start(checks=self.host())
+        self.assertIn("(failed here: tests/test_other.py)", action["show"])
+        self.assertEqual(action["ask"]["id"], "pipeline-local")
+
+    def test_a_failed_test_in_a_file_of_the_request_is_a_repair(self):
+        self.config(test=self.REPORT % "src.a")
+        action = self.start(checks=[{"name": "test", "state": hostread.PASS}, {"name": "x", "state": hostread.FAIL}])
+        self.assertEqual((action["action"], action["agent"]["name"]), ("agent", "fix"))
+
+    def test_no_check_of_the_host_with_the_name_says_so(self):
+        self.config(test="grep -q 'A = 3' src/a.py")
+        action = self.start(checks=self.failed())
+        self.assertEqual(action["action"], "agent")
+        self.assertIn("no check of the host has the name test", action["show"])
+
+
+class GateQuestion(Repo):
+    """A real run (2026-12-24): only the job of the quality gate failed, pipeline.quality-gate was not set, and
+    nothing read its issues."""
+
+    def setUp(self):
+        super().setUp()
+        self.config(test="true")
+
+    def host(self):
+        return [{"name": "test", "state": hostread.PASS}, {"name": "code-quality", "state": hostread.FAIL}]
+
+    def test_one_failed_job_with_no_gate_asks_and_auto_reads_the_gate(self):
+        action = self.start(checks=self.host())
+        self.assertEqual(action["ask"]["id"], "pipeline-gate")
+        self.assertEqual([o["label"] for o in action["ask"]["options"]],
+                         ["Yes: read its problems and repair them", "Yes: I paste the link of its page",
+                          "No: leave it failed"])
+        text = action["ask"]["question"]
+        self.assertIn("The check code-quality of the request fails", text)
+        for word in ("Item", "job", "key", "gate", "pipeline.quality-gate"):  # plain words, for each host
+            self.assertNotIn(word, text)
+        self.assertIn("pipeline.quality-gate: auto", self.answer("pipeline-gate", 1))
+        action = self.start(checks=self.host())
+        self.assertEqual((action["action"], action["agent"]["name"]), ("agent", "review"))
+        self.assertIn("Find the project key", action["agent"]["prompt"])
+
+    def test_the_issues_of_the_gate_go_to_the_fix_agent_while_item_3_fails(self):
+        self.start(checks=self.host())
+        self.answer("pipeline-gate", 1)
+        data = self.data()
+        data["quality"] = {"head": self.head(), "gate": "failed", "conditions": [], "issues": [
+            {"file": "src/a.py", "line": 1, "rule": "r1", "severity": "MAJOR", "message": "Define a constant."}]}
+        pipeline.save(self.root, BRANCH, data)
+        action = self.start(checks=self.host())
+        self.assertEqual((action["action"], action["agent"]["name"]), ("agent", "fix"))
+        self.assertEqual(self.data()["repair"]["kind"], "quality")
+
+    def test_a_typed_project_key_reads_that_project(self):
+        self.start(checks=self.host())
+        self.answer("pipeline-gate", 2)
+        action = self.start(checks=self.host())
+        self.assertEqual((action["ask"]["id"], action["ask"]["free_text"]), ("pipeline-gate-key", True))
+        self.assertIn("Paste the link", action["ask"]["question"])
+        with mock.patch("temper_lib.repo.current_branch", return_value=BRANCH):
+            self.assertIn("pipeline.quality-gate: team:service", pipeline.answer(
+                self.root, "pipeline-gate-key", None, "https://quality.example.com/dashboard?id=team%3Aservice&x=1"))
+        action = self.start(checks=self.host())
+        self.assertIn("project team:service", action["agent"]["prompt"])
+
+    def test_a_link_with_no_project_is_refused_and_the_question_waits(self):
+        self.start(checks=self.host())
+        self.answer("pipeline-gate", 2)
+        self.start(checks=self.host())
+        with mock.patch("temper_lib.repo.current_branch", return_value=BRANCH):
+            with self.assertRaises(store.Stop) as stop:
+                pipeline.answer(self.root, "pipeline-gate-key", None, "https://quality.example.com/projects")
+        self.assertIn("no project in the link", str(stop.exception))
+
+    def no_project(self):
+        """auto found no project: the question of the link waits."""
+        self.start(checks=self.host())
+        self.answer("pipeline-gate", 1)
+        data = self.data()
+        data["quality"] = {"head": self.head(), "gate": "no-project", "conditions": [], "issues": []}
+        pipeline.save(self.root, BRANCH, data)
+        self.assertEqual(self.start(checks=self.host())["ask"]["id"], "pipeline-gate-key")
+
+    def test_a_link_after_no_project_reads_the_gate_again(self):
+        self.no_project()
+        with mock.patch("temper_lib.repo.current_branch", return_value=BRANCH):
+            pipeline.answer(self.root, "pipeline-gate-key", None, "https://quality.example.com/dashboard?id=team")
+        self.assertNotIn("quality", self.data())
+        action = self.start(checks=self.host())
+        self.assertEqual((action["action"], action["agent"]["name"]), ("agent", "review"))
+        self.assertIn("project team", action["agent"]["prompt"])
+
+    def test_back_at_the_link_question_asks_the_question_before(self):
+        self.no_project()
+        with mock.patch("temper_lib.repo.current_branch", return_value=BRANCH):
+            pipeline.answer(self.root, "pipeline-gate-key", None, "Back")
+        action = self.start(checks=self.host())
+        self.assertEqual(action["ask"]["id"], "pipeline-gate")
+        self.assertIn("No: leave it failed", [o["label"] for o in action["ask"]["options"]])
+
+    def test_a_typed_text_at_the_gate_question_is_refused(self):
+        """A typed yes is no project key: the option Yes: I paste the link leads to the typed question."""
+        self.start(checks=self.host())
+        with mock.patch("temper_lib.repo.current_branch", return_value=BRANCH):
+            with self.assertRaises(store.Stop) as stop:
+                pipeline.answer(self.root, "pipeline-gate", None, "yes")
+        self.assertIn("Give one option number", str(stop.exception))
+        self.assertEqual(self.data()["asked"], "pipeline-gate")  # the question waits
+        self.assertNotIn("value", self.data()["gate"])
+
+    def test_the_options_of_the_gate_question_name_no_config(self):
+        action = self.start(checks=self.host())
+        for o in action["ask"]["options"]:
+            self.assertNotIn("pipeline.quality-gate", o["description"])
+            self.assertNotIn("temper.config.yaml", o["description"])
+
+    def test_auto_that_finds_no_project_asks_for_the_link(self):
+        self.start(checks=self.host())
+        self.answer("pipeline-gate", 1)
+        data = self.data()
+        data["quality"] = {"head": self.head(), "gate": "no-project", "conditions": [], "issues": []}
+        pipeline.save(self.root, BRANCH, data)
+        action = self.start(checks=self.host())
+        self.assertEqual(action["ask"]["id"], "pipeline-gate-key")
+        self.assertIn("Temper did not find this repository in the quality service", action["ask"]["question"])
+
+
+if __name__ == "__main__":
+    unittest.main()

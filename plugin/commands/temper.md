@@ -11,8 +11,8 @@ written. Put typed text only in a here-document with the quoted marker `'TEMPER_
 command line. If the text holds a line that is only `TEMPER_TEXT`, use the marker `'TEMPER_TEXT_2'`.
 
 Copy typed text character for character: each word, each apostrophe (`it's`), each quote mark, each `$`,
-each backtick and each line. The quoted marker keeps all of them safe. Do not escape, shorten, correct or
-translate any character, and do not remove the start or the end of the text.
+each backtick and each line. Do not escape, shorten, correct or translate any character, and do not remove
+the start or the end of the text.
 
 Print only what Temper gives you: the line `[temper show]`, the line of a command that failed, `ask.question`
 of a question with typed text, and the link of a page. Write no other text: no word about what you do or what
@@ -53,24 +53,24 @@ with that object.
 | `action` | Do this | Then |
 |---|---|---|
 | `agent` | After step 2, start the agent `temper:<agent.name>` of this plugin with `agent.prompt` as its prompt, unchanged. Wait for it to finish; when the host runs it in the background, wait for its report that it ended, and run agent-done only after that report. Write no text while it runs. Then run `python3 -I "${CLAUDE_PLUGIN_ROOT}/scripts/temper.py" agent-done <agent.name>`. If it exits with a code that is not 0, print its line | Step 1 |
-| `ask`, `free_text` false | After step 2, ask with your tool for questions: `ask.header` as the header, `ask.question` as the question, and each of `ask.options` with its `label` and `description`, in the same order. Add no option and change no word. Option number n is the n-th option, from 1. Then run `python3 -I "${CLAUDE_PLUGIN_ROOT}/scripts/temper.py" answer <ask.id> <n>`. If the person types text in place of an option, send the text as for `free_text` | Step 1 |
-| `ask` with `questions` | After step 2, ask all of `ask.questions` in one call of your tool for questions, one tab for each: its `header`, its `question`, and its `options` with their `label` and `description`, in the same order. Add no option and change no word. If each answer is an option, run `python3 -I "${CLAUDE_PLUGIN_ROOT}/scripts/temper.py" answer <ask.id> <n1> <n2> ...` with one option number for each question, in order. If the person typed an answer in a tab, send all the answers as typed text, one line `Q<k>: <option number or the typed text>` for each question | Step 1 |
+| `ask`, `free_text` false | After step 2, ask with your tool for questions: `ask.header` as the header, `ask.question` as the question, and each of `ask.options` with its `label` and `description`, in the same order. Add no option, and change no word. Option number n is the n-th option, from 1. Then run `python3 -I "${CLAUDE_PLUGIN_ROOT}/scripts/temper.py" answer <ask.id> <n>`. If the person types text in place of an option, send the text as for `free_text` | Step 1 |
+| `ask` with `questions` | After step 2, ask all of `ask.questions` in one call of your tool for questions, one tab for each: its `header`, its `question`, and its `options` with their `label` and `description`, in the same order. Add no option, and change no word. If each answer is an option, run `python3 -I "${CLAUDE_PLUGIN_ROOT}/scripts/temper.py" answer <ask.id> <n1> <n2> ...` with one option number for each question, in order. If the person typed an answer in a tab, send all the answers as typed text, one line `Q<k>: <option number or the typed text>` for each question | Step 1 |
 | `ask`, `free_text` true | Print `ask.question` and end your turn. The next message of the person is the text. Send it unchanged, as below | Step 1 |
 | `skill` | Run the skill `temper:<skill.name>` on the file `skill.document`, as a talk with the person | Step 1 |
+| `open` | Open the file `open.path` with the opener of the system (`open` on macOS, `xdg-open` on Linux), and print its path | Step 1 |
 | `share` | See "To share a page" below | Step 1 |
 | `show` | Nothing more: step 2 wrote the line `[temper show]` | Step 1 |
 | `done` | Stop. Add no text of your own after the line of step 2 | Nothing |
 
 To share a page:
 
-1. Read the file `share.document`. Write it as one HTML page at the path `share.page`, exactly that path.
-2. If `share.where` is empty, stop here: the person keeps the file.
-3. Else `share.where` is the text of the person: where the page must go. Find the skill or the tool of this
-   session that fits that text, and use it. Do not choose a place or a tool that the text does not name.
-4. If no skill or tool fits, a detail is missing (for example who can see the page), or the tool fails: say
-   in one or two lines what happened, with its error, and ask the person in this same step, as typed text.
-   Try again with the answer. Go on only after a link, or when the person says to keep the file.
-5. Print the link when there is one. Then go to step 1 of the loop: the CLI prints the path of the page.
+1. Publish the page `share.page` and the files of the folder `share.folder` that it uses (the video) to the place
+   of the text `share.where`. Find the skill or the tool of this session that fits that text, and use it. Do not
+   choose a place or a tool that the text does not name.
+2. If no skill or tool fits, a detail is missing (for example who can see the page), or the tool fails: ask the
+   person in this same step, as typed text. Try again with the answer. Go on only after a link, or when the person
+   says to stop.
+3. Print the link. Then go to step 1 of the loop.
 
 To send typed text:
 

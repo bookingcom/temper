@@ -35,8 +35,10 @@ class Start(unittest.TestCase):
         subprocess.run(["git", "init", "-q", "-b", "feature/x", self.root], check=True)
 
     def start(self, found, accept=False):
+        # this folder has no commit: the checkout counts as at the head (tests/unit/test_pipefix.py has the real one)
         with mock.patch.object(hostread, "facts", return_value=found), \
-                mock.patch.object(hostread, "head_time", return_value=100):
+                mock.patch.object(hostread, "head_time", return_value=100), \
+                mock.patch.object(pipefix, "head_problem", return_value=None):
             return pipeline.start(self.root, accept)
 
     def test_a_check_that_runs_gives_waiting_and_waits_for_it(self):
@@ -84,6 +86,42 @@ class Start(unittest.TestCase):
     def test_no_quality_gate_in_the_config_is_item_12_not_applicable(self):
         self.start(facts())
         self.assertEqual(pipeline.load(self.root, "feature/x")["items"]["12"][0], ready.NOT_APPLICABLE)
+
+    def test_an_item_in_next_is_not_in_not_known_again(self):
+        """A real run (2026-12-24): item 10 was in Next and again in Not known, with the same text."""
+        found, covered = pipeline.items(self.root, facts(), None), {}
+        state, lines = pipeline.decide(facts(), found, (), covered)
+        self.assertIn("%s: %s." % (ready.TOPICS[10], found[10][1]), lines)
+        show = pipeline.summary(facts(), found, state, lines, None, covered=covered)
+        self.assertEqual(" ".join(show.split()).count(ready.TOPICS[10]), 1, show)
+        self.assertNotIn("Not known", show)
+        # plain words: the screen names what each line is about, never an item number (a real test, 2026-12-24)
+        self.assertIsNone(re.search(r"\b[Ii]tem \d", show), show)
+
+    def test_a_head_with_no_check_yet_waits_one_time_then_has_no_ci(self):
+        """Right after a push, glab gives no pipeline and gh no check: not a green CI of 0 checks at once."""
+        action = self.start(facts(checks=[]))
+        self.assertEqual(action["action"], "show")
+        data = pipeline.load(self.root, "feature/x")
+        self.assertEqual((data["state"], data["items"]["3"][0], data["watch"]["cause"]),
+                         ("waiting", ready.NOT_MEASURED, "ci"))
+        data.pop("watch")
+        pipeline.save(self.root, "feature/x", data)
+        self.start(facts(checks=[]))  # after the wait, still no check: the project has no CI
+        self.assertEqual(pipeline.load(self.root, "feature/x")["items"]["3"], [ready.PASS, "0 of 0"])
+
+    def test_a_question_left_with_no_answer_takes_its_payload_away(self):
+        """A real review (2026-12-24): a push question left with no answer kept the reply of a proposal, and a
+        later push posted it."""
+        pipeline.save(self.root, "feature/x", {
+            "asked": pipefix.PUSH_ID, "head": "a" * 40, "after_push": {"thread": "T1", "reply": "old"},
+            "repair": {"step": "push", "commit": "c" * 40, "thread": None}})
+        self.start(facts())
+        data = pipeline.load(self.root, "feature/x")
+        self.assertEqual([k for k in ("asked", "after_push", "repair") if k in data], [])
+        with mock.patch("temper_lib.repo.current_branch", return_value="feature/x"):
+            with self.assertRaises(store.Stop):
+                pipeline.answer(self.root, pipefix.PUSH_ID, 1)
 
     def test_the_thread_text_has_no_markup(self):
         t = {"id": "1", "author": "someone", "resolved": False, "path": "a.py", "line": 3,
@@ -207,7 +245,8 @@ class Events(unittest.TestCase):
             with mock.patch("temper_lib.repo.current_branch", return_value="feature/x"):
                 pipeline.answer(self.root, "pipeline-head", 1)
             self.assertEqual(direct.call_args[0][2], [("answer", "pipeline", {"question": "pipeline-head", "option": "1"})])
-            with mock.patch.object(hostread, "facts", return_value=facts(head="b" * 40)):
+            with mock.patch.object(hostread, "facts", return_value=facts(head="b" * 40)), \
+                    mock.patch.object(pipefix, "head_problem", return_value=None):
                 pipeline.start(self.root)
             self.assertEqual([e for e, _, _ in direct.call_args[0][2]], ["stage_end"])
 
@@ -296,6 +335,14 @@ class Decide(unittest.TestCase):
         found = self.all_pass()
         found[10] = (ready.NOT_MEASURED, "x")
         self.assertEqual(pipeline.decide(facts(), found)[0], pipeline.NEEDS_HUMAN)
+
+    def test_an_accepted_check_command_is_not_called_a_pass(self):
+        """A check fails on the host, and the person accepted the failed command here: the line says so."""
+        found = self.all_pass()
+        found[3], found[10] = (ready.FAIL, "failed: tests"), (ready.ACCEPTED, "accepted by you: test")
+        lines = pipeline.decide(facts(), found)[1]
+        self.assertIn("you accepted the check commands that fail on this computer", lines[0])
+        self.assertNotIn("each check command passes", " ".join(lines))
 
     def test_two_attempts_for_one_signature_or_five_in_all_reach_the_bound(self):
         self.assertTrue(pipefix.at_bound({"a": 2}, "a"))

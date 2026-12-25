@@ -13,8 +13,8 @@ from test_start_run import INTENT, REQUEST, SLUG, STOP_1
 INTENT_LINE = "Temper · Intent · agent: intent (opus) · started"
 BUILD_LINE = "Temper · Build · T1 · agent: build (sonnet) · started"
 NEW, CURRENT = "Approve: new branch", "Approve: current branch"
-LITE_APPROVAL_1 = [NEW, CURRENT, "Share it", "More"]
-FULL_APPROVAL_1 = ["Approve the intent", "Approve: no plan (lite)", "Share it", "More"]
+LITE_APPROVAL_1 = [NEW, CURRENT, "See it", "More"]
+FULL_APPROVAL_1 = ["Approve the intent", "Approve: no plan (lite)", "See it", "More"]
 BRANCH = ["Build: new branch", "Build: current branch"]
 SIMPLE = "## Complexity\n- Level: simple\n- Why: one file and two criteria; no rule needs a plan.\n"
 NOT_SIMPLE = "## Complexity\n- Level: not simple\n- Why: four files and a new rule for the cart.\n"
@@ -235,6 +235,38 @@ class Lite(object):
         self.assertIn("route: lite.", prompts[0])
         self.assertNotIn("plan.md", prompts[0])
 
+    def test_an_acceptance_test_that_the_test_command_does_not_run(self):
+        """Lite has no end of a group: acceptance record runs the test command of the project one time, and an
+        acceptance file that it does not run (CI would not run it) goes back to the acceptance agent."""
+        config = os.path.join(self.path, ".claude", "temper.config.yaml")
+        with open(config, encoding="utf-8") as f:
+            command = f.read().split("test: ", 1)[1].strip()
+        if ".acceptance.sh" not in command:  # the Maven, Gradle and TypeScript samples run it already
+            self.config("check.commands:\n  test: %s && sh .acceptance.sh --outputFile=.temper/acc.xml\n" % command)
+        outputs, prompts = [], []
+
+        def acceptance(path, prompt):
+            prompts.append(prompt)
+            rel = "tests/other/acceptance_limit.sh" if not outputs else "tests/acceptance_limit.sh"
+            if outputs and os.path.exists(os.path.join(path, "tests/other/acceptance_limit.sh")):
+                os.remove(os.path.join(path, "tests/other/acceptance_limit.sh"))
+            # a red that writes its report (else Temper cannot tell a file that the suite does not reach), and a
+            # second test that the suite runs, so that its reports name tests
+            write(path, rel, "( test -s cart/limit.txt\n); sh $E2E/.report.sh $?\n")
+            write(path, "tests/acceptance_two.sh", reported_body(path, "test -s cart/limit.txt\n"))
+            write(path, ".temper/acceptance/manifest.json", json.dumps(
+                {"tests": [{"path": rel, "criteria": ["AC-01"], "command": "sh " + rel},
+                           {"path": "tests/acceptance_two.sh", "criteria": ["AC-02"],
+                            "command": "sh tests/acceptance_two.sh"}]}))
+            outputs.append(cli(path, "acceptance", "record").stdout)
+        t = self.play([("approval-1", 1), ("approval-3", 1)], acceptance=acceptance)
+        wanted = "the test command of the project does not run tests/other/acceptance_limit.sh; CI will not run it"
+        self.assertIn(wanted, outputs[0])
+        self.assertEqual(len(prompts), 2)
+        self.assertIn(wanted, prompts[1])
+        self.assertNotIn("does not run", outputs[1])
+        self.assertEqual([a for a, _ in self.asks(t)], ["approval-1", "approval-3"])
+
     def test_already_true(self):
         t = self.play([("approval-1", 2), ("approval-3", 1)], acceptance=true_acceptance)
         self.assertEqual(self.build.prompts, [])
@@ -274,7 +306,7 @@ class Lite(object):
             self.assertIn(rel, plan.prompts[0])
         self.assertIn("each path that is changed already is in one group", plan.prompts[1])
         self.assertIn("cart/f11.txt", plan.prompts[1])
-        self.assertEqual(self.asks(t)[2], ("approval-2", ["Approve the changed plan", "Share it", "More"]))
+        self.assertEqual(self.asks(t)[2], ("approval-2", ["Approve the changed plan", "See it", "More"]))
         group = self.box(t, "Build · G1")
         self.assertIn(" Stage 3 of 6 ", group)
         self.assertIn("T1 an 11th unit fails: done before the plan", group)
@@ -332,7 +364,7 @@ class Lite(object):
 
     def test_no_lite_option_when_not_simple(self):
         t = self.play(STOP_1, request=REQUEST, complexity=NOT_SIMPLE)
-        self.assertEqual(self.asks(t)[0], ("approval-1", ["Approve the intent", "Share it", "More"]))
+        self.assertEqual(self.asks(t)[0], ("approval-1", ["Approve the intent", "See it", "More"]))
 
     def test_one_branch_only_no_branch_question(self):
         with open(os.path.join(self.path, "REQUESTS.md"), "a", encoding="utf-8") as f:

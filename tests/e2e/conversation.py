@@ -17,7 +17,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 CLI = os.path.join(ROOT, "plugin", "scripts", "temper.py")
 MAKE = os.path.join(ROOT, "tests", "make_sample.py")
-SAMPLES = {"python": [], "maven": ["--java", "maven"], "gradle": ["--java", "gradle"]}
+SAMPLES = {"python": [], "maven": ["--java", "maven"], "gradle": ["--java", "gradle"], "typescript": ["--ts"]}
+REPORTING = ("maven", "gradle", "typescript")  # the samples whose test command writes reports
 sys.path.insert(0, os.path.join(ROOT, "tests", "unit"))
 import forward  # noqa: E402
 
@@ -152,27 +153,30 @@ exit $code
 
 
 def sample_command(path):
-    """The test command of the sample. In the Maven and Gradle samples it also runs the shell acceptance tests of
+    """The test command of the sample. In the samples that write reports it also runs the shell acceptance tests of
     the fixtures and writes their report, as the CI of a real project runs its acceptance tests."""
     from temper_lib import baseline
     command = baseline.find_command(path)
     # through $E2E, the folder of the sample (make_sample sets it): the runner is in no commit, and a part of a stacked
     # push builds alone in a copy of its commits (a real project commits its runner). A short name keeps the
     # command short in the boxes and the questions.
-    return command + " && sh $E2E/.acceptance.sh" if os.path.basename(path) in ("maven", "gradle") else command
+    kind = os.path.basename(path)
+    if kind == "typescript":  # a report path that Temper reads: the file of an --outputFile option of the command
+        return command + " && sh $E2E/.acceptance.sh --outputFile=.temper/reports/acceptance.xml"
+    return command + " && sh $E2E/.acceptance.sh" if kind in REPORTING else command
 
 
 def reported(path, text):
     """For the Maven and Gradle samples: each task test command and check command of a plan or rca.md also writes
     its report (the tests of these samples write reports, so a run that must pass must write one)."""
-    if os.path.basename(path) not in ("maven", "gradle"):
+    if os.path.basename(path) not in REPORTING:
         return text
     return re.sub(r"(- Test: |- Check: |## Test command\n)`([^`]+)`", r"\1`( \2 ); sh .report.sh $?`", text)
 
 
 def reported_body(path, text):
     """For the Maven and Gradle samples: the text of a shell acceptance test that also writes its report."""
-    if os.path.basename(path) not in ("maven", "gradle"):
+    if os.path.basename(path) not in REPORTING:
         return text
     # through $E2E, as the runner of sample_command: a part of a stacked push builds alone
     return "( %s\n); sh $E2E/.report.sh $?\n" % text.rstrip("\n")
@@ -272,6 +276,27 @@ def verify_fixture(path, prompt, result="confirmed"):
                                           "evidence": "the claim matches the code"} for n in numbers]}))
 
 
+AFTER_MMD = "flowchart LR\n  cart[Cart] -->|add| limit[the limit of 10]:::new\n"
+
+
+def picture_fixture(path, prompt, views=None):
+    """A picture agent: the views that the prompt names (each with a first line `flowchart`) and the page. A video
+    prompt gets the line of no-video.txt, as in a session with no video tool."""
+    folder = re.search(r"^Write only in (\S+?)\.$|in the project only in (\S+?)\.$", prompt, re.M)
+    folder = folder.group(1) or folder.group(2)
+    os.makedirs(folder, exist_ok=True)
+    if "explainer.mp4" in prompt:
+        with open(os.path.join(folder, "no-video.txt"), "w", encoding="utf-8") as f:
+            f.write("no video tool in this session\n")
+        return
+    names = views if views is not None else [n for n in ("today.mmd", "after.mmd", "steps.mmd") if "/" + n in prompt]
+    for name in names:
+        with open(os.path.join(folder, name), "w", encoding="utf-8") as f:
+            f.write(AFTER_MMD if name == "after.mmd" else "flowchart LR\n  cart[Cart] --> store[Store]\n")
+    with open(os.path.join(folder, "index.html"), "w", encoding="utf-8") as f:
+        f.write("<html><p>Draft</p></html>\n")
+
+
 DEFAULT_FIXTURES = {"plan": plan_fixture, "acceptance": acceptance_fixture, "build": build_fixture,
                     "review": review_fixture}
 
@@ -341,6 +366,13 @@ def play(path, fixtures, answers, request=None, limit=60, until=None, questions=
             done = cli(path, "agent-done", "verify")
             if done.returncode != 0:
                 raise Unexpected("agent-done verify failed: %s" % done.stdout)
+        elif action == "agent" and obj["agent"]["name"] == "picture" and "picture" not in fixtures:
+            if transcript[-1:] == [("show", obj["show"])]:  # the picture at Finish, of a scenario that does not test it
+                transcript.pop()
+            picture_fixture(path, obj["agent"]["prompt"])
+            done = cli(path, "agent-done", "picture")
+            if done.returncode != 0:
+                raise Unexpected("agent-done picture failed: %s" % done.stdout)
         elif action == "agent":
             name = obj["agent"]["name"]
             if is_plan_review(obj):
@@ -395,8 +427,10 @@ def play(path, fixtures, answers, request=None, limit=60, until=None, questions=
             transcript.append(("skill", obj["skill"]["name"]))
         elif action == "show":
             pass
+        elif action == "open":
+            transcript.append(("open", os.path.relpath(obj["open"]["path"], path)))
         elif action == "share":
-            transcript.append(("share", os.path.relpath(obj["share"]["document"], path)))
+            transcript.append(("share", os.path.relpath(obj["share"]["page"], path), obj["share"]["where"]))
         else:
             raise Unexpected("Unknown action: %s" % action)
         result = cli(path, "next")

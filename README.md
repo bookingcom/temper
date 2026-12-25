@@ -12,21 +12,21 @@ test, records it, and decides each check and each next step. No project file cha
 
 ## Watch
 
-### How Temper works (153 s)
+### How Temper works (162 s)
 
-Each stage, each approval and the Pipeline stage, explained with narration.
+Each stage, each approval with See it, and the Pipeline stage, explained with narration.
 
-https://github.com/user-attachments/assets/f9fe232e-683e-43dc-81e0-7b0103299e47
+https://github.com/user-attachments/assets/b090efea-f076-44b1-aa6e-f77af21878f0
 
 ### One run, start to finish (24 s)
 
 A feature request goes from the intent to the finish, then the Pipeline stage marks it ready.
 
-https://github.com/user-attachments/assets/b2807b93-c5ab-4f12-8c98-cd6a7bdcc1af
+https://github.com/user-attachments/assets/1eb99ae2-088e-4a17-bf15-9e9fdb76b18c
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/flow-dark.svg">
-  <img alt="The routes of Temper: Intent, Plan, Build, Review, Check and Finish, with three approvals; the review agent reads a large plan before approval 2, or a plan that you ask it to read; the verify agent proves each blocking finding with a test that fails; with a request template, the request agent writes the text of the request before approval 3; the lite route has no plan; the bug route starts with the root cause; after Finish, the Pipeline stage takes the request to ready for review" src="docs/assets/flow-light.svg" width="960">
+  <img alt="The routes of Temper: Intent, Plan, Build, Review, Check and Finish, with three approvals; the review agent reads a large plan before approval 2, or a plan that you ask it to read; the verify agent proves each blocking finding with a test that fails; with a request template, the request agent writes the text of the request before approval 3; the lite route has no plan; the bug route starts with the root cause; after Finish, the Pipeline stage takes the request to ready for review; at an approval of a document, See it draws a picture of the change; the full test suite runs three times in a feature run: at the baseline, in Build and at Check" src="docs/assets/flow-light.svg" width="960">
 </picture>
 
 ## One run, as you see it
@@ -43,7 +43,7 @@ https://github.com/user-attachments/assets/b2807b93-c5ab-4f12-8c98-cd6a7bdcc1af
            AC-02 a refused add leaves the cart as it was (unit test)
  Next      Your approval of the intent
 ━━━━━━
-  Approve the intent?   > Approve the intent   Share it   More
+  Approve the intent?   > Approve the intent   See it   More
 
 ━━ Temper · Plan · done ━━              the plan agent wrote groups and tasks
  Flow      G1 the limit
@@ -52,7 +52,7 @@ https://github.com/user-attachments/assets/b2807b93-c5ab-4f12-8c98-cd6a7bdcc1af
            To start it: More > Review the plan.     a plan of 3 tasks or 2 groups gets a second agent by itself
  Next      Your approval of the plan
 ━━━━━━
-  Approve the plan?     > Approve: new branch   Approve: current branch   Share it   More
+  Approve the plan?     > Approve: new branch   Approve: current branch   See it   More
                           (More: Change the plan   Review the plan   Grill me, Teach me or Stop   Back to the approval)
                           (until here, Temper changed none of your files; from here, it may change them and commit)
 

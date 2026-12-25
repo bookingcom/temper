@@ -1,8 +1,8 @@
 """The events command (config key events.command): one JSON line on stdin for each event of a run.
 
 The events: run_start, stage_start, stage_end, unit_start, unit_end, question, answer, repair, check, milestone,
-wait_start, wait_end, run_end. A unit is a part of a stage: a task (T1), a group (G1), the acceptance agent, or the
-request agent. repair has the optional fields why (by rule, answer, checks, findings), unit, group, agent and
+wait_start, wait_end, run_end. A unit is a part of a stage: a task (T1), a group (G1), the acceptance agent, the
+request agent or the picture agent. repair has the optional fields why (by rule, answer, checks, findings), unit, group, agent and
 request. check: each row of the gates of a stage. milestone: spec-approved, review-ready. A wait is the baseline.
 run_end has end paused at a Stop; run_start has resumed at the continue. A repair of review findings gives
 stage_start and stage_end of build (or fix) with rework. Format 1 only adds names and optional
@@ -30,7 +30,7 @@ LIMIT = 5  # seconds
 STAGES = ("intent", "plan", "build", "review", "check", "finish", "rca", "fix", "pipeline")
 NAMES = ("run_start", "stage_start", "stage_end", "unit_start", "unit_end", "question", "answer", "repair", "check",
          "milestone", "wait_start", "wait_end", "run_end")
-UNIT = re.compile(r"^(T\d+|G\d+|acceptance|request)-(start|done)$")  # a part of a stage: a task, a group, an agent
+UNIT = re.compile(r"^(T\d+|G\d+|acceptance|request|picture)-(start|done)$")  # a part of a stage: a task, a group, an agent
 REPAIR_FIELDS = ("why", "unit", "group", "agent", "request", "attempt", "check")  # the optional fields of repair; each one is a word or an id
 NOT_EVENTS = ("plan approved again", "hold lifted", "make a plan", "review-passed")  # notes of the report only
 

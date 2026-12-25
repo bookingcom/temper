@@ -1,4 +1,4 @@
-# <what goes wrong, in a few words: it is the title of the commit of the fix>
+# <what goes wrong, in at most six words: it is the title of the commit of the fix>
 
 - Request: <the first line of the bug, as typed>
 - Date: <YYYY-MM-DD>

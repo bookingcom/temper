@@ -9,7 +9,8 @@ import os
 import re
 import time
 
-from temper_lib import (check, config, detect, events, gates, host, intent, ledger, plan, planreview, repo, review, stack, store,
+from temper_lib import (check, config, detect, events, gates, host, intent, ledger, picture, plan, planreview, repo, review,
+                        stack, store,
                         terminal, verify, words)
 
 QUESTIONS = ("approval-3", "approval-3-more", "approval-3-change", "approval-3-push", "push-failed")
@@ -336,6 +337,7 @@ def report(root, state, status):
              "- Review guidelines: %s" % (", ".join(state.get("guidelines") or []) or "none"),
              "- Time worked: %d min. Time waited: %d min." % (worked, waited)]
     lines += source_lines(root) + ["- " + w for w in [events.report_line(state)] if w]
+    lines += ["- No picture: %s" % state["no_picture"]] if state.get("no_picture") else []
     lines += ["- Labels of %s: %s" % (d["branch"], d["labels"]) for d in state.get("described") or [] if d.get("labels")]
     gap = words.gap_line(state, ledger.records(root))
     if gap:
@@ -452,8 +454,9 @@ def request_prompt(root, state, head, tail):
                     "runs of the ledger: each acceptance test and the test command, with the count of tests and the "
                     "result. Put them in the part of the template about tests. Use only facts of these files." % (
                         path(root, state), doc, text_path(root, state)),
-                    "Write the file %s in place of the text of Temper. Write no footer: Temper adds its line Made "
-                    "with Temper and the facts of the run. Change no other file." % text_path(root, state)]
+                    "Write the file %s in place of the text of Temper. Write no footer and no section How it "
+                    "works: Temper adds the picture of the change, its line Made with Temper and the facts of the run. "
+                    "Change no other file." % text_path(root, state)]
     return "\n".join(lines + tail)
 
 
@@ -506,7 +509,7 @@ def request_text(root, state):
     body = _read(os.path.join(store.spec_dir(root, state["slug"]), BODY)) if state.get("templated") else None
     if not body:
         return merge_text(root, state)
-    return body.rstrip("\n") + "\n\n" + "\n".join(attribution(root, state)) + "\n"
+    return "\n".join([body.rstrip("\n")] + picture.section(root, state) + [""] + attribution(root, state)) + "\n"
 
 
 # Approval 3
@@ -722,7 +725,7 @@ def _push(root, state):
                                                          "\n".join([pushed_lines(p["branch"], text)]
                                                                    + _with(line, made) + label_lines(state, p["branch"]))))
         state["push_result"] = "\n".join(out)
-    state["watch_offer"] = bool(host.program(root))  # the next start asks pipeline-watch (the wait for CI)
+    state["watch_offer"] = bool(host.program(root))  # the next start waits for CI of the head
     _end(root, state)
 
 
@@ -885,7 +888,7 @@ def merge_text(root, state, part=None):
         lines += ["", "Not measured: %s. The config of Temper in this repository has no command for %s, so Temper "
                   "did not run %s." % (", ".join(unset), "it" if len(unset) == 1 else "them",
                                        "it" if len(unset) == 1 else "them")]
-    return "\n".join(lines + [""] + attribution(root, state, part)) + "\n"
+    return "\n".join(lines + picture.section(root, state) + [""] + attribution(root, state, part)) + "\n"
 
 
 def _run_line(r):

@@ -80,9 +80,10 @@ def branch_for(root, state):
     """The name of the new branch of the run. A name that git refuses falls back to the default form."""
     key = repo.ticket_key(repo.run_key(state) or "")
     form, _ = form_of(root, state)
-    name = render(form, user(root), key, state["slug"])
+    slug = state.get("branch_slug") or state["slug"]  # not the folder name: its key and its number stay out
+    name = render(form, user(root), key, slug)
     if not name or repo.git(root, "check-ref-format", "--branch", name).returncode != 0:
-        name = render(BUG_DEFAULT if state.get("route") == "bug" else DEFAULT, None, key, state["slug"])
+        name = render(BUG_DEFAULT if state.get("route") == "bug" else DEFAULT, None, key, slug)
     return name
 
 

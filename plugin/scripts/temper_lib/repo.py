@@ -3,9 +3,8 @@ import os
 import re
 import subprocess
 
+from temper_lib.config import REL as CONFIG_REL
 from temper_lib.store import Stop, digest, run_id, version
-
-OLD_TEMPER = ("build-state.json", "groups.json", "evidence/", ".lock", "pending-stage.json", "view.json")
 
 
 def git(root, *args):
@@ -45,11 +44,6 @@ def default_branch(root):
     return "main"
 
 
-def old_temper_files(root):
-    temper = os.path.join(root, ".temper")
-    return [name for name in OLD_TEMPER if os.path.lexists(os.path.join(temper, name.rstrip("/")))]
-
-
 def preflight(root):
     """The stops before a run starts, except an active run (the caller knows the run)."""
     home = os.path.realpath(os.path.expanduser("~"))
@@ -60,10 +54,6 @@ def preflight(root):
     temper = os.path.join(root, ".temper")
     if os.path.islink(temper):
         raise Stop("The folder .temper is a symlink. Temper does not write through a symlink. Remove it.")
-    old = old_temper_files(root)
-    if old:
-        raise Stop("The folder .temper holds files of Temper 9 (%s). Move the folder away, then start again: "
-                   "mv .temper .temper-9x" % ", ".join(n.rstrip("/") for n in old))
 
 
 URL = re.compile(r"https?://\S+|www\.\S+")
@@ -75,8 +65,11 @@ def _plain(text):
 
 
 def make_slug(text):
-    words = re.findall(r"[a-z0-9]+", _plain(text).lower())[:5]
-    return "-".join(words)[:40].strip("-") or "run"
+    """The first six words, with hyphens, at most 50 characters. A cut is between words; only one long word is cut."""
+    words = re.findall(r"[a-z0-9]+", _plain(text).lower())[:6]
+    while len(words) > 1 and len("-".join(words)) > 50:
+        words.pop()
+    return "-".join(words)[:50] or "run"
 
 
 def only_url(text):
@@ -95,9 +88,11 @@ def run_key(state):
     return state["key"] if "key" in state else key_of(state.get("request") or "")
 
 
-def unique_slug(root, text, own=None):
-    """A slug that no folder of .temper/specs has, except the folder `own` of this run."""
-    base = make_slug(text)
+def unique_slug(root, text, own=None, key=None):
+    """The name of the folder of the run: the ticket key (lower case), then the slug. A number makes it unique
+    among the folders of .temper/specs, except the folder `own` of this run. The branch takes no such number."""
+    words = make_slug(text)
+    base = "-".join([key.lower()] + ([words] if words != "run" else [])) if key else words
     slug, n = base, 1
     while slug != own and os.path.exists(os.path.join(root, ".temper", "specs", slug)):
         n += 1
@@ -134,7 +129,9 @@ def decision_records(root, rev=None):
     return out
 
 
-INSTRUCTIONS = ("AGENTS.md", "CLAUDE.md", "CONTRIBUTING.md")  # the project instructions, at the root
+INSTRUCTIONS = ("AGENTS.md", "CLAUDE.md", "CONTRIBUTING.md",  # the project instructions, at the root
+                "PRODUCT.md", "DESIGN.md", "docs/PRODUCT.md", "docs/DESIGN.md", "docs/SECURITY.md")  # its principles
+# No root SECURITY.md: on GitHub it is the vulnerability report policy, not a threat model.
 RULES_DIR = os.path.join(".claude", "rules")  # each .md file in it is a project instruction too, of the same rank
 
 
@@ -167,8 +164,12 @@ def decision_line(root):
 
 # The work tree
 
+CONFIG = CONFIG_REL.replace(os.sep, "/")
+
+
 def dirty(root):
-    """{path: digest or None} for each changed or new path that git does not ignore, outside .temper/."""
+    """{path: digest or None} for each changed or new path that git does not ignore, outside .temper/. The config
+    of Temper is a path like each other: the file rule and the guards of a run must see an agent that changes it."""
     out = git(root, "status", "--porcelain", "-z", "--untracked-files=all")
     parts, found, i = out.stdout.split("\0"), {}, 0
     while i < len(parts):
@@ -180,6 +181,16 @@ def dirty(root):
         path = entry[3:]
         if path != ".temper" and not path.startswith(".temper/"):
             found[path] = digest(os.path.join(root, path))
+    return found
+
+
+def changes(root):
+    """repo.dirty with no untracked .claude/temper.config.yaml: the changes of the person, for the Pipeline stage
+    only. Temper can write that file itself (a real run, 2026-12-24: the untracked config stopped each repair of the
+    Pipeline stage). A tracked config that changed is a change."""
+    found = dirty(root)
+    if CONFIG in found and not tracked(root, CONFIG):
+        found.pop(CONFIG)
     return found
 
 
@@ -381,6 +392,13 @@ def push(root, branch, options=()):
     except OSError:
         raise Stop("Temper needs git, and git is not installed.")
     return out.returncode == 0, out.stdout.strip()
+
+
+def fast_forward(root, branch, head):
+    """`git fetch origin <branch>`, then `git merge --ff-only <head>`: the answer Update the checkout and go on of the
+    Pipeline stage, only after the choice of the person. Returns the result of the merge."""
+    git(root, "fetch", "origin", branch)
+    return git(root, "merge", "--ff-only", head)
 
 
 def update_from(root, base, message):

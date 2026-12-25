@@ -7,11 +7,11 @@ Root cause, approval 1, Fix (fix.py), then the same Review, Check and Finish.
 """
 import os
 import re
-import tempfile
 import time
 
 from temper_lib import (pipeline, announce, baseline, build, catalog, check, config, detect, events, finish, fix, gates,
-                        install, intent, lite, packs, plan, planreview, repo, review, rules, store, terminal, verify, words)
+                        install, intent, lite, packs, picture, plan, planreview, repo, review, rules, store, terminal, verify,
+                        words)
 
 APPROVAL_IDS = ("approval-1", "approval-2", "approval-3")
 STOP = {"label": "Stop", "description": "Save the run and stop. Nothing is removed."}
@@ -22,6 +22,7 @@ TITLE = {"intent": "Intent", "plan": "Plan", "build": "Build", "review": "Review
 WORD = {"intent": "the intent", "plan": "the plan", "rca": "the root cause", "fix": "the root cause"}
 NEW_BRANCH = "Approve: new branch"
 AGAIN = "Approve the changed plan"
+RUN_AGAIN = "Run it again"  # the question baseline, after exit 127
 CURRENT_BRANCH = "Approve: current branch"
 LITE = "Approve: no plan (lite)"
 NO_PLAN_REVIEW = "Go on with no review"
@@ -30,6 +31,10 @@ CHECK_FILES = "Check my changed files"
 BACK = "Back to the approval"
 BACK_WORD = "back"  # a typed answer of a question with no options: back to its menu, with no agent start
 BRANCH_NEW, BRANCH_CURRENT = "Build: new branch", "Build: current branch"
+SEE = ("See it", "Draw how this change works in the architecture of this repository and open the picture. Then this "
+                 "question comes again.")
+SEE_LINE = "What to do: open the picture of the change (See it) before you approve."
+VIDEO, PUBLISH, AGAIN_VIDEO = "Make a video (15 s)", "Publish it", "Make the video again"
 
 
 def doc_path(root, state, stage=None):
@@ -65,8 +70,10 @@ def begin(root, request, route="full"):
              "default_branch": repo.default_branch(root),
              "test_command": commands.get("test") or baseline.find_command(root),
              "start_dirty": repo.dirty(root)}
-    state = store.begin_run(root, request, repo.unique_slug(root, request), facts, route)
+    key = repo.ticket_key(request)
+    state = store.begin_run(root, request, repo.unique_slug(root, request, key=key), facts, route)
     state["slug_from_title"] = True  # the first check of the document gives the slug from its title
+    state["branch_slug"] = repo.make_slug(request)
     store.save_state(root, state)
     if not commands.get("test") and facts["test_command"]:  # the first run here: the person sees the commands first
         state["step"] = "commands-question"
@@ -334,6 +341,8 @@ def agent_done(root, state, name):
     state.pop("shown", None)
     _agent_run(state, name)
     stage = state["stage"]
+    if state["step"] == "picture-agent" and name == "picture":
+        return _picture_done(root, state)
     if stage == "fix":
         text = fix.agent_done(root, state, name)
         store.save_state(root, state)
@@ -415,6 +424,79 @@ def _plan_review_done(root, state):
         _passed(state, "plan-ready")
     store.save_state(root, state)
     return "Temper: %s has its findings in the correct form." % planreview.FILE
+
+
+def _see(root, state, back):
+    """See it: the picture when it is newer than each document, else the picture agent draws it."""
+    state["picture"] = {"back": back, "kind": "picture", "attempts": 0}
+    state["picture_seen"] = True  # Finish draws it again when a document changed since
+    state["step"] = "picture-open" if picture.fresh(root, state) else "picture-agent"
+
+
+def _check_done(root, state):
+    """Before the text of the request: after See it in this run, the picture agent one time, when the picture is
+    older than the documents (the section How it works). With no See it, no agent starts. Then report.md and
+    merge-request.md."""
+    if state.get("picture_seen") and not state.get("picture_tried") and \
+            not picture.fresh(root, state, ("after.mmd",)):
+        state["picture_tried"] = True
+        state["picture"], state["step"] = {"back": "check-done", "kind": "picture", "attempts": 0}, "picture-agent"
+        return
+    finish.report_step(root, state)
+
+
+def _picture_action(root, state):
+    pic = state["picture"]
+    if not pic.get("started"):
+        pic["started"] = True
+        store.stamp(state, "picture-start")
+        if pic["kind"] == "video":  # an old reason and an old video do not count: the video of an earlier document
+            for path in (os.path.join(picture.folder(root, state), picture.NO_VIDEO), picture.video(root, state)):
+                if os.path.isfile(path) and not os.path.islink(path):  # stayed, and the agent took it as done
+                    os.remove(path)  # (a real test, 2026-12-24)
+            pic["video"], pic["video_made"] = None, False
+        store.save_state(root, state)
+    title = "%s · the %s of the change" % ("Finish" if pic["back"] == "check-done" else TITLE[state["stage"]],
+                                           pic["kind"])
+    head = _head(root, state, "finish" if pic["back"] == "check-done" else state["stage"])
+    return {"show": terminal.start_line(title, "picture", terminal.model("picture"), state=state), "action": "agent",
+            "agent": {"name": "picture", "prompt": picture.prompt(root, state, head, pic["kind"], pic.get("note"))}}
+
+
+def _picture_done(root, state):
+    """The form of the picture: one start again with the reasons, then "No picture" and the question before. A
+    video: its path, or "No video". Never a stop."""
+    pic = state["picture"]
+    store.stamp(state, "picture-done")
+    pic["started"] = False
+    if pic["kind"] == "video":
+        path = picture.video(root, state)
+        new = os.path.isfile(path) and store.stamps([path]).get(path) != pic.get("video")
+        state["note"] = "The video: %s" % path if new else "No video: %s" % picture.no_video(root, state)
+        state["note"] = state["note"].replace("No video: no file", "No video: the agent made no new video file")
+        pic["video_made"] = bool(new)  # the page holds the video now: it opens again, and no first video is offered
+        state["step"] = "picture-open" if new else "see"
+        store.save_state(root, state)
+        return "Temper: %s" % state["note"]
+    reasons = picture.problems(root, state)
+    pic["attempts"] = pic.get("attempts", 0) + 1
+    if reasons and pic["attempts"] < 2:
+        pic["note"] = reasons
+        store.stamp(state, "repair", why="checks", agent="picture")
+        state.setdefault("loops", {})["picture"] = state.get("loops", {}).get("picture", 0) + 1
+        store.save_state(root, state)
+        _refuse(reasons)
+    back, line = pic["back"], "No picture: %s" % "; ".join(reasons)
+    if back == "check-done":
+        state.pop("picture")
+        state["step"], state["no_picture"] = back, "; ".join(reasons) or None
+    elif reasons:
+        state.pop("picture")
+        state["step"], state["note"] = back, line
+    else:
+        pic["note"], state["step"] = None, "picture-open"
+    store.save_state(root, state)
+    return "Temper: %s" % (line if reasons else "the picture has its views and its page.")
 
 
 def _start_where(state):
@@ -633,17 +715,6 @@ def _plan_ready(root, state):
     state["step"] = "baseline-question" if red and not state.get("baseline_answer") else _lifts(state)
 
 
-def _share_files(root, state):
-    """A copy of the document with no section Complexity (it is for Temper), and the path of the page."""
-    stage = state["stage"]
-    copy = os.path.join(store.temper_dir(root), "saved", "share", "%s-%s.md" % (state["slug"], stage))
-    store.write_file(copy, intent.without_section(_read(doc_path(root, state)) or "", "Complexity"))
-    page = os.path.join(os.path.realpath(tempfile.gettempdir()), "temper-share", state["slug"], "%s.html" % stage)
-    if os.path.isfile(page) and not os.path.islink(page):
-        os.remove(page)  # an older page: the model writes a new one from the document of now
-    return copy, page
-
-
 # The questions
 
 _ask = terminal.ask
@@ -679,10 +750,10 @@ def _approval_2(root, state):
                  "groups stay. Nothing is pushed." % (slug, state["branch"])]
         if parked:
             lines.append("The plan changes paths of autonomy.park-on-touch: %s." % ", ".join(parked))
-        options = [(AGAIN, "Build goes on with the tasks that are not done."),
-                   ("Share it", "Make a page of the plan for other people. Then this question comes again."),
+        options = [(AGAIN, "Build goes on with the tasks that are not done."), SEE,
                    ("More", _more_text(state, "Change the plan"))]
-        return {"ask": _ask("approval-2", "\n".join(lines), options), "new": None, "default": None}
+        return {"ask": _ask("approval-2", "\n".join(lines + _see_line(root, state)), options), "new": None,
+                "default": None}
     lines = ["Approve %s of %s? From here, Temper writes project files and makes local commits on the "
              "branch. Nothing is pushed." % (what, slug)]
     if step == "branch":
@@ -706,10 +777,16 @@ def _approval_2(root, state):
         on_new, on_current = (BRANCH_NEW, on_new[1]), (BRANCH_CURRENT, on_current[1])
     options = ([on_new, on_current] if current == default else [on_current, on_new]) if new else [on_current]
     if step != "branch":
-        options += [("Share it", "Make a page of %s for other people. Then this question comes again."
-                     % WORD["rca" if bug else doc]),
-                    ("More", _more_text(state, "Change the plan" if doc == "plan" else "Change"))]
+        options += [SEE, ("More", _more_text(state, "Change the plan" if doc == "plan" else "Change"))]
+        lines += _see_line(root, state)
     return {"ask": _ask(_lifts(state), "\n".join(lines), options), "new": new, "default": default}
+
+
+def _see_line(root, state):
+    """The line that advises See it before the approval, when the change is not simple."""
+    if state.get("route") == "bug" or intent.complexity(_read(intent_path(root, state)) or "")[0] != "not simple":
+        return []
+    return [SEE_LINE]
 
 
 def current_ask(root, state):
@@ -741,9 +818,8 @@ def current_ask(root, state):
         if intent.complexity(text)[0] == "simple" and not intent.lite_blockers(text):
             options.append((LITE, "Approve, and build with no plan (lite): the acceptance tests, then one build "
                                   "agent for the whole change. Then you choose the branch."))
-        return _ask("approval-1", "Approve the intent of %s?" % slug, options + [
-            ("Share it", "Make a page of the intent for other people. Then this question comes again."),
-            ("More", "Change / Grill me / Teach me / Stop")])
+        return _ask("approval-1", "\n".join(["Approve the intent of %s?" % slug] + _see_line(root, state)), options + [
+            SEE, ("More", "Change / Grill me / Teach me / Stop")])
     if step == "commands-question":
         hint = detect.report_hint(root, state["test_command"])
         return _ask("commands", "\n".join(["Temper found these commands. Use them?"] + [
@@ -760,8 +836,12 @@ def current_ask(root, state):
     if step == "baseline-question":
         record = baseline.load(root)
         none = baseline.counts_as_none(record)
-        return _ask("baseline", "\n".join([baseline.red_text(record)] + baseline.untracked_lines(root, record) + [
-            "Or type the test command of your project (for example: mvn -q test): it is kept for this run."]), [
+        missing = baseline.not_found(record)
+        return _ask("baseline", "\n".join(([baseline.NOT_FOUND] if missing else []) + [baseline.red_text(record)] +
+                                           baseline.untracked_lines(root, record) + [
+            "Or type the test command of your project (for example: mvn -q test): it is kept for this run."]),
+            ([(RUN_AGAIN, "Temper runs %s again now, and asks again only if it is still red." % record["command"])]
+             if missing else []) + [
             ("Go on", "Each check that needs a test run is not measured, never passed." if none
              else "These failed tests are not a fault of this run."),
             (STOP["label"], STOP["description"])])
@@ -780,13 +860,25 @@ def current_ask(root, state):
              "Type what must change. The %s agent runs again." % stage)] + offered + [
             (LEARN, "Hard questions about %s, a walk through it, or Stop." % word),
             (BACK, "The approval comes again. Nothing changes.")])
-    if step == "share-question":
-        return _ask("share", "How do you want to share the page of %s of %s?" % (word, slug), [
-            ("Publish it", "You say where in the next step: an artifact, a wiki, a page tool of your company."),
-            ("Keep the file", "The page stays on this computer. Temper prints its path.")])
-    if step == "share-where":
-        return _ask("share", "Where must the page go? Type it. For example: an artifact, the wiki of your "
-                             "company, a page tool of your company.")
+    if step == "see" and (state.get("picture") or {}).get("video_made"):
+        return _ask("see", "The picture and the video of %s are open: %s. What to do: watch the video, then go back "
+                           "to the approval." % (slug, os.path.relpath(picture.page(root, state), root)), [
+            (BACK, "The approval comes again. Nothing changes."),
+            (PUBLISH, "Send the page and the video to a place that you name."),
+            (AGAIN_VIDEO, "A new video replaces this one. It costs many more tokens than the picture and takes about "
+                          "1 to 4 minutes."),
+            (STOP["label"], STOP["description"])])
+    if step == "see":
+        return _ask("see", "The picture of %s is open: %s. What to do: read it, then go back to the approval." % (
+            slug, os.path.relpath(picture.page(root, state), root)), [
+            (BACK, "The approval comes again. Nothing changes."),
+            (VIDEO, "A narrated explainer of about 15 seconds. It costs many more tokens than the picture and takes "
+                    "about 1 to 4 minutes. Choose it only when the picture is not enough."),
+            (PUBLISH, "Send the page, and the video when there is one, to a place that you name."),
+            (STOP["label"], STOP["description"])])
+    if step == "see-where":
+        return _ask("see", "Where must the page go? Type it. For example: an artifact, the wiki of your "
+                           "company, a page tool of your company.")
     if step in ("approval-1-change", "approval-2-change"):
         return _ask(APPROVAL[stage], "What must change in %s of %s? Type it." % (word, slug))
     if step == "build-failed" and state.get("route") == "bug":
@@ -811,7 +903,10 @@ def current_ask(root, state):
                 (review.DECIDE, "No agent starts. Temper shows you the repair, and you keep it, undo it or change "
                                 "the plan.")] if agent == "repair" else [
                 (finish.OWN, "Temper writes merge-request.md in its own form, as with no template. Then your "
-                             "approval of the result. No agent starts.")] if agent == "request" else []
+                             "approval of the result. No agent starts.")] if agent == "request" else [
+                (build.BACK, "Temper puts back the files that the acceptance agent changed, as they were before it. "
+                             "Then the failed step comes again.")] if agent == "acceptance" and \
+            state.get("build_rewrite") else []
         what = state.get("failed_what") or DOCS.get(agent, "the files")
         agent = {"rewrite": "acceptance", "plan-review": "review", "repair": "build"}.get(agent, agent)
         return _ask("agent-failed", "The %s agent failed two times:\n%s"
@@ -984,7 +1079,7 @@ CHECKS = {"verify-done": review.after_verify, "commands-edited": _commands_edite
           "build-start": build.start_step, "group-start": build.group_start, "group-end": build.group_end,
     "task-start": build.task_start, "unit-after": build.unit_after, "build-done": _build_done,
     "review-checks": _review_checks, "repair-after": review.repair_after, "check-run": _check_run,
-    "check-done": finish.report_step, "finish": finish.finish_step, "push": finish.push_step, "push-now": finish.push_now,
+    "check-done": _check_done, "finish": finish.finish_step, "push": finish.push_step, "push-now": finish.push_now,
     "intent-ready": _plan_ready, "lite-start": lite.start_step, "lite-task": lite.task_step,
     "lite-after": lite.after_step, "lite-end": lite.end_step, "lite-done": _fix_done}
 
@@ -1071,6 +1166,12 @@ def _next_action(root, state):
         return finish.agent_action(root, state, _head(root, state, "finish"), _tail(root, state, "finish"))
     if step == "verify-agent":
         return verify.agent_action(root, state, _head(root, state, "review"), _tail(root, state, "review"))
+    if step == "picture-agent":
+        return _picture_action(root, state)
+    if step == "picture-open":
+        state["step"] = "see"
+        store.save_state(root, state)
+        return {"show": "", "action": "open", "open": {"path": picture.page(root, state)}}
     if step == "plan-review-agent":
         if not state.get("agent_started"):
             store.stamp(state, "plan-start")
@@ -1097,7 +1198,7 @@ def _next_action(root, state):
         show = _summary(root, state, step) if state.get("summary_pending") else ""
         if step == planreview.DECIDE_ID and state.get("plan_box"):
             show = state["plan_box"]
-        if step == APPROVAL.get(stage) and state.get("note"):
+        if step in (APPROVAL.get(stage), "see") and state.get("note"):
             show = state["note"]
         if stage in ("build", "fix", "review", "check") and state.get("show_next"):
             show = "\n".join(state["show_next"])
@@ -1114,12 +1215,13 @@ def _next_action(root, state):
         return {"show": "", "action": "ask", "ask": ask}
     if step in ("share", "grill-me", "teach-me"):
         state["step"] = APPROVAL[stage]
-        if step == "share":
-            document, page = _share_files(root, state)
-            state["note"] = "The page of the %s: %s" % (stage, page)
-            where = state.pop("share_where", None)
+        if step == "share":  # Publish it: the page and its folder go to the place of the text
+            state["step"] = (state.pop("picture", None) or {}).get("back") or APPROVAL[stage]
+            page = picture.page(root, state)
+            state["note"] = "The page of the change: %s" % page
+            share = {"page": page, "folder": picture.folder(root, state), "where": state.pop("share_where", None)}
             store.save_state(root, state)
-            return {"show": "", "action": "share", "share": {"document": document, "page": page, "where": where}}
+            return {"show": "", "action": "share", "share": share}
         store.save_state(root, state)
         return {"show": "", "action": "skill", "skill": {"name": step, "document": doc_path(root, state)}}
     if step == "stopped":
@@ -1132,7 +1234,7 @@ def _next_action(root, state):
                 "action": "done"}
     if step == "end":
         store.end_run(root)
-        if state.get("watch_offer"):  # after Finish and push: the next start asks pipeline-watch
+        if state.get("watch_offer"):  # after Finish and push: the next start waits for CI
             pipeline.offer(root, state["branch"], state.get("default_branch"))
             return {"show": state["end_text"], "action": "show"}
         return {"show": state["end_text"], "action": "done"}
@@ -1156,6 +1258,8 @@ def waits(root, state):
         return "the agent build, for repair %d of the findings" % state["review_repairs"][-1]["n"]
     if state["step"] == "plan-review-agent":
         return "the agent review, for the review of the plan"
+    if state["step"] == "picture-agent":
+        return "the agent picture"
     if state["step"] == state["stage"] + "-agent":
         return "the agent %s" % state["stage"]
     if state["step"] == "stopped":
@@ -1248,14 +1352,6 @@ def _answer_tabs(root, state, ask, numbers, text):
     state["step"], state["start_for"] = "intent-agent", {"kind": "answers", "n": len(chosen)}
 
 
-def _share_text(ask, text):
-    """The rest of a typed text that starts with "Share it", at a question that has that option."""
-    words = " ".join(text.split())
-    if "Share it" in [o["label"] for o in ask.get("options", [])] and words.lower().startswith("share it "):
-        return words[len("share it "):].strip(" :,-") or None
-    return None
-
-
 def answer(root, state, qid, numbers=None, text=None):
     ask = current_ask(root, state)
     if ask is None:
@@ -1285,7 +1381,7 @@ def answer(root, state, qid, numbers=None, text=None):
             store.save_state(root, state)
             return
         _stamp_answer(state, qid, "typed text: " + text.strip().splitlines()[0], "typed")
-        if state["step"] == "share-where":
+        if state["step"] == "see-where":
             state["step"], state["share_where"] = "share", text.strip()
         elif state["step"] == "build-change":
             build.typed(root, state, text)
@@ -1298,16 +1394,9 @@ def answer(root, state, qid, numbers=None, text=None):
     else:
         if text is not None:
             number = _choose_by_text(ask, text) or review.by_text(ask, text)
-            where = _share_text(ask, text) if number is None else None
             if number is None and state["step"] == "baseline-question" and text.strip():
                 _stamp_answer(state, qid, "typed text: " + text.strip().splitlines()[0], "typed")
                 _baseline_command(root, state, text.strip())
-                store.save_state(root, state)
-                return
-            if where or (number is None and state["step"] == "share-question" and text.strip()):
-                _stamp_answer(state, qid, "typed text: " + text.strip().splitlines()[0], "typed")
-                state["step"], state["share_where"] = "share", where or text.strip()
-                state["summary_pending"] = False
                 store.save_state(root, state)
                 return
             if number is None and text.strip().rstrip(".!").lower() == "stop":  # the word, not a change request
@@ -1338,9 +1427,8 @@ def answer(root, state, qid, numbers=None, text=None):
 def _back(state, step):
     """The menu that a sub-menu or a question of typed text comes from: Back goes there with no agent start."""
     if step == "build-change":
-        state.pop("correct_tests", None)  # a run saved before the typed step of Write the test again went away
         return state.pop("change_id", None) or "build-failed"
-    return {"share-where": "share-question", planreview.DECIDE_ID + "-intent": planreview.DECIDE_ID,
+    return {"see-where": "see", planreview.DECIDE_ID + "-intent": planreview.DECIDE_ID,
             "findings-reason": "findings", "findings-number": "findings"}.get(step, "-".join(step.split("-")[:2]))
 
 
@@ -1357,17 +1445,18 @@ def _branch_name(state, qid, frozen, name, root):
     state["note"] = "The new branch: %s." % name
 
 
-def _baseline_command(root, state, command):
-    """The baseline again, in the foreground, with the typed command. Red again: the question comes again."""
+def _baseline_command(root, state, command, typed=True):
+    """The baseline again, in the foreground, with the typed command (typed), or the same command (Run it again).
+    Red again: the question comes again."""
     record = baseline.run_now(root, command)
     state["test_command"] = command
     if record["status"] != "passed" and state.get("route") != "bug":
         state["step"] = "baseline-question"
         return
     state["step"] = _lifts(state)
-    state["note"] = "\n".join(["Temper · Baseline · %s" % baseline.line(record),
-                               "To keep this test command, add these lines to %s:" % config.REL,
-                               "check.commands:", "  test: %s" % command])
+    state["note"] = "\n".join(["Temper · Baseline · %s" % baseline.line(record)] + (
+        ["To keep this test command, add these lines to %s:" % config.REL, "check.commands:", "  test: %s" % command]
+        if typed else []))
 
 
 def _stamp_time(state, qid, text, kind=None, number=None):
@@ -1397,6 +1486,8 @@ def _stop(state, step, note=None):
               "approval-1-learn": "approval-1", "approval-2-learn": "approval-2",
               "findings-pick": "findings"}.get(
         step, step)
+    if step in ("see", "see-where"):  # the picture is on the disk: the run goes on at the approval
+        resume = (state.pop("picture", None) or {}).get("back") or resume
     state["step"], state["resume"], state["waiting"], state["stop_note"] = "stopped", resume, resume, note
     store.stamp(state, "paused")  # run_end with end paused: the run continues later
     state.pop("boxed", None)  # on the continue, the summary comes again before the question
@@ -1442,7 +1533,10 @@ def _title_slug(root, state):
     doc = _read(doc_path(root, state, "rca" if state.get("route") == "bug" else "intent")) or ""
     title = next((re.sub(r"^(intent|bug|root cause|rca)\s*:\s*", "", line[2:].strip(), flags=re.I)
                   for line in doc.splitlines() if line.startswith("# ")), "")
-    return None if repo.make_slug(title) == "run" else repo.unique_slug(root, title, own=state["slug"])
+    if repo.make_slug(title) == "run":
+        return None
+    state["branch_slug"] = repo.make_slug(title)
+    return repo.unique_slug(root, title, own=state["slug"], key=repo.ticket_key(repo.run_key(state) or ""))
 
 
 def _rename_slug(root, state):
@@ -1509,8 +1603,8 @@ def _choose(root, state, label, frozen):
         finish.choose(root, state, label)
     elif step in ("approval-1", "approval-2", "branch"):
         state["summary_pending"] = False
-        if label == "Share it":
-            state["step"] = "share-question"
+        if label == SEE[0]:
+            _see(root, state, step)
         elif label == "More":
             state["step"] = step + "-more"
         elif label == "Approve the intent":
@@ -1536,11 +1630,20 @@ def _choose(root, state, label, frozen):
     elif step == "guidelines-question":
         _write_guidelines(root, config.guideline_places(root) if label == "Use them" else [])
         _commands_go(root, state)
+    elif step == "baseline-question" and label == RUN_AGAIN:  # exit 127: the dependencies are there now
+        state["summary_pending"] = False
+        _baseline_command(root, state, baseline.load(root)["command"], typed=False)
     elif step == "baseline-question":
         state["summary_pending"] = False
         state["baseline_answer"], state["step"] = "go on", _lifts(state)  # Go on; Stop does not come here
-    elif step == "share-question":
-        state["step"] = "share-where" if label == "Publish it" else "share"
+    elif step == "see":
+        if label == BACK:
+            state["step"] = state.pop("picture")["back"]
+        elif label in (VIDEO, AGAIN_VIDEO):
+            state["picture"].update(kind="video", started=False)
+            state["step"] = "picture-agent"
+        else:
+            state["step"] = "see-where"
     elif step == "approval-2-more" and label == planreview.ASK:  # the person asks for the review of the plan
         state["plan_review_skipped"], state["plan_round"], state["plan_review_asked"] = None, 1, True
         state["step"], state["agent_started"], state["summary_pending"] = "plan-review-agent", False, False
@@ -1564,6 +1667,8 @@ def _choose(root, state, label, frozen):
             _passed(state, "plan-ready")
     elif step == "agent-failed" and label == review.BACK:
         review.back_to_findings(root, state)
+    elif step == "agent-failed" and label == build.BACK:  # Write the test again of Build
+        build.rewrite_back(root, state)
     elif step == "agent-failed" and label == finish.OWN:
         finish.use_own(root, state)
     elif step == "agent-failed" and label == review.DECIDE:

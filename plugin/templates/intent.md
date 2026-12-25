@@ -1,4 +1,4 @@
-# Intent: <a short title that names the problem>
+# Intent: <at most six words that name the change>
 
 - Request: <the first line of the request>
 - Created: <the CLI writes it>
@@ -33,7 +33,7 @@ fact (you read it in the code, a ticket or a document: say where) and what is an
 - AC-01 [required] [unit test]: <one result that a test or a person can see> (source: <where it came from>)
   - Why: <the outcome, the risk or the workflow that it serves>
   - Proved by: <running it | running it with fakes | reading the file>
-  - Example: <the input> -> <the expected value> (source: <the file, the rule or the ticket>)   (when it checks a value)
+  - Example: <the input> -> <the expected value> (source: <the file, the rule or the ticket>)   (each criterion with a test tag)
 - AC-02 [optional] [by hand]: <...> (proposed)
   - Why: <...>
   - No test because: <the reason that no test can prove it>

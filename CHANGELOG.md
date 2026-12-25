@@ -2,6 +2,109 @@
 
 ## Unreleased
 
+- 0.2.1 Documents: the diagrams show See it at each approval of a document, and the three runs of the full test
+  suite (the baseline, the end of Build, Check). The explainer video (162 s) shows the three runs and See it at
+  approval 2; the one-run video shows See it in the plan approval.
+- 0.2.1 Pipeline: a change in the work tree no longer stops each repair with no word. A config of Temper that git
+  does not track is no change. Other changes ask `pipeline-dirty` with each file and the size of its change: Stash
+  them and go on, Commit and push them to the request, or Stop. A checkout that is only behind or only ahead of the
+  head asks `pipeline-checkout` (Update the checkout and go on, or Push them and go on); one that diverged, or a
+  request whose head the host does not give, asks `pipeline-checkout` with Read the request again or Stop.
+- 0.2.1 Pipeline: an item shows one time in the output: an item in Next is not in Not known again. Temper compares
+  item numbers for it, never the text of a line.
+- 0.2.1 Pipeline is less fragile:
+  - A read of the checks that fails (a timeout, an expired login) is not measured, never green. A new head with no
+    check yet waits one time; the host computing the merge state is a wait; after a push, a head of the host older
+    than the pushed commit counts as running.
+  - A check that the host skipped is a pass, as the host counts it (on `glab`, when no job that blocks failed).
+  - Item 9 reads only the run id, so a template or a person can change the rest of the description.
+  - The check commands run again when a command changes on the same head. Accept for this request is for one head.
+  - A start while a question waits drops that question and its data, so no later answer uses them.
+  - The link of the project after "no project found" reads the gate again; Back there asks `pipeline-gate` again;
+    `pipeline-gate` takes no typed text; its options name no config. A gate in the config gets its issues repaired
+    also while its job fails.
+  - An accepted check command is never shown as passing. Each agent of the stage gets the project instructions.
+- 0.2.1 Pipeline: on `glab`, a job that the host skipped because a job that may not fail failed is not a fault of
+  item 4 of its own: "skipped because <job> failed; they run after it passes". A failed job that may fail is no
+  cause.
+- 0.2.1 Pipeline: when no repair can start, one failed required job and no `pipeline.quality-gate` ask
+  `pipeline-gate`, in plain words for each host: is it a code quality check? Yes: read its problems and repair them, Yes: I paste the link of its page, or No: leave it failed. When
+  Temper finds no project by itself, it asks for the link of the page. With a gate, its issues are a repair also
+  while that check fails. The Pipeline screen names what each line is about, never an item number.
+- 0.2.1 Pipeline: a check command that fails only on this computer (the check of the host with the same name passes
+  on the same head, and no failed test is in a file of the request) starts no fix agent: `pipeline-local` asks
+  Accept for this request (item 10 accepted, never pass), Run it again, or Stop. The baseline question after exit
+  127 says to install the dependencies and offers Run it again.
+
+- 0.2.1 See it: in place of Share it, each approval of a document has See it. The new picture agent (`sonnet`)
+  draws how the change works in the architecture of the repository (today, after the change, and the steps of the
+  plan) as mermaid views and one page in `.temper/specs/<slug>/pictures/`, and Temper opens it (the action `open`).
+  The CLI checks only the form, with one start again; a fail shows "No picture" and the approval comes again. The
+  question `see`: Back to the approval, Make a video (15 s) with a video tool of the session, Publish it to a place
+  that you type, or Stop. A change that is not simple asks you to open the picture before you approve. After See it,
+  the merge request has the section How it works with `after.mmd`; Finish draws it again one time when a document
+  is newer than the picture. With no See it, no picture agent starts at Finish. A view with a fence (```) fails the
+  form, so the view cannot end its block in the request. The copy of the document and the HTML page that the model
+  wrote for Share it are gone.
+  Make a video removes an old video first, so the video of the plan is new; "No video" then says that the agent made
+  no new video file. After a new video, the page opens again, and the menu offers Make the video again, not a first
+  video. The picture shows the parts and the calls between them, at most about 12 boxes, with named arrows,
+  and never a group, a task or a criterion as a box; the video shows the real example of the intent.
+- 0.2.1 Project documents: each agent also reads the product, design and security documents of the project
+  (`PRODUCT.md`, `DESIGN.md`, at the root or in `docs/`, and `docs/SECURITY.md`), at the rank of `AGENTS.md`. A
+  security finding still blocks as before. A root `SECURITY.md` is not read: on GitHub it is the report policy.
+- 0.2.1 Shorter prompts: the agent files and the two commands go from 950 to 768 lines (793 with the new picture agent): they lose the rules that repeated the prompt
+  of the CLI, the templates or a pack, or only told the model how to work. Each tag that the CLI checks, each safety
+  rule and each guard of a real run stays. Four conflicts with the CLI are repaired: acceptance record runs no full
+  suite, no code moved aside for a red run, an undone repair is a finding, and the request agent reads its inputs as
+  data, not instructions.
+- 0.2.1 The principles of Temper are in the repository: `PRODUCT.md` (the product and the design rules), and the
+  threat model as the section "Threat model" of `SECURITY.md`. `CONTRIBUTING.md` links them.
+- 0.2.1 Faster runs: the full test suite runs three times in a full or lite run (the baseline, Build, Check) and
+  two times in a bug run, not after each acceptance record, at the end of each group and after each repair. In a
+  full run, Build runs it at the end of the last group; its first repair by rule may change the files of each group,
+  as the cause can be in an earlier group, and the commit of the last group holds them. An acceptance file that the
+  suite does not run asks `build-failed` at once, with Write the test again first: no build agent may change it. A
+  lite run has no end of a group, so its `acceptance record` runs the suite one time, and an acceptance file that
+  the suite does not run goes back to the acceptance agent. A repair runs its acceptance and proof tests; a repair
+  that breaks a test fails at Check, which gives the first repair by rule. In a real run of 3 groups, the suite ran
+  15 times, about 45 of 63 minutes of commands.
+- 0.2.1 Names: the intent title has at most six words, and the slug takes six words, cut between words. The folder
+  of a run with a ticket key starts with the key (`.temper/specs/abc-1-<slug>`). The number that makes a folder name
+  unique (`-2`) no longer goes into the branch name.
+- 0.2.1 TypeScript and Node: the commands use the tool of the lockfile (pnpm, yarn, bun, else npm). When the script
+  test is one call of Vitest, Jest or `node --test` with no path, the test command adds its report option, so
+  Temper reads each test (after a path, node gives the options to the tests). The type check (the script typecheck, else `tsc --noEmit` with `tsconfig.json`) joins the lint command.
+  Temper makes the folder of each report path of a command before it runs. The tests of Temper have a TypeScript
+  sample (`make_sample.py --ts`, Node 22.18 or later) with a copy of the end-to-end tests, and the release has the
+  job `tests-typescript`.
+- 0.2.1 Simpler: Temper no longer stops on files of Temper 9 in `.temper/`, and no longer reads the typed step of
+  Write the test again of a run saved before 0.2.0. `tests/BEHAVIORS.md` merges the rows that share one test, and has a row for each new behavior: 721 rows,
+  not 697.
+- 0.2.1 Config: the file rule and the guards of a run see a change of `.claude/temper.config.yaml` also when git
+  does not track it, as it holds the commands of Check. Only the Pipeline stage leaves out an untracked config, and
+  a fix agent of the Pipeline that changes it is not committed.
+- 0.2.1 Prompts: the build and fix agents wait for each command in the foreground; the build agent moves its code
+  aside only with the steps that the prompt gives for a missing red run; the main conversation adds no option and
+  changes no word of a question; the plan agent knows that a note stays hidden in plan.md. The templates of the
+  intent and of the root cause give the same rules as the prompts (an `Example:` line for each criterion with a
+  test tag; a title of at most six words).
+- 0.2.1 Acceptance tests are less fragile:
+  - Write the test again keeps the path and the command, unless the reason needs a new one (for example the test
+    command of the project does not run the file): the acceptance agent then declares the new path or command in the
+    manifest, with the same criteria. The commit holds the new file and the removal of the old; the findings follow.
+    When it fails two times in Build, Back to the failure puts its files back.
+  - The command of an acceptance test must name its file, its name or stem, or a folder of it. Exit 127 and pytest
+    exit 5 ran no test, so they are never a red. The name rule no longer offers `*AcceptanceIT.java` (mvn test skips
+    it). Lite skips Build for already true tests only when their runs wrote reports.
+  - A test whose red run wrote no report passes at the end of its group by its exit code. A group check that
+    changes an acceptance file (a formatter) gets its digest recorded again, with no blame on the build agent. Build
+    output does not refuse Write the test again. A new start of the acceptance agent keeps the recorded tests that
+    it does not write again, and a test never waits for a group that is done.
+  - The verify agent gets the findings as data, not instructions.
+- 0.2.1 Acceptance tests: each criterion with a test has an `Example:` line, and an acceptance test never computes
+  its expected value with the logic that it tests.
+
 ## 0.2.0 (2026-12-23)
 
 - 0.2.0 Pipeline quality gate: with `pipeline.quality-gate: auto` (as a user file sets it for each repository), a

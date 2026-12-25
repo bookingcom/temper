@@ -21,7 +21,7 @@ OVERVIEW = "overview:"  # the id of a concern that pipefix repairs as a thread: 
 
 def near(found):
     """True when each item except item 2 is pass or not applicable."""
-    return all(s in (ready.PASS, ready.NOT_APPLICABLE) for n, (s, _) in found.items() if n != 2)
+    return all(s in ready.GOOD for n, (s, _) in found.items() if n != 2)
 
 
 def path(root, branch):

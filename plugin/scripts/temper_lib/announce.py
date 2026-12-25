@@ -37,6 +37,8 @@ def commands(root, state, step):
         entries = state.get("acceptance") or []
         out += [("acceptance test %s" % _name(e["path"]), e["command"]) for e in entries
                 if acceptance.due_group(e, found) == g["id"]]
+        if state.get("test_command") and build.last_group(state, g):
+            out.append(("the test command", state["test_command"]))
         return "%s · end of the group" % g["id"], out
     if step == "repair-after":
         from temper_lib import review
@@ -46,8 +48,6 @@ def commands(root, state, step):
         if kind == "repair" and last.get("design") == "changed" and not last.get("design_answer"):
             return None  # the question repair-design comes first: no command runs before the answer
         out = [("acceptance test %s" % _name(e["path"]), e["command"]) for e in state.get("acceptance") or []]
-        if state.get("test_command"):
-            out.append(("the test command", state["test_command"]))
         return "checks after %s %d" % (kind, last["n"]), out
     if step == "check-run":
         found = dict(config.load(root)["check.commands"])

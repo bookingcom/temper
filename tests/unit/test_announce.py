@@ -25,13 +25,13 @@ class Line(unittest.TestCase):
 
     def test_the_line_names_the_commands_and_the_time_of_their_last_run(self):
         line = announce.line(self.p.path, self.state, "repair-after")
-        self.assertRegex(line, r"^Temper · Review · checks after repair 2: acceptance test ac01\.sh, the test "
-                               r"command · started \d\d:\d\d$")  # no earlier run: no time
+        self.assertRegex(line, r"^Temper · Review · checks after repair 2: acceptance test ac01\.sh · "
+                               r"started \d\d:\d\d$")  # no earlier run: no time; a repair runs no full suite
         self.record("sh tests/acceptance/ac01.sh", 25)
         self.record("sh tests.sh", 191)
-        self.assertIn(" · about 4 min · started ", announce.line(self.p.path, self.state, "repair-after"))
+        self.assertIn(" · about 3 min · started ", announce.line(self.p.path, self.state, "check-run"))
         self.record("sh tests.sh", 2)  # the last run counts
-        self.assertIn(" · about 27 s · started ", announce.line(self.p.path, self.state, "repair-after"))
+        self.assertIn(" · about 25 s · started ", announce.line(self.p.path, self.state, "repair-after"))
 
     def record(self, command, seconds):
         os.makedirs(os.path.dirname(ledger.path(self.p.path)), exist_ok=True)
@@ -40,10 +40,12 @@ class Line(unittest.TestCase):
                     + "\n")
 
     def test_a_command_with_no_earlier_run_says_or_more_and_a_short_wait_has_no_time(self):
-        self.record("sh tests/acceptance/ac01.sh", 25)
-        self.assertIn(" · about 25 s or more · ", announce.line(self.p.path, self.state, "repair-after"))
-        self.record("sh tests/acceptance/ac01.sh", 3)
-        self.assertNotIn("about", announce.line(self.p.path, self.state, "repair-after"))
+        self.p.write(".claude/temper.config.yaml", "check.commands:\n  lint: true\n")
+        self.record("sh tests.sh", 25)  # lint has no earlier run
+        self.assertIn(" · about 25 s or more · ", announce.line(self.p.path, self.state, "check-run"))
+        self.record("sh tests.sh", 3)
+        self.record("true", 0)
+        self.assertNotIn("about", announce.line(self.p.path, self.state, "check-run"))
 
     def test_a_step_that_runs_no_command_has_no_line(self):
         self.assertIsNone(announce.line(self.p.path, self.state, "task-start"))

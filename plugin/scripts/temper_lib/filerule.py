@@ -11,12 +11,13 @@ import shutil
 from temper_lib import repo, store
 
 
-def _folder(root):
-    return os.path.join(store.temper_dir(root), "saved", "before")
+def _folder(root, name="before"):
+    return os.path.join(store.temper_dir(root), "saved", name)
 
 
-def snapshot(root):
-    folder = _folder(root)
+def snapshot(root, name="before"):
+    """name: another copy (Write the test again keeps its own, so the copy of the task of now stays)."""
+    folder = _folder(root, name)
     shutil.rmtree(folder, ignore_errors=True)
     before = repo.dirty(root)
     for path, digest in before.items():
@@ -28,26 +29,26 @@ def snapshot(root):
     return before
 
 
-def _before(root):
+def _before(root, name="before"):
     try:
-        with open(os.path.join(_folder(root), "paths.json"), encoding="utf-8") as f:
+        with open(os.path.join(_folder(root, name), "paths.json"), encoding="utf-8") as f:
             return json.load(f)
     except (OSError, ValueError):
         return {}
 
 
-def changed(root):
+def changed(root, name="before"):
     """The paths that changed since the snapshot: new, changed, deleted, or put back as in git."""
-    before, now = _before(root), repo.dirty(root)
+    before, now = _before(root, name), repo.dirty(root)
     out = [p for p, d in now.items() if p not in before or before[p] != d]
     return sorted(out + [p for p in before if p not in now])
 
 
-def restore(root, path):
-    before, target = _before(root), os.path.join(root, path)
+def restore(root, path, name="before"):
+    before, target = _before(root, name), os.path.join(root, path)
     if before.get(path) is not None:
         os.makedirs(os.path.dirname(target), exist_ok=True)
-        shutil.copyfile(os.path.join(_folder(root), "files", path), target)
+        shutil.copyfile(os.path.join(_folder(root, name), "files", path), target)
     elif path in before or not repo.tracked(root, path):
         if os.path.isfile(target) or os.path.islink(target):
             os.remove(target)

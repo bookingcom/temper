@@ -30,7 +30,7 @@ only in git and in the request. Delete the lines if you do not want them.
 **Programs that the CLI starts:**
 
 - `python3` (the CLI and the hooks, standard library only).
-- `git`: to find the root and the branch, to make the branch and the commits. Only `git fetch origin` (after your approval with a new branch, or for a merge of the base by the Pipeline stage) and `git push -u origin <branch>` (after "Finish and push", or "Push the repair" of the Pipeline stage) use the network. The
+- `git`: to find the root and the branch, to make the branch and the commits. Only `git fetch origin` (after your approval with a new branch, for a merge of the base by the Pipeline stage, or after "Update the checkout and go on") and `git push -u origin <branch>` (after "Finish and push", or "Push the repair", "Commit and push them to the request" or "Push them and go on" of the Pipeline stage) use the network. The
   push asks the server to open the request as a draft (`-o merge_request.create -o merge_request.draft ...`); if
   that push fails, the same push runs with no options. With stacked parts, the CLI first builds each part alone
   in a temporary `git worktree`, and puts each repair into the part of its group.
@@ -38,9 +38,9 @@ only in git and in the request. Delete the lines if you do not want them.
   after the push, to open the draft or to write its description from `merge-request.md` (it asks for the request
   up to 5 times, as the server can open it a moment after the push), then to add the labels of `request.labels`
   (a missing label is a warning); for `/temper:temper pipeline`, to read the request, close the thread of a bot after your push, post a reply that you approved, and mark the draft ready after your answer. Else Temper prints the text to copy.
-- The test command of your project: `check.commands.test`, else the first that fits the root (`npm test`,
-  `mvn -q test`, `./gradlew test` or `gradle test`, `python3 -m pytest -q`, `make test`); the first run in a
-  repository asks before it runs one (`commands`). It runs at the baseline, for each test of a task, and at Check. With it, the other commands
+- The test command of your project: `check.commands.test`, else the first that fits the root (`npm test`, or
+  the `pnpm`, `yarn` or `bun` form of the lockfile; `mvn -q test`; `./gradlew test` or `gradle test`; `python3 -m pytest -q`; `make test`). In a Node project, Temper adds the report option of Vitest, Jest or `node --test` with no path, and the type check of TypeScript joins the lint command. The first run in a
+  repository asks before it runs one (`commands`). It runs at the baseline, for each test of a task, once in Build (at the end of the last group; in a lite run, at `acceptance record`), and at Check. With it, the other commands
   of `check.commands` that you set. A coverage, lint or security command that Temper finds in the build files
   runs at the baseline too: when it passes there, Check runs it; when it fails, the report names it and how to
   set another. Your config always wins. Each runs with your environment and the variables of `check.env`.
@@ -52,17 +52,17 @@ only in git and in the request. Delete the lines if you do not want them.
 
 **The agents.** Each agent file names its model (the CLI reads it there): `agents/intent.md` (`opus`), `agents/plan.md`
 (`opus`), `agents/acceptance.md` (`sonnet`), `agents/build.md` (`sonnet`), `agents/review.md` (`opus`), `agents/rca.md`
-(`opus`), `agents/fix.md` (`sonnet`), `agents/verify.md` (`sonnet`), `agents/request.md` (`sonnet`).
+(`opus`), `agents/fix.md` (`sonnet`), `agents/verify.md` (`sonnet`), `agents/request.md` (`sonnet`), `agents/picture.md` (`sonnet`).
 
 - Before your approval: intent writes only `intent.md`, plan only `plan.md`, rca only `rca.md`.
 - After it: acceptance writes new test files from the intent, when each group starts; build and fix write the test and the code of
   one task; review writes only `review.json`, and also reads the files of `review.guidelines` of the config;
-  request writes only `merge-request.md` in the form of the request template of your project, after Check.
+  request writes only `merge-request.md` in the form of the request template of your project, after Check; picture writes only in `.temper/specs/<slug>/pictures/` (views of the change and `index.html`, which the main conversation opens with `open` or `xdg-open`), after See it, and at Finish again when you used See it and a document is newer; Make a video uses a video tool of your session; Publish it sends the page only to the place that you type.
 - verify writes, for each new blocking finding, one test file that must fail on an assertion with its `expect`
   message, and `verify.json`. A proven test goes into the repair commit; a test that is not a red is removed.
 - Before your approval of the plan, review also reads `plan.md` and writes only `plan-review.json`: for a large
   plan (`plan.review`) or from More. A finding that only you can settle comes to you (`plan-decide`).
-- Each agent reads `AGENTS.md`, `CLAUDE.md`, `CONTRIBUTING.md` and each `.md` file of `.claude/rules/` whole; build obeys their rules, and
+- Each agent reads `AGENTS.md`, `CLAUDE.md`, `CONTRIBUTING.md`, `PRODUCT.md`, `DESIGN.md` (at the root or in `docs/`) and `docs/SECURITY.md` and each `.md` file of `.claude/rules/` whole; build obeys their rules, and
   review checks them. They can read other repositories with a code search tool; they write only in this one.
 
 **The commits** (none is pushed without your click): one for each group (`feat(<slug>): <title>`, "Part 1 of 3" in the body), one for each repair or change (`fix(<slug>): repair of: ...`), one for each repair of the Pipeline stage (`fix(<slug>): repair of the failed <check> check`, with the reason in the body).
@@ -84,7 +84,8 @@ An outside tool can rely on these points. Each has a test; a break needs a new `
 - EP1. The config keys: the thirteen keys of `.claude/temper.config.yaml`.
 - EP2. The user file: `~/.config/temper/config.yaml`, with only `events.command`, `guard.skills`, `packs`.
 - EP3. The packs: built-in names, or `.md` files with the front matter line `stages: [...]`.
-- EP4. The rule files: `AGENTS.md`, `CLAUDE.md`, `CONTRIBUTING.md`, `.claude/rules/*.md`.
+- EP4. The rule files: `AGENTS.md`, `CLAUDE.md`, `CONTRIBUTING.md`, `PRODUCT.md`, `DESIGN.md`, `docs/PRODUCT.md`,
+  `docs/DESIGN.md`, `docs/SECURITY.md`, `.claude/rules/*.md`.
 - EP5. The event line: one JSON line, `format: 1`, for each event of `events.command`.
 - EP6. The run files: `.temper/specs/<slug>/`, `state.json`, `ledger.jsonl`, `runs.jsonl`, the commit trailers.
 - EP7. The hooks: the guard of `guard.skills` on `Skill`; `temper:*` always pass.

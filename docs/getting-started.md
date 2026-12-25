@@ -29,10 +29,16 @@ Claude Code again, so that it loads the hooks of the plugin.
    that repository. When `REVIEW.md` or `.claude/review-profiles/` exists, one more question asks if the review
    gets these guidelines (see "Review guidelines" below). Then Temper runs the tests of your project in the background, and the intent agent writes
    `intent.md`. Answer
-   its open questions, then read the summary and approve the intent. The intent tags each fact that Temper
+   its open questions, then read the summary and approve the intent. See it, at each approval of a document,
+   starts the picture agent: it draws how the change works in the architecture of your repository (today, after
+   the change, and the steps of the plan), and Temper opens the page `.temper/specs/<slug>/pictures/index.html`.
+   From there you can go back to the approval, make a short narrated video (it costs many more tokens), or publish
+   the page to a place that you name. When the change is not simple, the approval asks you to open the picture
+   first. The intent tags each fact that Temper
    checks: each decision record is `[obeys]`, `[changes]` or `[supersedes]`, each source is `[confirmed]` or
-   `[unconfirmed]`, and a criterion that checks a value gives an `Example:` line with its source. The slug and
-   the branch name come from the title of the intent; the branch keeps the ticket key (`feature/ABC-1-...`).
+   `[unconfirmed]`, and each criterion with a test gives an `Example:` line with its source. The title has at most six words. The
+   folder of the run (`.temper/specs/abc-1-<title words>`) and the branch name come from it; the branch keeps the
+   ticket key (`feature/ABC-1-...`).
 5. The plan agent writes `plan.md`. For a large plan, a second agent reviews it before you see it (see
    `plan.review` below). A finding that blocks gives the plan agent one more start. Read the flow and the
    Review row in the summary. For a small plan, choose More > Review the plan when you want a review. A task
@@ -40,9 +46,10 @@ Claude Code again, so that it loads the hooks of the plugin.
    the plan on a new branch or on the current branch. From here, Temper writes project files and makes local
    commits. Nothing is pushed.
 6. Temper builds the change group after group, then reviews it and runs your checks. When your project has
-   `AGENTS.md`, `CLAUDE.md` or `CONTRIBUTING.md` at the root, each agent reads them whole: the build agent obeys
+   `AGENTS.md`, `CLAUDE.md` or `CONTRIBUTING.md` at the root (or `PRODUCT.md`, `DESIGN.md` (at the root or in `docs/`) and `docs/SECURITY.md`), each agent reads
+   them whole: the build agent obeys
    their rules, and the review gives a finding for each broken rule. Before a step that runs your commands (the
-   end of a group, the checks after a repair, Check), the screen shows what runs and about how long. Temper reads each test
+   end of a group, the tests after a repair, Check), the screen shows what runs and about how long. Temper reads each test
    result from the reports that the run wrote, not from the console; a failed run names its failed tests and the
    path of its full output in `.temper/logs`. Each blocking finding of the review names its file and its line,
    and the verify agent tries to prove it with a new test that fails on an assertion with the expected message.
@@ -54,7 +61,9 @@ Claude Code again, so that it loads the hooks of the plugin.
    undo it or change the plan.
 7. At approval 3, read the summary, `report.md` with its section Risk, and `merge-request.md`. When your
    project has a request template (for example `.github/pull_request_template.md`), the request agent writes
-   `merge-request.md` in its form before approval 3. Choose "Finish" or "Finish and push". With "Finish and
+   `merge-request.md` in its form before approval 3. When you used See it, the text has the section How it works:
+   the view after the change, as a mermaid flowchart (the picture agent draws it again at Finish when a document is
+   newer than the picture). Choose "Finish" or "Finish and push". With "Finish and
    push", each request is a draft. When `gh` (GitHub) or `glab` is installed and logged in, Temper writes the
    description of the draft from `merge-request.md`, then reads it back to verify it. Else it prints the text
    for you to copy. When the server opens the draft a moment after the push, Temper asks for it again, up to 5
@@ -68,7 +77,10 @@ Claude Code again, so that it loads the hooks of the plugin.
    The output starts with the state and each open thread (its author, place and text). An author that
    `pipeline.bot-authors` does not name gets one question: a review bot or a person. For a thread that Temper
    cannot repair by rule, choose Let Temper propose an answer: it says what is needed (files, the description, a
-   reply) and why, and acts only after your yes.
+   reply) and why, and acts only after your yes. Before a repair, Temper asks you to stash or push the changes of
+   the work tree, or to update a checkout that is not at the head. A check that fails only on this computer (the
+   host passes it on the same commit) gets no fix agent: you can accept it for the request. One failed job with
+   no `pipeline.quality-gate` asks if Temper reads its quality gate.
 
 A small change: `/temper:temper lite "<what you want>"` (no plan; at most 10 files that are not tests and 8
 criteria, and no new decision record). A bug: `/temper:fix "<the bug>"`.
@@ -147,7 +159,10 @@ pipeline.bot-authors: [review-bot]
   say so, and give the line to add. Each repository has its own file, so a Java repository and a Python repository have their own commands.
   Temper reads the test results from the reports: the JUnit XML of Maven and Gradle, the report of pytest (it
   adds `--junitxml` to `PYTEST_ADDOPTS`), and for Jest, Vitest or node:test the report file of a flag in your
-  test command (for example `--reporter=junit --outputFile=reports/vitest.xml`). With no report, the exit code
+  test command (for example `--reporter=junit --outputFile=reports/vitest.xml`). When Temper finds the command
+  itself and the script `test` is one call of Vitest, Jest or `node --test` with no path, Temper adds that flag.
+  The type check of TypeScript (the script `typecheck`, else `tsc --noEmit` with a `tsconfig.json`) joins the lint
+  command. With no report, the exit code
   decides only when the baseline wrote no report either.
   For coverage, Temper reads only a report file that the command wrote (`jacoco.xml`, `coverage.xml`,
   `lcov.info`, `coverage-summary.json`); with no report file, coverage is not measured.
@@ -169,7 +184,8 @@ pipeline.bot-authors: [review-bot]
   agent reads the quality gate of the request with the tools of a code quality service in its session (an MCP
   server; a pack can name the tools) and writes `quality.json`; item 12
   of Pipeline reads that file. An issue with a file goes to the fix agent like a thread of a bot. The default is
-  no gate.
+  no gate: then one failed check of the request asks `pipeline-gate`, in plain words: is it a code quality check? (Yes: read its problems and repair them, Yes: I paste the link of its page,
+  No: leave it failed). When Temper finds no project by itself, it asks for the link of the page.
 
 Your own file `~/.config/temper/config.yaml` can hold `events.command`, `guard.skills`, `packs` and
 `pipeline.quality-gate` for each repository on your computer. The file of the repository wins for `events.command`

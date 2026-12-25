@@ -127,17 +127,64 @@ def _gradle(root, has, record=None):
     return out
 
 
+LOCKS = (("pnpm-lock.yaml", "pnpm"), ("yarn.lock", "yarn"), ("bun.lock", "bun"), ("bun.lockb", "bun"))
+EXEC = {"npm": "npx", "pnpm": "pnpm exec", "yarn": "yarn", "bun": "bunx"}  # runs a tool of node_modules
+AUDIT = {"npm": "npm audit --audit-level=high", "pnpm": "pnpm audit --audit-level high"}  # yarn: differs by version
+TEST_REPORTS = {"vitest": "--reporter=default --reporter=junit --outputFile.junit=.temper/reports/vitest.xml",
+                "jest": "--json --outputFile=.temper/reports/jest.json",
+                "node": "--test-reporter=spec --test-reporter=junit --test-reporter-destination=stdout "
+                        "--test-reporter-destination=.temper/reports/node.xml"}  # node --test
+
+
+def package_manager(root):
+    """The tool of a Node project, from its lockfile: pnpm, yarn or bun, else npm."""
+    return next((tool for name, tool in LOCKS if os.path.exists(os.path.join(root, name))), "npm")
+
+
+def script_command(tool, name):
+    """The command that runs the script `name` of package.json with the tool of the project."""
+    if tool == "npm":
+        return "npm test" if name == "test" else "npm run %s" % name
+    return "%s run %s" % (tool, name)
+
+
+def node_test_command(root):
+    """The test command of a Node project, or None with no script test. When the script is one call of Vitest,
+    Jest or `node --test`, the command adds the report option of the tool, so Temper reads the result of each test. A script with
+    more than one command gets no option: the option would go to its last command. `node --test` with a path or a
+    pattern gets none: after a path, node gives the options to the tests, and writes no report."""
+    script = _npm_scripts(root).get("test")
+    if not isinstance(script, str):
+        return None
+    tool = package_manager(root)
+    command, words = script_command(tool, "test"), _words(script)
+    tool_name = words[0] if words and (words[0] != "node" or "--test" in words) else None
+    if tool_name == "node" and [w for w in words[1:] if not w.startswith("-")]:
+        tool_name = None
+    if tool_name in TEST_REPORTS and not re.search(r"[;&|<>`$]", script):
+        command += (" -- " if tool == "npm" else " ") + TEST_REPORTS[tool_name]
+    return command
+
+
 def _npm(root, has):
     if not has("package.json"):
         return {}
-    scripts, out = _npm_scripts(root), {}
+    scripts, out, tool = _npm_scripts(root), {}, package_manager(root)
     for name in ("coverage", "test:coverage", "test:cov"):
         if name in scripts:
-            out["coverage"] = ("npm run %s" % name, "package.json has the script %s" % name)
+            out["coverage"] = (script_command(tool, name), "package.json has the script %s" % name)
             break
+    lint, why = [], []  # the type check of TypeScript joins the lint command: no check of its own
     if "lint" in scripts:
-        out["lint"] = ("npm run lint", "package.json has the script lint")
-    out["security"] = ("npm audit --audit-level=high", "npm projects have npm audit")
+        lint, why = [script_command(tool, "lint")], ["package.json has the script lint"]
+    if "typecheck" in scripts:
+        lint, why = lint + [script_command(tool, "typecheck")], why + ["the script typecheck"]
+    elif has("tsconfig.json"):
+        lint, why = lint + ["%s tsc --noEmit" % EXEC[tool]], why + ["tsconfig.json: the type check of TypeScript"]
+    if lint:
+        out["lint"] = (" && ".join(lint), "; ".join(why))
+    if tool in AUDIT:
+        out["security"] = (AUDIT[tool], "%s projects have %s audit" % (tool, tool))
     return out
 
 
@@ -260,7 +307,7 @@ HINTS = (("vitest", "--reporter=junit --outputFile=<path>"), ("jest", "--json --
 def _words(command):
     import shlex
     try:
-        return [os.path.basename(w) for w in shlex.split(command or "")]
+        return [w if w.startswith("-") else os.path.basename(w) for w in shlex.split(command or "")]
     except ValueError:
         return []
 
